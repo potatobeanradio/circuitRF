@@ -34,7 +34,16 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
             box.SelectAll();
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
-        DataContextChanged += (_, _) => { ApplyTheme(); WirePlot(); };
+        // Bubbling, after a list has closed on it or a drag was put back
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || Shown is not { Editing: true } vm) return;
+            vm.Editing = false;
+            e.Handled = true;
+        };
+        DataContextChanged += (_, _) => { ApplyTheme(); WirePlot(); Drawn(); };
+        SectionView.SizeChanged += (_, _) => Drawn();
+        void Drawn() => Shown?.DrawnAt(SectionView.Bounds.Width, SectionView.Bounds.Height);
         ActualThemeVariantChanged += (_, _) => ApplyTheme();
         Closed += (_, _) => { Shown?.Cancel(); Shown?.Leave(); };
     }
@@ -166,6 +175,8 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
         PlotView.ExportPictureHandler = () => Export(PlotPicture(), vm.Curve.ToLowerInvariant());
         container.PlotNeedsRedraw += (_, _) => PlotView.InvalidateVisual();
     }
+
+    private void OnHelp(object? sender, RoutedEventArgs e) => DocLauncher.Open("reference/line-calculator.html");
 
     /// <summary>The plot as it is on screen, cropped to it.</summary>
     internal CopiedPicture? PlotPicture()

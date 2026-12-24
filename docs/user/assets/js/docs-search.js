@@ -62,7 +62,7 @@
   var DATA = window.CRF_DOCS_SEARCH;
   if (!DATA || !DATA.s || !DATA.p) return;   /* boxes stay hidden */
 
-  /* p: [slug, title, docKind, lede, keywords]   s: [pageIndex, anchor, heading, text]
+  /* p: [slug, title, docKind, lede, keywords, names]   s: [pageIndex, anchor, heading, text]
 
      DATA.p is in READING ORDER — the order src/_nav.txt declares, which the
      generator sorted it into — so a page's index in it IS how early the docs
@@ -86,7 +86,7 @@
       heading:  row[2],
       text:     row[3],
       /* Lowercased once, here, rather than per keystroke per section. */
-      lcTitle:    page[1].toLowerCase(),
+      lcTitle:    (page[1] + ' ' + (page[5] || '')).toLowerCase(),
       lcHeading:  row[2].toLowerCase(),
       lcText:     row[3].toLowerCase(),
       /* Written in the page's front matter, rendered nowhere, weighted above the
@@ -94,6 +94,11 @@
       lcKeywords: (page[4] || '').toLowerCase(),
       /* "The Command Line" and a query of "command line" name the same thing. */
       nameTitle:   bareName(page[1]),
+      /* What the page is called: its title, each clause of it ("The SDD (Symbolically-Defined
+         Device)", "Thermal: temperature on the 3D model"), and the other names its front matter
+         declares, such as a tool the menu calls something else. */
+      pageNames:   [page[1]].concat(page[1].split(/[:\/\u2014(]/), (page[5] || '').split(','))
+                     .map(bareName).filter(function (n) { return n.length > 1; }),
       nameHeading: bareName(row[2]),
       /* "Design of experiments" → "doe": a section is named by its initials too. */
       initHeading: initials(row[2]),
@@ -285,7 +290,14 @@
 
      Which page: a page that declares the query outranks every page that does not,
      by lifting all the declaring pages by one common amount, so among themselves
-     they keep the order their own sections earned. Without that, a two-line
+     they keep the order their own sections earned.
+
+     A name typed in part counts too, from four letters on: "line calc" is the Line
+     Calculator, and the results are read while the query is still being typed. Only
+     where no page has the query as its whole name or keyword, though: "harmonic"
+     is a subject before it is the start of harmonicaRF.
+
+     Without that, a two-line
      "Optimizer" section that only points to the Optimization chapter outranked
      the chapter, because its heading equalled the query. */
   function liftPageTops(hits, phrase) {
@@ -302,15 +314,20 @@
       }
     }
 
-    var landing = {}, maxDeclared = -1, maxOther = 0;
+    var called = {}, landing = {}, begun = {}, maxDeclared = -1, maxOther = 0;
     for (var key in top) {
       var t = top[key].section;
       if (t.example) continue;
-      if (t.nameTitle === bare || findTerm(t.lcKeywords, phrase).kind === WHOLE) {
-        landing[key] = t.nameTitle === bare ? top[key] : (named[key] || top[key]);
-        if (best[key] > maxDeclared) maxDeclared = best[key];
-      }
+      var whole = t.pageNames.indexOf(bare) >= 0;
+      var part = bare.length >= 4 && t.pageNames.some(function (n) { return n.indexOf(bare) === 0; });
+      if (whole) called[key] = top[key];
+      else if (findTerm(t.lcKeywords, phrase).kind === WHOLE) landing[key] = part ? top[key] : (named[key] || top[key]);
+      else if (part) begun[key] = top[key];
     }
+    /* The page called that, then the pages that list it, then the names it begins. */
+    if (Object.keys(called).length > 0) landing = called;
+    else if (Object.keys(landing).length === 0) landing = begun;
+    for (var key2 in landing) if (best[key2] > maxDeclared) maxDeclared = best[key2];
     if (maxDeclared < 0) return;
     for (var slug2 in best) if (!(slug2 in landing) && best[slug2] > maxOther) maxOther = best[slug2];
 

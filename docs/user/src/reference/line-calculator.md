@@ -36,6 +36,10 @@ coplanar line can by its width or its gap, **Synthesize changes** picks which.
 
 {{ui: line-calculator}}
 
+The fields of the same pair, solved from the dimensions above and shown in dB with **Arrows** on:
+
+{{ui: line-calculator-fields}}
+
 For a pair of coupled lines, type Ze and Zo, or Z0 and the coupling, or the differential impedance. Each restates the others.
 To size a pair for a differential impedance at a gap you have already chosen, set **Synthesize changes** to *W, width*.
 
@@ -155,9 +159,31 @@ and the other curves stay those of the line alone.
 
 The list over the drawing changes it from the dimensions to the **Electric field** or the **Magnetic field**. The colours show where that field is
 strongest, each field in colours of its own, and the legend reads |E| or |H|. **Arrows** adds the direction of the same field: they bend along its lines and are longer where it is stronger. **dB** colours it from 0 to −40 dB, which shows how far it
-spreads towards its neighbours. **Air above** sets how much air is drawn over an open line; the solve itself has air without end. A pair is
+spreads towards its neighbours. **Air** sets how much air is drawn over an open line; the solve itself has air without end. A pair is
 shown in its odd mode. The magnetic field is the one at radio frequencies, with the current on the surface of the metal. Arrows follow the usual convention: E points away from the positive
 strip, and H circles it by the right-hand rule for a current coming out of the page. In a pair, strip 1 is the positive one.
+
+Drag the grip under the drawing to make it taller; Results below gives up the room.
+
+### Edit by dragging {#drag}
+
+The pencil over the drawing lets you change the line with the mouse. Everything that can be dragged has a small square on it, and the
+boxes follow as you drag:
+
+| Drag | Changes |
+|---|---|
+| The side of a strip, or of a ground beside it | W, S or G |
+| A strip | S for a pair, O for stacked strips, and the height of the substrate under it |
+| The upper face of a strip | T |
+| The substrate's surface, or a plane over a stripline | The height |
+| The shield, the solder mask or other cover, the lower layer, the opening in the plane | Its box under **Cross-section details** |
+| The pin of a coaxial line, any way | Offset, which is the same line whichever way the pin is off centre; its edge changes the diameter |
+| A second line beside the first | Centre to centre |
+
+With a field shown, the field and the results follow the mouse. The picture is as fine as your computer can keep up with, and letting go solves
+the line in full. Metal stops before it touches other metal. Esc while dragging puts the line back; at any other time it leaves Edit. The magnet beside the pencil rounds what you drag to two or three digits, in whatever unit the box has.
+The scale of the drawing stays as it is while you edit, and **Fit**, beside the magnet, scales it to the line again.
+Click **Analyze** to write the result into the electrical boxes.
 
 ## Into a schematic or a file {#out}
 
@@ -219,14 +245,15 @@ From a command line, or for an AI agent over [MCP](mcp-server.html), [`circuitrf
 | Microstrip (MLIN), stripline (SLIN), stripline off centre | Width and length | Yes |
 | Coplanar (CPW), grounded coplanar (CPWG), stripline with coplanar grounds (GSLIN) | Width or gap, and length | Yes |
 | Coupled lines (MCLIN, SCLIN, GSCLIN, CPWGCLIN, CPWCLIN, MBCLIN, BCLIN) | Width, gap or offset, and length | Yes |
-| Coupled array (MCLA, MCLINN) | One width and one gap for all the strips, and length | |
+| Coupled array (MCLA, MCLINN) | One width and one gap for all the strips, and length | Always, see below |
 | Coaxial (COAX), with its pin centred or not | Inner or outer diameter, and length | Yes |
 | Curved line (MCURVE) | Width, and the radius for the angle turned | |
 | Taper (MTAPER) | Both widths, and length | |
 | Radial stub (MRADIAL) | Outer radius for a reactance at the feed | |
 | Series gap (MGAP) | Gap for a series capacitance | |
 
-The formula is the named component's own model.
+The formula is the named component's own model. The coupled array's model is itself a numerical solve of the strips' cross-section, so there
+is one answer and no **Solve with** choice. It takes a bare substrate: no solder mask, second layer or shield, and no field drawing.
 
 ## Limits {#limits}
 

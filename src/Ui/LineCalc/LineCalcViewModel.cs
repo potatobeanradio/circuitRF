@@ -92,6 +92,14 @@ public sealed partial class LineCalcField : ObservableObject
         }
     }
 
+    /// <summary>Shows <paramref name="text"/>, for exactly <paramref name="held"/> when that is given, and says nothing of it.</summary>
+    public void Rewrite(string text, double? held = null)
+    {
+        (_held, _setting) = (held, true);
+        Text = text;
+        _setting = false;
+    }
+
     /// <summary>Fills the box with <paramref name="value"/> as it opens with one: exactly that until it is typed over, whatever the text
     /// rounds to.</summary>
     public void Restore(double value) => (Value, _held) = (value, value);
@@ -211,7 +219,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
 
     /// <summary>The numbers in that column are for the dimensions before the last edit.</summary>
     public bool FieldIsOld => IsSolving && Element.HasField;
-    public bool FormulaIsOld => IsSolving && Element.FieldSolved;
+    public bool FormulaIsOld => (IsSolving || _drag is { Moved: true }) && Element.FieldSolved;
 
     private readonly LineCalcUnit _frequencyUnit;
     private LineCalcUnit _openLengthsIn;   // for the boxes of a part not shown yet
@@ -254,6 +262,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
 
     partial void OnElementChanged(LineCalcElement value)
     {
+        HoldsView = false;
         var before = Physical;
         bool reread = _instance is not null && _reading?.Part != value.Part && before.Count > 0;
         if (reread) ReadInstanceAs(value);
@@ -368,19 +377,25 @@ public sealed partial class LineCalcViewModel : ObservableObject
     private void Edited(LineCalcField box)
     {
         if (!Shown.Concat(Details).Contains(box)) return;   // being filled, not typed
+        Took(box);
+        Refresh();
+    }
+
+    /// <summary>A box now holds a number of the user's.</summary>
+    private void Took(LineCalcField box)
+    {
         if (Electrical.Contains(box))
             foreach (var (key, value) in Element.Restate(Given(), box.Key)) this[key].Value = value;
         TypedOver(box);
         if (Board.Contains(box)) _typedBoard.Add(SubstrateKey(Element, box.Key));
         if (Details.Contains(box) && box != ShieldBox && box != FinishBox) _typedDetails = true;   // a technology has neither
-        Refresh();
     }
 
     /// <summary>What to do with an answer besides showing it.</summary>
     private enum Then { Compare, FillElectrical, Nothing }
 
     /// <summary>A question for the solvers, put with everything it depends on.</summary>
-    private sealed record Job(int Asked, LineCalcElement Element, LineCalcValues Given, LineBoardDetails Details, Then Then, bool UsesField, LineCrossSection? Draw, bool Magnetic, IReadOnlyList<double>? Drive);
+    private sealed record Job(int Asked, LineCalcElement Element, LineCalcValues Given, LineBoardDetails Details, Then Then, bool UsesField, LineCrossSection? Draw, bool Magnetic, IReadOnlyList<double>? Drive, CrossSectionFieldMap? Over);
 
     private int _asked;                 // the newest question; an older one's answer is dropped
     private Job? _next;
@@ -443,6 +458,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
         int asked = ++_asked;
         _next = null;
         _running?.Cancel();
+        _sharpening?.Cancel();
         (IsError, Status) = (false, "");
         LineCalcValues given;
         LineBoardDetails details;
@@ -454,7 +470,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
             Need([.. Physical, .. Board]);
             (given, details) = (Given(), ReadDetails());
             FormulaHeader = details.IsBare ? "Formula" : "Formula, bare line";
-            draw = Element.HasField ? Drawn(Element.Section(given, details with { Neighbour = NeighbourShown(given, details) })) : null;
+            draw = Element.HasField ? Drawn(Element.Section(given, AsDrawn(given, details))) : null;
             // With its field shown a line is drawn anew once it has one: its outline alone first would flash
             if (!ShowField || draw is null) (Section, FieldMap) = (draw, null);
             if (!Element.FieldSolved)
@@ -470,12 +486,14 @@ public sealed partial class LineCalcViewModel : ObservableObject
         StudyAgain();
         if (!solves) { IsSolving = false; return Task.CompletedTask; }
         _next = new(asked, Element, given, details, then, usesField, ShowField ? draw : null, FieldShown.Shown == LineFieldShown.Magnetic,
-            // The first line driven and its neighbour quiet
-            ShowsNeighbour ? IsPair ? [1, -1, 0, 0] : [1, 0] : null);
+            DriveShown, HoldsView ? FieldMap : null);
         IsSolving = true;
         if (usesField || Element.FieldSolved) Status = Calculating;
         return _busy ? Settled : Settled = SolveNext();
     }
+
+    /// <summary>The first line driven and its neighbour quiet; null for a line on its own.</summary>
+    private IReadOnlyList<double>? DriveShown => ShowsNeighbour ? IsPair ? [1, -1, 0, 0] : [1, 0] : null;
 
     private async Task SolveNext()
     {
@@ -491,7 +509,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
                     if (job.Element.HasField)
                     {
                         var mapping = job.Draw is not { } drawn ? null
-                            : Task.Run(() => LineCrossSectionRenderer.FieldMap(drawn, job.Given["F"], job.Magnetic, job.Drive, cancel.Token));
+                            : Task.Run(() => LineCrossSectionRenderer.FieldMap(drawn, job.Given["F"], job.Magnetic, job.Drive, cancel.Token, job.Over));
                         var answer = await Task.Run(() => job.Element.AnalyzeField(job.Given, job.Details, cancel.Token));
                         var map = mapping is null ? null : await mapping;
                         if (job.Asked != _asked) continue;
@@ -522,9 +540,57 @@ public sealed partial class LineCalcViewModel : ObservableObject
                     Blank(e);
                 }
                 IsSolving = false;
+                if (_next is null) await Sharpen();
             }
         }
         finally { _busy = false; }
+    }
+
+    // The drawing's size, and the finer field being solved for it
+    private (double Width, double Height) _drawing;
+    private int _sizes;
+    private CancellationTokenSource? _sharpening;
+
+    /// <summary>The drawing is this large now: one made larger has its field solved finer, once it stays that size.</summary>
+    public async void DrawnAt(double width, double height)
+    {
+        _drawing = (width, height);
+        int size = ++_sizes;
+        await Task.Delay(200);
+        if (size == _sizes) SharpenIfIdle();
+    }
+
+    private void SharpenIfIdle()
+    {
+        if (_busy) return;   // the solve now running ends with it
+        Settled = Alone();
+        async Task Alone()
+        {
+            _busy = true;
+            try { await Sharpen(); }
+            finally { _busy = false; }
+            if (_next is not null) await SolveNext();
+        }
+    }
+
+    /// <summary>Solves the field shown again on a finer grid, where the drawing is large enough to show the difference.</summary>
+    private async Task Sharpen()
+    {
+        while (_drag is null && FieldMap is { } map && Section is { } section && this["F"].Value is { } f)
+        {
+            var grid = LineCrossSectionRenderer.FieldGrid(section, _drawing.Width, _drawing.Height);
+            if (grid.Columns <= 1.2 * map.Nx && grid.Rows <= 1.2 * map.Ny) return;
+            grid = (Math.Max(grid.Columns, map.Nx), Math.Max(grid.Rows, map.Ny));
+            var (cancel, drive) = (_sharpening = new CancellationTokenSource(), DriveShown);
+            try
+            {
+                var fine = await Task.Run(() => LineCrossSectionRenderer.FieldMap(section, f, map.Magnetic, drive, cancel.Token, map, grid: grid));
+                if (cancel.IsCancellationRequested || !ReferenceEquals(FieldMap, map)) return;
+                FieldMap = fine;
+            }
+            catch (OperationCanceledException) { return; }
+            catch (TransmissionLineException) { return; }
+        }
     }
 
     /// <summary>Shows <paramref name="answer"/>. <paramref name="then"/> is null for the answer that is only there to compare with.</summary>
@@ -545,7 +611,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
     /// <summary>The dimensions as typed have no results.</summary>
     private void Blank(TransmissionLineException e)
     {
-        (_field, _formula, FieldMap) = (null, null, null);
+        (_field, _formula, FieldMap, HoldsView) = (null, null, null, false);
         Results = [.. Results.Select(r => r with { Field = Nothing, Formula = Nothing })];
         IsSolving = false;
         Refused(e);

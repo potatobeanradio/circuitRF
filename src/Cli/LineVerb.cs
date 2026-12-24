@@ -254,7 +254,8 @@ internal static class LineVerb
             var drawn = LineCrossSectionRenderer.WithAir(section!, air, isField);
             // With a second line, the first driven and the other quiet
             double[]? drive = centres is null ? null : e.IsPair ? [1, -1, 0, 0] : [1, 0];
-            var map = isField ? LineCrossSectionRenderer.FieldMap(drawn, line["F"], magnetic, drive, ct) : null;
+            var map = isField ? LineCrossSectionRenderer.FieldMap(drawn, line["F"], magnetic, drive, ct,
+                grid: FormatOf(path) == "png" ? LineCrossSectionRenderer.FieldGrid(drawn, o.Width * o.Scale, o.Height * o.Scale) : null) : null;
             var options = new LineCrossSectionRenderOptions(o.Dark, unit.Name, unit.Metres, map, FormatOf(path) == "png" ? null : Em3dFieldBands.Count, isField && o.Db, isField && o.Arrows);
             files.Add((path, FormatOf(path)!, Encode(path, page, o.Scale, canvas =>
             {

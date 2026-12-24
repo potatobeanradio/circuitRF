@@ -172,7 +172,7 @@ string? dxfMappingTech = null, dxfMappingMap = null;
 bool gltfExportDialog = false;                                   // File > Export > glTF
 string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File > Export > Hertzon Project
 string? lineCalcInstance = null; bool lineCalcUpdate = false;   // the calculator on a placed part, file.csch#TL1, and its Update button pressed
-string? lineCalc = null, lineCalcSet = null; bool lineCalcSynthesize = false, lineCalcFormula = false;   // Tools > Line Calculator, by LineCalcPart
+string? lineCalc = null, lineCalcSet = null; bool lineCalcSynthesize = false, lineCalcFormula = false, lineCalcEdit = false;   // Tools > Line Calculator, by LineCalcPart
 string? lineCalcFinish = null; string? lineCalcCover = null, lineCalcCurve = null; bool lineCalcField = false, lineCalcDb = false, lineCalcMagnetic = false, lineCalcArrows = false; string? lineCalcOpen = null, lineCalcWorkspace = null, lineCalcImport = null, lineCalcLayer = null, lineCalcAir = null;   // what is above the line, the curve of the second tab, the field drawn
 string? lineCalcCopy = null; // writes what Copy and Export... make of the drawing and the plot, and Copy Window of the window, at this stem
 int lineCalcBands = 32;
@@ -398,6 +398,7 @@ for (int i = 0; i < args.Length; i++)
         case "--line-calc-layer": lineCalcLayer = args[++i]; break;
         case "--line-calc-synthesize": lineCalcSynthesize = true; break;
         case "--line-calc-formula": lineCalcFormula = true; break;
+        case "--line-calc-edit": lineCalcEdit = true; break;
         case "--line-calc-units" when i + 1 < args.Length: lineCalcUnits = args[++i]; break;
         case "--line-calc-tech" when i + 1 < args.Length: lineCalcTech = Path.GetFullPath(args[++i]); break;
         case "--plugin-instance-menu" when i + 1 < args.Length: pluginInstanceMenu = args[++i]; break;
@@ -1892,6 +1893,7 @@ else if (lineCalc is not null || lineCalcInstance is not null)
     if (lineCalcImport is not null) calc.Import(CircuitRF.Design.Layout.TechPersistence.LoadFromFile(lineCalcImport));
     if (lineCalcLayer is not null) calc.Layer = lineCalcLayer;
     if (lineCalcAir is not null) calc.Air.Text = lineCalcAir;
+    calc.Editing = lineCalcEdit;
     calc.ShowField = lineCalcField;
     if (lineCalcMagnetic) calc.FieldShown = calc.FieldChoices[2];
     calc.FieldInDb = lineCalcDb;

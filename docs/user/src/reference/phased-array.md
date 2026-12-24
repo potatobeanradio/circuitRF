@@ -5,6 +5,7 @@ doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Phased Antenna Array
 lede: An array of up to 64 × 64 elements built from the EM result of one element or a small sub-array: steered, tapered, quantised, driven or received through a circuit per element, simulated by brute force in harmonic balance when it is small, and fast enough to steer by hand.
 keywords: phased array, antenna array, array factor, embedded element pattern, active element pattern, mutual coupling, active reflection, active reflection coefficient, Gamma active, scan, scan loss, scan blindness, beam steering, steer, steerDelay, true time delay, squint, taper, Taylor, Chebyshev, cosine taper, taylor, chebyshev, cosq, lambda, sidelobe, grating lobe, beamwidth, pointing error, phase shifter, phase bits, attenuator step, quantisation lobes, beamformer, channel cell, Feed mode, Elements mode, PhasedArray, sub-array, position classes, isolated, embedded, exact, receive, G/T, antenna temperature, system temperature, sky temperature, Tsky, interferer, Rx, brute force, harmonic balance, waves=, envelope, dirs=, loadpull, Phased Array tool, scan map, fast path
+names: Phased Array
 ---
 
 A phased array is many copies of one antenna, each driven with its own amplitude and phase. Its pattern is the sum of the

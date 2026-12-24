@@ -5,6 +5,7 @@ doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Match
 lede: Direct synthesis of a bandpass matching network that absorbs both terminations.
 keywords: matching network, impedance match, Fano, Norton transform, bandpass, LC ladder, tuner
+names: Match Designer
 ---
 
 <nav class="toc">

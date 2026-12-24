@@ -53,11 +53,12 @@ public static class LineFinishes
 /// <param name="FinishT">The thickness of its main metal.</param>
 /// <param name="Neighbour">A second line like this one, its mirror image, this far from it centre to centre; 0 for none. Its strips follow
 /// the first line's, each one's image in the same order.</param>
+/// <param name="PinAngle">Which way a coaxial line's pin is off centre, in radians from +x. The line is the same line whichever way it is.</param>
 public sealed record LineBoardDetails(
     LineCover Cover = LineCover.Air, double CoverH = 25e-6, double CoverEr = 3.4, double CoverTanD = 0.02,
     double LowerH = 0, double LowerEr = 4.4, double LowerTanD = 0.02, double Cutout = 0, bool LowerPlane = true,
     double Etch = 0, RoughnessModelKind RoughnessModel = RoughnessModelKind.HammerstadBekkadal, double Roughness = 0,
-    double Shield = 0, LineFinish Finish = LineFinish.None, double FinishT = 0, double Neighbour = 0)
+    double Shield = 0, LineFinish Finish = LineFinish.None, double FinishT = 0, double Neighbour = 0, double PinAngle = 0)
 {
     public static LineBoardDetails Bare { get; } = new();
 
@@ -118,6 +119,12 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
     /// <summary>The plane over the line is a shield, not one of the board's.</summary>
     public bool HasShield { get; init; }
 
+    /// <summary>Where a coaxial line's pin is from the middle of its shell.</summary>
+    public EmPoint PinOffset { get; init; }
+
+    /// <summary>What can be dragged, the first of two at one place being the one meant.</summary>
+    public IReadOnlyList<CrossSectionGrip> Grips { get; init; } = [];
+
     private const int Sides = 32;
 
     /// <summary>A round pin in a round shell, <paramref name="offset"/> off its centre. Both are 32-sided and have their circles' areas.</summary>
@@ -127,7 +134,9 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         double a = inner / 2 * area, b = outer / 2 * area;
         var rough = d.Roughness > 0 ? new RoughnessSpec(d.RoughnessModel, d.Roughness) : RoughnessSpec.Smooth;
         FaceRoughness faces = new(rough, rough, rough);
-        static EmPoint At(double r, double angle, double x = 0) => new(x + r * Math.Cos(angle), r * Math.Sin(angle));
+        static EmPoint At(double r, double angle, double x = 0, double y = 0) => new(x + r * Math.Cos(angle), y + r * Math.Sin(angle));
+        double pinX = offset * Math.Cos(d.PinAngle), pinY = offset * Math.Sin(d.PinAngle);
+        if (d.PinAngle == 0) pinY = 0;
 
         // Two halves: a conductor's outline has no hole. A slit keeps them apart, since a face two conductors share is singular
         const double Slit = 2e-3;
@@ -140,16 +149,22 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
 
         var fill = new DispersiveDielectric(Math.Max(s.Er, 1), Math.Max(s.TanD, 0), DielectricDispersionKind.WidebandDebye, s.FreqHz);
         var problem = new CrossSectionProblem(
-            [new("sig", [.. Enumerable.Range(0, Sides).Select(i => At(a, i * step, offset))], s.Sigma, faces)],
+            [new("sig", [.. Enumerable.Range(0, Sides).Select(i => At(a, i * step, pinX, pinY))], s.Sigma, faces)],
             [new("shell0", Half(0), s.Sigma, faces), new("shell1", Half(Math.PI), s.Sigma, faces)],
             [new DielectricSlab(-10 * outer, 10 * outer, fill)], [], null, null, 1e-2);
         List<CrossSectionDimension> dims =
         [
-            new("Di", DimensionSide.Right, -inner / 2, inner / 2, offset),
+            new("Di", DimensionSide.Right, pinY - inner / 2, pinY + inner / 2, pinX),
             new("Do", DimensionSide.Below, -outer / 2, outer / 2, 0),
         ];
-        if (offset > 0) dims.Add(new("Offset", DimensionSide.Above, 0, offset, 0));
-        return new(problem, dims, new(outer / 2, outer / 2 + shell));
+        // Along x it is a dimension like the others; any other way it is written over the shell
+        if (offset > 0 && Math.Abs(pinY) < 1e-3 * offset) dims.Add(new("Offset", DimensionSide.Above, Math.Min(pinX, 0), Math.Max(pinX, 0), 0));
+        return new(problem, dims, new(outer / 2, outer / 2 + shell))
+        {
+            PinOffset = new(pinX, pinY),
+            Grips = [CrossSectionGrip.Round("W", pinX, pinY, inner / 2), CrossSectionGrip.Round("D", 0, 0, outer / 2),
+                new(CrossSectionGripShape.Pin, "Offset", 1, null, 0, pinX - inner / 2, pinX + inner / 2, pinY - inner / 2, pinY + inner / 2)],
+        };
     }
 
     private const double ThinnestMetal = 0.2e-6;
@@ -210,6 +225,32 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         b.Dim(heights.Below, DimensionSide.Left, lower, y);
         b.MetalDims(far + outer, y);
         if (roof is { } plane) b.Dim(heights.Above, DimensionSide.Right, top, plane);
+
+        // A strip midway between its planes has one height for both, and rises by half of what that grows
+        bool midway = heights.Below == "H below";
+        (string belowKey, string aboveKey, double rise) = midway ? ("H", "H", 2) : (heights.Below, heights.Above, 1.0);
+        // The line, and its mirror image when there is one
+        foreach (int way in far > 0 ? new[] { 1, -1 } : [1])
+            foreach (double c in centres)
+            {
+                double At(double x) => way * (x - far);
+                int side1 = c < 0 ? -1 : 1;
+                if (gapInPair is not null)
+                {
+                    b.Grip(CrossSectionGrip.Edge("W", way * side1, At(c + side1 * w / 2), y, top));
+                    b.Grip(CrossSectionGrip.Edge("S", 2 * way * side1, At(c - side1 * w / 2), y, top));
+                }
+                else foreach (int s1 in new[] { 1, -1 }) b.Grip(CrossSectionGrip.Edge("W", 2 * way * s1, At(s1 * w / 2), y, top));
+                if (gapToGround is { } open)
+                    foreach (int s1 in gapInPair is null ? new[] { 1, -1 } : [side1]) b.Grip(CrossSectionGrip.Edge("G", way * s1, At(s1 * (outer + open)), y, top));
+                b.Metal(gapInPair is not null ? "S" : far > 0 ? "Centres" : null, gapInPair is not null ? 2 * way * side1 : -2 * way, belowKey, rise, At(c), w, y, top, cut ? 0.5 : rise);   // the opened plane is as thick as the line
+            }
+        if (cut)
+            foreach (int way in far > 0 ? new[] { 1, -1 } : [1])
+                foreach (int s1 in new[] { 1, -1 }) b.Grip(CrossSectionGrip.Edge("Cutout", 2 * way * s1, way * (s1 * d.Cutout / 2 - far), lower - b.T, lower));
+        b.Grip(CrossSectionGrip.Level(belowKey, rise, y));
+        if (lower > 0) b.Grip(CrossSectionGrip.Level("LowerH", 1, lower));
+        if (roof is { } lidY) b.Grip(CrossSectionGrip.Level(aboveKey, 1, lidY));
         return b.Done(ground && !(cut && (lower == 0 || !d.LowerPlane)), roof);
     }
 
@@ -245,6 +286,16 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         b.Dim("Hs", DimensionSide.Left, low + t, high);
         b.MetalDims(far + Math.Abs(offset) / 2 + w / 2, high);
         if (roof is { } plane) b.Dim("Ha", DimensionSide.Right, top, plane);
+
+        foreach (int way in far > 0 ? new[] { 1, -1 } : [1])
+            foreach (bool upper in new[] { true, false })
+            {
+                double centre = way * ((upper ? offset : -offset) / 2 - far), foot = upper ? high : low;
+                foreach (int s1 in new[] { 1, -1 }) b.Grip(CrossSectionGrip.Edge("W", 2 * s1, centre + s1 * w / 2, foot, foot + (upper ? b.T : t)));
+                b.Metal("O", (upper ? 2 : -2) * way, upper ? "Hs" : "Hb", 1, centre, w, foot, foot + (upper ? b.T : t), upper ? 0.5 : 1);
+            }
+        b.Grip(CrossSectionGrip.Level("Hs", 1, high));
+        if (roof is { } lidY) b.Grip(CrossSectionGrip.Level("Ha", 1, lidY));
         return b.Done(ground: true, roof);
     }
 
@@ -331,17 +382,33 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
 
         public void Dim(string name, DimensionSide side, double from, double to, double at = double.NaN) => _dims.Add(new(name, side, from, to, at));
 
+        private readonly List<CrossSectionGrip> _grips = [];
+
+        public void Grip(CrossSectionGrip grip) => _grips.Add(grip);
+
+        /// <summary>A strip to take hold of, and its upper face, which sets the metal's thickness.</summary>
+        public void Metal(string? across, double acrossGain, string up, double upGain, double x, double w, double foot, double head, double thicknessGain = 1)
+        {
+            Grip(new(CrossSectionGripShape.Body, across, across is null ? 0 : acrossGain, up, upGain, x - w / 2, x + w / 2, foot, head));
+            Grip(CrossSectionGrip.Level("T", thicknessGain, head, x - w / 2, x + w / 2));
+        }
+
         /// <summary>The metal's thickness and the cover's, right of the board.</summary>
         public void MetalDims(double x, double y)
         {
             Dim("T", DimensionSide.Right, y, y + T, x);
             if (_surface == y && d.Cover != LineCover.Air && d.CoverH > 0) Dim("Cover", DimensionSide.Right, y + T, y + T + d.CoverH);
-            if (_shield is { } lid) Dim("Shield", DimensionSide.Right, y, lid);
+            if (_surface == y && d.CoverH > 0 && d.Cover != LineCover.Air) Grip(CrossSectionGrip.Level("CoverH", 1, d.Cover == LineCover.SolderMask ? y + d.CoverH : y + T + d.CoverH));
+            if (_shield is { } lid)
+            {
+                Dim("Shield", DimensionSide.Right, y, lid);
+                Grip(CrossSectionGrip.Level("Shield", 1, lid));
+            }
         }
 
         public LineCrossSection Done(bool ground, double? roof) => new(new CrossSectionProblem([.. _strips.Select(Plated)], [.. _grounds.Select(Plated)], _slabs, _coats,
             ground ? new CrossSectionPlane(0, s.Sigma, T, _rough) : null,
             roof is { } y ? new CrossSectionPlane(y, s.Sigma, T, _rough) : _shield is { } lid ? new CrossSectionPlane(lid, s.Sigma, T) : null, 1e-2), _dims)
-            { HasShield = _shield is not null };
+            { HasShield = _shield is not null, Grips = _grips };
     }
 }

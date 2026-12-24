@@ -5,6 +5,7 @@ doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Create from Image
 lede: Drop a picture of a schematic or a layout and get its circuit as a schematic, or a layout's copper as a layout — what was read drawn over the picture, and every guess one click from being corrected.
 keywords: image, picture, screenshot, plot, digitise, digitize, Touchstone from plot, Smith chart, datasheet plot, minimum phase, PNG, JPEG, paste, trace, bitmap, scale, two points, line impedance, layers, colours, preset, underlay, schematic from image, layout from image, recognise, recognize, schematic picture, datasheet, crossing, junction dot, as drawn, tidy
+names: Digitise Image, Digitize Image
 ---
 
 <nav class="toc">

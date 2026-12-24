@@ -79,6 +79,9 @@ public sealed class DocPage
     /// </summary>
     public string Keywords { get; init; } = "";
 
+    /// <summary>Front-matter <c>names</c>: what else the page is called, comma-separated. A search for one opens the page at its top.</summary>
+    public string Names { get; init; } = "";
+
     /// <summary>The Markdown body, front-matter removed.</summary>
     public required string Body { get; init; }
 
@@ -86,7 +89,7 @@ public sealed class DocPage
     public required string SourcePath { get; init; }
 
     private static readonly string[] KnownKeys =
-        ["title", "kind", "deck", "breadcrumb", "slug", "doc-kind", "lede", "keywords"];
+        ["title", "kind", "deck", "breadcrumb", "slug", "doc-kind", "lede", "keywords", "names"];
 
     /// <summary>Read and parse one <c>.md</c> source page.</summary>
     public static DocPage Load(string path)
@@ -134,6 +137,7 @@ public sealed class DocPage
             DocKind    = Get("doc-kind"),
             Lede       = Get("lede"),
             Keywords   = Get("keywords"),
+            Names      = Get("names"),
             Breadcrumb = Get("breadcrumb").Split('>', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             Body       = body,
             SourcePath = path,

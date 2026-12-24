@@ -207,6 +207,17 @@ public class DocsSearchRankingTests(ITestOutputHelper output)
     // A page that declares the query beats another page's section headed with it: the Simulations
     // chapter's two-line "Optimizer" section only points to this one.
     [InlineData("optimizer",            "reference/optimization.html")]
+    // A tool by the name the menu has for it, in full or only begun.
+    [InlineData("Line Calculator",      "reference/line-calculator.html")]
+    [InlineData("Line Calc",            "reference/line-calculator.html")]
+    [InlineData("filter des",           "reference/filter-designer.html")]
+    [InlineData("LC Filter",            "reference/lc-filter-designer.html")]
+    [InlineData("Model Compos",         "reference/model-composer.html")]
+    [InlineData("rf chain",             "reference/chain-budget.html")]
+    [InlineData("Match Designer",       "reference/match.html")]
+    [InlineData("Digitise Image",       "reference/create-from-image.html")]
+    [InlineData("SDD",                  "reference/sdd.html")]
+    [InlineData("Netlist",              "reference/netlist.html")]
     public void NamingAPageOpensItsTop(string query, string slug)
     {
         AssertTopPage(query, slug);

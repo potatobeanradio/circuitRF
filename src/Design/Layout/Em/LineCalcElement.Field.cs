@@ -49,7 +49,8 @@ public abstract partial class LineCalcElement
     public LineCrossSection Section(LineCalcValues v, LineBoardDetails d) => Guard(() => SectionCore(v, d));
 
     /// <summary>As <see cref="Analyze"/>, from the field.</summary>
-    public LineCalcAnswer AnalyzeField(LineCalcValues v, LineBoardDetails d, CancellationToken ct = default) => Guard(() => FieldOf(v, d, ct));
+    /// <param name="draft">On the mesh for numbers that follow the mouse.</param>
+    public LineCalcAnswer AnalyzeField(LineCalcValues v, LineBoardDetails d, CancellationToken ct = default, bool draft = false) => Guard(() => FieldOf(v, d, ct, draft));
 
     /// <summary>As <see cref="Synthesize"/>, from the field.</summary>
     public IReadOnlyDictionary<string, double> SynthesizeField(LineCalcValues v, LineBoardDetails d, string? adjust, CancellationToken ct = default) => Guard(() =>
@@ -160,12 +161,12 @@ public abstract partial class LineCalcElement
     protected static LineSubstrate Board(LineCalcValues v, double h) =>
         new(h, v.NotNegative("T"), v.Er(), v.NotNegative("TanD"), v.Positive("Sigma"), v.Positive("F"));
 
-    protected LineCalcAnswer FieldOf(LineCalcValues v, LineBoardDetails d, CancellationToken ct)
+    protected LineCalcAnswer FieldOf(LineCalcValues v, LineBoardDetails d, CancellationToken ct, bool draft = false)
     {
         double f = v.Positive("F");
         var section = SectionCore(v, d);
         var problem = section.Problem;
-        var point = CrossSectionBemSolver.Solve(problem, [f], ct: ct).Points[0];
+        var point = CrossSectionBemSolver.Solve(problem, [f], draft ? CrossSectionBemSolver.DraftMeshSettings : null, ct: ct).Points[0];
         List<string> warnings = [];
         // Between two planes in one dielectric the wave is TEM at any frequency
         if (section.Bore is not null) warnings.AddRange(AnalyzeCore(v).Warnings);

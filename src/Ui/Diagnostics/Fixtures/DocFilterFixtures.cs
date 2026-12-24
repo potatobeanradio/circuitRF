@@ -72,17 +72,50 @@ public static class DocFilterFixtures
 
     public static FigureScene LineCalculator()
     {
+        var vm = SynthesizedPair();
+        return new FigureScene(DocPCellDesignerFixtures.WindowContent(new CircuitRF.Ui.Views.LineCalc.LineCalcWindow { DataContext = vm }, vm));
+    }
+
+    /// <summary>The electric and the magnetic field of the pair in <see cref="LineCalculator"/>.</summary>
+    public static FigureScene LineCalculatorFields()
+    {
+        var vm = SynthesizedPair();
+        var both = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 12, Margin = new(8) };
+        foreach (int which in new[] { 1, 2 })
+        {
+            vm.FieldShown = vm.FieldChoices[which];
+            Pump(vm.Settled);
+            var one = new DockPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = vm.FieldShown.ToString(), FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new(12, 0, 0, 4), [DockPanel.DockProperty] = Avalonia.Controls.Dock.Top },
+                    new CircuitRF.Ui.Controls.LineCrossSectionCanvas { Section = vm.Section, Field = vm.FieldMap, FieldInDb = true, FieldArrows = true, FieldBands = 128 },
+                },
+            };
+            Grid.SetColumn(one, which - 1);
+            both.Children.Add(one);
+        }
+        return new FigureScene(both);
+    }
+
+    private static CircuitRF.Ui.LineCalc.LineCalcViewModel SynthesizedPair()
+    {
         var vm = new CircuitRF.Ui.LineCalc.LineCalcViewModel
             { Element = CircuitRF.Design.Layout.Em.LineCalcElements.Of(CircuitRF.Design.Layout.Em.LineCalcPart.CoupledMicrostrip) };
-        // Pumped rather than blocked: Synthesize resumes on the UI thread
-        var synthesis = vm.SynthesizeCommand.ExecuteAsync(null);
+        Pump(vm.SynthesizeCommand.ExecuteAsync(null));
+        return vm;
+    }
+
+    /// <summary>Pumped rather than blocked: the work resumes on the UI thread.</summary>
+    private static void Pump(Task work)
+    {
         var until = DateTime.UtcNow.AddSeconds(60);
-        while (!synthesis.IsCompleted && DateTime.UtcNow < until)
+        while (!work.IsCompleted && DateTime.UtcNow < until)
         {
             Dispatcher.UIThread.RunJobs();
             Thread.Sleep(5);
         }
-        return new FigureScene(DocPCellDesignerFixtures.WindowContent(new CircuitRF.Ui.Views.LineCalc.LineCalcWindow { DataContext = vm }, vm));
     }
 
     public static FigureScene Designer()

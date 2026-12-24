@@ -43991,3 +43991,32 @@ Gate: `OptimizerSettingsTests`, `EmOptimizationTests.EachEmSolve_IsReportedAsItS
 
 Gate: `TransmissionLineCalcTests.AnImportedTechnology_FillsTheBoard_ForTheLineAndTheLayer`, `LineCrossSectionRendererTests.ACoaxsFields_AreRadialAndRound`,
 `LineShieldFinishCrosstalkTests`.
+
+## Line Calculator: the cross-section dragged by the mouse (2026-12-24)
+
+- **The builders of `LineCrossSection` say what can be dragged**, as `CrossSectionGrip`s: a box's key and a gain. The gain is what keeps the metal
+  under the mouse, and `LineDragTests` moves every grip of every line to check it. Two are easy to get wrong: T with an opening in the plane counts
+  twice, since the opened plane is as thick as the line, and a stripline's strip has no height of its own, so it moves H at a gain of 2.
+- **What the drawing shows is held from the first drag until Fit** (`HoldsView`), or the metal runs away from the mouse as the drawing refits. The canvas
+  holds the view in metres, so a resize still works, and the field is solved over the window of the one shown. Fitting with a field on waits for the new
+  field, so the two change together. Another line, a shield put on or taken off, the air, and leaving Edit let go of it too.
+- **A field is drawn a pixel at a time, blended between its points, and solved finer for a large drawing.** One block a point showed as soon as the drawing was
+  made taller. The first finished field is still the quick one; `Sharpen` then solves it again on `FieldGrid`'s points in the background, over the same window,
+  and gives way to any drag or edit.
+- **A held window is for lines on a board only.** A shell dragged wide while the drawing kept its scale had its corners unsolved, so a coaxial line is always
+  solved over its whole shell. A strip dragged past the window is drawn no further than the field.
+- **A pin goes any way in its shell, and Offset is only how far.** The angle is the picture's alone (`LineBoardDetails.PinAngle`): it turns the drawing and
+  the field, and no result reads it.
+- **A solve is never cancelled by the next move.** Each move would cancel the one before and nothing would be shown until the mouse stopped. The one
+  running finishes and is shown, and only the newest line waiting is solved next.
+- **How finely a drag's field is solved is `LineFieldPace`'s to choose**, from how long the pictures before it took: the finest of five that keeps to 40 ms.
+  Every drag starts on the coarsest, for a first picture at once. The results are on `DraftMeshSettings`, an impedance within 0.2 % of the full mesh on
+  the default lines.
+  What a shield does takes several solves and waits for the release.
+
+## Docs search opens a tool's page at its top (2026-12-24)
+
+`docs-search.js` lifted a page to its top only when the query was its whole title or a declared keyword, so a name still being typed ("line calc") landed
+on whichever section repeated it most. A page now answers to its title, to each clause of the title, and to the `names:` of its front matter, for a tool
+whose page is called something else ("Match Designer", "Digitise Image"). A name counts from its first four letters. The page called that comes before the
+pages that list it as a keyword, and those before the names it only begins, so "harmonic" is still harmonic balance.

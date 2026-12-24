@@ -135,7 +135,9 @@ public sealed partial class LineCalcViewModel
 
     partial void OnFieldShownChanged(LineFieldChoice value)
     {
-        if (value is not null) Refresh();
+        if (value is null) return;
+        if ((FieldMap is null) == ShowField) HoldsView = false;   // the two drawings have different margins
+        Refresh();
     }
 
     /// <summary>The air drawn over an open board; empty for the drawing's own.</summary>

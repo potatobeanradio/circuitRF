@@ -54,6 +54,13 @@
             <Setter Property="MinHeight" Value="30"/>
             <Setter Property="Padding"   Value="10,2"/>
         </Style>
+        <Style Selector="ToggleButton.tool, Button.tool">
+            <Setter Property="Width"     Value="28"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="Padding"   Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
         <Style Selector="Button.small">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Padding"  Value="8,4"/>
@@ -81,7 +88,11 @@
     </Window.Resources>
 
     <DockPanel Margin="8">
-    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+    <Button Grid.Column="1" Name="HelpButton" Classes="tool" Click="OnHelp" AutomationProperties.Name="Help" ToolTip.Tip="Open the Line Calculator's user docs">
+        <mi:MaterialIcon Kind="HelpCircleOutline" Width="16" Height="16"/>
+    </Button>
+    <StackPanel Orientation="Horizontal" Spacing="8">
         <Button Name="ImportButton" Classes="small" Click="OnImport" IsEnabled="{Binding CanImport}" ToolTip.ShowOnDisabled="True"
                 ToolTip.Tip="Fills the substrate, the metal and what is over it from a .ctech">
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -96,6 +107,7 @@
         <ComboBox Name="LayerBox" Width="190" ItemsSource="{Binding Layers}" SelectedItem="{Binding Layer}" IsEnabled="{Binding CanChooseLayer}"
                   PlaceholderText="{Binding LayerHint}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="The conductor the line is on"/>
     </StackPanel>
+    </Grid>
     <Grid ColumnDefinitions="350,370,*" ColumnSpacing="8">
 
         <StackPanel Spacing="8">
@@ -235,7 +247,15 @@
             </ScrollViewer>
         </Grid>
 
-        <Grid Grid.Column="2" RowDefinitions="2*,3*" RowSpacing="8">
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="2*" MinHeight="150"/>
+                <RowDefinition Height="8"/>
+                <RowDefinition Height="3*" MinHeight="190"/>
+            </Grid.RowDefinitions>
+            <GridSplitter Grid.Row="1" Name="DrawingSplitter" ResizeDirection="Rows" Background="Transparent" ToolTip.Tip="Drag to resize the drawing"/>
+            <Border Grid.Row="1" Width="32" Height="3" CornerRadius="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                    Background="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"/>
             <Border Classes="pane" Padding="4" Name="DrawingPane">
                 <Border.ContextMenu>
                     <ContextMenu Name="DrawingMenu">
@@ -244,27 +264,39 @@
                     </ContextMenu>
                 </Border.ContextMenu>
                 <Grid RowDefinitions="28,*">
-                    <c:LineCrossSectionCanvas Name="SectionView" Grid.Row="1" Section="{Binding Section}" Field="{Binding FieldMap}" FieldInDb="{Binding FieldInDb}" FieldArrows="{Binding FieldArrows}" IsVisible="{Binding HasSection}"
+                    <c:LineCrossSectionCanvas Name="SectionView" Grid.Row="1" Section="{Binding Section}" Field="{Binding FieldMap}" FieldInDb="{Binding FieldInDb}" FieldArrows="{Binding FieldArrows}" Editor="{Binding Editor}" HoldsView="{Binding HoldsView}" IsVisible="{Binding HasSection}"
                                               UnitName="{Binding ShownUnit.Name}" UnitMetres="{Binding ShownUnit.Scale}"/>
                     <v:LineSectionControl Name="PartView" Grid.Row="1" Part="{Binding Element.Part}" Ink="{DynamicResource SystemControlForegroundBaseHighBrush}"
                                           IsVisible="{Binding !HasSection}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0" IsVisible="{Binding HasSection}">
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasSection}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
                         <ComboBox Name="FieldBox" Width="130" ItemsSource="{Binding FieldChoices}" SelectedItem="{Binding FieldShown}" AutomationProperties.Name="Drawing shows"/>
-                        <CheckBox Name="FieldArrowsBox" Content="Arrows" FontSize="12" MinHeight="24" IsChecked="{Binding FieldArrows}" IsEnabled="{Binding ShowField}"
-                                  ToolTip.Tip="Which way the field points"/>
-                        <CheckBox Name="FieldDbBox" Content="dB" FontSize="12" MinHeight="24" IsChecked="{Binding FieldInDb}" IsEnabled="{Binding ShowField}"
-                                  ToolTip.Tip="Colours the field from 0 to −40 dB, which shows how far it spreads"/>
-                        <Grid ColumnDefinitions="Auto,64,Auto" ColumnSpacing="4" Margin="8,0,0,0" IsEnabled="{Binding HasAir}">
-                            <TextBlock Classes="lbl" Text="{Binding Air.Label}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="2" IsEnabled="{Binding ShowField}">
+                            <ToggleButton Name="FieldArrowsButton" Classes="tool" IsChecked="{Binding FieldArrows}" AutomationProperties.Name="Arrows"
+                                          ToolTip.Tip="Arrows: which way the field points"><mi:MaterialIcon Kind="ArrowTopRight" Width="16" Height="16"/></ToggleButton>
+                            <ToggleButton Name="FieldDbButton" Classes="tool" Content="dB" FontSize="12" IsChecked="{Binding FieldInDb}"
+                                          ToolTip.Tip="Colours the field from 0 to −40 dB, which shows how far it spreads"/>
+                        </StackPanel>
+                        <Grid ColumnDefinitions="Auto,56,Auto" ColumnSpacing="4" Margin="8,0,0,0" IsEnabled="{Binding HasAir}">
+                            <TextBlock Classes="lbl" Text="Air"/>
                             <TextBox Name="AirBox" Grid.Column="1" Classes="num" Text="{Binding Air.Text, UpdateSourceTrigger=LostFocus}" PlaceholderText="auto" AutomationProperties.Name="{Binding Air.Label}"
                                      ToolTip.Tip="How much air is drawn over the line. The solve has air without end."/>
                             <TextBlock Grid.Column="2" Classes="lbl" Text="{Binding Air.Unit.Name}"/>
                         </Grid>
                     </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                        <ToggleButton Name="EditButton" Classes="tool" IsChecked="{Binding Editing}" AutomationProperties.Name="Edit by dragging"
+                                      ToolTip.Tip="Edit: drag the metal, the layers and the planes"><mi:MaterialIcon Kind="PencilOutline" Width="16" Height="16"/></ToggleButton>
+                        <ToggleButton Name="SnapButton" Classes="tool" IsChecked="{Binding Snapping}" IsEnabled="{Binding Editing}" AutomationProperties.Name="Snap"
+                                      ToolTip.Tip="Snap: dragging gives round numbers"><mi:MaterialIcon Kind="Magnet" Width="16" Height="16"/></ToggleButton>
+                        <Button Name="FitButton" Classes="tool" Command="{Binding FitCommand}" IsEnabled="{Binding HoldsView}" AutomationProperties.Name="Fit"
+                                ToolTip.Tip="Fit: scales the drawing to the line"><mi:MaterialIcon Kind="FitToPageOutline" Width="16" Height="16"/></Button>
+                    </StackPanel>
+                    </Grid>
                 </Grid>
             </Border>
 
-            <Border Grid.Row="1" Classes="pane" Padding="4">
+            <Border Grid.Row="2" Classes="pane" Padding="4">
                 <TabControl Name="Tabs" SelectedIndex="{Binding Tab}" Padding="0">
                     <TabItem Header="Results">
                         <Grid RowDefinitions="Auto,*" Margin="6,4">
@@ -310,6 +342,7 @@
                         </Grid>
                     </TabItem>
                     <TabItem Header="Tolerance" IsEnabled="{Binding HasSection}">
+                        <ScrollViewer>
                         <StackPanel Margin="6,4" Spacing="6">
                             <StackPanel Orientation="Horizontal">
                                 <ContentControl Content="{Binding HeightTolerance}" ContentTemplate="{StaticResource Short}"/>
@@ -335,6 +368,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
+                        </ScrollViewer>
                     </TabItem>
                 </TabControl>
             </Border>

@@ -74,7 +74,7 @@ public static class DocAnchors
     public static readonly IReadOnlyList<string> WholePages =
         ["index.html", "reference/components.html", "reference/nonlinear-capacitor.html",
          "reference/em-setup.html", "reference/harmonicarf.html", "reference/wbond.html",
-         "reference/match.html", "reference/settings.html", "reference/smith-chart.html",
+         "reference/match.html", "reference/line-calculator.html", "reference/settings.html", "reference/smith-chart.html",
          "reference/tuning.html", "reference/optimization.html", "reference/signal-designer.html",
          ViewModels.VarEditorViewModel.MeasHelpPage, ViewModels.VarEditorViewModel.VarHelpPage,
          Layout.MaterialsTableViewModel.HelpPage, Views.Dialogs.PdkImportPromptDialog.HelpPage];

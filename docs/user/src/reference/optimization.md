@@ -5,6 +5,7 @@ doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Optimization
 lede: State what the design must do, say which values may move, and let circuitRF find values that do it.
 keywords: optimization, optimizer, optimize, goal, goals, cost, least squares, minimax, Levenberg-Marquardt, gradient, simplex, differential evolution, genetic, CMA-ES, particle swarm, Bayesian, pattern search, railed, widen, snap, polish, preferred values, sensitivity, stability, mu, opt, multi-objective, Pareto front, NSGA-II, trade-off, nsga2
+names: Optimizer
 ---
 
 <nav class="toc">

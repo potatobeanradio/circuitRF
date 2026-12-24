@@ -63,6 +63,7 @@ public sealed partial class LineCalcViewModel
     partial void OnShieldChanged(bool value)
     {
         if (value && ShieldBox.Value is null or 0) ShieldBox.Value = 2e-3;
+        HoldsView = false;   // there is more to show, or less
         UseDetails();
         Refresh();
     }
@@ -197,7 +198,7 @@ public sealed partial class LineCalcViewModel
         (HeightTolerance, ErTolerance) = (Fraction("dH", "Heights ±", 0.1), Fraction("dEr", "εr ±", 0.05));
         WidthTolerance = new(new LineCalcBox("dW", "Width ±", LineCalcQuantity.Length, 20e-6), 20e-6, _openLengthsIn, _ => StudyAgain(), _ => { });
         Centres = new(new LineCalcBox("Centres", "Centre to centre", LineCalcQuantity.Length, 0), 0, _openLengthsIn, _ => Refresh(), _ => { }) { Value = null };
-        Air = new(new LineCalcBox("Air", "Air above", LineCalcQuantity.Length, 0), 0, _openLengthsIn, _ => Refresh(), _ => { }) { Value = null };
+        Air = new(new LineCalcBox("Air", "Air above", LineCalcQuantity.Length, 0), 0, _openLengthsIn, _ => { HoldsView = false; Refresh(); }, _ => { }) { Value = null };
         PlotContainer = PlotHost.AddPlot(PlotType.Rect, FreqUnit.GHz, left: 0, top: 0, width: 560, height: 280);
     }
 
@@ -372,6 +373,7 @@ public sealed partial class LineCalcViewModel
         _asked++;
         _next = null;
         _running?.Cancel();
+        _sharpening?.Cancel();
         _studying?.Cancel();
     }
 

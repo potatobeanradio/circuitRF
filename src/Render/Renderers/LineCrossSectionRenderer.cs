@@ -13,6 +13,8 @@ namespace CircuitRF.Render;
 /// <param name="FieldBands">Draws the field as this many bands of colour, as shapes, for a vector picture; null for pixels.</param>
 /// <param name="FieldInDb">Colours the field by its level in dB below the scale's top, down to −40 dB, in place of by its size.</param>
 /// <param name="FieldArrows">Draws the field's direction over its colours.</param>
+/// <param name="Frame">Where the metres go, held while something is dragged; null to fit the line in the bounds.</param>
+/// <param name="Edit">What can be dragged, drawn over the rest; null for none.</param>
 public sealed record LineCrossSectionRenderOptions(
     bool IsDark = false,
     string UnitName = "mm",
@@ -20,14 +22,16 @@ public sealed record LineCrossSectionRenderOptions(
     CrossSectionFieldMap? Field = null,
     int? FieldBands = null,
     bool FieldInDb = false,
-    bool FieldArrows = false);
+    bool FieldArrows = false,
+    LineDrawingFrame? Frame = null,
+    LineDrawingEdit? Edit = null);
 
 /// <summary>
 /// Framework-free Skia renderer for 2D PCB transmission-line cross sections. Lives below the UI
 /// firewall in <c>CircuitRF.Render</c> so both the desktop Avalonia canvas and headless CLI/test
 /// exports draw the exact same diagram.
 /// </summary>
-public static class LineCrossSectionRenderer
+public static partial class LineCrossSectionRenderer
 {
     private const float PlaneThickPx = 14f;
 
@@ -43,41 +47,10 @@ public static class LineCrossSectionRenderer
 
         canvas.Save();
         canvas.ClipRect(bounds);
-        ComputeWorldBounds(section, out double xMin, out double xMax, out double yMin, out double yMax);
-
-        // Margins hold the dimension lanes. They stay small enough that a short pane still
-        // leaves the board tall enough to read, including the εr label inside each dielectric.
-        bool dims = opt.Field is null;
-        float padLeft = dims ? 100f : 12f;
-        float padRight = dims ? 124f : 64f;
-        float padTop = dims ? 44f : problem.TopGround is null ? 14f : 16f + PlaneThickPx;   // a plane is drawn above its face
-        float padBottom = dims ? 62f : 30f;
-        FitPadding(bounds, ref padLeft, ref padRight, ref padTop, ref padBottom);
-        var plot = new SKRect(
-            bounds.Left + padLeft,
-            bounds.Top + padTop,
-            Math.Max(bounds.Left + padLeft + 20f, bounds.Right - padRight),
-            Math.Max(bounds.Top + padTop + 20f, bounds.Bottom - padBottom));
-
-        double wWorld = Math.Max(xMax - xMin, 1e-6);
-        double hWorld = Math.Max(yMax - yMin, 1e-6);
-
-        // Use uniform aspect when close, or mildly clamped anisotropic scaling so thin substrates
-        // and wide traces remain clearly legible without distortion.
-        double sx = plot.Width / wWorld;
-        double sy = plot.Height / hWorld;
-        double ratio = sy / sx;
-        if (ratio > 2.6) sy = sx * 2.6;
-        else if (ratio < 0.65) sx = sy / 0.65;
-        if (section.Bore is not null) sx = sy = Math.Min(plot.Width / wWorld, plot.Height / hWorld);   // a circle stays one
-
-        double cxW = 0.5 * (xMin + xMax);
-        double cyW = 0.5 * (yMin + yMax);
-        float cxS = plot.MidX;
-        float cyS = plot.MidY;
-
-        float ToX(double x) => (float)(cxS + (x - cxW) * sx);
-        float ToY(double y) => (float)(cyS - (y - cyW) * sy);
+        var frame = opt.Frame ?? FrameOf(bounds, section, opt.Field is not null);
+        var plot = frame.Plot;
+        float ToX(double x) => frame.X(x);
+        float ToY(double y) => frame.Y(y);
 
         float slabLeft = plot.Left;
         float slabRight = plot.Right;
@@ -92,6 +65,7 @@ public static class LineCrossSectionRenderer
         if (section.Bore is { } bore)
         {
             DrawCoaxial(canvas, bounds, section, bore, opt, ToX, ToY, plot, pal);
+            if (opt.Edit is { } held) DrawGrips(canvas, frame, held);
             canvas.Restore();
             return;
         }
@@ -130,12 +104,14 @@ public static class LineCrossSectionRenderer
             DrawConductorPolygon(canvas, gc.Finish?.Core ?? gc.Outline, ToX, ToY, pal.CoplanarGroundFill, pal.CopperStroke, "GND", pal.OnMetalInk, clipLeft: slabLeft, clipRight: slabRight);
 
         // 5. Signal conductors (trapezoidal copper traces).
+        // With a field, no further than it: a strip may have been dragged past the edge
+        float? cutLeft = opt.Field is null ? null : slabLeft, cutRight = opt.Field is null ? null : slabRight;
         for (int i = 0; i < problem.SignalConductors.Count; i++)
         {
             var sc = problem.SignalConductors[i];
             string lbl = problem.SignalConductors.Count == 1 ? "" : (i + 1).ToString(CultureInfo.InvariantCulture);
-            if (sc.Finish is not null) DrawConductorPolygon(canvas, sc.Outline, ToX, ToY, pal.FinishFill, pal.FinishFill, "", pal.OnMetalInk);
-            DrawConductorPolygon(canvas, sc.Finish?.Core ?? sc.Outline, ToX, ToY, pal.CopperFill, pal.CopperStroke, lbl, pal.OnMetalInk);
+            if (sc.Finish is not null) DrawConductorPolygon(canvas, sc.Outline, ToX, ToY, pal.FinishFill, pal.FinishFill, "", pal.OnMetalInk, cutLeft, cutRight);
+            DrawConductorPolygon(canvas, sc.Finish?.Core ?? sc.Outline, ToX, ToY, pal.CopperFill, pal.CopperStroke, lbl, pal.OnMetalInk, cutLeft, cutRight);
         }
 
         // 6. The dimensions, or the field's scale in the margin reserved for it.
@@ -144,7 +120,56 @@ public static class LineCrossSectionRenderer
         else
             DrawDimensions(canvas, bounds, section, slabLeft, slabRight, ToX, ToY, opt, pal);
 
+        if (opt.Edit is { } edit) DrawGrips(canvas, frame, edit);
         canvas.Restore();
+    }
+
+    /// <summary>What of the line a drawing that fits it shows, in metres.</summary>
+    public static LineDrawingView ViewOf(LineCrossSection section)
+    {
+        ComputeWorldBounds(section, out double xMin, out double xMax, out double yMin, out double yMax);
+        return new(xMin, xMax, yMin, yMax);
+    }
+
+    /// <summary>Where <see cref="Draw"/> puts <paramref name="section"/> in <paramref name="bounds"/>.</summary>
+    /// <param name="view">What to show; null for all of the line.</param>
+    public static LineDrawingFrame FrameOf(SKRect bounds, LineCrossSection section, bool forField, LineDrawingView? view = null)
+    {
+        var problem = section.Problem;
+        var (xMin, xMax, yMin, yMax) = view ?? ViewOf(section);
+
+        // Margins hold the dimension lanes. They stay small enough that a short pane still
+        // leaves the board tall enough to read, including the εr label inside each dielectric.
+        bool dims = !forField;
+        float padLeft = dims ? 100f : 12f;
+        float padRight = dims ? 124f : 64f;
+        float padTop = dims ? 44f : problem.TopGround is null ? 14f : 16f + PlaneThickPx;   // a plane is drawn above its face
+        float padBottom = dims ? 62f : 30f;
+        FitPadding(bounds, ref padLeft, ref padRight, ref padTop, ref padBottom);
+        var plot = new SKRect(
+            bounds.Left + padLeft,
+            bounds.Top + padTop,
+            Math.Max(bounds.Left + padLeft + 20f, bounds.Right - padRight),
+            Math.Max(bounds.Top + padTop + 20f, bounds.Bottom - padBottom));
+
+        double wWorld = Math.Max(xMax - xMin, 1e-6);
+        double hWorld = Math.Max(yMax - yMin, 1e-6);
+
+        // Use uniform aspect when close, or mildly clamped anisotropic scaling so thin substrates
+        // and wide traces remain clearly legible without distortion.
+        double sx = plot.Width / wWorld;
+        double sy = plot.Height / hWorld;
+        double ratio = sy / sx;
+        if (ratio > 2.6) sy = sx * 2.6;
+        else if (ratio < 0.65) sx = sy / 0.65;
+        if (section.Bore is not null) sx = sy = Math.Min(plot.Width / wWorld, plot.Height / hWorld);   // a circle stays one
+
+        double cxW = 0.5 * (xMin + xMax);
+        double cyW = 0.5 * (yMin + yMax);
+        float cxS = plot.MidX;
+        float cyS = plot.MidY;
+
+        return new(cxW, cyW, sx, sy, cxS, cyS, plot);
     }
 
     private static void DrawCoaxial(SKCanvas canvas, SKRect bounds, LineCrossSection section, CrossSectionBore bore, LineCrossSectionRenderOptions opt,
@@ -178,7 +203,7 @@ public static class LineCrossSectionRenderer
 
         if (opt.Field is not null)
         {
-            DrawFieldLegend(canvas, cx + outside + 24f, plot.Top + 8f, plot.Height, opt.FieldBands, opt.FieldInDb, opt.Field.Magnetic, pal);
+            DrawFieldLegend(canvas, Math.Min(cx + outside + 24f, bounds.Right - 56f), plot.Top + 8f, plot.Height, opt.FieldBands, opt.FieldInDb, opt.Field.Magnetic, pal);
             return;
         }
         float foot = toY(pin.Outline.Min(pt => pt.Y));
@@ -190,6 +215,15 @@ public static class LineCrossSectionRenderer
                 SKTextAlign.Center, font, ink);
         }
         DrawDimensions(canvas, bounds, section, cx - outside, cx + outside, toX, toY, opt, pal);
+        var (px, py) = (section.PinOffset.X, section.PinOffset.Y);
+        if (Math.Sqrt(px * px + py * py) is > 0 and var off && section.Dimensions.All(d => d.Name != "Offset"))
+        {
+            using var line = new SKPaint { Color = pal.DimLine, Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+            using var font = new SKFont(SkiaFonts.PlexSemiBold, 10f);
+            using var ink = new SKPaint { Color = pal.DimText, IsAntialias = true };
+            canvas.DrawLine(cx, cy, toX(px), toY(py), line);
+            canvas.DrawText($"Offset {Fmt(off, opt)}", cx, Math.Max(cy - outside - 10f, bounds.Top + 12f), SKTextAlign.Center, font, ink);
+        }
     }
 
     // ── Sub-drawers ───────────────────────────────────────────────────────────────────────────
@@ -261,33 +295,45 @@ public static class LineCrossSectionRenderer
     {
         int nx = field.Nx, ny = field.Ny;
         if (nx < 2 || ny < 2) return;
-        double dx = (field.XMax - field.XMin) / (nx - 1);
-        double dy = (field.YMax - field.YMin) / (ny - 1);
+        float left = toX(field.XMin), top = toY(field.YMax), width = toX(field.XMax) - left, height = toY(field.YMin) - top;
+        // Only what shows: a drawing held at its scale may be much larger than the window
+        var shown = SKRect.Intersect(new SKRect(left, top, left + width, top + height), canvas.LocalClipBounds);
+        if (!(width > 0 && height > 0 && shown.Width > 0 && shown.Height > 0)) return;
 
-        // Drawn on every frame, so the colours come from a table and are written as one block of pixels
+        // One pixel for each of the screen's, between the grid's points, so a large drawing is as smooth as a small one. Drawn on every frame, so the
+        // colours come from a table and are written as one block of pixels
         var colours = Enumerable.Range(0, 256).Select(i => SKPMColor.PreMultiply(FieldColor(i / 255.0, pal))).ToArray();
         var levels = Levels(field, inDb);
-        // Four pixels a point, one in each cell it is a corner of: at a metal's edge those differ
-        using var bmp = new SKBitmap(2 * nx, 2 * ny, SKImageInfo.PlatformColorType, SKAlphaType.Premul);
-        var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, SKPMColor>(bmp.GetPixelSpan());
-        for (int row = 0; row < 2 * ny; row++)
-        for (int col = 0; col < 2 * nx; col++)
+        float scale = Math.Clamp(Math.Abs(canvas.TotalMatrix.ScaleX), 1f, 4f);
+        int w = Math.Clamp((int)Math.Ceiling(shown.Width * scale), 1, 4096), h = Math.Clamp((int)Math.Ceiling(shown.Height * scale), 1, 4096);
+        var cell = new int[w];
+        var part = new double[w];
+        for (int i = 0; i < w; i++)
         {
-            int c = col / 2, r = row / 2, toCol = col % 2 == 0 ? -1 : 1, toRow = row % 2 == 0 ? -1 : 1;
-            bool inside = c + toCol >= 0 && c + toCol < nx && r + toRow >= 0 && r + toRow < ny;
-            double level = inside ? Corner(field, levels, c, r, toCol, toRow) : levels[r * nx + c];
-            pixels[(2 * ny - 1 - row) * 2 * nx + col] = colours[(int)Math.Round(255 * level)];
+            double at = Math.Clamp((shown.Left + (i + 0.5) / w * shown.Width - left) / width, 0, 1) * (nx - 1);
+            part[i] = at - (cell[i] = Math.Min((int)at, nx - 2));
         }
-
-        var dst = new SKRect(
-            toX(field.XMin - 0.5 * dx), toY(field.YMax + 0.5 * dy),
-            toX(field.XMax + 0.5 * dx), toY(field.YMin - 0.5 * dy));
+        var pixels = new SKPMColor[w * h];
+        Parallel.For(0, h, j =>
+        {
+            double at = (1 - Math.Clamp((shown.Top + (j + 0.5) / h * shown.Height - top) / height, 0, 1)) * (ny - 1);
+            int r = Math.Min((int)at, ny - 2), last = -1;
+            double b = at - r, from = 0, to = 0;
+            for (int i = 0; i < w; i++)
+            {
+                if (cell[i] != last)
+                {
+                    last = cell[i];
+                    from = (1 - b) * Corner(field, levels, last, r, 1, 1) + b * Corner(field, levels, last, r + 1, 1, -1);
+                    to = (1 - b) * Corner(field, levels, last + 1, r, -1, 1) + b * Corner(field, levels, last + 1, r + 1, -1, -1);
+                }
+                pixels[j * w + i] = colours[(int)(255 * (from + part[i] * (to - from)) + 0.5)];
+            }
+        });
+        using var bmp = new SKBitmap(w, h, SKImageInfo.PlatformColorType, SKAlphaType.Premul);
+        pixels.CopyTo(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, SKPMColor>(bmp.GetPixelSpan()));
         using var paint = new SKPaint { IsAntialias = false };
-        // The outer pixels reach half a cell past the picture's edge, where no metal is drawn over them
-        canvas.Save();
-        canvas.ClipRect(new SKRect(toX(field.XMin), toY(field.YMax), toX(field.XMax), toY(field.YMin)));
-        canvas.DrawBitmap(bmp, dst, paint);
-        canvas.Restore();
+        canvas.DrawBitmap(bmp, shown, paint);
     }
 
     /// <summary>
@@ -371,13 +417,30 @@ public static class LineCrossSectionRenderer
     /// <summary>The line is open above.</summary>
     public static bool HasAir(LineCrossSection section) => section.Bore is null && section.Problem.TopGround is null;
 
+    /// <summary>The grid to solve a field on for a drawing of this size: finer on a large one, up to where it would take too long.</summary>
+    public static (int Columns, int Rows) FieldGrid(LineCrossSection section, double width, double height)
+    {
+        const double apart = 1.5;
+        int Points(double length, int least, int most) => (int)Math.Clamp(length / apart, least, most);
+        if (section.Bore is null) return (Points(width, 240, 600), Points(height, 120, 450));
+        int n = Points(Math.Min(width, height), 200, 450);
+        return (n, n);
+    }
+
     /// <summary>The field over what the drawing of <paramref name="section"/> shows.</summary>
     /// <param name="drive">Each strip's voltage; null for a line at 1 V, or a pair in its odd mode.</param>
-    public static CrossSectionFieldMap FieldMap(LineCrossSection section, double freqHz, bool magnetic, IReadOnlyList<double>? drive = null, CancellationToken ct = default)
+    /// <param name="over">The window to solve it over, one shown already; null for the section's own.</param>
+    /// <param name="draft">As fine as this instead of in full, for a picture that follows the mouse.</param>
+    /// <param name="grid">From <see cref="FieldGrid"/>; null for the coarsest finished one.</param>
+    public static CrossSectionFieldMap FieldMap(LineCrossSection section, double freqHz, bool magnetic, IReadOnlyList<double>? drive = null, CancellationToken ct = default,
+        CrossSectionFieldMap? over = null, LineFieldDetail? draft = null, (int Columns, int Rows)? grid = null)
     {
         ComputeWorldBounds(section, out double x0, out double x1, out double y0, out double y1);
-        var (nx, ny) = section.Bore is null ? (240, 120) : (200, 200);
-        return CrossSectionBemSolver.ComputeFieldMap(section.Problem, freqHz, x0, x1, y0, y1, nx, ny, ct: ct, magnetic: magnetic, drive: drive, potential: false);
+        // The window shown is kept across, and grows with a line that has come to reach past its top; a shell is solved to its edge
+        if (over is not null && section.Bore is null) (x0, x1, y0, y1) = (over.XMin, over.XMax, over.YMin, section.Problem.TopGround is null ? Math.Max(over.YMax, y1) : y1);
+        var (nx, ny) = grid ?? FieldGrid(section, 0, 0);
+        if (draft is { } d) (nx, ny) = section.Bore is null ? (2 * d.Rows, d.Rows) : ((int)(1.4 * d.Rows), (int)(1.4 * d.Rows));
+        return CrossSectionBemSolver.ComputeFieldMap(section.Problem, freqHz, x0, x1, y0, y1, nx, ny, draft is { FullMesh: false } ? CrossSectionBemSolver.DraftMeshSettings : null, ct: ct, magnetic: magnetic, drive: drive, potential: false);
     }
 
     public static SKColor Paper(bool dark) => dark ? new SKColor(0x2B, 0x2B, 0x2B) : new SKColor(0xFC, 0xFC, 0xFC);

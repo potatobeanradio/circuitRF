@@ -1202,6 +1202,9 @@ public static class FigureCatalog
             "The Line Calculator on a pair of coupled microstrip lines, after Synthesize for 50 ohm and 10 dB: the "
           + "width, gap and length it found, and what those dimensions give."),
 
+        new("line-calculator-fields", DocFilterFixtures.LineCalculatorFields, 1000, 330, null,
+            "The electric field, left, and the magnetic field, right, of that pair in its odd mode, from 0 to -40 dB."),
+
         // ── The Filter Designer: one filter, designed, placed and laid out ────────
         new("filter-designer", DocFilterFixtures.Designer, 1240, 860,
             WindowFrame.Titled("Filter Designer"),
