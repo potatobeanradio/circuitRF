@@ -189,6 +189,13 @@ public sealed record CrossSectionFieldMap(
     double[] Potential, double[] EMagnitude, double EScale,
     double PotentialMax, double PotentialMin, string Excitation);
 
+/// <summary>One mode of a cross-section at one frequency, from <see cref="CrossSectionBemSolver.ModesAt"/>.</summary>
+/// <param name="Z0">√(L/C), real.</param>
+/// <param name="Zc">√(Z/Y), every loss included.</param>
+/// <param name="GammaPerM">α + jβ.</param>
+/// <param name="ConductorNpPerM">The metal's part of α.</param>
+public readonly record struct LineMode(double Z0, Complex Zc, Complex GammaPerM, double ConductorNpPerM, double Eeff);
+
 public static class CrossSectionBemSolver
 {
     private enum FaceRole { Bottom, Top, Sidewall }
@@ -347,10 +354,6 @@ public static class CrossSectionBemSolver
         var problem = fields.Problem;
         var knotFreqs = fields.KnotFreqs;
         var knotC = fields.KnotC;
-        var lExt = fields.LExt;
-        var rdc = fields.Rdc;
-        var peec = fields.Peec;
-        double minThickness = fields.MinThickness;
 
         int nSig = problem.SignalConductors.Count;
         int nf = freqsHz.Length;
@@ -372,8 +375,6 @@ public static class CrossSectionBemSolver
         var gArr = new double[nf];
         var cArr = new double[nf];
 
-        double primarySigma = problem.SignalConductors[0].SigmaSm;
-
         for (int i = 0; i < nf; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -387,44 +388,7 @@ public static class CrossSectionBemSolver
             for (int c = 0; c < nSig; c++)
                 gMat[r, c] = -omega * cMat[r, c].Imaginary;
 
-            // High-frequency per-face complex Wheeler impedance (R_w + jω L_int_w).
-            var (rWheeler, lIntWheeler) = EvaluateWheelerImpedance(fields.LossFaces, nSig, omega);
-
-            // Blend low-frequency 2D filamentary PEEC seamlessly into high-frequency per-face Wheeler.
-            Mat<double> rMat;
-            Mat<double> lTotal;
-            double deltaM = primarySigma > 0 && !double.IsPositiveInfinity(primarySigma) && omega > 0
-                ? PlanarSurfaceImpedance.SkinDepthM(primarySigma, omega)
-                : 0.0;
-
-            if (peec is not null && omega > 0 && deltaM > 0)
-            {
-                // Smooth C² Hermite transition in ln(t / δ) across t/δ ∈ [1.2, 6.0].
-                // Below t/δ ≈ 1.2 (δ ≈ t): pure 2D PEEC (exact DC + proximity + internal inductance).
-                // Above t/δ ≈ 6.0 (δ ≪ t): pure per-face Wheeler with roughness (captures surface roughness accurately).
-                double ratio = minThickness / deltaM;
-                double wHf = SmoothStep(Math.Log(1.2), Math.Log(6.0), Math.Log(Math.Max(ratio, 1e-6)));
-
-                if (wHf >= 0.9999)
-                {
-                    rMat = AddDiagonalFloor(rWheeler, rdc);
-                    lTotal = Add(lExt, lIntWheeler);
-                }
-                else
-                {
-                    var (rPeec, lIntPeec) = peec.Evaluate(omega);
-                    // Preserve rough-surface multiplier on the skin component even in the transition band.
-                    var rHf = AddDiagonalFloor(rWheeler, rdc);
-                    rMat = Blend(rPeec, rHf, wHf);
-                    var lIntBlend = Blend(lIntPeec, lIntWheeler, wHf);
-                    lTotal = Add(lExt, lIntBlend);
-                }
-            }
-            else
-            {
-                rMat = AddDiagonalFloor(rWheeler, rdc);
-                lTotal = Add(lExt, lIntWheeler);
-            }
+            var (rMat, lTotal, deltaM) = SeriesAt(fields, omega);
 
             // Build 2N-port S-parameters and modal metrics.
             if (nSig == 1)
@@ -551,6 +515,96 @@ public static class CrossSectionBemSolver
             fields.StaticZ0, fields.StaticZDiff, fields.StaticZOdd, fields.StaticZEven, fields.StaticEeff,
             fields.AsymmetryResidual, fields.BemSegmentCount, fields.BemMatrixFills, fields.Notes);
     }
+
+    /// <summary>[R] and [L] per metre at ω, the metal's internal impedance included, and the skin depth.</summary>
+    private static (Mat<double> R, Mat<double> L, double SkinDepthM) SeriesAt(CrossSectionFields fields, double omega)
+    {
+        var (lExt, rdc, peec, minThickness) = (fields.LExt, fields.Rdc, fields.Peec, fields.MinThickness);
+        int nSig = fields.Problem.SignalConductors.Count;
+        double primarySigma = fields.Problem.SignalConductors[0].SigmaSm;
+
+        // High-frequency per-face complex Wheeler impedance (R_w + jω L_int_w).
+        var (rWheeler, lIntWheeler) = EvaluateWheelerImpedance(fields.LossFaces, nSig, omega);
+
+        // Blend low-frequency 2D filamentary PEEC seamlessly into high-frequency per-face Wheeler.
+        Mat<double> rMat;
+        Mat<double> lTotal;
+        double deltaM = primarySigma > 0 && !double.IsPositiveInfinity(primarySigma) && omega > 0
+            ? PlanarSurfaceImpedance.SkinDepthM(primarySigma, omega)
+            : 0.0;
+
+        if (peec is not null && omega > 0 && deltaM > 0)
+        {
+            // Smooth C² Hermite transition in ln(t / δ) across t/δ ∈ [1.2, 6.0].
+            // Below t/δ ≈ 1.2 (δ ≈ t): pure 2D PEEC (exact DC + proximity + internal inductance).
+            // Above t/δ ≈ 6.0 (δ ≪ t): pure per-face Wheeler with roughness (captures surface roughness accurately).
+            double ratio = minThickness / deltaM;
+            double wHf = SmoothStep(Math.Log(1.2), Math.Log(6.0), Math.Log(Math.Max(ratio, 1e-6)));
+
+            if (wHf >= 0.9999)
+            {
+                rMat = AddDiagonalFloor(rWheeler, rdc);
+                lTotal = Add(lExt, lIntWheeler);
+            }
+            else
+            {
+                var (rPeec, lIntPeec) = peec.Evaluate(omega);
+                // Preserve rough-surface multiplier on the skin component even in the transition band.
+                var rHf = AddDiagonalFloor(rWheeler, rdc);
+                rMat = Blend(rPeec, rHf, wHf);
+                var lIntBlend = Blend(lIntPeec, lIntWheeler, wHf);
+                lTotal = Add(lExt, lIntBlend);
+            }
+        }
+        else
+        {
+            rMat = AddDiagonalFloor(rWheeler, rdc);
+            lTotal = Add(lExt, lIntWheeler);
+        }
+        return (rMat, lTotal, deltaM);
+    }
+
+    /// <summary>
+    /// The modes alone at one frequency, for a caller that forms its own network: a pair's even and odd, or one line's mode
+    /// twice. At 0 Hz the lossless static line. <see cref="Evaluate"/>'s numbers without its S-parameters.
+    /// </summary>
+    public static (LineMode Even, LineMode Odd) ModesAt(CrossSectionFields fields, double freqHz)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        int n = fields.Problem.SignalConductors.Count;
+        bool still = !(freqHz > 0);
+        double omega = 2.0 * Math.PI * freqHz;
+        var c = InterpolateC(fields.KnotFreqs, fields.KnotC, still ? 1e9 : freqHz);
+        var (r, l) = (fields.Rdc, fields.LExt);
+        if (!still) (r, l, _) = SeriesAt(fields, omega);
+        if (n == 1) { var one = Of(l[0, 0], r[0, 0], c[0, 0]); return (one, one); }
+        var inverse = MulticonductorLine.Invert(l);
+        return (Pair(+1), Pair(-1));
+
+        LineMode Pair(int sign)
+        {
+            var (lm, rm, cm) = PairTerms(c, inverse, r, sign);
+            return Of(lm, rm, cm);
+        }
+
+        LineMode Of(double lm, double rm, Complex cm)
+        {
+            double z0 = Math.Sqrt(lm / cm.Real), eeff = lm * cm.Real * EmConstants.C0 * EmConstants.C0;
+            if (still) return new(z0, z0, Complex.Zero, 0, eeff);
+            var series = new Complex(rm, omega * lm);
+            var shunt = Complex.ImaginaryOne * omega * cm;
+            var gamma = MulticonductorLine.PrincipalSqrt(series * shunt);
+            return new(z0, MulticonductorLine.PrincipalSqrt(series / shunt), gamma,
+                MulticonductorLine.PrincipalSqrt(series * new Complex(0, omega * cm.Real)).Real,
+                Math.Pow(EmConstants.C0 * gamma.Imaginary / omega, 2));
+        }
+    }
+
+    /// <summary>One mode's L, R and complex C per metre from a pair's matrices, <paramref name="sign"/> +1 for even and −1 for odd.</summary>
+    private static (double L, double R, Complex C) PairTerms(Mat<Complex> c, Mat<double> inverseL, Mat<double> r, int sign) =>
+        (1.0 / (0.5 * (inverseL[0, 0] + inverseL[1, 1]) + sign * 0.5 * (inverseL[0, 1] + inverseL[1, 0])),
+         0.5 * (r[0, 0] + r[1, 1]) + sign * 0.5 * (r[0, 1] + r[1, 0]),
+         0.5 * (c[0, 0] + c[1, 1]) + sign * 0.5 * (c[0, 1] + c[1, 0]));
 
     /// <summary>
     /// The lossless impedance at one frequency from [C₀] and [C(f)] alone — two factorisations and
@@ -1827,9 +1881,7 @@ public static class CrossSectionBemSolver
         var inverse = MulticonductorLine.Invert(l);
         (Complex Z, Complex Gamma, double R, double L, Complex C, double Conductor, double Dielectric, double Total, double Eeff, double Delay) Mode(int sign)
         {
-            double lm = 1.0 / (0.5 * (inverse[0, 0] + inverse[1, 1]) + sign * 0.5 * (inverse[0, 1] + inverse[1, 0]));
-            double rm = 0.5 * (r[0, 0] + r[1, 1]) + sign * 0.5 * (r[0, 1] + r[1, 0]);
-            var cm = 0.5 * (c[0, 0] + c[1, 1]) + sign * 0.5 * (c[0, 1] + c[1, 0]);
+            var (lm, rm, cm) = PairTerms(c, inverse, r, sign);
             var series = new Complex(rm, omega * lm);
             var shunt = Complex.ImaginaryOne * omega * cm;
             var gamma = MulticonductorLine.PrincipalSqrt(series * shunt);

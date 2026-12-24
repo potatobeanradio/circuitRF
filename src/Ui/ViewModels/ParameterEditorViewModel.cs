@@ -136,6 +136,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowNoiseRow));
         OnPropertyChanged(nameof(ShowStepRow));
         OnPropertyChanged(nameof(ShowOpenEndRow));
+        OnPropertyChanged(nameof(ShowFieldSolveRow));
     }
 
     // ── Noise switch (brief NZ-1) ─────────────────────────────────────────────
@@ -241,6 +242,36 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     partial void OnShowOpenEndLabelChanged(bool oldValue, bool newValue)
         => WriteMicrostripSwitch(ComponentTypeRegistry.OpenEndParameter, PartOpenEnd, ShowOpenEndLabel);
 
+    /// <summary>The Field solver row: a check box on the lines whose cross-section can be solved
+    /// (<see cref="ComponentTypeRegistry.HasFieldSwitch"/>).</summary>
+    public bool ShowFieldSolveRow => IsNotEmptyState && _target is not null && ComponentTypeRegistry.HasFieldSwitch(_target.Symbol);
+
+    /// <summary>Ticked: <c>FieldSolve=yes</c>, and an <c>Etch</c> row to fill in. Unticked, the default: the part's formula, with neither.</summary>
+    [ObservableProperty] private bool _partFieldSolve;
+
+    /// <summary>The row's display box: draw <c>FieldSolve = yes</c> on the symbol.</summary>
+    [ObservableProperty] private bool _showFieldSolveLabel;
+
+    partial void OnPartFieldSolveChanged(bool oldValue, bool newValue) => WriteFieldSolve();
+    partial void OnShowFieldSolveLabelChanged(bool oldValue, bool newValue) => WriteFieldSolve();
+
+    private void WriteFieldSolve()
+    {
+        if (_isRefreshing || _target is null || _schematicVm is null) return;
+        var updated = _target.Parameters.Select(p => p.Clone())
+                             .Where(p => !p.Name.Equals(ComponentTypeRegistry.FieldSolveParameter, StringComparison.OrdinalIgnoreCase)
+                                         && (PartFieldSolve || p.Name != LineFields.EtchParameter)).ToList();
+        if (PartFieldSolve || ShowFieldSolveLabel)
+            updated.Add(new EditableParameter { Name = ComponentTypeRegistry.FieldSolveParameter, Expression = PartFieldSolve ? "yes" : "no", ShowOnSchematic = ShowFieldSolveLabel });
+        if (PartFieldSolve && updated.All(p => p.Name != LineFields.EtchParameter))
+            updated.Add(new EditableParameter
+            {
+                Name = LineFields.EtchParameter, Expression = "0", Dimension = UnitDimension.Length,
+                Unit = updated.FirstOrDefault(p => p.Name == "W")?.Unit is { Length: > 0 } u ? u : "mm",
+            });
+        _schematicVm.Execute(new SetParametersCommand(_schematicVm.EditModel, _target, updated));
+    }
+
     /// <summary>The two boxes as the instance's <c>Step</c> parameter: nothing while ticked and not displayed, so a part
     /// nobody touched carries no key; otherwise <c>Step=yes|no</c> with the display box as its show-on-schematic flag.</summary>
     private void WriteStepParameter() => WriteMicrostripSwitch(ComponentTypeRegistry.StepParameter, PartStep, ShowStepLabel);
@@ -263,11 +294,14 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ShowStepRow));
         OnPropertyChanged(nameof(ShowOpenEndRow));
+        OnPropertyChanged(nameof(ShowFieldSolveRow));
         if (_target is null) return;
         bool was = _isRefreshing;
         _isRefreshing = true;
         (PartStep, ShowStepLabel) = ReadMicrostripSwitch(ComponentTypeRegistry.StepParameter);
         (PartOpenEnd, ShowOpenEndLabel) = ReadMicrostripSwitch(ComponentTypeRegistry.OpenEndParameter);
+        var solve = _target.Parameters.FirstOrDefault(p => p.Name.Equals(ComponentTypeRegistry.FieldSolveParameter, StringComparison.OrdinalIgnoreCase));
+        (PartFieldSolve, ShowFieldSolveLabel) = (LineFieldInjection.IsOn(_target.Symbol, solve?.Expression), solve?.ShowOnSchematic ?? false);
         _isRefreshing = was;
     }
 
@@ -1466,6 +1500,8 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                 // The Step row owns `Step` on the microstrip parts.
                 if (ComponentTypeRegistry.HasStepSwitch(comp.Symbol) &&
                     param.Name.Equals(ComponentTypeRegistry.StepParameter, StringComparison.OrdinalIgnoreCase)) continue;
+                if (ComponentTypeRegistry.HasFieldSwitch(comp.Symbol) &&
+                    param.Name.Equals(ComponentTypeRegistry.FieldSolveParameter, StringComparison.OrdinalIgnoreCase)) continue;
                 if (ComponentTypeRegistry.HasOpenEndSwitch(comp.Symbol) &&
                     param.Name.Equals(ComponentTypeRegistry.OpenEndParameter, StringComparison.OrdinalIgnoreCase)) continue;
                 // …and its symbol picker owns `Symbol` and `Terminals` (brief-vendorlib-7).

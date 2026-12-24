@@ -169,10 +169,10 @@ public static class SpiceElementTable
             "Exact where the model is a fixed lumped network of geometry alone (spice-models.md §15.6); refused otherwise unless "
           + "SpiceFit=yes.",
             Vacask: "inductor, capacitor"),
-        new(["MLIN", "SLIN", "CPWG", "MCURVE", "MTAPER", "MKLOPF"], "TXL", SpiceTranslation.OnRequest, null,
+        new(["MLIN", "SLIN", "CPWG", "CPW", "COAX", "MCURVE", "MTAPER", "MKLOPF"], "TXL", SpiceTranslation.OnRequest, null,
             "Per-unit-length R, L, G, C fitted at SpiceLineFreq with SpiceLines=rlgc; a lossy TLIN too.",
             Vacask: "tline_ideal when the line is lossless; a lossy one is refused unless SpiceFit=yes", VacaskTranslation: SpiceTranslation.OnRequest, VacaskNote: "SpiceLines=rlgc writes ngspice's TXL, which VACASK has no counterpart for."),
-        new(["MCLIN", "CLIN"], "CPL", SpiceTranslation.OnRequest, null,
+        new(["MCLIN", "CLIN", "SCLIN", "CPWGCLIN"], "CPL", SpiceTranslation.OnRequest, null,
             "Per-unit-length matrices fitted at SpiceLineFreq with SpiceLines=rlgc. The dialect's CPL takes diagonal R and G only.",
             Vacask: "refused: VACASK has no coupled line", VacaskTranslation: SpiceTranslation.Refused, VacaskNote: "SpiceLines=rlgc writes ngspice's CPL, which VACASK has no counterpart for."),
         new(["SnP"], "an include of snp2le's model of the file", SpiceTranslation.OnRequest, null,

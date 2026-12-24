@@ -83,6 +83,26 @@ public sealed class MlinZ0EntryTests : IDisposable
     }
 
     [Fact]
+    public void Cpw_HasTheSameField_OnItsOwnModel()
+    {
+        var model = new SchematicEditModel { SchematicDirectory = null };
+        var comp = new EditableComponent { Symbol = SymbolKind.Cpw, InstanceName = "CW1" };
+        foreach (var (name, value) in new[] { ("W", "1"), ("G", "0.3"), ("L", "10") })
+            comp.Parameters.Add(new EditableParameter { Name = name, Expression = value, Unit = "mm" });
+        model.Components.Add(comp);
+        var editor = new ParameterEditorViewModel();
+        editor.SetTargetDirect(new SchematicViewModel(model), comp, showClose: false);
+
+        editor.MlinZ0Text = "50";
+        editor.CommitMlinZ0Command.Execute(null);
+        double w = double.Parse(comp.Parameters[0].Expression, CultureInfo.InvariantCulture) * 1e-3;
+        var line = new UngroundedCoplanarLineModel(w, 0.3e-3, 1e-3, ComponentModelFactory.DefaultSubstrateHMeters,
+            ComponentModelFactory.DefaultSubstrateTMeters, ComponentModelFactory.DefaultSubstrateEpsR, 5.8e7, 0, "t");
+        Assert.Equal(50.0, line.LineAt(0).Z0, 0.01);
+        Assert.Equal("50", editor.MlinZ0Text);
+    }
+
+    [Fact]
     public void Schematic_WidthFromAnExpression_ShowsNoZ0_AndIsNeverOverwritten()
     {
         var (_, comp, editor) = MakeMlin("wline");

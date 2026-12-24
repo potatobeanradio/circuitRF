@@ -451,8 +451,14 @@ public static class MicrostripSubstrateInjection
         // MKlopf's own 50→100 default rather than inventing a second convention).
         double? w50Mm = null, w100Mm = null;
         var (substrate, _, _) = SubstrateResolver.ResolveElectrical(technology, new PCellLayerSelection(null, null));
-        if (kind is SymbolKind.Cpwg or SymbolKind.Slin)
+        if (PlanarLineSubstrateInjection.IsPlanarLineKind(kind))
         {
+            // A coplanar line with no plane is a coplanar line only while its gaps are small beside the board's height.
+            if (kind == SymbolKind.Cpw && SubstrateResolver.ResolveOpenCoplanar(technology, null).Substrate is { } open)
+                foreach (var p in parameters)
+                    if (p.Name == "G" && p.Unit == DefaultParameterUnit
+                        && double.TryParse(p.Expression, NumberStyles.Float, CultureInfo.InvariantCulture, out double wide))
+                        p.Expression = Math.Min(wide, open.HeightMeters * 1000.0 / 2).ToString("R", CultureInfo.InvariantCulture);
             // brief-artsch-1: CPWG and SLIN synthesise their 50 Ω width on their OWN model and binding — a
             // microstrip width would be the wrong line. CPWG's gap is converted and rounded first, so the width
             // is the one that gives 50 Ω with the gap the user will actually see.
@@ -462,10 +468,13 @@ public static class MicrostripSubstrateInjection
                 if (p.Name == "G" && p.Unit == DefaultParameterUnit
                     && double.TryParse(p.Expression, NumberStyles.Float, CultureInfo.InvariantCulture, out double gMm))
                     gM = ConvertToMm(targetUnit, RoundToStep(ConvertMmTo(targetUnit, gMm), step)) / 1000.0;
-            if (kind == SymbolKind.Cpwg && substrate is not null && gM is { } g)
+            if (kind is SymbolKind.Cpwg or SymbolKind.Cpwgclin && substrate is not null && gM is { } g)
                 w50Mm = PlanarLineSynthesis.CpwgWidth(50.0, g, substrate.HeightMeters, substrate.ThicknessMeters,
                                                       substrate.RelativePermittivity, quietLine) * 1000.0;
-            if (kind == SymbolKind.Slin && SubstrateResolver.ResolveStripline(technology, null).Stripline is { } sl)
+            if (kind == SymbolKind.Cpw && gM is { } gap && SubstrateResolver.ResolveOpenCoplanar(technology, null).Substrate is { } board)
+                w50Mm = PlanarLineSynthesis.CpwWidth(50.0, gap, board.HeightMeters, board.ThicknessMeters,
+                                                     board.RelativePermittivity, quietLine) * 1000.0;
+            if (kind is SymbolKind.Slin or SymbolKind.Sclin && SubstrateResolver.ResolveStripline(technology, null).Stripline is { } sl)
                 w50Mm = PlanarLineSynthesis.SlinWidth(50.0, sl.H1Meters, sl.H2Meters, sl.ThicknessMeters,
                                                       sl.RelativePermittivity, quietLine) * 1000.0;
             substrate = null;   // the microstrip synthesis below is not this line's
@@ -492,7 +501,7 @@ public static class MicrostripSubstrateInjection
                 bool narrowEnd = kind == SymbolKind.Mtaper && p.Name == "W2";
                 value = ConvertMmTo(targetUnit, narrowEnd ? w100Mm!.Value : w50Mm.Value);
             }
-            else if ((kind is SymbolKind.MCLine or SymbolKind.MCLineN && p.Name == "S"
+            else if ((kind is SymbolKind.MCLine or SymbolKind.MCLineN or SymbolKind.Sclin or SymbolKind.Cpwgclin && p.Name == "S"
                       || kind == SymbolKind.Mcla && p.Name is "S" or "Wf" or "G") && w50Mm is not null)
             {
                 // The gap starts at the strip's own width (S = W) on THIS technology: a loose, ordinary

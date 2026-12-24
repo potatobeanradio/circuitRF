@@ -70,10 +70,7 @@ public sealed class MicrostripCoupledLineModel : ComponentModel, IReportsWarning
     {
         var m = ModesAt(freqHz);
         var (ge, go) = Gamma(freqHz, m);
-        var (ed, eo) = CLineModel.Modal(m.Ze, ge * lengthM);
-        var (od, oo) = CLineModel.Modal(m.Zo, go * lengthM);
-        Complex sd = (ed + od) / 2.0, so = (eo + oo) / 2.0, md = (ed - od) / 2.0, mo = (eo - oo) / 2.0;
-        return (new[,] { { sd, md }, { md, sd } }, new[,] { { so, mo }, { mo, so } });
+        return CLineModel.ModalBlocks(m.Ze, ge * lengthM, m.Zo, go * lengthM);
     }
 
     /// <summary>The coded refusal for a geometry no coupled pair can have; null when it is valid.</summary>

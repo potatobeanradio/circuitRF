@@ -1,4 +1,5 @@
 using CircuitRF.Core.Design;
+using CircuitRF.Core.Devices;
 using CircuitRF.Core.Netlist;
 using CircuitRF.Design.Layout;
 
@@ -156,6 +157,9 @@ public static class CnlTechnologyBinding
             resolved = MicrostripSubstrateInjection.BuildOverrides(
                 tech, out var warning, Text("SignalLayer"), Text("GroundReference"));
             if (warning is not null) messages.Add(warning);
+            if (resolved.Count > 0 && LineFieldInjection.IsOn(kind, Text(LineFields.Parameter)))
+                resolved = [.. resolved, .. LineFieldInjection.Build(tech, kind, Text("SignalLayer"), Text("GroundReference"),
+                    n => stated.Contains(n) || resolved.Any(r => r.Name == n))];
         }
         else
         {
@@ -314,7 +318,7 @@ public static class CnlTechnologyBinding
 
         var tech = context.Technology;
         var binding = PlanarLineSubstrateInjection.Build(tech, kind, Text("SignalLayer"),
-                                                         kind == SymbolKind.Cpwg ? Text("GroundReference") : null);
+                                                         PlanarLineSubstrateInjection.TakesGroundReference(kind) ? Text("GroundReference") : null);
         if (binding.Refusal is { } refused)
             throw new InvalidOperationException($"{label} is refused: {refused}.");
 
@@ -330,6 +334,8 @@ public static class CnlTechnologyBinding
         }
 
         var added = binding.Overrides.Where(r => !stated.Contains(r.Name)).ToList();
+        if (LineFieldInjection.IsOn(kind, Text(LineFields.Parameter)))
+            added.AddRange(LineFieldInjection.Build(tech, kind, Text("SignalLayer"), Text("GroundReference"), stated.Contains));
         kept.AddRange(added);
         foreach (var m in binding.Warnings) context.Tb.ReadWarnings.Add($"{label}: {m}");
         if (added.Count > 0)

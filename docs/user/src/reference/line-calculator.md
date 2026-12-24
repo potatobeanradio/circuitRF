@@ -42,12 +42,13 @@ Results shows two answers side by side, and **Solve with** picks the one Synthes
 
 | | Field solver | Formula |
 |---|---|---|
-| What it is | A solve of the cross-section you see drawn | The component's own model, which a schematic simulates |
+| What it is | A solve of the cross-section you see drawn | The component's own model |
+| In a schematic | The component with **Field solver** ticked | The component as it opens |
 | Solder mask, second layer, etch | Included | Left out |
 | Dispersion of a microstrip | Left out | Included |
 | Speed | A moment; the old numbers are dimmed until it is done | At once, for most lines |
 
-Use the field solver to size copper for a real board. Use the formula to see what the schematic will simulate. On a bare board the
+Use the field solver to size copper for a real board. On a bare board the
 two normally agree within a few percent; a larger difference means the line is outside what the formula was made for, or the
 frequency is high enough on that board for dispersion to matter.
 
@@ -94,9 +95,14 @@ Two buttons place the line in the schematic last used:
 | | Place Component | Place as SnP… |
 |---|---|---|
 | What it places | The component, with these dimensions | An SnP that reads a Touchstone file, saved where you choose |
-| Simulates by | Its formula, on the schematic's own board | The field solver, board details included |
+| Simulates by | What **Solve with** says, on the schematic's own board | The field solver, board details included |
 | Changing a dimension | Tune or edit it in the schematic | Change it here and place it again |
 | Frequencies | Any | From and To on the **Over frequency** tab. Include the harmonics a harmonic balance run needs. |
+
+A component placed from the field solver has **Field solver** ticked and the etch from this window; its solder mask and roughness
+come from the schematic's technology. A curve, a taper, a stacked pair and the other parts without that box place with their formula.
+A component's εr and tan δ hold at 1 GHz, and this window's at its Frequency box: on FR-4 at 2.4 GHz that is about 0.5 % of Z0. See
+[Solving a line with its solder mask and etch](components.html#field-solve).
 
 In a pair, one line runs from port 1 to port 2 and the other from port 3 to port 4.
 
@@ -112,16 +118,15 @@ In a pair, one line runs from port 1 to port 2 and the other from port 3 to port
 |---|---|---|
 | Microstrip (MLIN), stripline (SLIN), stripline off centre | Width and length | Yes |
 | Coplanar (CPW), grounded coplanar (CPWG) | Width or gap, and length | Yes |
-| Coupled lines (MCLIN, MBCLIN, BCLIN) | Width, gap or offset, and length | Yes |
-| Coupled grounded coplanar, coupled stripline side by side | Width, gap, and length | Only the field solver |
+| Coupled lines (MCLIN, SCLIN, CPWGCLIN, MBCLIN, BCLIN) | Width, gap or offset, and length | Yes |
 | Coupled array (MCLA, MCLINN) | One width and one gap for all the strips, and length | |
-| Coaxial | Inner or outer diameter, and length | |
+| Coaxial (COAX) | Inner or outer diameter, and length | |
 | Curved line (MCURVE) | Width, and the radius for the angle turned | |
 | Taper (MTAPER) | Both widths, and length | |
 | Radial stub (MRADIAL) | Outer radius for a reactance at the feed | |
 | Series gap (MGAP) | Gap for a series capacitance | |
 
-Where a component is named, the formula is that component's own model. A line with no component is placed as an SnP.
+The formula is the named component's own model.
 
 ## Limits {#limits}
 

@@ -172,6 +172,10 @@ roughness; dielectric loss tanδ only, α_d = π·f·√εr·tanδ/c.
 - **Placement defaults:** a placed CPWG or SLIN has its W synthesised for 50 Ω on its own model and
   binding (`PlanarLineSynthesis`), CPWG's gap rounded in the technology's unit first.
 
+- **CPWGCLIN** and **SCLIN** bind as CPWG and SLIN. **CPW** takes every dielectric below its layer (above, for the bottom
+  conductor) as its board, and says so when a ground-designated conductor is among them: the stackup lists the conductors a board
+  has, not where this line's copper is cleared. Its placed gap is held to half the board's height.
+
 ## 5. Where it shows
 
 - **Line Calculator** (`LineCalculator`, `circuitrf impedance --tech`): the model column is MLIN, **CPWG**
@@ -187,6 +191,36 @@ roughness; dielectric loss tanδ only, α_d = π·f·√εr·tanδ/c.
 ## 6. Not modelled
 
 Finite coplanar ground width (the coplanar grounds are taken as wide); a lid or upper shield over a CPWG;
-coupled CPW or coupled stripline; discontinuities of either family (a CPWG/SLIN bend is centre-line length,
-a junction a plain node — D14); ungrounded CPW (TLIN, D13); PCells for either (D18). No physics reference covers dispersion or loss: a
+a coupled pair with no plane under it; discontinuities of any family (a CPWG/SLIN bend is centre-line length,
+a junction a plain node — D14). No physics reference covers dispersion or loss: a
 quasi-static solve has neither, so those rest on the implementation table and the published forms.
+
+## 7. The other lines: CPW, COAX, SCLIN, CPWGCLIN
+
+| | Model | Checked against |
+|---|---|---|
+| `CPW` | `CoplanarWaveguide`: the conformal map on a finite board, air below; CPWG's dispersion and loss | the calculator's boundary-element solve, 3 % |
+| `COAX` | exact TEM | the closed form |
+| `SCLIN` | `SideCoupledPair`: one vacuum solve of `QuasiStaticSolver2D`, both modes at c/√εr | the exact thin centred pair, 1.5 % |
+| `CPWGCLIN` | `SideCoupledPair`: two solves, side grounds as strips at 0 V | the boundary-element solve, 3 % |
+
+- The side grounds are H + W + S + G wide. Four times that moves Ze and Zo by under 0.1 %.
+- The pairs' impedances are the lossless ones. Metal only a few skin depths thick has internal inductance the boundary-element solve
+  includes and these leave out: on a 3 µm strip at 2.4 GHz that is 2 to 3 % of Zo.
+- Neither pair has dispersion. CPWGCLIN says so once its cross-section passes a tenth of the wavelength; SCLIN is TEM.
+
+## 8. `FieldSolve=yes`
+
+Any line of one strip or a pair side by side (MLIN, CPWG, CPW, SLIN, MCLIN, SCLIN, CPWGCLIN) can be stamped from the boundary-element
+solve instead of its formula: `FieldSolvedLineModel` and `FieldSolvedPairModel` (`src/Core/Devices/FieldSolvedLines.cs`).
+
+- **One cross-section.** `LineFieldSource` (`src/Design`) fills the seam `LineFields.Source` and builds the section with the Line
+  Calculator's own `LineCrossSection.Planar`. `FieldSolvedLineTests` holds each part's S-parameters to the calculator's within 2e-3.
+- **One solve per geometry**, over 1 MHz to 200 GHz, kept for 256 geometries. Against a solve at each frequency Zc agrees to about
+  0.001 Ω, εeff to 1e-4 and loss to 0.7 %.
+- **The stamp uses the complex Zc.** At 1 MHz it is far from real (56 − 19j Ω for a 50 Ω line). `LineAt` and `PairAt` give √(L/C),
+  which envelope and transient step as a delay.
+- **Injected only with the switch**: the coat over the conductor and its roughness (`LineFieldInjection`), for a schematic and a
+  hand-written netlist alike. A netlist without the switch is unchanged.
+- **Not in it**: dispersion of a microstrip; a second dielectric under or over the metal (the resolver averages them); BCLIN and MBCLIN,
+  which are field solves of their own without coat or etch; a transient run of a pair, refused by name as the other lossy pairs are.

@@ -55,7 +55,12 @@ public static class PCellRegistry
             // The recognised board's other two lines (designer report, round 16): a stripline is MLIN's strip on its
             // own layer, and a grounded coplanar line adds its side grounds.
             { CpwgPCell.GeneratorId, CpwgPCell.Generate },
-            { "SLIN",   MlinPCell.Generate   },
+            // MLIN's strip, on the conductor the stripline model takes.
+            { "SLIN",   (p, t, l) => MlinPCell.Generate(p, t, SubstrateResolver.OnStripline(t, l)) },
+            // With no plane under it the line's own copper is the same.
+            { "CPW",    CpwgPCell.Generate   },
+            { CoupledLinePCells.ScLinId,   CoupledLinePCells.GenerateSclin },
+            { CoupledLinePCells.CpwgcLinId, CoupledLinePCells.GenerateCpwgclin },
             { ViaPCell.GeneratorId,       ViaPCell.Generate       },
             { ViaPCell.GroundGeneratorId, ViaPCell.GenerateGround },
             // A test-point pad, through a via or fed from a side (brief-dfr26-7).
@@ -302,6 +307,8 @@ public static class PCellRegistry
             // v2 (GitHub #131): the pins are renumbered, 1 and 2 along -X and +X, 3 down and 4 up, so W1-W4 and L1-L4 name
             // other arms. The copper of a symmetric cross is unchanged; its pins and those of any other are not.
             { "MCROSS", 2 },
+            // v2: with no SignalLayer it is drawn on the conductor between two planes, as its model is, not on the outer copper.
+            { "SLIN", 2 },
             // The bend outline is now built as one hexagon (two end caps + the real outer and inner
             // corners) instead of a union of two overlapping arm rectangles, so an oblique bend stops
             // rendering as two merged stubs. The 90° shape is unchanged, but the oblique ones are not,

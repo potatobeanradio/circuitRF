@@ -1,5 +1,17 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## The layer a stripline is drawn on (2026-12-23)
+
+`SLIN` and `SCLIN` cells take the conductor their model takes, through `SubstrateResolver.OnStripline`: the topmost one with a plane on
+both sides unless `SignalLayer` names another. `SLIN` used MLIN's default, the outer copper, while its model ran on the inner layer. Its
+generator version is 2, so a cell already on disk is drawn again.
+
+## A field-solved line's coat (2026-12-23)
+
+`LineFieldInjection` reads the dielectric over the conductor with `LineBoardDetails.Of`, the Line Calculator's own reading, and only when
+`FieldSolve` is on. The parameters it adds are the model's alone, so `SchematicLayoutPlanner` leaves them out of the cell's hash. A line
+that states any coat value has stated all of it.
+
 ## Importing a whole netlist, and what it draws for a part nobody knows (2026-12-23)
 
 `NetlistImport` is File ▸ Import ▸ Netlist…: it picks the reader by content and draws with what already drew (`NetlistSchematic`,

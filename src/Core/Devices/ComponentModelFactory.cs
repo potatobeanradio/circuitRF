@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.RegularExpressions;
+using CircuitRF.Core.Devices.Coupled;
 using CircuitRF.Core.Devices.External;
 using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Expressions;
@@ -121,6 +122,9 @@ public static class ComponentModelFactory
             ResistivePadTypeName,
             // Grounded coplanar waveguide and stripline (brief-artsch-1), bound to the stackup as MLIN is.
             "CPWG", "SLIN",
+            // Coplanar waveguide with no plane, coaxial line, and the stripline and coplanar pairs side by side.
+            UngroundedCoplanarLineModel.TypeName, CoaxialLineModel.TypeName,
+            SideCoupledLineModel.StriplineTypeName, SideCoupledLineModel.CoplanarTypeName,
             // The two vias (brief-via-component.md): a signal via changing layers, and a via to ground.
             "VIA", "VIAGND",
             // A round test-point pad off a line, through a via or fed from a side (brief-dfr26-7).
@@ -270,12 +274,22 @@ public static class ComponentModelFactory
             return CreateTLineModel(parameters);
         if (typeName.Equals("CLIN", StringComparison.OrdinalIgnoreCase))
             return CreateCLineModel(parameters);
+        if (LineFields.Applies(typeName) && BooleanParameter.Parse(parameters, LineFields.Parameter, whenAbsent: false))
+            return CreateFieldSolvedLine(typeName.ToUpperInvariant(), parameters, ambientC);
         if (typeName.Equals("MLIN", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripLineModel(parameters, ambientC);
         if (typeName.Equals("CPWG", StringComparison.OrdinalIgnoreCase))
             return CreateCoplanarLineModel(parameters);
         if (typeName.Equals("SLIN", StringComparison.OrdinalIgnoreCase))
             return CreateStriplineModel(parameters);
+        if (typeName.Equals(UngroundedCoplanarLineModel.TypeName, StringComparison.OrdinalIgnoreCase))
+            return CreateUngroundedCoplanarLineModel(parameters);
+        if (typeName.Equals(CoaxialLineModel.TypeName, StringComparison.OrdinalIgnoreCase))
+            return CreateCoaxialLineModel(parameters);
+        if (typeName.Equals(SideCoupledLineModel.StriplineTypeName, StringComparison.OrdinalIgnoreCase))
+            return CreateSideCoupledLineModel(parameters, SideCoupledLineModel.StriplineTypeName);
+        if (typeName.Equals(SideCoupledLineModel.CoplanarTypeName, StringComparison.OrdinalIgnoreCase))
+            return CreateSideCoupledLineModel(parameters, SideCoupledLineModel.CoplanarTypeName);
         if (typeName.Equals("MCLIN", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripCoupledLineModel(parameters, ambientC);
         if (typeName.Equals(MicrostripMultiLineModel.TypeName, StringComparison.OrdinalIgnoreCase))
@@ -2736,6 +2750,72 @@ public static class ComponentModelFactory
             MicrostripInstanceName(parameters, "SLIN"), GetReal(parameters, "Roughness", 0.0));
         return Of(PlanarLineLength(parameters, Of));
     }
+
+    // A line or a pair with FieldSolve=yes: the parameters and fallbacks its formula model takes, and what only a field solve
+    // can use. The formula model is built too, so its refusals and its trace stay the part's.
+    private static ComponentModel CreateFieldSolvedLine(string typeName, IReadOnlyDictionary<string, Value> parameters, double ambientC)
+    {
+        double Real(string name, double fallback) => GetReal(parameters, name, fallback);
+        bool pair = typeName is "MCLIN" or SideCoupledLineModel.StriplineTypeName or SideCoupledLineModel.CoplanarTypeName;
+        bool planes = typeName is "SLIN" or SideCoupledLineModel.StriplineTypeName;
+        bool coplanar = typeName is "CPWG" or UngroundedCoplanarLineModel.TypeName or SideCoupledLineModel.CoplanarTypeName;
+        double half = DefaultSubstrateHMeters / 2;
+        var g = new LineFieldGeometry(
+            Real("W", pair ? DefaultCoupledWidthMeters : 0), pair ? Real("S", DefaultCoupledGapMeters) : null, coplanar ? Real("G", 0) : null,
+            planes ? Real("H2", half) : Real("H", DefaultSubstrateHMeters), planes ? Real("H1", half) : null,
+            typeName != UngroundedCoplanarLineModel.TypeName,
+            Real("T", DefaultSubstrateTMeters), Real("Er", DefaultSubstrateEpsR), Real("TanD", DefaultSubstrateTanD),
+            Real("Sigma", DefaultSubstrateSigmaSPerM), Real("Roughness", 0),
+            Real("MaskH", 0), Real("MaskEr", 3.4), Real("MaskTanD", 0.02), Real("CoverH", 0), Real("CoverEr", 3.4), Real("CoverTanD", 0.02),
+            Real(LineFields.EtchParameter, 0));
+        string name = MicrostripInstanceName(parameters, typeName);
+        if (pair)
+            return new FieldSolvedPairModel(typeName, g, Real("L", 10e-3), name,
+                typeName == "MCLIN" ? CreateMicrostripCoupledLineModel(parameters, ambientC).Coupled : null);
+        double l = PlanarLineLength(parameters, len => new FieldSolvedLineModel(typeName, g, len, name));
+        return new FieldSolvedLineModel(typeName, g, l, name, TraceThermalOf(parameters, ambientC) is { } heat && typeName == "MLIN"
+            ? new TraceLine(g.H, g.T, g.EpsR, g.SigmaSPerM, g.TanD, g.RoughnessMeters, [new TraceSection(g.W, l)], heat) : null);
+    }
+
+    // CPW: CPWG without its plane, and as CPWG the gap has no fallback.
+    private static UngroundedCoplanarLineModel CreateUngroundedCoplanarLineModel(IReadOnlyDictionary<string, Value> parameters)
+    {
+        UngroundedCoplanarLineModel Of(double l) => new(
+            GetReal(parameters, "W", 0.0), GetReal(parameters, "G", 0.0), l,
+            GetReal(parameters, "H", DefaultSubstrateHMeters), GetReal(parameters, "T", DefaultSubstrateTMeters),
+            GetReal(parameters, "Er", DefaultSubstrateEpsR), GetReal(parameters, "Sigma", DefaultSubstrateSigmaSPerM),
+            GetReal(parameters, "TanD", DefaultSubstrateTanD), MicrostripInstanceName(parameters, UngroundedCoplanarLineModel.TypeName),
+            GetReal(parameters, "Roughness", 0.0));
+        return Of(PlanarLineLength(parameters, Of));
+    }
+
+    private static CoaxialLineModel CreateCoaxialLineModel(IReadOnlyDictionary<string, Value> parameters)
+    {
+        CoaxialLineModel Of(double l) => new(
+            GetReal(parameters, "Di", CoaxialLineModel.DefaultInnerMeters), GetReal(parameters, "Do", CoaxialLineModel.DefaultOuterMeters), l,
+            GetReal(parameters, "Er", CoaxialLineModel.DefaultEpsR), GetReal(parameters, "Sigma", DefaultSubstrateSigmaSPerM),
+            GetReal(parameters, "TanD", CoaxialLineModel.DefaultTanD), MicrostripInstanceName(parameters, CoaxialLineModel.TypeName),
+            GetReal(parameters, "Roughness", 0.0));
+        return Of(PlanarLineLength(parameters, Of));
+    }
+
+    // SCLIN and CPWGCLIN: SLIN's planes or CPWG's plane and gap, and the gap S between the strips.
+    private static SideCoupledLineModel CreateSideCoupledLineModel(IReadOnlyDictionary<string, Value> parameters, string typeName)
+    {
+        bool coplanar = typeName == SideCoupledLineModel.CoplanarTypeName;
+        double Real(string name, double fallback) => GetReal(parameters, name, fallback);
+        double half = DefaultSubstrateHMeters / 2;
+        var geometry = new SideCoupledGeometry(
+            W: Real("W", coplanar ? DefaultCoplanarPairWidthMeters : DefaultStriplinePairWidthMeters), S: Real("S", DefaultCoupledGapMeters),
+            T: Real("T", DefaultSubstrateTMeters), H: coplanar ? Real("H", DefaultSubstrateHMeters) : Real("H2", half),
+            EpsR: Real("Er", DefaultSubstrateEpsR), Above: coplanar ? null : Real("H1", half), G: coplanar ? Real("G", DefaultCoplanarPairGapMeters) : null);
+        return new SideCoupledLineModel(geometry, Real("L", 10e-3), Real("Sigma", DefaultSubstrateSigmaSPerM), Real("TanD", DefaultSubstrateTanD),
+            MicrostripInstanceName(parameters, typeName), Real("Roughness", 0.0));
+    }
+
+    public const double DefaultStriplinePairWidthMeters = 0.65e-3;
+    public const double DefaultCoplanarPairWidthMeters = 1.4e-3;
+    public const double DefaultCoplanarPairGapMeters = 0.3e-3;
 
     // ── The physical coupled pairs: MCLIN (edge-coupled microstrip), BCLIN (broadside stripline) and
     // MBCLIN (broadside microstrip). Lengths SI metres. Port order is CLIN's. A bare .cnl instance falls

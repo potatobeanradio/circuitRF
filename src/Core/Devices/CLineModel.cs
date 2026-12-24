@@ -113,12 +113,11 @@ public sealed class CLineModel : ComponentModel, IDcShortedTerminals, ICoupledPa
     /// coupled-pair contract: A near, A far, B near (beside A near), B far.
     /// </summary>
     public static void StampModalPair(IMnaContext mna, int a1, int a2, int b1, int b2,
-                                      double zEven, Complex gammaLengthEven, double zOdd, Complex gammaLengthOdd)
+                                      Complex zEven, Complex gammaLengthEven, Complex zOdd, Complex gammaLengthOdd)
     {
-        var (ed, eo) = Modal(zEven, gammaLengthEven);
-        var (od, oo) = Modal(zOdd, gammaLengthOdd);
-        Complex sd = (ed + od) / 2.0, so = (eo + oo) / 2.0;     // same line
-        Complex md = (ed - od) / 2.0, mo = (eo - oo) / 2.0;     // across the pair
+        var (self, cross) = ModalBlocks(zEven, gammaLengthEven, zOdd, gammaLengthOdd);
+        Complex sd = self[0, 0], so = cross[0, 0];     // same line
+        Complex md = self[0, 1], mo = cross[0, 1];     // across the pair
         int[] n = [a1, a2, b1, b2];
         // Rows/cols in the order a1, a2, b1, b2: [[sd so md mo] [so sd mo md] [md mo sd so] [mo md so sd]].
         Complex[,] y =
@@ -131,6 +130,15 @@ public sealed class CLineModel : ComponentModel, IDcShortedTerminals, ICoupledPa
         for (int i = 0; i < 4; i++)
             for (int j = 0; j < 4; j++)
                 mna.AddBlockAdmittance(n[i], n[j], y[i, j]);
+    }
+
+    /// <summary>The same pair as two blocks: near pins to near pins (also far to far), and near to far.</summary>
+    internal static (Complex[,] Self, Complex[,] Cross) ModalBlocks(Complex zEven, Complex gammaLengthEven, Complex zOdd, Complex gammaLengthOdd)
+    {
+        var (ed, eo) = Modal(zEven, gammaLengthEven);
+        var (od, oo) = Modal(zOdd, gammaLengthOdd);
+        Complex sd = (ed + od) / 2.0, so = (eo + oo) / 2.0, md = (ed - od) / 2.0, mo = (eo - oo) / 2.0;
+        return (new[,] { { sd, md }, { md, sd } }, new[,] { { so, mo }, { mo, so } });
     }
 
     /// <summary>One mode's 2-port admittance (diagonal, off-diagonal) for a line of impedance

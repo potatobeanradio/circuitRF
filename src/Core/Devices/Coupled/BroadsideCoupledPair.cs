@@ -136,18 +136,23 @@ public static class BroadsideCoupledPair
             c0 = air.C;
         }
 
+        return ModesOf(sol.C, c0, air.SurfaceChargeSquare, homogeneous ? g.EpsR : null);
+    }
+
+    /// <summary>The even and odd modes of the first two strips of a solved cross-section, any others grounded: from C with
+    /// the dielectric, C₀ without it and the vacuum line's ∮σσ dl. <paramref name="homogeneousEr"/> is the dielectric's when
+    /// it fills the whole cross-section, and both modes' εeff then.</summary>
+    internal static BroadsideModes ModesOf(double[,] c1, double[,] c0, double[,] l, double? homogeneousEr)
+    {
         const double c = MicrostripLoss.SpeedOfLight;
-        double avg = (sol.C[0, 0] + sol.C[1, 1]) / 2.0, avg0 = (c0[0, 0] + c0[1, 1]) / 2.0;
-        double ce = avg + sol.C[0, 1], co = avg - sol.C[0, 1];
+        double avg = (c1[0, 0] + c1[1, 1]) / 2.0, avg0 = (c0[0, 0] + c0[1, 1]) / 2.0;
+        double ce = avg + c1[0, 1], co = avg - c1[0, 1];
         double ce0 = avg0 + c0[0, 1], co0 = avg0 - c0[0, 1];
         double ze = 1.0 / (c * Math.Sqrt(ce * ce0)), zo = 1.0 / (c * Math.Sqrt(co * co0));
-        double eeffE = homogeneous ? g.EpsR : ce / ce0, eeffO = homogeneous ? g.EpsR : co / co0;
-
-        var l = air.SurfaceChargeSquare;
         double lossE = (l[0, 0] + l[1, 1] + 2.0 * l[0, 1]) / (4.0 * ce0 * ce0);
         double lossO = (l[0, 0] + l[1, 1] - 2.0 * l[0, 1]) / (4.0 * co0 * co0);
-        double asym = Math.Abs(sol.C[0, 0] - sol.C[1, 1]) / avg;
-        return new BroadsideModes(sol.C, c0, ze, zo, eeffE, eeffO, lossE, lossO, asym);
+        double asym = Math.Abs(c1[0, 0] - c1[1, 1]) / avg;
+        return new BroadsideModes(c1, c0, ze, zo, homogeneousEr ?? ce / ce0, homogeneousEr ?? co / co0, lossE, lossO, asym);
     }
 
     /// <summary>

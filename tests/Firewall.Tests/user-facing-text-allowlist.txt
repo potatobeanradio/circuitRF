@@ -2267,3 +2267,6 @@ src/Core/Devices/CccsModel.cs|{type} '{self.InstancePath}': its control '{path}'
 src/Core/Devices/CccsModel.cs|{type} '{self.InstancePath}': its control '{path}' is not in the circuit. Probe names an IProbe beside it.
 src/Core/Devices/CcvsModel.cs|CCVS '{c.InstancePath}': Resolve() was not called
 src/Core/Devices/CcvsModel.cs|CCVS '{c.InstancePath}': expected 2 nets (out+, out−); got {c.Nodes.Length}.
+
+# A line with FieldSolve=yes in a program that does not load src/Design, which fills the seam: every shipped program loads it.
+src/Core/Devices/FieldSolvedLines.cs|{Parameter}=yes needs circuitRF's field solver, which this program does not include.

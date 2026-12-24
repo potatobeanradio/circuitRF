@@ -796,7 +796,8 @@ public static partial class NetlistSchematic
                 // The palette's own choice of what a placed part shows; a part the palette says
                 // nothing about shows its values only when there are few enough to read.
                 ShowOnSchematic = show && o.Name.Length + expr.Length + (o.Unit?.Length ?? 0) <= LongestShownValue,
-                Dimension       = t.Name is not null ? t.Dimension : UnitDimension.None,
+                Dimension       = t.Name is not null ? t.Dimension
+                                : LineFieldInjection.IsLength(comp.Symbol, o.Name) ? UnitDimension.Length : UnitDimension.None,
             });
         }
 

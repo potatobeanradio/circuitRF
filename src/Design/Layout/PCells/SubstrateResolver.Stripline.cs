@@ -22,6 +22,12 @@ public sealed record ResolvedStripline(
 
 public static partial class SubstrateResolver
 {
+    /// <summary><paramref name="selection"/> on the conductor a stripline's model takes: the topmost one with a plane on both
+    /// sides unless one is named. Unchanged where the technology has none.</summary>
+    public static PCellLayerSelection OnStripline(Technology? technology, PCellLayerSelection selection) =>
+        ResolveStripline(technology, selection.SignalLayerNameOverride).Stripline is { } s
+            ? selection with { SignalLayerNameOverride = s.SignalConductorName } : selection;
+
     /// <summary>A permittivity spread between the planes above this fraction of the weighted mean is
     /// worth saying: the model is homogeneous, so it is answering for a mixture.</summary>
     public const double StriplineEpsrSpreadWarning = 0.10;

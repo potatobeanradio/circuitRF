@@ -4,7 +4,7 @@ namespace CircuitRF.Core.Devices.Planar;
 
 /// <summary>
 /// The coplanar waveguide with NO ground plane below it: a strip between two wide coplanar grounds on a slab of
-/// finite height with air underneath. No component stamps it; Tools ▸ Line Calc is its only caller. CPWG is
+/// finite height with air underneath. The CPW component (<see cref="UngroundedCoplanarLineModel"/>) stamps it. CPWG is
 /// <see cref="GroundedCoplanar"/>, and this follows it term for term: capacitances in units of 2ε₀ per metre, the
 /// same slot walls for the copper's thickness, the same dispersion and the same loss rules.
 ///
@@ -26,7 +26,8 @@ public static class CoplanarWaveguide
     }
 
     /// <summary>The line at <paramref name="freqHz"/>, in the terms CPWG reports.</summary>
-    public static MicrostripLineParameters At(double freqHz, double w, double g, double h, double t, double er, double sigma, double tanD)
+    public static MicrostripLineParameters At(double freqHz, double w, double g, double h, double t, double er, double sigma, double tanD,
+        double roughness = 0)
     {
         var (c, cAir) = Capacitances(w, g, h, t, er);
         double eeffStatic = c / cAir, z0Static = PlanarLineLoss.Eta0 / 2 / Math.Sqrt(c * cAir);
@@ -36,10 +37,12 @@ public static class CoplanarWaveguide
         double z0 = z0Static * Math.Sqrt(eeffStatic / eeff);
         double dn = PlanarLineLoss.RecessionFraction * (t > 0 ? Math.Min(Math.Min(w, g), t) : Math.Min(w, g));
         double dt = t > 0 ? 2 : 0;
-        double conductor = PlanarLineLoss.ConductorLossNpPerM(freqHz, sigma, t, 0, z0,
+        double Conductor(double f, double zz) => PlanarLineLoss.ConductorLossNpPerM(f, sigma, t, roughness, zz,
             d => PlanarLineLoss.Eta0 / 2 / Capacitances(w - 2 * d, g + 2 * d, h, t - dt * d, 1).CAir, dn);
+        double conductor = Conductor(freqHz, z0);
         double dielectric = er > 1 ? MicrostripLoss.DielectricLossNpPerM(freqHz, er, eeff, tanD) : 0;
         double beta = 2 * Math.PI * freqHz / MicrostripLoss.SpeedOfLight * Math.Sqrt(eeff);
-        return new MicrostripLineParameters(z0Static, eeffStatic, z0, eeff, conductor, dielectric, beta);
+        return new MicrostripLineParameters(z0Static, eeffStatic, z0, eeff, conductor, dielectric, beta,
+            CausalLoss.Phase(freqHz, conductor, Conductor(CausalLoss.ConductorFloorHz, z0Static), dielectric));
     }
 }

@@ -37,6 +37,25 @@ public static class PlanarLineSynthesis
         return Math.Exp(0.5 * (lo + hi));
     }
 
+    /// <summary>
+    /// As <see cref="SynthesizeWidth"/> for a Z₀ that costs a field solve: secant steps on ln Z₀ over ln W from a width near
+    /// it, a handful of evaluations. Null when no width within 300 times <paramref name="start"/> gives the target.
+    /// </summary>
+    public static double? WidthFromSolves(Func<double, double> z0Of, double targetZ0, double start)
+    {
+        double x = Math.Log(start), at = x, slope = -0.5, error = Math.Log(z0Of(start) / targetZ0);
+        for (int i = 0; i < 20 && Math.Abs(error) > 1e-6; i++)
+        {
+            double next = Math.Clamp(at - Math.Clamp(error / slope, -1.2, 1.2), x - Math.Log(300), x + Math.Log(300));
+            if (next == at) break;
+            double got = Math.Log(z0Of(Math.Exp(next)) / targetZ0), found = (got - error) / (next - at);
+            // Z₀ falls as the strip widens; a slope that says otherwise is the mesh's step between two near widths
+            if (found < -0.02) slope = found;
+            (at, error) = (next, got);
+        }
+        return Math.Abs(error) < 1e-4 ? Math.Exp(at) : null;
+    }
+
     /// <summary>The CPWG width for a static Z₀, the gap held.</summary>
     public static double CpwgWidth(double targetZ0, double g, double h, double t, double er, MicrostripValidityReporter reporter)
     {
@@ -44,6 +63,10 @@ public static class PlanarLineSynthesis
         return SynthesizeWidth(w => GroundedCoplanar.Static(w, g, h, t, er, quiet).Z0, targetZ0, h,
                                GroundedCoplanar.ModelName, reporter);
     }
+
+    /// <summary>The CPW width for a static Z₀, the gap held.</summary>
+    public static double CpwWidth(double targetZ0, double g, double h, double t, double er, MicrostripValidityReporter reporter)
+        => SynthesizeWidth(w => CoplanarWaveguide.At(0, w, g, h, t, er, 0, 0).Z0, targetZ0, h, "CPW", reporter);
 
     /// <summary>The SLIN width for a Z₀ (TEM, so static is every frequency).</summary>
     public static double SlinWidth(double targetZ0, double h1, double h2, double t, double er, MicrostripValidityReporter reporter)

@@ -1,0 +1,192 @@
+// A line with FieldSolve=yes: it is the line calculator's field solve, it takes the coat over its metal from the technology
+// (a schematic's line and a netlist's alike), and without the switch nothing about a line changes.
+
+using System.Globalization;
+using System.Numerics;
+using CircuitRF.Core.Design;
+using CircuitRF.Core.Devices;
+using CircuitRF.Core.Devices.Planar;
+using CircuitRF.Core.Elaboration;
+using CircuitRF.Core.Netlist;
+using CircuitRF.Design.Layout;
+using CircuitRF.Design.Layout.Em;
+using CircuitRF.Design.Layout.Em.LineSolver;
+using CircuitRF.Design.Layout.PCells;
+using CircuitRF.Design.Schematic;
+using CircuitRF.Design.Workspace;
+using CircuitRF.Engine;
+using CircuitRF.Engine.Transient;
+using CircuitRF.Ui.LineCalc;
+using CircuitRF.Ui.Schematic;
+using CircuitRF.Ui.ViewModels;
+
+namespace CircuitRF.Ui.Tests.Schematic;
+
+public sealed class FieldSolvedLineTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "crf-field-" + Guid.NewGuid().ToString("N")[..12]);
+
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* best effort */ } }
+
+    /// <summary>Every part the switch is on, as the calculator places it, run against the calculator's own S-parameters — with a
+    /// mask and an etch, so nothing a formula could give would pass.</summary>
+    [Theory]
+    [InlineData(LineCalcPart.Microstrip)]
+    [InlineData(LineCalcPart.CoupledMicrostrip)]
+    [InlineData(LineCalcPart.GroundedCoplanar)]
+    [InlineData(LineCalcPart.CoupledGroundedCoplanar)]
+    [InlineData(LineCalcPart.Coplanar)]
+    [InlineData(LineCalcPart.Stripline)]
+    [InlineData(LineCalcPart.CoupledStripline)]
+    public void APlacedPart_HasTheCalculatorsSParameters(LineCalcPart which)
+    {
+        var e = LineCalcElements.Of(which);
+        var vm = new LineCalcViewModel { Element = e };
+        vm.Details.Single(d => d.Key == "Etch").Text = "0.02";
+        vm["F"].Text = "1";   // where a placed part's εr and tan δ hold
+        var part = vm.PartToPlace()!;
+        Assert.Contains(part.Parameters, p => p is { Name: LineFields.Parameter, Expression: "yes" });
+        Assert.Contains(part.Parameters, p => p is { Name: LineFields.EtchParameter, Expression: "0.02", Unit: "mm" });
+
+        bool open = e.Details.HasFlag(LineDetailUse.Cover);
+        string board = string.Join(" ", vm.Board.Where(b => b.Box.Quantity != LineCalcQuantity.Frequency)
+            .Select(b => (b.Key, V: b.Value!.Value))
+            // the calculator's one height between planes, or its two, are the parts' H1 above and H2 below
+            .SelectMany(b => (b.Key, which) switch
+            {
+                ("H", LineCalcPart.Stripline) => [("H1", (b.V - vm["T"].Value!.Value) / 2), ("H2", (b.V - vm["T"].Value!.Value) / 2)],
+                ("Ha", _) => [("H1", b.V)],
+                ("Hb", _) => [("H2", b.V)],
+                _ => new[] { (b.Key, b.V) },
+            })
+            .Select(b => FormattableString.Invariant($"{b.Item1}={b.Item2:R}")));
+        string rows = string.Join(" ", part.Parameters.Where(p => p.Expression.Length > 0).Select(p => $"{p.Name}={p.Expression}{(p.Unit is { Length: > 0 } u ? " " + u.Replace("µ", "u") : "")}"));
+        int ports = part.Symbol is SymbolKind.MCLine or SymbolKind.Sclin or SymbolKind.Cpwgclin ? 4 : 2;
+        var text = $"{ComponentTypeRegistry.EngineReference(part.Symbol)}:X {string.Join(" ", Enumerable.Range(1, ports).Select(i => "n" + i))} {rows} {board}"
+                 + (open ? " MaskH=25e-6 MaskEr=3.4 MaskTanD=0.02\n" : "\n")
+                 + string.Concat(Enumerable.Range(1, ports).Select(i => $"Port:P{i} n{i} 0 Num={i} Z=50 Ohm\n"));
+
+        double[] f = [1e8, 1e9, 2e10];
+        var (lib, tb) = new CnlReader().Read(text);
+        using var nl = new Elaborator(lib).Elaborate(tb);
+        var s = SParameterEngine.Run(nl, f)["S"];
+
+        var v = new LineCalcValues(e.Physical.Concat(e.Substrate).ToDictionary(b => b.Key, b => vm[b.Key].Value ?? b.Default));
+        var details = LineBoardDetails.Bare with { Etch = 20e-6, Cover = open ? LineCover.SolderMask : LineCover.Air };
+        var expected = e.Sweep(v, details, f, 50).SingleEndedSnp;
+        for (int k = 0; k < f.Length; k++)
+            for (int i = 0; i < ports; i++)
+                for (int j = 0; j < ports; j++)
+                    Assert.True(((Complex)s[k, i, j] - expected[k][i, j]).Magnitude < 2e-3,
+                        $"{which} S{i + 1}{j + 1} at {f[k]:G3} Hz: {(Complex)s[k, i, j]} against {expected[k][i, j]}\n{text}");
+    }
+
+    [Fact]
+    public void ALineTakesTheMaskOverIt_FromItsTechnology_OnlyWithTheSwitch()
+    {
+        var tech = PlanarLineInjectionTests.FourLayer();
+        tech.Stackup.Layers.Insert(0, new StackupLayer { Kind = StackupKind.Dielectric, Name = "Mask", ThicknessDbu = 25_000, Epsr = 3.5, TanD = 0.025 });
+        Directory.CreateDirectory(_root);
+        string ws = WorkspaceCreate.Create(_root, "ws", null).WorkspaceDir;
+        TechPersistence.SaveToFile(Path.Combine(ws, "four.ctech"), tech);
+        var cws = WorkspacePersistence.LoadFromFile(Path.Combine(ws, ".cws"));
+        cws.DefaultTechRef = "four.ctech";
+        WorkspacePersistence.SaveToFile(Path.Combine(ws, ".cws"), cws);
+        string cnl = Path.Combine(ws, "line.cnl");
+        File.WriteAllText(cnl, """
+            Port:P1 a 0 Num=1 Z=50 Ohm
+            Port:P2 b 0 Num=2 Z=50 Ohm
+            MLIN:M1 a b W=0.3mm L=5mm
+            MLIN:M2 a b W=0.3mm L=5mm FieldSolve=yes
+            MLIN:M3 a b W=0.3mm L=5mm FieldSolve=yes MaskH=0
+            SLIN:S1 a b W=0.1mm L=5mm FieldSolve=yes
+            """);
+
+        var (lib, tb) = CnlTechnologyBinding.ReadFile(cnl);
+        string? Mask(string name) => tb.Instances.Single(i => i.InstanceName == name).Overrides.FirstOrDefault(o => o.Name == "MaskH")?.Expression;
+        Assert.Null(Mask("M1"));
+        Assert.Equal(25e-6, double.Parse(Mask("M2")!, CultureInfo.InvariantCulture), 9);
+        Assert.Equal("0", Mask("M3"));       // stated: the line's own answer
+        Assert.Null(Mask("S1"));             // the outer mask is not over an inner line
+
+        using var nl = new Elaborator(lib).Elaborate(tb);
+        double Z(string name) => ((IPlanarLineModel)nl.Components.Single(c => c.InstancePath.EndsWith(name)).Model!).LineParameters(1e9).Z0;
+        Assert.InRange(Z("M2") / Z("M3"), 0.90, 0.985);   // a mask lowers it
+
+        // A schematic's extraction gives the same line
+        var model = new SchematicEditModel { SchematicDirectory = ws };
+        foreach (var (name, solve) in new[] { ("M1", false), ("M2", true) })
+        {
+            var c = new EditableComponent { Symbol = SymbolKind.Mlin, InstanceName = name };
+            c.Parameters.Add(new EditableParameter { Name = "W", Expression = "0.3", Unit = "mm" });
+            c.Parameters.Add(new EditableParameter { Name = "L", Expression = "5", Unit = "mm" });
+            if (solve) c.Parameters.Add(new EditableParameter { Name = "FieldSolve", Expression = "yes" });
+            model.Components.Add(c);
+        }
+        var drawn = NetExtractor.Extract(model).TestBench.Instances.ToDictionary(i => i.InstanceName, i => i.Overrides.Select(o => o.Name).ToList());
+        Assert.DoesNotContain(drawn["M1"], n => LineFields.CoatParameters.Contains(n) || n == LineFields.Parameter);
+        Assert.Superset(new HashSet<string> { "FieldSolve", "MaskH", "MaskEr", "MaskTanD" }, drawn["M2"].ToHashSet());
+    }
+
+    [Fact]
+    public void ARunSolvesOneGeometryOnce_AndTransientRefusesAPairByName()
+    {
+        string Line(string name) => $"MLIN:{name} a b W=0.7123mm L=5mm H=0.2mm Er=4.2 FieldSolve=yes\n";
+        var (lib, tb) = new CnlReader().Read("Port:P1 a 0 Num=1 Z=50 Ohm\nPort:P2 b 0 Num=2 Z=50 Ohm\n" + Line("M1") + Line("M2"));
+        using var nl = new Elaborator(lib).Elaborate(tb);
+        int before = LineFieldSource.Solves;
+        SParameterEngine.Run(nl, [1e9, 2e9, 3e9]);
+        Assert.InRange(LineFieldSource.Solves - before, 1, 3);   // other tests may solve beside this one
+
+        var (lib2, tb2) = new CnlReader().Read("V:V1 a 0 Vdc=1\nR:R1 b 0 R=50\nR:R2 c 0 R=50\nR:R3 d 0 R=50\n"
+            + "MCLIN:C1 a b c d W=0.3mm S=0.2mm L=5mm FieldSolve=yes\nanalysis TR1 type=tran Stop=1n Step=0.01n\n");
+        using var nl2 = new Elaborator(lib2).Elaborate(tb2);
+        var run = TransientRunner.Resolve(tb2.Analyses.OfType<TransientAnalysis>().Single(), nl2.ResolvedGlobals);
+        var ex = Assert.Throws<TransientRefusedException>(() => new TransientEngine(nl2).Run(run));
+        Assert.Contains("C1 (MCLIN)", ex.Message);
+    }
+
+    /// <summary>The check box writes the switch and its Etch row, takes both away, and leaves the artwork's parameters alone; the Z0
+    /// row reads and writes through the field solve.</summary>
+    [Fact]
+    public async Task TheEditorsCheckBox_WritesTheSwitch_AndZ0FollowsIt()
+    {
+        var model = new SchematicEditModel { SchematicDirectory = null };
+        var comp = new EditableComponent { Symbol = SymbolKind.Mlin, InstanceName = "TL1" };
+        comp.Parameters.Add(new EditableParameter { Name = "W", Expression = "3", Unit = "mm" });
+        comp.Parameters.Add(new EditableParameter { Name = "L", Expression = "10", Unit = "mm" });
+        model.Components.Add(comp);
+        var vm = new SchematicViewModel(model);
+        var editor = new ParameterEditorViewModel();
+        editor.SetTargetDirect(vm, comp, showClose: false);
+        string formula = editor.MlinZ0Text, eeff = editor.MlinEeffText;
+        Assert.True(editor.ShowFieldSolveRow);
+        Assert.False(editor.PartFieldSolve);
+
+        editor.PartFieldSolve = true;
+        Assert.Equal(["W", "L", "FieldSolve", "Etch"], comp.Parameters.Select(p => p.Name));
+        await editor.FieldImpedance;
+        Assert.InRange(double.Parse(editor.MlinZ0Text, CultureInfo.InvariantCulture) / double.Parse(formula, CultureInfo.InvariantCulture), 0.97, 1.03);
+        Assert.NotEqual(eeff, editor.MlinEeffText);
+
+        editor.MlinZ0Text = "40";
+        editor.CommitMlinZ0Command.Execute(null);
+        await editor.FieldImpedance;
+        Assert.Equal(40, double.Parse(editor.MlinZ0Text, CultureInfo.InvariantCulture), 0.02);
+        Assert.NotEqual("3", comp.Parameters[0].Expression);
+
+        editor.PartFieldSolve = false;
+        Assert.Equal(["W", "L"], comp.Parameters.Select(p => p.Name));
+    }
+
+    /// <summary>A stripline cell with no SignalLayer is on the conductor its model takes, not the outer copper.</summary>
+    [Fact]
+    public void Slin_IsDrawnBetweenThePlanes()
+    {
+        Assert.True(PCellRegistry.TryGet("SLIN", out var draw));
+        var parameters = new Dictionary<string, PCellValue> { ["W"] = 0.1e-3, ["L"] = 1e-3 };
+        LayerKey On(PCellLayerSelection s) => draw(parameters, PlanarLineInjectionTests.FourLayer(), s).Shapes.Select(x => x.Layer).Distinct().Single();
+        Assert.Equal(new LayerKey(3, 0), On(PCellLayerSelection.Default));
+        Assert.Equal(new LayerKey(1, 0), On(new PCellLayerSelection("Top", null)));   // named: what it says
+    }
+}

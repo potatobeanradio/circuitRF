@@ -67,6 +67,23 @@ public sealed class PlanarLineInjectionTests : IDisposable
         Assert.Empty(b.Warnings);
     }
 
+    /// <summary>The whole board is the coplanar line's, and a plane in it is said; the pairs bind as their single lines do.</summary>
+    [Fact]
+    public void Cpw_TakesEveryDielectricBelowIt_AndThePairsBindAsTheirLines()
+    {
+        var b = PlanarLineSubstrateInjection.Build(FourLayer(), SymbolKind.Cpw, null, null);
+        Assert.Equal(600e-6, Value(b, "H"), 12);
+        Assert.Equal((4.2 * 350 + 3.5 * 250) / 600, Value(b, "Er"), 12);
+        Assert.Contains("keep 'Gnd2' clear", Assert.Single(b.Warnings));
+
+        foreach (var (pair, line) in new[] { (SymbolKind.Sclin, SymbolKind.Slin), (SymbolKind.Cpwgclin, SymbolKind.Cpwg) })
+            Assert.Equal(Bound(line), Bound(pair));
+        Assert.NotNull(PlanarLineSubstrateInjection.Build(FourLayer(), SymbolKind.Sclin, "Top", null).Refusal);
+
+        static IEnumerable<(string, string)> Bound(SymbolKind kind) =>
+            PlanarLineSubstrateInjection.Build(FourLayer(), kind, null, null).Overrides.Select(o => (o.Name, o.Expression));
+    }
+
     [Fact]
     public void Slin_OnTheInnerLayer_BindsBothPlanes_AndWarnsOnTheMixedDielectric()
     {

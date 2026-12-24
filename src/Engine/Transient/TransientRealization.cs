@@ -170,7 +170,7 @@ public sealed class TransientRealization : IDisposable
                     ec.ComponentType, ec.InstancePath, te * 1e9, to * 1e9));
                 return;
             }
-            case MicrostripCoupledLineModel or StriplineBroadsideCoupledModel or MicrostripBroadsideCoupledModel:
+            case ICoupledPair or StriplineBroadsideCoupledModel or MicrostripBroadsideCoupledModel:
                 Problems.Add($"{ec.InstancePath} ({ec.ComponentType}): lossy or dispersive coupled lines are not supported in transient; " +
                              "S-parameter, harmonic balance and envelope analyses support them. An ideal coupled pair (CLIN) runs in transient by its even and odd modes.");
                 return;

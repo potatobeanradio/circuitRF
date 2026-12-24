@@ -89,7 +89,7 @@
                 <TextBlock Grid.Row="1" Classes="lbl" Text="Solve with"/>
                 <ComboBox Grid.Row="1" Grid.Column="1" Name="MethodBox" ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}"
                           IsEnabled="{Binding CanChooseMethod}"
-                          ToolTip.Tip="The answer Synthesize and Analyze use. The formula is what the schematic part simulates."/>
+                          ToolTip.Tip="The answer Synthesize and Analyze use, and what a placed part simulates with."/>
                 <TextBlock Grid.Row="2" Classes="lbl" Text="Length units"/>
                 <ComboBox Grid.Row="2" Grid.Column="1" Name="LengthUnitBox" ItemsSource="{Binding LengthUnits}" SelectedItem="{Binding LengthUnit}"
                           PlaceholderText="Mixed" ToolTip.Tip="Puts every length in one unit. The line does not change."/>

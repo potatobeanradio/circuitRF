@@ -819,6 +819,16 @@ public enum SymbolKind
     /// opening in the technology's passivation a set <c>Inset</c> inside its edge. Its one pin is the centre, where a wire
     /// lands, and a wire end bonded to it follows it when it moves. Appended so no existing kind's ordinal moves.</summary>
     BondPad,
+    /// <summary>Coplanar waveguide with no plane under it (engine "CPW"): 2-port, W/G/L. This and the three below are appended
+    /// so no existing kind's ordinal moves.</summary>
+    Cpw,
+    /// <summary>Coaxial line (engine "COAX"): 2-port, Di/Do/L and its own dielectric. No technology and no layout.</summary>
+    Coax,
+    /// <summary>Two strips side by side between two planes (engine "SCLIN"): CLIN's four pins, W/S/L.</summary>
+    Sclin,
+    /// <summary>Two strips side by side between coplanar grounds, over a plane (engine "CPWGCLIN"): CLIN's four pins,
+    /// W/S/G/L.</summary>
+    Cpwgclin,
 }
 
 public enum PortConnectionState { Unconnected, Connected }

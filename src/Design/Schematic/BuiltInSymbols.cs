@@ -114,6 +114,10 @@ public static class BuiltInSymbols
     private static readonly Symbol _mlin          = BuildMlin();
     private static readonly Symbol _cpwg          = BuildCpwg();
     private static readonly Symbol _slin          = BuildSlin();
+    private static readonly Symbol _cpw           = BuildCpw();
+    private static readonly Symbol _coax          = BuildCoax();
+    private static readonly Symbol _sclin         = BuildSidePair(SymbolKind.Sclin);
+    private static readonly Symbol _cpwgclin      = BuildSidePair(SymbolKind.Cpwgclin);
     private static readonly Symbol _mbend         = BuildMBend();
     private static readonly Symbol _mcurve        = BuildMCurve();
     private static readonly Symbol _mmiter        = BuildMMiter();
@@ -296,6 +300,10 @@ public static class BuiltInSymbols
             case SymbolKind.Mlin:       return _mlin;
             case SymbolKind.Cpwg:       return _cpwg;
             case SymbolKind.Slin:       return _slin;
+            case SymbolKind.Cpw:        return _cpw;
+            case SymbolKind.Coax:       return _coax;
+            case SymbolKind.Sclin:      return _sclin;
+            case SymbolKind.Cpwgclin:   return _cpwgclin;
             case SymbolKind.MBend:      return _mbend;
             case SymbolKind.MCurve:     return _mcurve;
             case SymbolKind.MMiter:     return _mmiter;
@@ -2795,6 +2803,43 @@ public static class BuiltInSymbols
         L(-120, -52, 120, -52),        // plane above
         L(-120,  52, 120,  52),        // plane below
     ], SymbolKind.Slin);
+
+    // CPW — CPWG's strip and grounds, the grounds open at the outside: no plane closes them.
+    private static Symbol BuildCpw() => Sym([
+        L(-200,   0,  -90,   0),
+        L(  90,   0,  200,   0),
+        RRect(0, 0, 180, 44, 10),
+        PLine(-90, -64, -90, -40, 90, -40, 90, -64),
+        PLine(-90,  64, -90,  40, 90,  40, 90,  64),
+    ], SymbolKind.Cpw);
+
+    // COAX — the cable: the shield's round ends, and the inner conductor coming out of the near one.
+    private static Symbol BuildCoax() => Sym([
+        L(-200,   0, -106,   0),
+        L(  90,   0,  200,   0),
+        QC(-90, -40, -106, -40, -106, 0), QC(-106, 0, -106, 40, -90, 40),
+        QC( 90, -40,   74, -40,   74, 0), QC(  74, 0,   74, 40,  90, 40),
+        QC( 90, -40,  106, -40,  106, 0), QC( 106, 0,  106, 40,  90, 40),
+        L( -90, -40,  90, -40),
+        L( -90,  40,  90,  40),
+    ], SymbolKind.Coax);
+
+    // SCLIN and CPWGCLIN — MCLIN's two strips, with SLIN's planes or CPWG's coplanar grounds beside them.
+    private static Symbol BuildSidePair(SymbolKind kind) => Sym([
+        PLine(-200, -100, -140, -100, -140, -19, -100, -19),
+        PLine( 200, -100,  140, -100,  140, -19,  100, -19),
+        PLine(-200,  100, -140,  100, -140,  19, -100,  19),
+        PLine( 200,  100,  140,  100,  140,  19,  100,  19),
+        RRect(0, -19, 200, 26, 8),
+        RRect(0,  19, 200, 26, 8),
+        .. kind == SymbolKind.Sclin
+            ? new SymbolPrimitive[] { L(-120, -58, 120, -58), L(-120, 58, 120, 58) }
+            : [RRect(0, -58, 200, 20, 4), RRect(0, 58, 200, 20, 4)],
+        Txt("1", -170, -125, fontSize: MixerPortFontSize),
+        Txt("2",  170, -125, fontSize: MixerPortFontSize),
+        Txt("3", -170,  130, fontSize: MixerPortFontSize),
+        Txt("4",  170,  130, fontSize: MixerPortFontSize),
+    ], kind);
 
     // A real right-angle bend — pin 1 left (input arm, R-pc-3's own origin/+X convention), pin 2
     // DOWN so wiring to it is a natural vertical run. The body is ONE unfilled outline polygon (the

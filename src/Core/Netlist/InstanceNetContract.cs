@@ -357,6 +357,12 @@ public static class InstanceNetContract
             // A coplanar line's gap is the one dimension nothing defaults; any positive length stands in.
             case "CPWG":   p["G"] = new Expressions.Value(1e-4); break;
 
+            // The same line with no plane under it refuses a zero width too.
+            case "CPW":
+                p["W"] = new Expressions.Value(1e-4);
+                p["G"] = new Expressions.Value(1e-4);
+                break;
+
             // A curved bend refuses a zero width and a radius below half of it; any drawable pair stands in.
             case "MCURVE":
                 p["W"]      = new Expressions.Value(1e-4);

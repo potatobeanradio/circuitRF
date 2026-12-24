@@ -528,7 +528,12 @@ To size a pair for a differential impedance at a gap you have already chosen, se
 <tr>
 <td>What it is</td>
 <td>A solve of the cross-section you see drawn</td>
-<td>The component's own model, which a schematic simulates</td>
+<td>The component's own model</td>
+</tr>
+<tr>
+<td>In a schematic</td>
+<td>The component with <strong>Field solver</strong> ticked</td>
+<td>The component as it opens</td>
 </tr>
 <tr>
 <td>Solder mask, second layer, etch</td>
@@ -547,7 +552,7 @@ To size a pair for a differential impedance at a gap you have already chosen, se
 </tr>
 </tbody>
 </table>
-<p>Use the field solver to size copper for a real board. Use the formula to see what the schematic will simulate. On a bare board the
+<p>Use the field solver to size copper for a real board. On a bare board the
 two normally agree within a few percent; a larger difference means the line is outside what the formula was made for, or the
 frequency is high enough on that board for dispersion to matter.</p>
 <h2 id="board">The board and the units</h2>
@@ -613,7 +618,7 @@ spreads towards its neighbours. A pair is shown in its odd mode.</p>
 </tr>
 <tr>
 <td>Simulates by</td>
-<td>Its formula, on the schematic's own board</td>
+<td>What <strong>Solve with</strong> says, on the schematic's own board</td>
 <td>The field solver, board details included</td>
 </tr>
 <tr>
@@ -628,6 +633,10 @@ spreads towards its neighbours. A pair is shown in its odd mode.</p>
 </tr>
 </tbody>
 </table>
+<p>A component placed from the field solver has <strong>Field solver</strong> ticked and the etch from this window; its solder mask and roughness
+come from the schematic's technology. A curve, a taper, a stacked pair and the other parts without that box place with their formula.
+A component's εr and tan δ hold at 1 GHz, and this window's at its Frequency box: on FR-4 at 2.4 GHz that is about 0.5 % of Z0. See
+<a href="components.html#field-solve">Solving a line with its solder mask and etch</a>.</p>
 <p>In a pair, one line runs from port 1 to port 2 and the other from port 3 to port 4.</p>
 <ul>
 <li><strong>Export S-parameters…</strong> writes a Touchstone file of the line at its length, field solver and board details included.</li>
@@ -657,14 +666,9 @@ PDF or PNG. A vector picture draws the electric field in as many colours as <str
 <td>Yes</td>
 </tr>
 <tr>
-<td>Coupled lines (MCLIN, MBCLIN, BCLIN)</td>
+<td>Coupled lines (MCLIN, SCLIN, CPWGCLIN, MBCLIN, BCLIN)</td>
 <td>Width, gap or offset, and length</td>
 <td>Yes</td>
-</tr>
-<tr>
-<td>Coupled grounded coplanar, coupled stripline side by side</td>
-<td>Width, gap, and length</td>
-<td>Only the field solver</td>
 </tr>
 <tr>
 <td>Coupled array (MCLA, MCLINN)</td>
@@ -672,7 +676,7 @@ PDF or PNG. A vector picture draws the electric field in as many colours as <str
 <td></td>
 </tr>
 <tr>
-<td>Coaxial</td>
+<td>Coaxial (COAX)</td>
 <td>Inner or outer diameter, and length</td>
 <td></td>
 </tr>
@@ -698,7 +702,7 @@ PDF or PNG. A vector picture draws the electric field in as many colours as <str
 </tr>
 </tbody>
 </table>
-<p>Where a component is named, the formula is that component's own model. A line with no component is placed as an SnP.</p>
+<p>The formula is the named component's own model.</p>
 <h2 id="limits">Limits</h2>
 <ul>
 <li>An answer outside a model's range is refused, and the message says what the line can reach.</li>

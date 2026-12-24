@@ -372,7 +372,7 @@ public static class LineCalculator
             new("W", wM.ToString("R", CultureInfo.InvariantCulture)),
             new("L", "1e-3"),
         };
-        if (component == "CPWG") parameters.Add(new("G", gapM!.Value.ToString("R", CultureInfo.InvariantCulture)));
+        if (component is "CPWG" or "CPW") parameters.Add(new("G", gapM!.Value.ToString("R", CultureInfo.InvariantCulture)));
         parameters.AddRange(substrate);
         tb.Instances.Add(new Instance("TL1", component, ["a", "b"], parameters));
         ElaboratedNetlist? netlist = null;

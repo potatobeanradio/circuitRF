@@ -47,7 +47,7 @@ public abstract partial class LineCalcElement
     public IReadOnlyDictionary<string, double> SynthesizeField(LineCalcValues v, LineBoardDetails d, string? adjust, CancellationToken ct = default) => Guard(() =>
     {
         IReadOnlyDictionary<string, double>? start = null;
-        try { if (HasModel) start = SynthesizeCore(v, adjust); }
+        try { start = SynthesizeCore(v, adjust); }
         catch (Exception e) when (e is TransmissionLineException or ParameterRefusalException or ArgumentException) { }   // out of the model's reach is not out of the field's
         return SynthesizeFieldCore(v, adjust, x => FieldOf(x, d, ct), start);
     });

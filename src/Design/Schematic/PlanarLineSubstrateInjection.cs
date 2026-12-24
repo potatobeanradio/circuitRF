@@ -18,6 +18,9 @@ namespace CircuitRF.Design.Schematic;
 /// <item><b>SLIN</b> binds the nearest reference conductors above AND below the signal layer
 /// (<see cref="SubstrateResolver.ResolveStripline"/>): H1, H2, T, Er, Sigma, TanD. A layer with one plane is
 /// a REFUSAL naming the missing one, never a silent MLIN.</item>
+/// <item><b>CPWGCLIN</b> and <b>SCLIN</b>, the pairs side by side, bind as CPWG and SLIN do.</item>
+/// <item><b>CPW</b> takes every dielectric below its layer as its board (<see cref="SubstrateResolver.ResolveOpenCoplanar"/>),
+/// and says so when a plane is in it.</item>
 /// </list>
 /// </summary>
 public static class PlanarLineSubstrateInjection
@@ -25,20 +28,24 @@ public static class PlanarLineSubstrateInjection
     /// <summary>The overrides each kind is given — what a line stating all of them has stated its substrate as.</summary>
     public static IReadOnlyList<string> InjectedNames(SymbolKind kind) => kind switch
     {
-        SymbolKind.Cpwg => ["H", "T", "Er", "Sigma", "TanD"],
-        SymbolKind.Slin => ["H1", "H2", "T", "Er", "Sigma", "TanD"],
+        SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Cpwgclin => ["H", "T", "Er", "Sigma", "TanD"],
+        SymbolKind.Slin or SymbolKind.Sclin => ["H1", "H2", "T", "Er", "Sigma", "TanD"],
         _ => [],
     };
 
     /// <summary>The layer-choice parameters each kind takes: resolution inputs, never engine parameters.</summary>
     public static IReadOnlyList<string> LayerParams(SymbolKind kind) => kind switch
     {
-        SymbolKind.Cpwg => ["SignalLayer", "GroundReference"],
-        SymbolKind.Slin => ["SignalLayer"],
+        SymbolKind.Cpwg or SymbolKind.Cpwgclin => ["SignalLayer", "GroundReference"],
+        SymbolKind.Slin or SymbolKind.Sclin or SymbolKind.Cpw => ["SignalLayer"],
         _ => [],
     };
 
-    public static bool IsPlanarLineKind(SymbolKind kind) => kind is SymbolKind.Cpwg or SymbolKind.Slin;
+    public static bool IsPlanarLineKind(SymbolKind kind) =>
+        kind is SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw or SymbolKind.Sclin or SymbolKind.Cpwgclin;
+
+    /// <summary>The kinds backed by one plane the instance may name.</summary>
+    public static bool TakesGroundReference(SymbolKind kind) => LayerParams(kind).Contains("GroundReference");
 
     /// <summary>Every component whose substrate is injected from a stackup layer pair: the microstrip family,
     /// CPWG and SLIN. Where a site means "a line on the technology's stackup" rather than "the microstrip
@@ -60,7 +67,7 @@ public static class PlanarLineSubstrateInjection
     /// </summary>
     public static Binding Build(Technology? technology, SymbolKind kind, string? signalLayer, string? groundReference)
     {
-        if (kind == SymbolKind.Cpwg)
+        if (kind is SymbolKind.Cpwg or SymbolKind.Cpwgclin)
         {
             var (s, failure, warnings) = SubstrateResolver.ResolveElectrical(
                 technology, new PCellLayerSelection(signalLayer, groundReference));
@@ -70,16 +77,18 @@ public static class PlanarLineSubstrateInjection
             // both sides is the stripline-with-coplanar-ground D13 sends to TLIN, and CPWG models only one.
             var said = warnings.Where(w => !w.Contains("this is a stripline", StringComparison.Ordinal)).ToList();
             if (s.IsStripline)
-                said.Add($"'{s.SignalConductorName}' has a ground-designated conductor both above and below it; CPWG " +
+                said.Add($"'{s.SignalConductorName}' has a ground-designated conductor both above and below it; {ComponentTypeRegistry.EngineReference(kind)} " +
                          $"models the backing plane '{s.GroundConductorName}' only, and the other plane is not in the answer.");
-            return new Binding(
-            [
-                new("H", Fmt(s.HeightMeters)), new("T", Fmt(s.ThicknessMeters)), new("Er", Fmt(s.RelativePermittivity)),
-                new("Sigma", Fmt(s.ConductivitySPerM)), new("TanD", Fmt(s.LossTangent)),
-            ], said, null);
+            return new Binding(Board(s), said, null);
         }
 
-        if (kind == SymbolKind.Slin)
+        if (kind == SymbolKind.Cpw)
+        {
+            var (s, failure, warnings) = SubstrateResolver.ResolveOpenCoplanar(technology, signalLayer);
+            return s is null ? new Binding([], [failure?.Reason ?? "no substrate resolved"], null) : new Binding(Board(s), warnings, null);
+        }
+
+        if (kind is SymbolKind.Slin or SymbolKind.Sclin)
         {
             var (sl, failure, warnings) = SubstrateResolver.ResolveStripline(technology, signalLayer);
             if (sl is null)
@@ -96,6 +105,12 @@ public static class PlanarLineSubstrateInjection
 
         return new Binding([], [], null);
     }
+
+    private static IReadOnlyList<ParameterAssignment> Board(ResolvedSubstrate s) =>
+    [
+        new("H", Fmt(s.HeightMeters)), new("T", Fmt(s.ThicknessMeters)), new("Er", Fmt(s.RelativePermittivity)),
+        new("Sigma", Fmt(s.ConductivitySPerM)), new("TanD", Fmt(s.LossTangent)),
+    ];
 
     private static string Fmt(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 }

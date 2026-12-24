@@ -227,11 +227,11 @@ public partial class ParameterEditorViewModel
         string? warning, refusal = null;
         if (PlanarLineSubstrateInjection.IsPlanarLineKind(_target!.Symbol))
         {
-            // CPWG and SLIN bind through their own rule (a SLIN needs a plane on each side), the one the
+            // The coplanar lines and striplines bind through their own rule (a stripline needs a plane on each side), the one the
             // extractor applies.
             var binding = PlanarLineSubstrateInjection.Build(tech, _target.Symbol,
                 NonDefaultLayerChoice("SignalLayer"),
-                _target.Symbol == SymbolKind.Cpwg ? NonDefaultLayerChoice("GroundReference") : null);
+                PlanarLineSubstrateInjection.TakesGroundReference(_target.Symbol) ? NonDefaultLayerChoice("GroundReference") : null);
             overrides = binding.Overrides;
             warning   = binding.Warnings.FirstOrDefault();
             refusal   = binding.Refusal;

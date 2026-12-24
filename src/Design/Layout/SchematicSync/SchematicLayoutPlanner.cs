@@ -1429,7 +1429,7 @@ public static partial class SchematicLayoutPlanner
 
     /// <summary>The lines whose cell starts at pin 1 on the origin and runs along +X to pin 2.</summary>
     private static bool IsStraightLine(SymbolKind kind) =>
-        kind is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Mtaper;
+        kind is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Slin or SymbolKind.Mtaper;
 
     /// <summary>A VIAGND added this run, and the pad it grounds: the first other part's drawn pin on the VIAGND's own
     /// net whose placement (added this run or already there) and pad resolve. A VIAGND whose net reaches no such pad
@@ -1808,6 +1808,7 @@ public static partial class SchematicLayoutPlanner
         {
             var at = fromCell?.Contains(p.Name) == true ? cellScope : scope;
             if (NonPCellParamNames.Contains(p.Name)) continue;
+            if (LineFieldInjection.IsFieldParameter(comp.Symbol, p.Name)) continue;   // the model's, not the copper's
             if (IsInactiveMklopfEntryParam(comp, p.Name)) continue; // R-L5f-3
             // A word reaches its generator as the word: the netlist quotes it ("Straight"), as a bare word would be a name.
             string text = Unquote(p.Expression.Trim()).Trim();

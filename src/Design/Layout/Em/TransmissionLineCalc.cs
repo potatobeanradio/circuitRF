@@ -2,8 +2,8 @@
 // TYPES. LineCalculator answers the same question for a technology's layer; this one needs no technology.
 //
 // Microstrip, CPWG and stripline are the MLIN, CPWG and SLIN a run stamps, elaborated by LineCalculator and asked their
-// own LineParameters, so a line sized here simulates as sized. Two kinds have no component and are closed forms: the
-// coplanar line with no plane below it (CoplanarWaveguide) and the coaxial line (exact TEM).
+// own LineParameters, so a line sized here simulates as sized. The coplanar line with no plane below it and the coaxial line
+// are the CPW and COAX models, asked directly.
 //
 // Synthesis finds the root of the ANALYSIS itself at the frequency, so the two directions cannot disagree.
 
@@ -74,18 +74,9 @@ public static class TransmissionLineCalc
         switch (s.Kind)
         {
             case TransmissionLineKind.Coaxial:
-            {
-                double z0 = PlanarLineLoss.Eta0 / (2 * Math.PI) * Math.Log(s.D / s.W) / Math.Sqrt(s.Er);
-                double conductor = MicrostripLoss.SurfaceResistance(freqHz, s.Sigma) * (1 / s.W + 1 / s.D) / (2 * Math.PI * z0);
-                double dielectric = Math.PI * freqHz / MicrostripLoss.SpeedOfLight * Math.Sqrt(s.Er) * s.TanD;
-                return new TransmissionLineResult(z0, s.Er, DbPerNeper * (conductor + dielectric), freqHz, []);
-            }
+                return Result(new CoaxialLineModel(s.W, s.D, 0, s.Er, s.Sigma, s.TanD, "line calculator"), freqHz);
             case TransmissionLineKind.Coplanar:
-            {
-                var warnings = s.T / s.G > GroundedCoplanar.TOverGRange.Max
-                    ? new[] { "T is more than a fifth of G: expect a larger error on Z0." } : [];
-                return Result(CoplanarWaveguide.At(freqHz, s.W, s.G, s.H, s.T, s.Er, s.Sigma, s.TanD), freqHz, warnings);
-            }
+                return Result(new UngroundedCoplanarLineModel(s.W, s.G, 0, s.H, s.T, s.Er, s.Sigma, s.TanD, "line calculator"), freqHz);
             default:
             {
                 string component = s.Kind switch
@@ -156,6 +147,9 @@ public static class TransmissionLineCalc
         }
         return At(Math.Exp(0.5 * (lo + hi)));
     }
+
+    private static TransmissionLineResult Result(IPlanarLineModel model, double freqHz) =>
+        Result(model.LineParameters(freqHz), freqHz, [.. model.DrainWarnings().Select(w => w.Message)]);
 
     private static TransmissionLineResult Result(MicrostripLineParameters p, double freqHz, IReadOnlyList<string> warnings) =>
         new(p.Z0, p.Eeff, DbPerNeper * p.AlphaNpPerM, freqHz, warnings);

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text;
+using CircuitRF.Core.Devices;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em.LineSolver;
 using CircuitRF.Design.Schematic;
@@ -196,7 +197,7 @@ public sealed partial class LineCalcViewModel
         {
             var field = element.Sweep(given, details, f, 50, ct);
             Dictionary<string, double[]>? formula = null;
-            if (element.HasModel && !element.FieldSolved)
+            if (!element.FieldSolved)
             {
                 var at = f.Select(x => element.Analyze(new(given.Keys.ToDictionary(k => k, k => k == "F" ? x : given[k]))).Readings.ToDictionary(r => r.Label, r => r.Value)).ToList();
                 formula = at[0].Keys.ToDictionary(k => k, k => at.Select(a => a[k]).ToArray());
@@ -370,6 +371,8 @@ public sealed partial class LineCalcViewModel
         [LineCalcPart.CoupledArray] = SymbolKind.MCLineN, [LineCalcPart.Curve] = SymbolKind.MCurve, [LineCalcPart.Taper] = SymbolKind.Mtaper,
         [LineCalcPart.RadialStub] = SymbolKind.MRadial, [LineCalcPart.Gap] = SymbolKind.MGap, [LineCalcPart.GroundedCoplanar] = SymbolKind.Cpwg,
         [LineCalcPart.Stripline] = SymbolKind.Slin, [LineCalcPart.OffsetStripline] = SymbolKind.Slin, [LineCalcPart.BroadsideStripline] = SymbolKind.BCLine,
+        [LineCalcPart.Coplanar] = SymbolKind.Cpw, [LineCalcPart.Coaxial] = SymbolKind.Coax, [LineCalcPart.CoupledStripline] = SymbolKind.Sclin,
+        [LineCalcPart.CoupledGroundedCoplanar] = SymbolKind.Cpwgclin,
     };
 
     public bool CanPlace => Parts.ContainsKey(Element.Part);
@@ -385,8 +388,22 @@ public sealed partial class LineCalcViewModel
         fragment.Components.Add(part);
         if (!schematic.ArmFragmentPlacement(fragment)) return;
         Say(Board.All(b => b.Box.Quantity == LineCalcQuantity.Frequency || !_technology.TryGetValue(b.Key, out double t) || Math.Abs(b.Value!.Value - t) <= 1e-6 * t) && _technology.Count > 0
+                && (!PlacesFieldSolved(part.Symbol) || IsTechnologyBoard(ReadDetails()))
             ? "Click on the schematic to place the part."
             : "Click on the schematic to place the part. It simulates on the schematic's own board, not the one typed here.");
+    }
+
+    /// <summary>The part simulates by the field solver, as the window does.</summary>
+    private bool PlacesFieldSolved(SymbolKind kind) => UsesField && ComponentTypeRegistry.HasFieldSwitch(kind);
+
+    /// <summary>What lies over and under the metal is what the technology has there, so a placed part finds the same. Etch is the
+    /// part's own.</summary>
+    private bool IsTechnologyBoard(LineBoardDetails d)
+    {
+        var t = _technologyDetails;
+        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Abs(b);
+        return d.Cover == t.Cover && (d.Cover == LineCover.Air || Same(d.CoverH, t.CoverH) && Same(d.CoverEr, t.CoverEr) && Same(d.CoverTanD, t.CoverTanD))
+            && Same(d.Roughness, t.Roughness) && (d.Roughness == 0 || d.RoughnessModel == t.RoughnessModel) && !(d.LowerH > 0);
     }
 
     public bool CanPlaceSnp => Element.HasField;
@@ -424,7 +441,7 @@ public sealed partial class LineCalcViewModel
         foreach (var d in ComponentTypeRegistry.DefaultParameters(kind, 0))
         {
             var row = new EditableParameter { Name = d.Name, Expression = d.Expression, Unit = d.Unit, ShowOnSchematic = d.ShowOnSchematic, Dimension = d.Dimension };
-            if (Physical.FirstOrDefault(b => b.Key == (d.Name == "Radius" ? "R" : d.Name)) is { Value: { } value } box)
+            if (Physical.FirstOrDefault(b => b.Key == (d.Name switch { "Radius" => "R", "Di" => "W", "Do" => "D", _ => d.Name })) is { Value: { } value } box)
             {
                 // cm and in are not units of the schematic's lengths
                 var unit = box.Box.Quantity != LineCalcQuantity.Length || box.Unit.Name is "mm" or "µm" or "mil" ? box.Unit : LineCalcField.Lengths[0];
@@ -432,6 +449,17 @@ public sealed partial class LineCalcViewModel
                 if (box.Box.Quantity == LineCalcQuantity.Length) row.Unit = unit.Name;
             }
             part.Parameters.Add(row);
+        }
+        if (PlacesFieldSolved(kind))
+        {
+            part.Parameters.Add(new EditableParameter { Name = ComponentTypeRegistry.FieldSolveParameter, Expression = "yes" });
+            var etch = Details.First(d => d.Key == "Etch");
+            var unit = etch.Unit.Name is "mm" or "µm" or "mil" ? etch.Unit : LineCalcField.Lengths[0];
+            part.Parameters.Add(new EditableParameter
+            {
+                Name = LineFields.EtchParameter, Dimension = UnitDimension.Length, Unit = unit.Name,
+                Expression = ((etch.Value ?? 0) / unit.Scale).ToString("G6", CultureInfo.InvariantCulture),
+            });
         }
         return part;
     }

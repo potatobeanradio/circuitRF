@@ -1620,6 +1620,26 @@
                               VerticalAlignment="Center"/>
                 </Grid>
 
+                <!-- A line solved as a field: ticked writes FieldSolve=yes and adds the Etch row. -->
+                <Grid IsVisible="{Binding ShowFieldSolveRow}" Margin="4,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition SharedSizeGroup="ParamName"    Width="Auto" MinWidth="40"/>
+                        <ColumnDefinition Width="*"                                   MinWidth="50"/>
+                        <ColumnDefinition SharedSizeGroup="ParamUnit"    Width="Auto" MinWidth="60"/>
+                        <ColumnDefinition SharedSizeGroup="ParamPreview" Width="Auto"/>
+                        <ColumnDefinition SharedSizeGroup="ParamDisplay" Width="Auto"/>
+                        <ColumnDefinition SharedSizeGroup="ParamRemove"  Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Field solver" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <CheckBox Grid.Column="1" IsChecked="{Binding PartFieldSolve}" FontSize="11" VerticalAlignment="Center"
+                              ToolTip.Tip="Solves the line with its solder mask and etch, instead of its formula."/>
+                    <CheckBox Grid.Column="4"
+                              IsChecked="{Binding ShowFieldSolveLabel}"
+                              ToolTip.Tip="Show on schematic"
+                              Margin="6,0,2,0"
+                              VerticalAlignment="Center"/>
+                </Grid>
+
                 <Grid IsVisible="{Binding ShowFootprintRow}" Margin="4,2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition SharedSizeGroup="ParamName"    Width="Auto" MinWidth="40"/>

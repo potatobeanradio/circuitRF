@@ -264,7 +264,7 @@ public class TransmissionLineCalcTests
     [Fact]
     public void TheFieldSolve_AgreesWithEveryPartsModel()
     {
-        foreach (var e in LineCalcElements.All.Where(e => e is { HasField: true, HasModel: true }))
+        foreach (var e in LineCalcElements.All.Where(e => e.HasField))
         {
             var (field, model) = (e.AnalyzeField(Opening(e), LineBoardDetails.Bare).Electrical, e.Analyze(Opening(e)).Electrical);
             foreach (string key in new[] { "Z0", "Ze", "Zo", "Phase" }.Where(model.ContainsKey))
@@ -310,10 +310,12 @@ public class TransmissionLineCalcTests
         Assert.InRange(field, 48, 50.1);
 
         // A line with one answer names it, and the choice is there again afterwards
-        vm.Element = LineCalcElements.Of(LineCalcPart.CoupledStripline);
-        Assert.True(vm.Method.Field);
-        vm.Element = LineCalcElements.Of(LineCalcPart.Microstrip);
+        vm.Method = vm.Methods.Single(m => m.Field);
+        vm.Element = LineCalcElements.Of(LineCalcPart.CoupledArray);
         Assert.False(vm.Method.Field);
+        Assert.False(vm.CanChooseMethod);
+        vm.Element = LineCalcElements.Of(LineCalcPart.Microstrip);
+        Assert.True(vm.CanChooseMethod);
     }
 
     [Fact]
@@ -325,6 +327,10 @@ public class TransmissionLineCalcTests
         Assert.Equal(CircuitRF.Design.Schematic.SymbolKind.MCLine, part.Symbol);
         var s = part.Parameters.Single(p => p.Name == "S");
         Assert.Equal(("12", "mil"), (s.Expression, s.Unit));
+        var coax = new LineCalcViewModel { Element = LineCalcElements.Of(LineCalcPart.Coaxial) };
+        coax["D"].Text = "7";
+        Assert.Equal(["3", "7"], new[] { "Di", "Do" }.Select(n => coax.PartToPlace()!.Parameters.Single(p => p.Name == n).Expression));
+        Assert.All(LineCalcElements.All, e => Assert.True(new LineCalcViewModel { Element = e }.CanPlace, e.Label));
 
         vm.StopFrequency.Text = "1";
         var s4p = RfCore.TouchstoneIO.Read(new StringReader((await vm.Export(touchstone: true))!), 4);

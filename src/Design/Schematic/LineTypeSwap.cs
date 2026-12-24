@@ -93,12 +93,15 @@ public static class LineTypeSwap
     private const string TlinGeometryPrefix = "TLIN@";
     private static readonly string[] TlinGeometry = ["W", "L", "G"];
 
+    /// <summary>The field solver's switch and its etch, which every physical type has.</summary>
+    private static readonly string[] FieldRows = [CircuitRF.Core.Devices.LineFields.Parameter, CircuitRF.Core.Devices.LineFields.EtchParameter];
+
     /// <summary>Per-instance substrate overrides each physical type has (the injection's own names).</summary>
     private static IReadOnlyList<string> SubstrateNames(SymbolKind kind) => kind switch
     {
-        SymbolKind.Mlin => ["H", "T", "Er", "Sigma", "TanD", "Roughness", "Kth"],
-        SymbolKind.Cpwg => [.. PlanarLineSubstrateInjection.InjectedNames(SymbolKind.Cpwg), "Roughness"],
-        SymbolKind.Slin => [.. PlanarLineSubstrateInjection.InjectedNames(SymbolKind.Slin), "Roughness"],
+        SymbolKind.Mlin => ["H", "T", "Er", "Sigma", "TanD", "Roughness", "Kth", .. FieldRows],
+        SymbolKind.Cpwg => [.. PlanarLineSubstrateInjection.InjectedNames(SymbolKind.Cpwg), "Roughness", .. FieldRows],
+        SymbolKind.Slin => [.. PlanarLineSubstrateInjection.InjectedNames(SymbolKind.Slin), "Roughness", .. FieldRows],
         _ => [],
     };
 
@@ -465,7 +468,9 @@ public static class LineTypeSwap
             return (null, refusal);
         var substrate = new List<ParameterAssignment>(stated);
         substrate.AddRange(InjectedSubstrate(kind, signalLayer, groundReference, tech));
-        string component = kind switch { SymbolKind.Mlin => "MLIN", SymbolKind.Cpwg => "CPWG", _ => "SLIN" };
+        if (LineFieldInjection.IsOn(kind, stated.FirstOrDefault(o => o.Name == FieldRows[0])?.Expression))
+            substrate.AddRange(LineFieldInjection.Build(tech, kind, signalLayer, groundReference, n => substrate.Any(o => o.Name == n)));
+        string component = ComponentTypeRegistry.EngineReference(kind);
         return LineCalculator.ModelAt(component, wM, gM, substrate, freqHz);
     }
 
@@ -478,15 +483,15 @@ public static class LineTypeSwap
     {
         ArgumentNullException.ThrowIfNull(comp);
         var src = comp.Parameters;
-        if (comp.Symbol is not (SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin))
+        if (comp.Symbol is not (SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw))
             return (null, $"'{comp.InstanceName}' is not a microstrip, coplanar or stripline line.");
         if (Si(Find(src, "W")) is not { } wM)
             return (null, $"'{comp.InstanceName}': W is not a plain number. Enter a number in W.");
         double? gM = null;
-        if (comp.Symbol == SymbolKind.Cpwg && (gM = Si(Find(src, "G"))) is null)
+        if (comp.Symbol is SymbolKind.Cpwg or SymbolKind.Cpw && (gM = Si(Find(src, "G"))) is null)
             return (null, $"'{comp.InstanceName}': G is not a plain number. Enter a number in G.");
         string? Layer(string n) => Find(src, n)?.Expression is { Length: > 0 } s ? s.Trim('"') : null;
-        return LineModel(comp.Symbol, wM, gM, Layer("SignalLayer"), comp.Symbol == SymbolKind.Slin ? null : Layer("GroundReference"),
+        return LineModel(comp.Symbol, wM, gM, Layer("SignalLayer"), comp.Symbol is SymbolKind.Slin or SymbolKind.Cpw ? null : Layer("GroundReference"),
                          StatedSubstrate(src, comp.Symbol), tech, freqHz);
     }
 
@@ -498,7 +503,9 @@ public static class LineTypeSwap
     /// <summary>The instance's own numeric substrate overrides the <paramref name="kind"/> model takes, in SI.</summary>
     private static IReadOnlyList<ParameterAssignment> StatedSubstrate(IReadOnlyList<EditableParameter> ps, SymbolKind kind)
         => [.. SubstrateNames(kind).Select(n => (n, v: Si(Find(ps, n)))).Where(t => t.v is not null)
-                                   .Select(t => new ParameterAssignment(t.n, t.v!.Value.ToString("R", CultureInfo.InvariantCulture)))];
+                                   .Select(t => new ParameterAssignment(t.n, t.v!.Value.ToString("R", CultureInfo.InvariantCulture))),
+            // the switch is a word, not a number
+            .. LineFieldInjection.IsOn(kind, Find(ps, FieldRows[0])?.Expression) ? [new ParameterAssignment(FieldRows[0], "yes")] : Array.Empty<ParameterAssignment>()];
 
     // ── R-as11-4: discontinuities stay what they are ──────────────────────────────────────────────────
 
@@ -553,7 +560,7 @@ public static class LineTypeSwap
     private static EditableParameter Row(string name, string expr, string unit, UnitDimension dim, bool show)
         => new() { Name = name, Expression = expr, Unit = unit, ShowOnSchematic = show, Dimension = dim };
 
-    private static bool IsLengthName(string n) => n is "H" or "H1" or "H2" or "T" or "Roughness";
+    private static bool IsLengthName(string n) => n is "H" or "H1" or "H2" or "T" or "Roughness" or "Etch";
 
     /// <summary>The mean of the measured side gaps, metres — either alone when only one was measured.</summary>
     private static double? MeasuredGap(EditableComponent comp)

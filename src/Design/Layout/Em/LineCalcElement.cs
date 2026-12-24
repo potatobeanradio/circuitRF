@@ -78,9 +78,6 @@ public abstract partial class LineCalcElement(LineCalcPart part, string label)
     /// <summary>The part's own model is a solve of its cross-section, which takes from tenths of a second to seconds.</summary>
     public virtual bool FieldSolved => false;
 
-    /// <summary>There is a part, or a formula, for this line. A line with neither has the field solve only.</summary>
-    public virtual bool HasModel => true;
-
     /// <summary>The dimensions that keep their impedance when the substrate's height changes with them.</summary>
     public virtual IReadOnlyList<string> ScalesWithHeight =>
         Substrate.Any(b => b.Key == "H") ? [.. Physical.Select(b => b.Key).Where(k => k is "W" or "W1" or "W2" or "S" or "G")] : [];
@@ -151,12 +148,12 @@ public static class LineCalcElements
         new GapElement(),
         new SingleLineElement(LineCalcPart.Coplanar, "Coplanar, no ground below (CPW)", TransmissionLineKind.Coplanar),
         new SingleLineElement(LineCalcPart.GroundedCoplanar, "Grounded coplanar (CPWG)", TransmissionLineKind.GroundedCoplanar),
-        new CoupledPlanarElement(LineCalcPart.CoupledGroundedCoplanar, "Coupled grounded coplanar"),
+        new CoupledPlanarElement(LineCalcPart.CoupledGroundedCoplanar, "Coupled coplanar (CPWGCLIN)"),
         new SingleLineElement(LineCalcPart.Stripline, "Stripline (SLIN)", TransmissionLineKind.Stripline),
         new SingleLineElement(LineCalcPart.OffsetStripline, "Stripline, off centre (SLIN)", TransmissionLineKind.Stripline, offset: true),
-        new CoupledPlanarElement(LineCalcPart.CoupledStripline, "Coupled stripline, side by side"),
+        new CoupledPlanarElement(LineCalcPart.CoupledStripline, "Coupled stripline (SCLIN)"),
         new BroadsideElement(stripline: true),
-        new SingleLineElement(LineCalcPart.Coaxial, "Coaxial", TransmissionLineKind.Coaxial),
+        new SingleLineElement(LineCalcPart.Coaxial, "Coaxial (COAX)", TransmissionLineKind.Coaxial),
     ];
 
     public static LineCalcElement Of(LineCalcPart part) => All.Single(e => e.Part == part);

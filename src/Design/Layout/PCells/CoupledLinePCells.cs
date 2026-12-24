@@ -22,18 +22,48 @@ public static class CoupledLinePCells
 {
     public const string McLinId = "MCLIN";
     public const string BcLinId = "BCLIN";
+    public const string ScLinId = "SCLIN";
+    public const string CpwgcLinId = "CPWGCLIN";
     public const string MbcLinId = "MBCLIN";
 
     private static readonly LayerKey FallbackA = new(1, 0), FallbackB = new(2, 0);
 
     public static PCellResult GenerateMclin(IReadOnlyDictionary<string, PCellValue> parameters, Technology? technology,
                                             PCellLayerSelection layerSelection)
+        => Side(parameters, SubstrateResolver.ResolveSignalLayerKey(technology, layerSelection, out _));
+
+    /// <summary>MCLIN's two strips, on the conductor the model takes: the topmost one with a plane on both sides unless one is named.</summary>
+    public static PCellResult GenerateSclin(IReadOnlyDictionary<string, PCellValue> parameters, Technology? technology,
+                                            PCellLayerSelection layerSelection)
+    {
+        return Side(parameters, SubstrateResolver.ResolveSignalLayerKey(technology, SubstrateResolver.OnStripline(technology, layerSelection), out _));
+    }
+
+    /// <summary>MCLIN's two strips and a coplanar ground a gap <c>G</c> beyond each, <c>Wg</c> wide or as wide as a strip, as
+    /// <see cref="CpwgPCell"/> draws them.</summary>
+    public static PCellResult GenerateCpwgclin(IReadOnlyDictionary<string, PCellValue> parameters, Technology? technology,
+                                               PCellLayerSelection layerSelection)
+    {
+        var layer = SubstrateResolver.ResolveSignalLayerKey(technology, layerSelection, out _);
+        var pair = Side(parameters, layer);
+        long Dbu(string key, double fallback = 0.0) => PCellUnits.MetresToDbu(parameters.Real(key, fallback), LayoutUnits.DefaultDbuPerMicron);
+        long l = Dbu("L"), g = Dbu("G"), wg = Dbu("Wg", parameters.Real("W", 0.0));
+        if (wg <= 0) return pair;
+        var strips = pair.Shapes.Cast<RectShape>().ToList();
+        long top = strips.Max(r => r.Y2) + g, bottom = strips.Min(r => r.Y1) - g;
+        return pair with
+        {
+            Shapes = [.. strips, new RectShape { Layer = layer, X1 = 0, Y1 = top, X2 = l, Y2 = top + wg },
+                      new RectShape { Layer = layer, X1 = 0, Y1 = bottom - wg, X2 = l, Y2 = bottom }],
+        };
+    }
+
+    private static PCellResult Side(IReadOnlyDictionary<string, PCellValue> parameters, LayerKey layer)
     {
         int dbu = LayoutUnits.DefaultDbuPerMicron;
         long w = PCellUnits.MetresToDbu(parameters.Real("W", 0.0), dbu);
         long s = PCellUnits.MetresToDbu(parameters.Real("S", 0.0), dbu);
         long l = PCellUnits.MetresToDbu(parameters.Real("L", 0.0), dbu);
-        var layer = SubstrateResolver.ResolveSignalLayerKey(technology, layerSelection, out _);
         long yb = -(w + s);                                     // strip B's centre line
         return Build(layer, layer, w, l, yb, coupling: new PCellHandle("S", l / 2, -w / 2, l / 2, -w / 2 - s,
             AxisDeg: 270, KeepAnchorFixed: true, Quantity: PCellHandleQuantity.Length, Min: 0.0), notes: null);

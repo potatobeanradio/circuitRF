@@ -208,6 +208,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
     private LineCalcAnswer? _field, _formula;
 
     private readonly IReadOnlyDictionary<string, double> _technology = new Dictionary<string, double>();   // its board, by box key
+    private readonly LineBoardDetails _technologyDetails = LineBoardDetails.Bare;
 
     /// <param name="technology">The board and the length unit to open on; null for the window's own board.</param>
     /// <param name="length">The unit lengths open in when no technology says; null for mm.</param>
@@ -222,7 +223,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
                 ["H"] = s.HeightMeters, ["T"] = s.ThicknessMeters, ["Er"] = s.RelativePermittivity,
                 ["Sigma"] = s.ConductivitySPerM, ["TanD"] = s.LossTangent,
             };
-            details = LineBoardDetails.Of(technology, s.SignalConductorName, s.RoughnessRmsMeters);
+            details = _technologyDetails = LineBoardDetails.Of(technology, s.SignalConductorName, s.RoughnessRmsMeters);
         }
         string name = (technology?.DefaultDisplayUnit ?? length) is { } unit ? LayoutUnits.Suffix(unit) : "";
         _lengthUnit = _shownUnit = _openLengthsIn = LengthUnits.FirstOrDefault(u => u.Name == name) ?? LengthUnits[0];
@@ -263,7 +264,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
         AdjustChoices = [.. value.Adjustable.Select(key => new LineDimensionChoice(key, value.AdjustLabel(key)))];
         Adjust = AdjustChoices.FirstOrDefault();
         CanChooseAdjust = AdjustChoices.Count > 1;
-        CanChooseMethod = value.HasField && value.HasModel;
+        CanChooseMethod = value.HasField;
         // A line with one answer shows which; the choice made comes back with a line that has both
         _settingMethod = true;
         Method = Methods[(CanChooseMethod ? _methodChosen.Field : value.HasField) ? 0 : 1];
@@ -417,9 +418,9 @@ public sealed partial class LineCalcViewModel : ObservableObject
         {
             Need([.. Physical, .. Board]);
             (given, details) = (Given(), ReadDetails());
-            FormulaHeader = details.IsBare || !Element.HasModel ? "Formula" : "Formula, bare board";
+            FormulaHeader = details.IsBare ? "Formula" : "Formula, bare board";
             Section = Element.HasField ? Element.Section(given, details) : null;
-            if (Element.HasModel && !Element.FieldSolved)
+            if (!Element.FieldSolved)
             {
                 _formula = null;
                 try { _formula = Element.Analyze(given); }
@@ -456,7 +457,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
                         (_field, FieldMap) = (answer, map);
                         Take(answer, job.UsesField ? job.Then : null);
                     }
-                    if (job.Element.HasModel && job.Element.FieldSolved)
+                    if (job.Element.FieldSolved)
                     {
                         var answer = await Task.Run(() => job.Element.Analyze(job.Given));
                         if (job.Asked != _asked) continue;

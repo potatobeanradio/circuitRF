@@ -1,4 +1,5 @@
 using CircuitRF.Core.Design;
+using CircuitRF.Core.Devices;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Expressions;
 using CircuitRF.Core.Devices.Composed;
@@ -3774,6 +3775,8 @@ public static class NetExtractor
             .Where(p => !comp.IsBlankInitialCondition(p) && !(comp.Symbol == SymbolKind.InitC && string.IsNullOrWhiteSpace(p.Expression)))
             // A Phased Antenna Array's Level, Off and Z0 are placed blank (blank = follow the record, none off) and dropped likewise.
             .Where(p => !(comp.Symbol == SymbolKind.PhasedArray && string.IsNullOrWhiteSpace(p.Expression)))
+            // An empty row of a field-solved line's is no value, dropped likewise.
+            .Where(p => !(string.IsNullOrWhiteSpace(p.Expression) && LineFieldInjection.IsFieldParameter(comp.Symbol, p.Name)))
             // A package's L and C are placed blank (blank = the type's own estimate) and dropped likewise.
             .Where(p => !(comp.Symbol == SymbolKind.Package && string.IsNullOrWhiteSpace(p.Expression)))
             .Select(p =>
@@ -3970,7 +3973,7 @@ public static class NetExtractor
         if (PlanarLineSubstrateInjection.IsPlanarLineKind(comp.Symbol))
         {
             string? signalOverride = NonEmptyOrNull(comp.Parameters.FirstOrDefault(p => p.Name == "SignalLayer")?.Expression);
-            string? groundOverride = comp.Symbol == SymbolKind.Cpwg
+            string? groundOverride = PlanarLineSubstrateInjection.TakesGroundReference(comp.Symbol)
                 ? NonEmptyOrNull(comp.Parameters.FirstOrDefault(p => p.Name == "GroundReference")?.Expression)
                 : null;
             var binding = PlanarLineSubstrateInjection.Build(microstripTech, comp.Symbol, signalOverride, groundOverride);
@@ -3978,11 +3981,18 @@ public static class NetExtractor
             foreach (var w in binding.Warnings) warningsOut?.Add($"{comp.InstanceName}: {w}");
             if (binding.Refusal is { } refusal)
             {
-                warningsOut?.Add($"Instance '{comp.InstanceName}' (SLIN) is refused: {refusal}.");
+                warningsOut?.Add($"Instance '{comp.InstanceName}' ({ComponentTypeRegistry.EngineReference(comp.Symbol)}) is refused: {refusal}.");
                 if (signalOverride is not null)
                     overrides2.Add(new ParameterAssignment("SignalLayer", $"\"{signalOverride}\""));
             }
         }
+
+        // A line solved as a field: what lies over its metal, which its formula has no place for.
+        if (LineFieldInjection.IsOn(comp.Symbol, comp.Parameters.FirstOrDefault(p => p.Name == LineFields.Parameter)?.Expression))
+            overrides2.AddRange(LineFieldInjection.Build(microstripTech, comp.Symbol,
+                NonEmptyOrNull(comp.Parameters.FirstOrDefault(p => p.Name == "SignalLayer")?.Expression),
+                NonEmptyOrNull(comp.Parameters.FirstOrDefault(p => p.Name == "GroundReference")?.Expression),
+                name => overrides2.Any(o => o.Name == name)));
 
         // AA-1: the MMIC passives take their process numbers from the same technology, by the same
         // resolution their artwork draws with (MmicPassiveInjection).

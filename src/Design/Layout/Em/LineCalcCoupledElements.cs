@@ -1,5 +1,5 @@
-// The Line Calculator's coupled parts: MCLIN, MBCLIN and BCLIN by their even and odd modes, MCLINN and MCLA by the modes of the
-// strip in the middle. Two coupled lines have no part, and only the field solve: the stripline pair and the coplanar pair.
+// The Line Calculator's coupled parts: MCLIN, SCLIN, CPWGCLIN, MBCLIN and BCLIN by their even and odd modes, MCLINN and MCLA by
+// the modes of the strip in the middle.
 
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.Coupled;
@@ -183,12 +183,11 @@ internal sealed class BroadsideElement(bool stripline) : CoupledPairElement(
     }
 }
 
-/// <summary>Two strips side by side with no part of their own: a stripline pair, or a pair between coplanar grounds.</summary>
+/// <summary>SCLIN and CPWGCLIN: strips side by side between two planes, or between coplanar grounds.</summary>
 internal sealed class CoupledPlanarElement(LineCalcPart part, string label) : CoupledPairElement(part, label)
 {
     private readonly bool _coplanar = part == LineCalcPart.CoupledGroundedCoplanar;
 
-    public override bool HasModel => false;
     public override LineDetailUse Details => _coplanar ? LineDetailUse.Cover | LineDetailUse.LowerLayer : LineDetailUse.OtherAbove;
     public override bool FieldSolved => true;
     public override IReadOnlyList<string> Adjustable => ["W,S", "W", "S"];
@@ -201,7 +200,16 @@ internal sealed class CoupledPlanarElement(LineCalcPart part, string label) : Co
         ? LineCrossSection.Planar(Board(v, v.Positive("H")), d, v.Positive("W"), v.Positive("S"), v.Positive("G"), true, null, ("H", ""))
         : LineCrossSection.Planar(Board(v, v.Positive("Hb")), d, v.Positive("W"), v.Positive("S"), null, true, v.Positive("Ha"), ("Hb", "Ha"));
 
-    protected override LineCalcAnswer AnalyzeCore(LineCalcValues v) => FieldOf(v, LineBoardDetails.Bare, default);
+    protected override LineCalcAnswer AnalyzeCore(LineCalcValues v)
+    {
+        double l = v.NotNegative("L"), f = v.Positive("F");
+        var geometry = new SideCoupledGeometry(v["W"], v["S"], v.NotNegative("T"), v[_coplanar ? "H" : "Hb"], v.Er(),
+            _coplanar ? null : v["Ha"], _coplanar ? v["G"] : null);
+        var model = new SideCoupledLineModel(geometry, l, v.Positive("Sigma"), v.NotNegative("TanD"), ToolName);
+        var (even, odd) = model.Gamma(f);
+        var m = model.Modes;
+        return Answer(m.Ze, m.Zo, m.EeffE, m.EeffO, even.Real, odd.Real, l, f, Messages(model));
+    }
 
     protected override IReadOnlyDictionary<string, double> SynthesizePair(LineCalcValues v) =>
         TwoDimensions(v, ["W", "S"], Asked(v), AnalyzeCore, null);

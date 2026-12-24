@@ -4,7 +4,7 @@ slug: reference/components.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Components
 lede: Every component in the standard library — its symbol, what it does, and its parameters.
-keywords: resistor, capacitor, inductor, transmission line, microstrip, MLIN, CPWG, GCPW, coplanar waveguide, SLIN, stripline, via, VIA, VIAGND, part, symbol, library, bead, ferrite, MMIC, MIMCAP, MIM capacitor, SPIRAL, spiral inductor, OSPIRAL, octagonal spiral, TFR, thin-film resistor, AIRBRIDGE, air bridge, CLIN, MCLIN, MCLINN, coupled lines, multiconductor, BCLIN, MBCLIN, MMITER, broadside, coupler, combiner, splitter, power divider, Wilkinson, MWPD, MOD_Source, modulated, LTE, NR, OFDM, pulsed CW, pCW, radar pulse, FSK, GFSK, GMSK, PN9, wireless M-Bus, DBPSK, UNB, LPWAN, CSS, chirp spread spectrum, Bluetooth LE, LoRa, LoRaWAN, Sigfox, MCRC, coupled-resonator filter, edge-coupled filter, parallel-coupled filter, hairpin filter, zig-zag filter, SIR, open-loop filter, cross-coupled filter, ring resonator filter, bandstop filter, spurline, lumped, Realization, MRPAD, attenuator, resistive pad, resistive splitter, MRADIAL, radial stub, butterfly stub, MSHAPE, drawn metal, pad, polygon, MGPD, Gysel, MBPD, Bagley, MTPD, tee divider, MBLC, branch-line, MRRC, rat-race, MCLC, directional coupler, MIDC, Lange, MCBL, balun, Marchand, MSPS, Schiffman, phase shifter, MDLY, delay line, meander, MLAD, ladder, stub filter, stepped-impedance filter, MCLA, interdigital filter, combline filter, pseudo-interdigital, sites, Place Site Parts
+keywords: resistor, capacitor, inductor, transmission line, microstrip, MLIN, CPWG, GCPW, CPW, coplanar waveguide, COAX, coaxial, SLIN, SCLIN, CPWGCLIN, stripline, via, VIA, VIAGND, part, symbol, library, bead, ferrite, MMIC, MIMCAP, MIM capacitor, SPIRAL, spiral inductor, OSPIRAL, octagonal spiral, TFR, thin-film resistor, AIRBRIDGE, air bridge, CLIN, MCLIN, MCLINN, coupled lines, multiconductor, BCLIN, MBCLIN, MMITER, broadside, coupler, combiner, splitter, power divider, Wilkinson, MWPD, MOD_Source, modulated, LTE, NR, OFDM, pulsed CW, pCW, radar pulse, FSK, GFSK, GMSK, PN9, wireless M-Bus, DBPSK, UNB, LPWAN, CSS, chirp spread spectrum, Bluetooth LE, LoRa, LoRaWAN, Sigfox, MCRC, coupled-resonator filter, edge-coupled filter, parallel-coupled filter, hairpin filter, zig-zag filter, SIR, open-loop filter, cross-coupled filter, ring resonator filter, bandstop filter, spurline, lumped, Realization, MRPAD, attenuator, resistive pad, resistive splitter, MRADIAL, radial stub, butterfly stub, MSHAPE, drawn metal, pad, polygon, MGPD, Gysel, MBPD, Bagley, MTPD, tee divider, MBLC, branch-line, MRRC, rat-race, MCLC, directional coupler, MIDC, Lange, MCBL, balun, Marchand, MSPS, Schiffman, phase shifter, MDLY, delay line, meander, MLAD, ladder, stub filter, stepped-impedance filter, MCLA, interdigital filter, combline filter, pseudo-interdigital, sites, Place Site Parts
 ---
 
 Symbols are rendered from the live drawing engine, with their connection leads and their pins shown
@@ -1269,6 +1269,77 @@ the line is refused rather than simulated as something else. The parameters dial
 Z0 typed there sets `W`. **Update Layout from Schematic** draws the strip on `SignalLayer`.
 
 {{table: components/Slin}}
+
+### Coplanar Waveguide, No Ground Below (CPW) {#cpw}
+
+{{symbol: cpw}}
+
+A strip of width `W` with ground copper on the same layer a gap `G` from each edge, and no plane under it. The board is every
+dielectric below `SignalLayer`. When the technology has a ground plane down there, the run reminds you to keep it clear along
+the line; if it stays, use CPWG. The parameters dialog shows the **Z0**, and a Z0 typed there sets `W`.
+
+The two side grounds are taken to be at one potential. Bridge them near bends and junctions, or the line also carries a mode
+the model leaves out.
+
+{{table: components/Cpw}}
+
+### Coaxial Line (COAX) {#coax}
+
+{{symbol: coax}}
+
+A coaxial line from its diameters: `Di` is the inner conductor's, `Do` the inside of the outer one. The dielectric is the
+part's own, since a cable is not on the board's technology, and it has no layout. The defaults are a 50 Ω semi-rigid line. The outer
+conductor is ground at both ends. Above the frequency where a second mode can travel, the run says so.
+
+{{table: components/Coax}}
+
+### Coupled Stripline, Side by Side (SCLIN) {#sclin}
+
+{{symbol: sclin}}
+
+Two strips of width `W` a gap `S` apart on one layer, between two ground planes. The pins are CLIN's: 1 and 2 are one strip, 3
+and 4 the other, with 3 beside 1. The planes and the dielectric come from the technology, as an SLIN's do. For strips one above
+the other, use [BCLIN](#bcline).
+
+Even and odd modes come from circuitRF's 2D field solver, once per geometry. **Update Layout from Schematic** draws both strips.
+To size a pair for a differential impedance, use the [Line Calculator](line-calculator.html).
+
+{{table: components/Sclin}}
+
+### Coupled Grounded Coplanar (CPWGCLIN) {#cpwgclin}
+
+{{symbol: cpwgclin}}
+
+The same pair on an outer layer, with ground copper a gap `G` beyond each strip and a plane under the board. The substrate
+comes from the technology, as a CPWG's does. Each new geometry takes about a second to solve, so a sweep of `W`, `S` or `G` is slower
+than one of an MCLIN. **Update Layout from Schematic** draws the strips and a ground strip on each side; the vias that tie those
+grounds to the plane are yours to add.
+
+{{table: components/Cpwgclin}}
+
+### Solving a line with its solder mask and etch {#field-solve}
+
+MLIN, CPWG, CPW, SLIN, MCLIN, SCLIN and CPWGCLIN each simulate by a formula, or by a 2D field solve of their cross-section. Tick
+**Field solver** in the parameters dialog (`FieldSolve=yes`) for the field solve. It takes in what the formulas leave out:
+
+| Parameter | Meaning | From |
+|---|---|---|
+| `MaskH`, `MaskEr`, `MaskTanD` | A solder mask, which follows the metal: thickness, εr, tan δ | The technology, when the dielectric over the line's conductor is thinner than 60 µm |
+| `CoverH`, `CoverEr`, `CoverTanD` | A flat dielectric over the metal | The technology, when it is thicker |
+| `Etch` | How much narrower the metal is at its top than at its foot, both sides together. `W` is the width at the foot. | You. The row appears with the tick. |
+
+State any mask or cover value on the part and it takes all of them from the part; `MaskH=0` is a bare board. `Er` and `TanD` hold at
+1 GHz, as they do for the formulas. The Z0 in the dialog is then the field solve's too, and a Z0 typed there sets `W` by it.
+
+- The solve is quasi-static, so a microstrip's dispersion is not in it. The run says when the board is thick enough against the
+  wavelength for that to matter; use the formula there. Between two planes there is no such limit.
+- A cross-section is solved once, in a few milliseconds to half a second, and reused for every frequency and every part with the same
+  dimensions. Sweeping or tuning `W`, `S`, `G` or `Etch` solves each new value; `L` costs nothing.
+- Width steps, open ends and the drawn artwork are the same either way.
+- A transient run takes a single line, and refuses a pair, as it does with the formula.
+
+[Tools ▸ Line Calculator](line-calculator.html) is the same solver. Its **Place Component** ticks the box for you when you solve with the
+field solver.
 
 ### Swapping one line type for another {#swap-line-type}
 

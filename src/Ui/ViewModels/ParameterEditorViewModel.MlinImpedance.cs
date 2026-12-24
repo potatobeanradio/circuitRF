@@ -37,9 +37,9 @@ public partial class ParameterEditorViewModel
     /// <summary>True for an MLIN.</summary>
     public bool IsMlinTarget => _target?.Symbol == SymbolKind.Mlin;
 
-    /// <summary>True for the three lines the Z0 field applies to — MLIN, CPWG and SLIN (brief-artsch-1
+    /// <summary>True for the lines the Z0 field applies to — MLIN, CPWG, SLIN and CPW (brief-artsch-1
     /// R-as1-8). Drives the field's visibility.</summary>
-    public bool IsLineImpedanceTarget => _target?.Symbol is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin;
+    public bool IsLineImpedanceTarget => _target?.Symbol is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw;
 
     private string _mlinZ0Text = "";
 
@@ -109,8 +109,14 @@ public partial class ParameterEditorViewModel
         OnPropertyChanged(nameof(IsMlinTarget));
         OnPropertyChanged(nameof(IsLineImpedanceTarget));
         string z0 = "", eeff = "", note = "";
+        _fieldAsked++;
+        if (_target is { } solved && LineIsFieldSolved)
+        {
+            _ = RefreshFieldImpedance(solved);
+            return;
+        }
 
-        if (_target?.Symbol is SymbolKind.Cpwg or SymbolKind.Slin)
+        if (_target?.Symbol is SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw)
         {
             if (!TryReadMlinWidth(out double w, out var row))
                 note = row is null
@@ -187,7 +193,13 @@ public partial class ParameterEditorViewModel
             return;
         }
 
-        if (_target.Symbol is SymbolKind.Cpwg or SymbolKind.Slin)
+        if (LineIsFieldSolved)
+        {
+            _ = CommitFieldZ0(_target, target, wCur);
+            return;
+        }
+
+        if (_target.Symbol is SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw)
         {
             CommitPlanarLineZ0(target, wCur, row);
             return;
@@ -238,7 +250,7 @@ public partial class ParameterEditorViewModel
     // (AS-11) shows at once what the new type makes of the same geometry. Typing a Z0 synthesises W at
     // that same frequency, against the same model, so what is written is what the field then shows.
 
-    /// <summary>The CPWG or SLIN this instance elaborates to, at width <paramref name="w"/>; null when a CPWG's
+    /// <summary>The CPWG, SLIN or CPW this instance elaborates to, at width <paramref name="w"/>; null when its
     /// G is not a plain number.</summary>
     private IPlanarLineModel? PlanarLineAt(double w)
     {
@@ -262,6 +274,9 @@ public partial class ParameterEditorViewModel
         var gRow = _target.Parameters.FirstOrDefault(p => p.Name == "G");
         if (gRow is null || !NumericText.TryParseDouble(gRow.Expression, out double gRaw)) return null;
         double g = gRaw * (Units.Scale(UnitNormalizer.ToEngineUnit(gRow.Unit)) ?? 1.0);
+        if (_target.Symbol == SymbolKind.Cpw)
+            return new UngroundedCoplanarLineModel(w, g, 1e-3, Get("H", ComponentModelFactory.DefaultSubstrateHMeters), t, er, sigma, tanD,
+                                                   _target.InstanceName);
         return new CoplanarLineModel(w, g, 1e-3, Get("H", ComponentModelFactory.DefaultSubstrateHMeters), t, er, sigma, tanD,
                                      _target.InstanceName);
     }
@@ -313,6 +328,85 @@ public partial class ParameterEditorViewModel
         wRow.Unit = unit;
         _schematicVm!.Execute(new SetParametersCommand(_schematicVm.EditModel, _target, newParams));
         RefreshMlinImpedance();
+    }
+
+    // ── FieldSolve=yes ──────────────────────────────────────────────────────────────────────────
+    // The same two directions from the model a run elaborates (LineTypeSwap.ModelOf), off the UI thread: a new width is a
+    // field solve. An answer that comes back after the part, or anything the readout follows, has changed is dropped.
+
+    private int _fieldAsked;
+
+    private bool LineIsFieldSolved => IsLineImpedanceTarget
+        && LineFieldInjection.IsOn(_target!.Symbol, _target.Parameters.FirstOrDefault(p => p.Name == LineFields.Parameter)?.Expression);
+
+    /// <summary>Where the formula's readout is: an MLIN's is static, the others' at the bench's top frequency.</summary>
+    private double FieldFrequencyHz() => _target?.Symbol == SymbolKind.Mlin ? 0 : BenchTopFrequencyHz();
+
+    /// <summary>The readout in progress, for a caller that has to wait for it.</summary>
+    internal Task FieldImpedance { get; private set; } = Task.CompletedTask;
+
+    private Task RefreshFieldImpedance(EditableComponent comp) => FieldImpedance = Read(comp, _fieldAsked);
+
+    private async Task Read(EditableComponent comp, int asked)
+    {
+        ShowFieldImpedance("", "calculating…", "");
+        double f = FieldFrequencyHz();
+        var (part, tech) = (comp.Clone(), _schematicVm is { } svm ? SchematicTechnology.Of(svm.EditModel) : null);
+        var (model, refusal) = await Task.Run(() => SolvedLine(part, tech, f));
+        if (asked != _fieldAsked) return;
+        if (model is null) ShowFieldImpedance("", "", refusal ?? "");
+        else ShowFieldImpedance(FormatOhm2(model.Line.Z0), "εeff " + model.Line.Eeff.ToString("0.###", CultureInfo.InvariantCulture)
+                                + (f > 0 ? " at " + FormatGhz(f) : ""), string.Join(" ", model.Warnings));
+    }
+
+    private Task CommitFieldZ0(EditableComponent comp, double target, double wCur) => FieldImpedance = Synthesize(comp, target, wCur);
+
+    private async Task Synthesize(EditableComponent comp, double target, double wCur)
+    {
+        int asked = ++_fieldAsked;
+        double f = FieldFrequencyHz();
+        var (part, tech) = (comp.Clone(), _schematicVm is { } svm ? SchematicTechnology.Of(svm.EditModel) : null);
+        var wRow = part.Parameters.First(p => p.Name == "W");
+        string unit = string.IsNullOrEmpty(wRow.Unit) ? "mm" : wRow.Unit, typed = wRow.Expression.Trim();
+        ShowFieldImpedance(MlinZ0Text, "calculating…", "");
+        string? refusal = null;
+        double? w = await Task.Run(() =>
+        {
+            double Z0(double at)
+            {
+                (wRow.Expression, wRow.Unit) = ((at * 1e3).ToString("R", CultureInfo.InvariantCulture), "mm");
+                var (model, why) = SolvedLine(part, tech, f);
+                refusal ??= why;
+                return model?.Line.Z0 ?? double.NaN;
+            }
+            // What the field shows is rounded, so leaving it untouched is no request to change W
+            return FormatOhm2(Z0(wCur)) == FormatOhm2(target) ? wCur : PlanarLineSynthesis.WidthFromSolves(Z0, target, wCur);
+        });
+        if (asked != _fieldAsked || !ReferenceEquals(_target, comp) || _schematicVm is null) return;
+        string expression = w is { } found && found != wCur ? FormatLengthInUnit(found, unit) : typed;
+        if (expression != typed)
+        {
+            var updated = comp.Parameters.Select(p => p.Clone()).ToList();
+            var row = updated.First(p => p.Name == "W");
+            (row.Expression, row.Unit) = (expression, unit);
+            _schematicVm.Execute(new SetParametersCommand(_schematicVm.EditModel, comp, updated));
+        }
+        asked = ++_fieldAsked;
+        await Read(comp, asked);
+        if (w is null && asked == _fieldAsked) SetMlinNote(refusal ?? $"No width gives {FormatOhm2(target)} Ω here.");
+    }
+
+    private static (LineCalcModel? Model, string? Refusal) SolvedLine(EditableComponent part, Technology? tech, double freqHz)
+    {
+        try { return LineTypeSwap.ModelOf(part, tech, freqHz); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or ParameterRefusalException) { return (null, e.Message); }
+    }
+
+    private void ShowFieldImpedance(string z0, string eeff, string note)
+    {
+        (MlinZ0Text, MlinEeffText) = (z0, eeff);
+        OnPropertyChanged(nameof(MlinEeffText));
+        SetMlinNote(note);
     }
 
     private void SetMlinNote(string note)

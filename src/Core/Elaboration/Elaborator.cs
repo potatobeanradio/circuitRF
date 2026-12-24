@@ -3400,11 +3400,12 @@ public sealed partial class Elaborator
         || name.Equals("Source", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A planned passive's word-valued parameter: <c>Corner</c> (MWPD, MRRC), <c>Realization</c> (MWPD, MBLC, MRRC,
-    /// MCBL), <c>Arm</c> (MWPD) and <c>Form</c> (MRPAD).</summary>
+    /// MCBL), <c>Arm</c> (MWPD) and <c>Form</c> (MRPAD); and a line's <c>FieldSolve</c>, yes or no.</summary>
     private static bool IsPlanWord(string reference, string name) => (reference.ToUpperInvariant(), name) switch
     {
         ("MWPD" or "MRRC", "Corner") or ("MWPD" or "MBLC" or "MRRC" or "MCBL", "Realization") or ("MWPD", "Arm")
             or ("MRPAD", "Form") => true,
+        (var line, LineFields.Parameter) => LineFields.Applies(line),
         _ => false,
     };
 

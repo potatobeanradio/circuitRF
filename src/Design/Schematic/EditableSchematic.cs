@@ -236,7 +236,7 @@ public static class SymbolPortDefs
                                              ("3", -200f,  100f), ("4", 200f,  100f)];
             // The physical coupled pairs keep CLIN's pins exactly — same corners, same ORDER — so a
             // CLIN in a schematic is swapped for one of them without rewiring.
-            case SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine:
+            case SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.Sclin or SymbolKind.Cpwgclin:
                                      return [("1", -200f, -100f), ("2", 200f, -100f),
                                              ("3", -200f,  100f), ("4", 200f,  100f)];
             // MCLINN: the strips' near ends 1..N down the left and their far ends N + 1..2N down the right, strip k on the
@@ -267,6 +267,7 @@ public static class SymbolPortDefs
             case SymbolKind.Mlin:    return [("1", -200f, 0f), ("2", 200f, 0f)];
             case SymbolKind.Cpwg:    return [("1", -200f, 0f), ("2", 200f, 0f)];
             case SymbolKind.Slin:    return [("1", -200f, 0f), ("2", 200f, 0f)];
+            case SymbolKind.Cpw or SymbolKind.Coax: return [("1", -200f, 0f), ("2", 200f, 0f)];
             // Match: horizontal 2-port on TLIN's convention. Pin ORDER is the contract MatchModel
             // reads — [0] = port 1 = the Termination 1 side, [1] = port 2 — and the design's own
             // ladder is stored Term1-first, so a swap here silently reverses every asymmetric match.

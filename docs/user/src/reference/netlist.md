@@ -441,7 +441,8 @@ technology "../board/board.ctech"
 ```
 
 Names the technology the netlist's stackup-bound parts — MLIN and its bends, tees, crosses and tapers,
-CPWG, SLIN, VIA, VIAGND and the MMIC passives — take their substrate from. The path is relative to the
+CPWG, SLIN, CPW, SCLIN, CPWGCLIN, VIA, VIAGND and the MMIC passives — take their substrate from. A line with
+[`FieldSolve=yes`](components.html#field-solve) also takes the solder mask over it. The path is relative to the
 `.cnl` (an absolute one is taken as it is). Without the line, they take the workspace's default
 technology, found by walking up from the netlist's folder to the nearest `.cws`.
 

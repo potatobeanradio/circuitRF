@@ -5,6 +5,27 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## Lines solved as a field, `FieldSolve=yes` (2026-12-23)
+
+`docs/design/planar-line-models.md` §8 has the design.
+
+- **`FieldSolve` is a word to the elaborator** (`Elaborator.IsPlanWord`): a bare `yes` is otherwise read as a variable's name.
+- **Steps, open ends and noise go by component type, not by model class**, so they needed nothing. A check on
+  `is MicrostripLineModel` anywhere would silently drop them from a field-solved line.
+- **SCLIN was missing from the transient refusal**, which listed the pair models by class. It asks for `ICoupledPair` now, after CLIN's own case.
+
+## CPW, COAX, SCLIN and CPWGCLIN (2026-12-23)
+
+The Line Calculator's last four lines without a component. `docs/design/planar-line-models.md` §7 has the models and what each was
+checked against.
+
+- **`CPW` is the engine name of the line with no plane, but "CPW" is also CPWG's instance prefix.** `CPW1` in an older schematic is a
+  CPWG; the new line's prefix is `CW`.
+- **Side grounds in `QuasiStaticSolver2D` are ordinary strips held at 0 V**: the pair's modes read only the first two rows of C, and Λ
+  for those rows already holds the loss in the grounds.
+- **A stripline pair needs one solve.** With one dielectric between the planes C is εr·C₀, so the filled solve is skipped.
+- `BroadsideCoupledPair.ModesOf` is the one mode reduction for every two-strip section.
+
 ## A spiral is a network of its sides (2026-12-19)
 
 `SPIRAL` and `OSPIRAL` used to be one series R-L with a capacitor at each end, which has one resonance where a coil of

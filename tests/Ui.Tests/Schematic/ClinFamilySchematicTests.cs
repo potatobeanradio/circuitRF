@@ -18,7 +18,7 @@ public sealed class ClinFamilySchematicTests : IDisposable
     public ClinFamilySchematicTests() => Directory.CreateDirectory(_root);
     public void Dispose() { try { Directory.Delete(_root, true); } catch { /* best effort */ } }
 
-    public static TheoryData<SymbolKind> Kinds => new() { SymbolKind.MCLine, SymbolKind.BCLine, SymbolKind.MBCLine };
+    public static TheoryData<SymbolKind> Kinds => new() { SymbolKind.MCLine, SymbolKind.BCLine, SymbolKind.MBCLine, SymbolKind.Sclin, SymbolKind.Cpwgclin };
 
     [Theory]
     [MemberData(nameof(Kinds))]
@@ -33,6 +33,8 @@ public sealed class ClinFamilySchematicTests : IDisposable
     [InlineData("MCLIN", "MCL", SymbolKind.MCLine, ComponentCategory.Microstrip)]
     [InlineData("BCLIN", "BCL", SymbolKind.BCLine, ComponentCategory.TransmissionLine)]
     [InlineData("MBCLIN", "MBCL", SymbolKind.MBCLine, ComponentCategory.Microstrip)]
+    [InlineData("SCLIN", "SCL", SymbolKind.Sclin, ComponentCategory.TransmissionLine)]
+    [InlineData("CPWGCLIN", "CPCL", SymbolKind.Cpwgclin, ComponentCategory.TransmissionLine)]
     public void Registry_NamesTheEngineComponent_AndParsesItsCodes(string engine, string prefix, SymbolKind kind,
                                                                    ComponentCategory category)
     {
@@ -63,6 +65,8 @@ public sealed class ClinFamilySchematicTests : IDisposable
     [InlineData(SymbolKind.MCLine, @"^MCLIN:MCL1\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+W=2\.9 mm\s+S=0\.5 mm\s+L=10 mm$")]
     [InlineData(SymbolKind.BCLine, @"^BCLIN:BCL1\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+W=0\.4 mm\s+O=0 mm\s+L=10 mm$")]
     [InlineData(SymbolKind.MBCLine, @"^MBCLIN:MBCL1\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+W=0\.4 mm\s+O=0 mm\s+L=10 mm$")]
+    [InlineData(SymbolKind.Sclin, @"^SCLIN:SCL1\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+W=0\.65 mm\s+S=0\.5 mm\s+L=10 mm$")]
+    [InlineData(SymbolKind.Cpwgclin, @"^CPWGCLIN:CPCL1\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+W=1\.4 mm\s+S=0\.5 mm\s+G=0\.3 mm\s+L=10 mm$")]
     public void PairWithFourTerms_ExtractsToOneLine_InPinOrder(SymbolKind kind, string pattern)
     {
         var m = new SchematicEditModel();

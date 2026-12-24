@@ -165,6 +165,9 @@ public static class DeviceTypes
             ["MSHAPE"]  = SymbolKind.MShape,
             ["CPWG"]   = SymbolKind.Cpwg,
             ["SLIN"]   = SymbolKind.Slin,
+            ["CPW"]    = SymbolKind.Cpw,
+            ["SCLIN"]  = SymbolKind.Sclin,
+            ["CPWGCLIN"] = SymbolKind.Cpwgclin,
             ["VIA"]    = SymbolKind.Via,
             ["VIAGND"] = SymbolKind.ViaGnd,
             ["TESTPAD"] = SymbolKind.TestPad,
@@ -359,6 +362,7 @@ public static class DeviceTypes
             or SymbolKind.Mcla
             or SymbolKind.Mrpad
             or SymbolKind.Tline or SymbolKind.Cpwg or SymbolKind.Slin
+            or SymbolKind.Cpw or SymbolKind.Coax or SymbolKind.Sclin or SymbolKind.Cpwgclin
             or SymbolKind.CLine or SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.MCLineN
             => DeviceKind.TransmissionLine,
 

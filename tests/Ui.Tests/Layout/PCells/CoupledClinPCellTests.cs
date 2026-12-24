@@ -102,6 +102,19 @@ public class CoupledClinPCellTests
     }
 
     [Fact]
+    public void Sclin_IsOnTheLayerItsModelTakes_AndCpwgclinHasAGroundAGapBeyondEachStrip()
+    {
+        double w = 300e-6, s = 120e-6, g = 80e-6;
+        var stripline = Gen("SCLIN", new() { ["W"] = w, ["S"] = s, ["L"] = 4e-3 }, StriplineTech());
+        Assert.Equal(2, stripline.Shapes.Count);
+        Assert.All(stripline.Shapes, r => Assert.Equal(L2, r.Layer));   // not the top conductor, which has no plane above it
+
+        var r = Gen("CPWGCLIN", new() { ["W"] = w, ["S"] = s, ["G"] = g, ["L"] = 4e-3 }).Shapes.Cast<RectShape>().OrderBy(x => x.Y1).ToList();
+        Assert.Equal([Dbu(g), Dbu(s), Dbu(g)], r.Zip(r.Skip(1), (below, above) => above.Y1 - below.Y2));
+        Assert.All(r, x => Assert.Equal(Dbu(w), x.Y2 - x.Y1));
+    }
+
+    [Fact]
     public void Bclin_DrawsEachStripOnItsOwnResolvedLayer_OffsetByO()
     {
         double w = 400e-6, o = 150e-6, l = 5e-3;
@@ -160,7 +173,8 @@ public class CoupledClinPCellTests
     [Fact]
     public void EveryCoupledPair_IsRegistered_ForLvs_AndTheMicrostripOneForTheGroundPour()
     {
-        foreach (var (id, kind) in new[] { ("MCLIN", SymbolKind.MCLine), ("BCLIN", SymbolKind.BCLine), ("MBCLIN", SymbolKind.MBCLine) })
+        foreach (var (id, kind) in new[] { ("MCLIN", SymbolKind.MCLine), ("BCLIN", SymbolKind.BCLine), ("MBCLIN", SymbolKind.MBCLine),
+                                         ("SCLIN", SymbolKind.Sclin), ("CPWGCLIN", SymbolKind.Cpwgclin) })
         {
             Assert.True(DeviceTypes.TryGetSymbolKind(id, out var k));
             Assert.Equal(kind, k);
