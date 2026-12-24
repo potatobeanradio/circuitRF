@@ -77,7 +77,7 @@ public static class DocAnchors
          "reference/match.html", "reference/settings.html", "reference/smith-chart.html",
          "reference/tuning.html", "reference/optimization.html", "reference/signal-designer.html",
          ViewModels.VarEditorViewModel.MeasHelpPage, ViewModels.VarEditorViewModel.VarHelpPage,
-         Layout.MaterialsTableViewModel.HelpPage];
+         Layout.MaterialsTableViewModel.HelpPage, Views.Dialogs.PdkImportPromptDialog.HelpPage];
 
     /// <summary>Every destination the application can navigate to, deduplicated.</summary>
     public static IReadOnlyList<Link> All()

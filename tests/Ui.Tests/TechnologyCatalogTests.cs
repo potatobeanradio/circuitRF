@@ -307,5 +307,11 @@ public sealed class TechnologyCatalogTests : IDisposable
         Assert.Null(TechnologyCatalog.Uninstall("KitA"));
         Assert.DoesNotContain(TechnologyCatalog.All, e => e.IsProcessKit);
         Assert.True(File.Exists(kit.CtechPath));
+
+        // Importing a kit into a workspace lists it here too, and importing it again changes nothing
+        var vm = new CircuitRF.Ui.ViewModels.WorkspaceViewModel();
+        vm.OfferKitForNewWorkspaces(kit.KitDir);
+        vm.OfferKitForNewWorkspaces(kit.KitDir + Path.DirectorySeparatorChar);
+        Assert.Equal("KitA", Assert.Single(TechnologyCatalog.All, e => e.IsProcessKit).Id);
     }
 }

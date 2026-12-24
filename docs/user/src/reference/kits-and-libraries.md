@@ -51,10 +51,18 @@ All of these do the same thing with whatever folder you choose:
 - **File ▸ Import ▸ PDK…**, which also takes a `.zip` archive or a gdsfactory Python package
 - **File ▸ Add Vendor Library…**
 
-To start a new design on a process kit, choose the kit in **File ▸ New Workspace**. To offer a kit
-every time you create a workspace, add it in **Settings ▸ Technologies ▸ Add Process Kit…**.
+**File ▸ Import ▸ PDK…** treats the two kinds of `.zip` differently:
 
-Headless, `circuitrf import pdk <folder> --into <workspace>` takes a PDK or a process kit, and
+| The `.zip` holds | Where it is unpacked |
+|---|---|
+| A PDK | The workspace's `kits` folder |
+| A process kit | A folder you choose. Every workspace on the kit uses it from there, so choose one you will keep |
+
+A process kit you add is also listed in **Settings ▸ Technologies**, so **File ▸ New Workspace** offers it
+from then on. To list one without adding it to a workspace, use **Add Process Kit…** there.
+
+Headless, `circuitrf import pdk <folder> --into <workspace>` takes a PDK or a process kit, or a `.zip` of
+either, which it unpacks into the workspace's `kits` folder. It leaves Settings alone.
 `circuitrf import library` takes a vendor library.
 
 ## When the technology changes {#technology}

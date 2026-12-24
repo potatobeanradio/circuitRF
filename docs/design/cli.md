@@ -4947,7 +4947,8 @@ workspace OPEN goes through the same class (`ReadReferenced`).
   the GUI unpacks with, in `src/Design` since brief-gdf-6 — and imported as the folder it became. The
   folder is the first stdout line (`unpacked<TAB><dir>`) and a `kit` output in `--json`. **Never over an
   existing folder**: nothing headless can ask, and someone may have edited it, so that is a refusal naming
-  the folder to import instead.
+  the folder to import instead. An archive holding a circuitRF process kit is found by `ProcessKitArchive.Find`
+  and unpacks into the same `kits/`, under the kit's own folder name; then it is added as a process kit folder is.
 - **A name taken from the folder is checked like `--name`** (brief-gdf-6 R-gdf6-5): a folder can be called
   anything, and a character that splits a part reference splits it however the name arrived. The refusal
   names `--name`; in the GUI the report says so (rename the folder) and nothing is recorded.

@@ -86,7 +86,7 @@ Import both and a layout cell declaring the same model as a part merges onto tha
 ## Importing one {#importing}
 
 **File ▸ Manage Libraries… ▸ Add…** (<kbd>Ctrl/⌘ P</kbd>), or **File ▸ Import ▸ PDK…**, then pick the kit's
-folder. A process kit folder chosen here is added as a [process kit](kits-and-libraries.html#technology).
+folder. A process kit chosen here is added as a [process kit](kits-and-libraries.html#adding).
 
 <div class="callout note">
 <span class="label">An import writes nothing into your workspace</span>

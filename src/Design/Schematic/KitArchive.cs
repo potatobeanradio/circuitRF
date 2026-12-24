@@ -31,6 +31,9 @@ public static class KitArchive
     /// <summary>Where an unpacked kit lands, relative to the workspace root.</summary>
     public const string KitsFolderName = Workspace.WorkspaceFolders.Kits;
 
+    /// <summary>The folder of resource forks macOS adds to an archive it makes, beside what was archived.</summary>
+    public const string MacResourceFolder = "__MACOSX";
+
     /// <summary>True when <paramref name="path"/> is an archive rather than a kit folder.</summary>
     public static bool IsArchive(string? path)
         => !string.IsNullOrEmpty(path)
@@ -71,6 +74,9 @@ public static class KitArchive
         // .NET's own extraction refuses an entry that would escape the destination, so a maliciously
         // pathed archive cannot write outside kits/<name>/.
         ZipFile.ExtractToDirectory(archivePath, destination, overwriteFiles: true);
+        // A second folder at the top would hide the wrapper from the test below
+        string resources = Path.Combine(destination, MacResourceFolder);
+        if (Directory.Exists(resources)) Directory.Delete(resources, recursive: true);
 
         return UnwrapSelfNamedFolder(destination, Path.GetFileNameWithoutExtension(archivePath));
     }
@@ -93,7 +99,7 @@ public static class KitArchive
     {
         try
         {
-            if (Directory.EnumerateFiles(dir).Any()) return dir;
+            if (Directory.EnumerateFiles(dir).Any(f => Path.GetFileName(f) != ".DS_Store")) return dir;
 
             var children = Directory.EnumerateDirectories(dir).Take(2).ToList();
             if (children.Count != 1) return dir;

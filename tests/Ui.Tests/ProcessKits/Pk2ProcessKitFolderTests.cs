@@ -212,6 +212,38 @@ public sealed class Pk2ProcessKitFolderTests : IDisposable
         Assert.Single(taken.VendorLibraries!, r => r.Name == Kit);
     }
 
+    /// <summary>A zipped kit is a process kit whatever its folder is called and whatever macOS zips beside it, and it unpacks without that.</summary>
+    [Theory]
+    [InlineData("Delivery-1.2/", "Delivery-1.2")]
+    [InlineData("", "sent")]   // the kit's files at the archive's top
+    public void AZippedKit_IsTakenAsTheProcessKitItHolds(string folder, string unpacksAs)
+    {
+        string kit = MakeKit(), zip = Path.Combine(_dir, "sent.zip");
+        using (var to = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+            foreach (string file in Directory.GetFiles(kit, "*", SearchOption.AllDirectories))
+            {
+                string inside = folder + Path.GetRelativePath(kit, file).Replace('\\', '/');
+                System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(to, file, inside);
+                using var fork = new StreamWriter(to.CreateEntry("__MACOSX/" + inside.Insert(inside.LastIndexOf('/') + 1, "._")).Open());
+                fork.Write("fork");
+            }
+        Assert.Equal((Kit, unpacksAs), ProcessKitArchive.Find(zip).Select(k => (k.Name, k.FolderName)).Single());
+
+        string wsDir = Path.Combine(_dir, "ws");
+        Assert.Equal(0, RunCli("new", "workspace", wsDir, "--tech", "none").ExitCode);
+        var run = RunCli("import", "pdk", zip, "--into", wsDir);
+        Assert.True(run.ExitCode == 0, run.StdErr);
+
+        string unpacked = Path.Combine(wsDir, "kits", unpacksAs);
+        static IEnumerable<string> Files(string dir) => Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(dir, f)).Order();
+        Assert.Equal(Files(kit), Files(unpacked));
+        var cws = WorkspacePersistence.LoadFromFile(Path.Combine(wsDir, WorkspacePersistence.FileName));
+        Assert.Equal(Path.Combine(unpacked, Kit + ".ctech"), WorkspaceRefs.ResolveExternalRef(cws.DefaultTechRef!, wsDir) ?? Path.GetFullPath(Path.Combine(wsDir, cws.DefaultTechRef!)));
+        Assert.Contains(cws.VendorLibraries!, r => r.Name == Kit);
+        Assert.Null(cws.PdkRefs);
+        Assert.Equal(1, RunCli("import", "pdk", zip, "--into", wsDir, "--technology").ExitCode);   // never over a folder already there
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────────────
 
     /// <summary>The component with a 50 Ω termination on every pin (the model-library tests' own fixture shape).</summary>

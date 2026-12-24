@@ -6512,7 +6512,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         foreach (var (kit, kitPath) in added)
             await OfferTechnologyFromKitAsync(window, kit, kitPath);
         foreach (string kitDir in processKitsAdded)
+        {
+            OfferKitForNewWorkspaces(kitDir);
             await OfferProcessKitTechnologyAsync(window, kitDir);
+        }
     }
 
     private bool HasWorkspaceOpen() => CurrentWorkspacePath is not null;
@@ -6596,9 +6599,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // a kit with no artwork, no models, no settings and a recorded location that was the .zip —
         // so the next workspace open reported the kit folder missing and every part placed from it
         // went unresolved. See KitArchive for the full account.
+        // A process kit goes where the user keeps it, and is asked about first; a PDK into the workspace.
         if (KitArchive.IsArchive(path))
         {
-            path = await UnpackKitArchiveAsync(window, path);
+            var (isProcessKit, unpacked) = await UnpackProcessKitAsync(window, path);
+            path = isProcessKit ? unpacked : await UnpackKitArchiveAsync(window, path);
             if (path is null) return;
         }
 

@@ -1,5 +1,17 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A zipped process kit was imported as a foundry PDK (2026-12-23)
+
+An archive zipped on macOS holds `__MACOSX/` beside the kit's folder. `KitArchive.UnwrapSelfNamedFolder` looked inside a wrapper only when it was
+the one folder at the top, so the import got the folder above the kit, `ProcessKits.IsKit` said no, and the PDK reader took it.
+
+- **`ProcessKitArchive.Find` looks before anything is unpacked**, whatever the wrapper is called, because the two kinds go to different places:
+  a process kit is referenced where it is, so the user chooses its folder; a PDK goes into the workspace.
+- **It asks `ProcessKits.IsKit`**, on a scratch copy of the technology file, so an archive and a folder cannot be judged by two rules.
+- **`KitArchive` drops `__MACOSX`** too, so a PDK zipped on macOS is unwrapped as any other.
+- **Adding a process kit in the application lists it in Settings ▸ Technologies. The CLI does not**: `import pdk` writes the workspace only, and never
+  this user's settings.
+
 ## Editing a placed line, coax and the last line types (2026-12-23)
 
 `docs/briefs/brief-line-calc-instances-and-coax.md`. What was not obvious:

@@ -137,7 +137,83 @@ public partial class WorkspaceViewModel
         SaveVendorReferences(cwsPath, refs);
         RefreshAfterReferenceChange();
         ReportProcessKitAdded("Add Process Kit", added);
+        OfferKitForNewWorkspaces(kitDir);
         await OfferProcessKitTechnologyAsync(window, kitDir);
+    }
+
+    /// <summary>Lists a kit just added in Settings ▸ Technologies, as Add Process Kit… there does, unless it is listed already.</summary>
+    internal void OfferKitForNewWorkspaces(string kitDir)
+    {
+        string dir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(kitDir));
+        if (TechnologyCatalog.Find(ProcessKits.NameOf(dir)) is { KitDir: { } listed }
+            && string.Equals(Path.TrimEndingDirectorySeparator(listed), dir, StringComparison.OrdinalIgnoreCase)) return;
+        var result = TechnologyCatalog.InstallKit(dir);
+        Messages.Info(result.Entry is { } entry
+            ? $"Add Process Kit — Settings ▸ Technologies now lists '{entry.Id}', and File ▸ New Workspace offers it."
+            : $"Add Process Kit — Settings ▸ Technologies is unchanged. {result.Refusal}");
+    }
+
+    /// <summary>
+    /// A zipped process kit unpacked where the user keeps it, for the import to go on with. Not a process kit: false, and nothing was
+    /// asked or unpacked. No folder with true: the user stopped, or was told why it cannot be unpacked.
+    /// </summary>
+    private async Task<(bool IsProcessKit, string? Folder)> UnpackProcessKitAsync(Window window, string archive)
+    {
+        const string title = "Import Process Kit";
+        IReadOnlyList<ProcessKitInArchive> kits;
+        try { kits = await Task.Run(() => ProcessKitArchive.Find(archive)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { return (false, null); }   // the PDK's unpacking says why
+        if (kits.Count == 0) return (false, null);
+        if (kits.Count > 1)
+        {
+            await Views.Dialogs.TextConfirmDialog.AskAsync(window, title, "This archive holds several process kits",
+                $"{string.Join(", ", kits.Select(k => k.Name))}\n\nUnzip it, then import each kit's folder.", confirmLabel: null);
+            return (true, null);
+        }
+
+        var kit = kits[0];
+        if (!await Views.Dialogs.TextConfirmDialog.AskAsync(window, title, $"'{kit.Name}' is a process kit",
+                "Choose where to unzip it. Workspaces use it from that folder, so pick one you will keep.", "Choose Folder…"))
+            return (true, null);
+        var picked = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose where to unzip the process kit", AllowMultiple = false,
+            SuggestedStartLocation = await window.StorageProvider.TryGetReachableFolderAsync(Path.GetDirectoryName(archive)),
+        });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { Length: > 0 } parent) return (true, null);
+
+        string destination = Path.Combine(parent, kit.FolderName);
+        bool overwrite = false;
+        if (ProcessKitArchive.HasContent(destination))
+        {
+            if (!ProcessKits.IsKit(destination))
+            {
+                await Views.Dialogs.TextConfirmDialog.AskAsync(window, title, $"'{kit.FolderName}' already exists there",
+                    $"{destination} is not a process kit, so it is left alone. Choose another folder.", confirmLabel: null);
+                return (true, null);
+            }
+            var answer = await new Views.Dialogs.SaveChangesDialog(
+                $"The process kit '{kit.FolderName}' is already in that folder.\n\nReplace it with the one in the archive? Anything edited in it is lost.",
+                saveLabel: "Replace", dontSaveLabel: "Use Existing", cancelLabel: "Cancel", title: title)
+                .ShowDialog<Views.Dialogs.SaveChangesResult>(window);
+            if (answer == Views.Dialogs.SaveChangesResult.DontSave) return (true, destination);
+            if (answer != Views.Dialogs.SaveChangesResult.Save) return (true, null);
+            overwrite = true;
+        }
+
+        var live = Messages.BeginProgress($"Add Process Kit — unzipping {Path.GetFileName(archive)}…");
+        live.Update($"Add Process Kit — unzipping {Path.GetFileName(archive)}…", indeterminate: true);
+        try
+        {
+            string dir = await Task.Run(() => ProcessKitArchive.Extract(archive, kit, parent, overwrite));
+            live.Complete(MessageLevel.Info, $"Add Process Kit — unzipped to {dir}.");
+            return (true, dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            live.Complete(MessageLevel.Error, $"Add Process Kit — the archive could not be unzipped: {ex.Message}");
+            return (true, null);
+        }
     }
 
     /// <summary>

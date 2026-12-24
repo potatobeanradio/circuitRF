@@ -105,9 +105,29 @@ when a kit is updated, every design that references it sees the update.</p>
 <li><strong>File ▸ Import ▸ PDK…</strong>, which also takes a <code>.zip</code> archive or a gdsfactory Python package</li>
 <li><strong>File ▸ Add Vendor Library…</strong></li>
 </ul>
-<p>To start a new design on a process kit, choose the kit in <strong>File ▸ New Workspace</strong>. To offer a kit
-every time you create a workspace, add it in <strong>Settings ▸ Technologies ▸ Add Process Kit…</strong>.</p>
-<p>Headless, <code>circuitrf import pdk &lt;folder&gt; --into &lt;workspace&gt;</code> takes a PDK or a process kit, and
+<p><strong>File ▸ Import ▸ PDK…</strong> treats the two kinds of <code>.zip</code> differently:</p>
+<table>
+<thead>
+<tr>
+<th>The <code>.zip</code> holds</th>
+<th>Where it is unpacked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A PDK</td>
+<td>The workspace's <code>kits</code> folder</td>
+</tr>
+<tr>
+<td>A process kit</td>
+<td>A folder you choose. Every workspace on the kit uses it from there, so choose one you will keep</td>
+</tr>
+</tbody>
+</table>
+<p>A process kit you add is also listed in <strong>Settings ▸ Technologies</strong>, so <strong>File ▸ New Workspace</strong> offers it
+from then on. To list one without adding it to a workspace, use <strong>Add Process Kit…</strong> there.</p>
+<p>Headless, <code>circuitrf import pdk &lt;folder&gt; --into &lt;workspace&gt;</code> takes a PDK or a process kit, or a <code>.zip</code> of
+either, which it unpacks into the workspace's <code>kits</code> folder. It leaves Settings alone.
 <code>circuitrf import library</code> takes a vendor library.</p>
 <h2 id="technology">When the technology changes</h2>
 <p>A PDK or a process kit can carry a technology: the layers, stackup and design rules your layouts are

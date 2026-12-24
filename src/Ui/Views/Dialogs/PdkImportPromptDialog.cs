@@ -2,6 +2,8 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Material.Icons;
+using Material.Icons.Avalonia;
 
 namespace CircuitRF.Ui.Views.Dialogs;
 
@@ -14,6 +16,9 @@ namespace CircuitRF.Ui.Views.Dialogs;
 /// </summary>
 public static class PdkImportPromptDialog
 {
+    /// <summary>What a PDK and a process kit are, and what becomes of each here. Held by <c>DocAnchors</c>.</summary>
+    internal const string HelpPage = "reference/kits-and-libraries.html";
+
     public enum Choice { Folder, Archive, PythonPackage }
 
     public static async Task<Choice?> PickAsync(Window owner)
@@ -35,6 +40,14 @@ public static class PdkImportPromptDialog
         var pythonBtn  = new Button { Content = "A _Python package (gdsfactory)…", HorizontalAlignment = HorizontalAlignment.Stretch };
         var cancelBtn  = new Button { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Right, IsCancel = true };
 
+        var helpBtn    = new Button
+        {
+            Content = new MaterialIcon { Kind = MaterialIconKind.HelpCircleOutline, Width = 16, Height = 16 },
+            Padding = new Avalonia.Thickness(6, 3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(helpBtn, "PDKs and process kits: how they differ");
+
+        helpBtn.Click    += (_, _) => DocLauncher.Open(HelpPage);
         folderBtn.Click  += (_, _) => { result = Choice.Folder;  dialog.Close(); };
         archiveBtn.Click += (_, _) => { result = Choice.Archive; dialog.Close(); };
         pythonBtn.Click  += (_, _) => { result = Choice.PythonPackage; dialog.Close(); };
@@ -54,18 +67,16 @@ public static class PdkImportPromptDialog
                 },
                 new TextBlock
                 {
-                    Text = "Choose the kit's top-level folder - a foundry PDK or a circuitRF process kit - " +
-                           "or a .zip containing it. " +
-                           "An archive is unpacked into this workspace's kits folder first, so " +
-                           "the kit travels with the workspace. circuitRF will report what it " +
-                           "finds inside.",
+                    Text = "A foundry's PDK or a circuitRF process kit: its folder, or a .zip of it. " +
+                           "A zipped PDK is unpacked into this workspace. For a zipped process kit, " +
+                           "you choose where to keep it.",
                     TextWrapping = TextWrapping.Wrap,
                     Opacity = 0.8,
                 },
                 folderBtn,
                 archiveBtn,
                 pythonBtn,
-                cancelBtn,
+                new Grid { Children = { helpBtn, cancelBtn } },
             },
         };
 
