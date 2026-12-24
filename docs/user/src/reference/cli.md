@@ -149,6 +149,7 @@ convention behind both.</p>
 | `chain` | `.cchain` | The same budget the [RF Chain Budget](chain-budget.html) window recomputes on every edit, and its Transfer to Schematic | The cascade to stdout; `-o .npy/.mat/.txt` for the budget as a DataSet; `--to-schematic` writes the test benches (and an array's Steering and Combiners benches) and their displays |
 | `filter` | **nothing** — a specification in flags | The [Filter Designer](filter-designer.html)'s realisers, and one of them | Each realiser and whether it can build the filter, to stdout; with `--realiser`, the test bench as a `.cnl` (`-o`), a `.csch` with `--to-schematic`, a Planar EM `.em.s2p` with `--em`, and a designed cell with `--pcell` |
 | `filter lc` | a specification on the command line | The same ladder the LC Filter Designer draws | The element table to stdout; `-o` a `.cnl` of the ladder |
+| `line` | **nothing** — a line's type, with its dimensions in flags | The same field solver and formulas the [Line Calculator](line-calculator.html) shows side by side | Impedance, εeff, phase and loss to stdout; `--drawing`, `--e-field`, `--h-field` and `--plot` for pictures; `-o` a `.s2p`, `.s4p` or `.csv` over frequency |
 | `smith` | `.csmith` | The same cascade evaluator the Smith Chart window walks on every edit | The reading and the per-node table to stdout; `-o .s1p` for the load Γ, `-o .svg/.pdf/.png` for the chart |
 | `snp` | a Touchstone `.sNp` | The same reading and plots the [S-Parameter Viewer](sparameter-viewer.html) shows | What the file states, to stdout; `-o .svg/.pdf/.png` for the four plots, `-o .cdd` for a Data Display of them |
 | `lvs` | a cell folder, a workspace, a `.clay` or a `.csch` | The same comparison the [LVS panel](lvs.html)'s **Compare** button calls | **Nothing** — the report to stdout; `-o report.txt` |
@@ -1890,6 +1891,56 @@ type a, keeps a finite floor at infinite frequency, which a ladder cannot, and t
 A specification with no all-positive ladder is refused with the reason, never answered
 approximately. A frequency is a number and a unit (`1GHz`, `100MHz`). Exit 0 when a ladder was
 written, 1 when the family has no ladder, 2 when an argument does not parse.
+
+## `line` — a transmission line, from its dimensions or its impedance {#line}
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf line Microstrip --set H=0.254mm --set Er=3.66 --set F=10GHz --target Z0=50 --drawing line.svg --e-field e.png
+<span class="prompt">$ </span>circuitrf line CoupledMicrostrip --target Zd=100 --set H=0.2mm --sweep 0:20GHz --plot impedance=z.svg -o pair.s4p</code></pre>
+
+`line` is the [Line Calculator](line-calculator.html) with no window. It opens no file: the line is described on the command line, and
+the numbers and pictures are the ones the window shows.
+
+**Finding the names.** `circuitrf line` lists the types of line. `circuitrf line Microstrip --list` lists that type's keys, with their
+defaults. A type can also be given as its component, such as `MLIN` or `CPWG`.
+
+**The line.**
+
+| Flag | Meaning |
+|---|---|
+| `--set KEY=VALUE` | A dimension, a substrate property or a cross-section detail: `W=0.5mm`, `Er=3.66`, `Shield=2mm`, `Finish=enig`, `Cover=mask`. Repeat it. Lengths and frequencies need a unit; without one they are refused. |
+| `--target KEY=VALUE` | Find the dimensions that give this: `Z0=50`, `Zd=100`, `Phase=90`. Repeat it. Without `Phase`, the length stays as given. |
+| `--vary W` | Which dimension `--target` may change, where there is a choice. `Zd` alone changes `W` unless this says otherwise. |
+| `--tech <t>` | The substrate from a technology: a `.ctech`, a workspace, or a shipped technology's id. `--layer` names the conductor. `--set` still overrides. |
+| `--solver field` or `formula` | Which of the two `--target` and `--tolerance` go by. The field solver, unless you say `formula`. The report has both. |
+
+A key you leave out keeps its default, which is the window's. The report prints every value it used.
+
+**More questions.**
+
+| Flag | Meaning |
+|---|---|
+| `--sweep 0:10GHz:101` | Solve over frequency. The number of points can be left out. |
+| `--next 1mm` | The crosstalk to a second line like this one, that far away centre to centre. `--next auto` picks a distance. |
+| `--tolerance H=10%,Er=5%,W=25um` | How far the impedance moves for each, and together |
+
+With a [shield](line-calculator.html#shield) set (`--set Shield=1mm`), every field solver number includes it, and `--target` finds the dimensions that give the impedance
+under it. The report also says how much it changes the impedance and how low it could be for a 1 % change. `--solver formula` leaves the shield out, and warns that it does.
+
+**Pictures and files.**
+
+| Flag | Writes |
+|---|---|
+| `--drawing d.svg` | The cross-section with its dimensions |
+| `--e-field e.png`, `--h-field h.png` | The field over the cross-section, at `F`. `--arrows` adds its direction, `--db` colours it in dB, and `--air 2mm` sets how much air is drawn over an open line. |
+| `--plot impedance=z.svg` | A curve from the sweep: `impedance`, `loss`, `eeff`, `sparam`, `resistance`, `inductance`, `conductance`, `capacitance`, `crosstalk` or `next`. Repeat it. |
+| `-o line.s2p` | The sweep as Touchstone (`.s4p` for a pair), or as `.csv` |
+
+Every picture is `.svg`, `.pdf` or `.png`, by its extension. `--size 720x420`, `--scale 2` (for `.png`), `--unit mil`, `--dark` and
+`--background transparent` apply to all of them.
+
+Exit 0 with an answer and 1 when an argument or the line is refused. Nothing is written unless everything could be.
+
+Over MCP this is the `line` tool. With `attachImage` it returns the pictures themselves.
 
 ## `smith` — a matching network, headless {#smith}
 

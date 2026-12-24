@@ -4625,6 +4625,24 @@ internal static class CliDiagnostics
         "--aggressor '{spec}' is not NAME=<frequency>[xN] — 'converter=2.2MHz x5', for instance. "
       + "N is how many harmonics to draw and check, and 1 is the fundamental alone.", ("spec", spec));
 
+    // ── line (the Line Calculator) ───────────────────────────────────────────
+
+    /// <summary>An argument that cannot be read, or that asks for what the line does not have.</summary>
+    public static Diagnostic LineArgument(string why) => Diagnostic.Create(
+        "line.args.refused", DiagnosticSeverity.Error, "line: {why}", ("why", why));
+
+    /// <summary>The calculator's own sentence: dimensions that make no line, or an impedance it cannot reach.</summary>
+    public static Diagnostic LineRefused(string why) => Diagnostic.Create(
+        "line.refused", DiagnosticSeverity.Error, "line: {why}", ("why", why));
+
+    public static Diagnostic LineWarning(string text) => Diagnostic.Create(
+        "line.warning", DiagnosticSeverity.Warning, "{text}", ("text", text));
+
+    public static Diagnostic LineWriteFailed(string why) => Diagnostic.Create(
+        "line.write.failed", DiagnosticSeverity.Error, "line: the file could not be written. {why}", ("why", why));
+
+    public static Diagnostic LineCancelled() => new("line.cancelled", DiagnosticSeverity.Error, "line: cancelled; nothing was written.");
+
     // ── smith (brief-smith-10-cli-verb.md R-smith10-4) ───────────────────────
     //
     //  THE SHORT LIST IS THE POINT. Every refusal about the DOCUMENT — a generator table that does
@@ -5403,19 +5421,19 @@ internal static class CliDiagnostics
         "impedance: say what to calculate — --width <w>[,<w>…] for the line a width gives, or --z0 <ohms>[,<ohms>…] "
       + "for the width an impedance needs.");
 
-    public static Diagnostic ImpedanceTechNotFound(string text, string shipped) => Diagnostic.Create(
+    public static Diagnostic ImpedanceTechNotFound(string verb, string text, string shipped) => Diagnostic.Create(
         "impedance.tech.not-found", DiagnosticSeverity.Error,
-        "impedance: --tech '{text}' is not a file or folder here, and no shipped technology has that id. "
-      + "Shipped technologies: {shipped}.", ("text", text), ("shipped", shipped));
+        "{verb}: --tech '{text}' is not a file or folder here, and no shipped technology has that id. "
+      + "Shipped technologies: {shipped}.", ("verb", verb), ("text", text), ("shipped", shipped));
 
-    public static Diagnostic ImpedanceTechNone(string path) => Diagnostic.Create(
+    public static Diagnostic ImpedanceTechNone(string verb, string path) => Diagnostic.Create(
         "impedance.tech.none", DiagnosticSeverity.Error,
-        "impedance: '{path}' resolves no technology — it is in no workspace, or its workspace names no default "
-      + "technology. Give the .ctech itself to --tech.", ("path", path));
+        "{verb}: '{path}' resolves no technology — it is in no workspace, or its workspace names no default "
+      + "technology. Give the .ctech itself to --tech.", ("verb", verb), ("path", path));
 
-    public static Diagnostic ImpedanceTechUnreadable(string path) => Diagnostic.Create(
+    public static Diagnostic ImpedanceTechUnreadable(string verb, string path) => Diagnostic.Create(
         "impedance.tech.unreadable", DiagnosticSeverity.Error,
-        "impedance: the technology '{path}' could not be read.", ("path", path));
+        "{verb}: the technology '{path}' could not be read.", ("verb", verb), ("path", path));
 
     public static Diagnostic ImpedanceLineRefused(string why) => Diagnostic.Create(
         "impedance.line.refused", DiagnosticSeverity.Error,

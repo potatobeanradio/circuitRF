@@ -324,6 +324,12 @@ convention behind both.</p>
 <td>The element table to stdout; <code>-o</code> a <code>.cnl</code> of the ladder</td>
 </tr>
 <tr>
+<td><code>line</code></td>
+<td><strong>nothing</strong> — a line's type, with its dimensions in flags</td>
+<td>The same field solver and formulas the <a href="line-calculator.html">Line Calculator</a> shows side by side</td>
+<td>Impedance, εeff, phase and loss to stdout; <code>--drawing</code>, <code>--e-field</code>, <code>--h-field</code> and <code>--plot</code> for pictures; <code>-o</code> a <code>.s2p</code>, <code>.s4p</code> or <code>.csv</code> over frequency</td>
+</tr>
+<tr>
 <td><code>smith</code></td>
 <td><code>.csmith</code></td>
 <td>The same cascade evaluator the Smith Chart window walks on every edit</td>
@@ -2671,6 +2677,101 @@ type a, keeps a finite floor at infinite frequency, which a ladder cannot, and t
 A specification with no all-positive ladder is refused with the reason, never answered
 approximately. A frequency is a number and a unit (<code>1GHz</code>, <code>100MHz</code>). Exit 0 when a ladder was
 written, 1 when the family has no ladder, 2 when an argument does not parse.</p>
+<h2 id="line"><code>line</code> — a transmission line, from its dimensions or its impedance</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf line Microstrip --set H=0.254mm --set Er=3.66 --set F=10GHz --target Z0=50 --drawing line.svg --e-field e.png
+<span class="prompt">$ </span>circuitrf line CoupledMicrostrip --target Zd=100 --set H=0.2mm --sweep 0:20GHz --plot impedance=z.svg -o pair.s4p</code></pre>
+<p><code>line</code> is the <a href="line-calculator.html">Line Calculator</a> with no window. It opens no file: the line is described on the command line, and
+the numbers and pictures are the ones the window shows.</p>
+<p><strong>Finding the names.</strong> <code>circuitrf line</code> lists the types of line. <code>circuitrf line Microstrip --list</code> lists that type's keys, with their
+defaults. A type can also be given as its component, such as <code>MLIN</code> or <code>CPWG</code>.</p>
+<p><strong>The line.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--set KEY=VALUE</code></td>
+<td>A dimension, a substrate property or a cross-section detail: <code>W=0.5mm</code>, <code>Er=3.66</code>, <code>Shield=2mm</code>, <code>Finish=enig</code>, <code>Cover=mask</code>. Repeat it. Lengths and frequencies need a unit; without one they are refused.</td>
+</tr>
+<tr>
+<td><code>--target KEY=VALUE</code></td>
+<td>Find the dimensions that give this: <code>Z0=50</code>, <code>Zd=100</code>, <code>Phase=90</code>. Repeat it. Without <code>Phase</code>, the length stays as given.</td>
+</tr>
+<tr>
+<td><code>--vary W</code></td>
+<td>Which dimension <code>--target</code> may change, where there is a choice. <code>Zd</code> alone changes <code>W</code> unless this says otherwise.</td>
+</tr>
+<tr>
+<td><code>--tech &lt;t&gt;</code></td>
+<td>The substrate from a technology: a <code>.ctech</code>, a workspace, or a shipped technology's id. <code>--layer</code> names the conductor. <code>--set</code> still overrides.</td>
+</tr>
+<tr>
+<td><code>--solver field</code> or <code>formula</code></td>
+<td>Which of the two <code>--target</code> and <code>--tolerance</code> go by. The field solver, unless you say <code>formula</code>. The report has both.</td>
+</tr>
+</tbody>
+</table>
+<p>A key you leave out keeps its default, which is the window's. The report prints every value it used.</p>
+<p><strong>More questions.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--sweep 0:10GHz:101</code></td>
+<td>Solve over frequency. The number of points can be left out.</td>
+</tr>
+<tr>
+<td><code>--next 1mm</code></td>
+<td>The crosstalk to a second line like this one, that far away centre to centre. <code>--next auto</code> picks a distance.</td>
+</tr>
+<tr>
+<td><code>--tolerance H=10%,Er=5%,W=25um</code></td>
+<td>How far the impedance moves for each, and together</td>
+</tr>
+</tbody>
+</table>
+<p>With a <a href="line-calculator.html#shield">shield</a> set (<code>--set Shield=1mm</code>), every field solver number includes it, and <code>--target</code> finds the dimensions that give the impedance
+under it. The report also says how much it changes the impedance and how low it could be for a 1 % change. <code>--solver formula</code> leaves the shield out, and warns that it does.</p>
+<p><strong>Pictures and files.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Writes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--drawing d.svg</code></td>
+<td>The cross-section with its dimensions</td>
+</tr>
+<tr>
+<td><code>--e-field e.png</code>, <code>--h-field h.png</code></td>
+<td>The field over the cross-section, at <code>F</code>. <code>--arrows</code> adds its direction, <code>--db</code> colours it in dB, and <code>--air 2mm</code> sets how much air is drawn over an open line.</td>
+</tr>
+<tr>
+<td><code>--plot impedance=z.svg</code></td>
+<td>A curve from the sweep: <code>impedance</code>, <code>loss</code>, <code>eeff</code>, <code>sparam</code>, <code>resistance</code>, <code>inductance</code>, <code>conductance</code>, <code>capacitance</code>, <code>crosstalk</code> or <code>next</code>. Repeat it.</td>
+</tr>
+<tr>
+<td><code>-o line.s2p</code></td>
+<td>The sweep as Touchstone (<code>.s4p</code> for a pair), or as <code>.csv</code></td>
+</tr>
+</tbody>
+</table>
+<p>Every picture is <code>.svg</code>, <code>.pdf</code> or <code>.png</code>, by its extension. <code>--size 720x420</code>, <code>--scale 2</code> (for <code>.png</code>), <code>--unit mil</code>, <code>--dark</code> and
+<code>--background transparent</code> apply to all of them.</p>
+<p>Exit 0 with an answer and 1 when an argument or the line is refused. Nothing is written unless everything could be.</p>
+<p>Over MCP this is the <code>line</code> tool. With <code>attachImage</code> it returns the pictures themselves.</p>
 <h2 id="smith"><code>smith</code> — a matching network, headless</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf smith &lt;match.csmith&gt; [--at &lt;freq&gt;] [-o out.{s1p,svg,pdf,png}]</code></pre>
 <p><code>smith</code> evaluates a <strong><code>.csmith</code></strong> — the document the Smith Chart window edits. It

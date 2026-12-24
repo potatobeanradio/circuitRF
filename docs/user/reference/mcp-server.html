@@ -108,7 +108,7 @@ may give up waiting for it:</p>
 next one. Nothing is lost meanwhile: every tool is a verb, and the same verbs answer from a shell with
 the same documents.</p>
 <h2 id="tools">The tools</h2>
-<p><strong>Twenty-four tools, and all but two are a verb you already have:</strong></p>
+<p><strong>Twenty-five tools, and all but two are a verb you already have:</strong></p>
 <table>
 <thead>
 <tr>
@@ -174,6 +174,10 @@ the same documents.</p>
 <td><a href="cli.html#impedance"><code>impedance</code></a> — every trace on a layout against a target Z0, and its return path</td>
 </tr>
 <tr>
+<td><code>line</code></td>
+<td><a href="cli.html#line"><code>line</code></a> — the Line Calculator: a transmission line from its dimensions or its impedance, with its cross-section, fields and curves as pictures. With <code>set: [&quot;Shield=1mm&quot;]</code> the impedance, εeff and loss, and the dimensions found for a <code>target</code>, are those under that <a href="line-calculator.html#shield">shield</a>. It takes <code>attachImage</code> too</td>
+</tr>
+<tr>
 <td><code>review</code></td>
 <td><a href="cli.html#review"><code>review</code></a> — the Layout Review's checks over a board</td>
 </tr>
@@ -214,7 +218,7 @@ the same documents.</p>
 <p><strong>Every tool returns exactly the document <code>--json</code> writes</strong>, byte for byte, because the server calls
 the verb rather than re-implementing it. Nothing is reachable through the server that is not
 reachable from your own shell, and nothing is reachable from your shell that the server cannot do.</p>
-<p><strong><code>render</code> and <code>plot</code> can hand the picture back, not just its path.</strong> Pass <code>attachImage: true</code> and the result
+<p><strong><code>render</code>, <code>plot</code> and <code>line</code> can hand the picture back, not just its path.</strong> Pass <code>attachImage: true</code> and the result
 carries the rendered file itself — a <code>.png</code> or <code>.svg</code> as image content, a <code>.pdf</code> as an embedded
 resource with its own type. It is <strong>off by default</strong>, because an image is expensive in a way a JSON
 document is not, and a client that only wanted the path should not pay for one.</p>

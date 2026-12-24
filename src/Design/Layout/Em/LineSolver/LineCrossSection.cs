@@ -9,6 +9,34 @@ namespace CircuitRF.Design.Layout.Em.LineSolver;
 /// <summary>What lies over a line's metal.</summary>
 public enum LineCover { Air, SolderMask, Dielectric }
 
+/// <summary>A finish plated on open copper. An organic one is no metal, and changes nothing here.</summary>
+public enum LineFinish { None, Enig, Enepig, ImmersionSilver, ImmersionTin, ImmersionGold, Hasl }
+
+/// <summary>What the finishes are made of. Conductivities are typical of the plated metal, which is a poorer conductor than the pure one.</summary>
+public static class LineFinishes
+{
+    private const double Nickel = 1.4e6, Gold = 4.1e7, Palladium = 9.5e6, Silver = 6.1e7, Tin = 8.7e6, Solder = 7.5e6;   // electroless nickel, 7-9 % phosphorus
+
+    /// <summary>A usual thickness of the finish's main metal, metres.</summary>
+    public static double UsualThickness(LineFinish finish) => finish switch
+    {
+        LineFinish.Enig or LineFinish.Enepig => 4e-6, LineFinish.ImmersionSilver => 0.25e-6, LineFinish.ImmersionTin => 1e-6,
+        LineFinish.ImmersionGold => 0.3e-6, LineFinish.Hasl => 10e-6, _ => 0,
+    };
+
+    /// <summary>The metals from the copper outwards, the main one <paramref name="t"/> thick.</summary>
+    public static IReadOnlyList<FinishLayer> Layers(LineFinish finish, double t) => finish switch
+    {
+        LineFinish.Enig => [new(t, Nickel), new(0.05e-6, Gold)],
+        LineFinish.Enepig => [new(t, Nickel), new(0.1e-6, Palladium), new(0.05e-6, Gold)],
+        LineFinish.ImmersionSilver => [new(t, Silver)],
+        LineFinish.ImmersionTin => [new(t, Tin)],
+        LineFinish.ImmersionGold => [new(t, Gold)],
+        LineFinish.Hasl => [new(t, Solder)],
+        _ => [],
+    };
+}
+
 /// <summary>
 /// What a real board has and the parts' formulas leave out. Lengths in metres. <see cref="Bare"/> is the board the formulas
 /// describe, so the two answers can be compared.
@@ -20,15 +48,27 @@ public enum LineCover { Air, SolderMask, Dielectric }
 /// <param name="LowerPlane">A plane is under the second dielectric. Read only with a cut-out: without one, the plane under the line is it.</param>
 /// <param name="Etch">How much narrower the metal is at its top than at its foot, both sides together.</param>
 /// <param name="Roughness">RMS height, or peak to valley (Rz) for the snowball model.</param>
+/// <param name="Shield">The height of a flat grounded lid over the surface the uppermost metal stands on, with air under it; 0 for none.</param>
+/// <param name="Finish">What is plated on metal that is open to the air: the top and the sides.</param>
+/// <param name="FinishT">The thickness of its main metal.</param>
+/// <param name="Neighbour">A second line like this one, its mirror image, this far from it centre to centre; 0 for none. Its strips follow
+/// the first line's, each one's image in the same order.</param>
 public sealed record LineBoardDetails(
     LineCover Cover = LineCover.Air, double CoverH = 25e-6, double CoverEr = 3.4, double CoverTanD = 0.02,
     double LowerH = 0, double LowerEr = 4.4, double LowerTanD = 0.02, double Cutout = 0, bool LowerPlane = true,
-    double Etch = 0, RoughnessModelKind RoughnessModel = RoughnessModelKind.HammerstadBekkadal, double Roughness = 0)
+    double Etch = 0, RoughnessModelKind RoughnessModel = RoughnessModelKind.HammerstadBekkadal, double Roughness = 0,
+    double Shield = 0, LineFinish Finish = LineFinish.None, double FinishT = 0, double Neighbour = 0)
 {
     public static LineBoardDetails Bare { get; } = new();
 
     /// <summary>The board is the one the formulas describe.</summary>
-    public bool IsBare => Cover == LineCover.Air && !(LowerH > 0) && !(Cutout > 0) && Etch == 0 && !(Roughness > 0);
+    public bool IsBare => Cover == LineCover.Air && !(LowerH > 0) && !(Cutout > 0) && Etch == 0 && !(Roughness > 0) && !(Shield > 0) && Plating.Count == 0;
+
+    /// <summary>Said when a shield is set and the numbers asked for are the formula's.</summary>
+    public const string FormulaHasNoShield = "The formula leaves out the shield; the field solver includes it.";
+
+    /// <summary>The metals of the finish, from the copper outwards. A covered line has none: a finish goes on what the mask leaves open.</summary>
+    public IReadOnlyList<FinishLayer> Plating => Cover == LineCover.Air && FinishT > 0 ? LineFinishes.Layers(Finish, FinishT) : [];
 
     /// <summary>What <paramref name="technology"/> has over the conductor <paramref name="signal"/>, and that conductor's roughness.
     /// A dielectric thinner than 60 µm on an open side is taken for a solder mask, which follows the metal.</summary>
@@ -71,6 +111,13 @@ public sealed record CrossSectionBore(double Radius, double Outside);
 /// <param name="Bore">The shell of a coaxial line, centred on (0, 0): nothing outside it is part of the line.</param>
 public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList<CrossSectionDimension> Dimensions, CrossSectionBore? Bore = null)
 {
+    /// <summary>How much air to draw over an open board, in metres; null for the drawing's own choice. The solve does not read it: its air
+    /// has no end.</summary>
+    public double? AirShown { get; init; }
+
+    /// <summary>The plane over the line is a shield, not one of the board's.</summary>
+    public bool HasShield { get; init; }
+
     private const int Sides = 32;
 
     /// <summary>A round pin in a round shell, <paramref name="offset"/> off its centre. Both are 32-sided and have their circles' areas.</summary>
@@ -120,20 +167,27 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         // The cut plane is metal in the top of what is under it
         double lower = above is null && d.LowerH > 0 ? d.LowerH + (cut ? b.T : 0) : 0, y = lower + s.H, top = y + b.T;
         var centres = gapInPair is { } gap ? new[] { -(w + gap) / 2, (w + gap) / 2 } : [0.0];
-        double outer = centres[^1] + w / 2;
-        foreach (double x in centres) b.Strip(x, y, w);
+        double outer = centres[^1] + w / 2, far = d.Neighbour / 2;   // the line stands far to the left, and its image to the right
+        foreach (double x in centres) b.Strip(x - far, y, w);
+        if (far > 0)
+        {
+            if (!(far > outer + (gapToGround ?? 0))) throw TooClose(2 * (outer + (gapToGround ?? 0)));
+            foreach (double x in centres) b.Strip(far - x, y, w);
+        }
         if (gapToGround is { } g)
         {
             double pour = Math.Max(8 * (outer + g), 6 * (lower + s.H));
-            b.Ground(-outer - g - pour, -outer - g, y);
-            b.Ground(outer + g, outer + g + pour, y);
+            b.Ground(-far - outer - g - pour, -far - outer - g, y);
+            if (far > 0) b.Ground(outer + g - far, far - outer - g, y);
+            b.Ground(far + outer + g, far + outer + g + pour, y);
         }
 
         if (cut)
         {
             double edge = d.Cutout / 2, end = edge + Math.Max(8 * outer, 6 * y);
-            b.Ground(-end, -edge, lower - b.T);
-            b.Ground(edge, end, lower - b.T);
+            b.Ground(-far - end, -far - edge, lower - b.T);
+            if (far > 0 && far - edge > b.T) b.Ground(edge - far, far - edge, lower - b.T);
+            b.Ground(far + edge, far + end, lower - b.T);
         }
 
         if (lower > 0) b.Slab(0, lower, d.LowerEr, d.LowerTanD);
@@ -147,16 +201,20 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         }
         else b.Cover(y);
 
-        b.Dim("W", DimensionSide.Below, centres[^1] - w / 2, outer, y);
-        if (gapInPair is { } between) b.Dim("S", DimensionSide.Below, -between / 2, between / 2, y);
-        if (gapToGround is { } side) b.Dim("G", DimensionSide.Below, outer, outer + side, y);
-        if (cut) b.Dim("Cut", DimensionSide.Above, -d.Cutout / 2, d.Cutout / 2, lower);
+        b.Dim("W", DimensionSide.Below, far + centres[^1] - w / 2, far + outer, y);
+        if (gapInPair is { } between) b.Dim("S", DimensionSide.Below, far - between / 2, far + between / 2, y);
+        if (gapToGround is { } side) b.Dim("G", DimensionSide.Below, far + outer, far + outer + side, y);
+        if (cut) b.Dim("Cut", DimensionSide.Above, far - d.Cutout / 2, far + d.Cutout / 2, lower);
+        if (far > 0) b.Dim("Centres", DimensionSide.Above, -far, far, top);
         if (lower > 0) b.Dim("H2", DimensionSide.Left, 0, cut ? lower - b.T : lower);
         b.Dim(heights.Below, DimensionSide.Left, lower, y);
-        b.MetalDims(outer, y);
+        b.MetalDims(far + outer, y);
         if (roof is { } plane) b.Dim(heights.Above, DimensionSide.Right, top, plane);
         return b.Done(ground && !(cut && (lower == 0 || !d.LowerPlane)), roof);
     }
+
+    private static TransmissionLineException TooClose(double least) => TransmissionLineException.Refuse("neighbour-too-close",
+        "The two lines overlap: their centres must be more than {least} mm apart.", ("least", (least * 1e3).ToString("G4", System.Globalization.CultureInfo.InvariantCulture)));
 
     /// <summary>One strip over another. <paramref name="offset"/> is between their centres.</summary>
     /// <param name="above">The dielectric between the upper strip and a plane over it; null for an open board, the upper strip
@@ -167,17 +225,25 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         var b = new Build(s, d);
         double t = Math.Max(lowerT ?? s.T, ThinnestMetal), low = below, high = low + t + between, top = high + b.T;
         // Upper first: pins 1 and 2 of BCLIN and MBCLIN
-        b.Strip(offset / 2, high, w);
-        b.Strip(-offset / 2, low, w, t);
+        double far = d.Neighbour / 2;
+        b.Strip(offset / 2 - far, high, w);
+        b.Strip(-offset / 2 - far, low, w, t);
+        if (far > 0)
+        {
+            if (!(d.Neighbour > Math.Abs(offset) + w)) throw TooClose(Math.Abs(offset) + w);
+            b.Strip(far - offset / 2, high, w);
+            b.Strip(far + offset / 2, low, w, t);
+        }
         double? roof = above is { } over ? top + over : null;
         b.Slab(0, roof ?? high, s.Er, s.TanD);
         if (roof is null) b.Cover(high);
 
-        b.Dim("W", DimensionSide.Below, -offset / 2 - w / 2, -offset / 2 + w / 2, low);
-        if (offset != 0) b.Dim("O", DimensionSide.Above, -offset / 2, offset / 2, top);
+        b.Dim("W", DimensionSide.Below, -far - offset / 2 - w / 2, -far - offset / 2 + w / 2, low);
+        if (offset != 0) b.Dim("O", DimensionSide.Above, -far - offset / 2, offset / 2 - far, top);
+        if (far > 0) b.Dim("Centres", DimensionSide.Above, -far, far, top);
         b.Dim("Hb", DimensionSide.Left, 0, low);
         b.Dim("Hs", DimensionSide.Left, low + t, high);
-        b.MetalDims(Math.Abs(offset) / 2 + w / 2, high);
+        b.MetalDims(far + Math.Abs(offset) / 2 + w / 2, high);
         if (roof is { } plane) b.Dim("Ha", DimensionSide.Right, top, plane);
         return b.Done(ground: true, roof);
     }
@@ -192,6 +258,7 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         private readonly List<CrossSectionDimension> _dims = [];
         private readonly RoughnessSpec _rough = d.Roughness > 0 ? new(d.RoughnessModel, d.Roughness) : RoughnessSpec.Smooth;
         private double _surface = double.NaN;
+        private double? _shield;
 
         private FaceRoughness Faces => new(_rough, _rough, _rough);
 
@@ -203,7 +270,7 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         {
             double t = thickness ?? T;
             double head = Math.Max(w - Math.Max(d.Etch, 0), 0.1 * w) / 2;
-            _strips.Add(new(_strips.Count == 0 ? "sig" : "sig2",
+            _strips.Add(new(_strips.Count == 0 ? "sig" : "sig" + (_strips.Count + 1),
                 [new(x - w / 2, y), new(x + w / 2, y), new(x + head, y + t), new(x - head, y + t)], s.Sigma, Faces));
         }
 
@@ -219,7 +286,24 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
             double t = d.CoverH;
             if (d.Cover == LineCover.Dielectric && t > 0) Slab(y, y + T + t, d.CoverEr, d.CoverTanD);
             else if (d.Cover == LineCover.SolderMask && t > 0) _coats.Add(new("SolderMask", Coat(y, t), Material(d.CoverEr, d.CoverTanD)));
-            _slabs.Add(new(_slabs[^1].YTop, double.PositiveInfinity, DispersiveDielectric.Air));
+            double least = T + (d.Cover == LineCover.Air ? d.Plating.Sum(l => l.ThicknessM) : t);
+            if (d.Shield > 0 && !(d.Shield > 1.02 * least))
+                throw TransmissionLineException.Refuse("shield-too-low", "The shield must be more than {least} mm over the substrate, clear of the metal and what covers it.",
+                    ("least", (least * 1e3).ToString("G4", System.Globalization.CultureInfo.InvariantCulture)));
+            _shield = d.Shield > 0 ? y + d.Shield : null;
+            _slabs.Add(new(_slabs[^1].YTop, _shield ?? double.PositiveInfinity, DispersiveDielectric.Air));
+        }
+
+        /// <summary>The conductor with the finish grown on its top and sides, where it stands open to the air.</summary>
+        private CrossSectionConductor Plated(CrossSectionConductor c)
+        {
+            double t = d.Plating.Sum(l => l.ThicknessM);
+            if (!(t > 0) || c.Outline[0].Y != _surface) return c;
+            var o = c.Outline;
+            if (_strips.Concat(_grounds).Any(other => other != c && other.Outline[0].Y == _surface
+                    && (other.Outline[0].X >= o[1].X ? other.Outline[0].X - o[1].X : o[0].X >= other.Outline[1].X ? o[0].X - other.Outline[1].X : double.MaxValue) <= 2.02 * t))
+                throw TransmissionLineException.Refuse("finish-closes-gap", "This finish is thick enough to close the gap between the conductors.");
+            return c with { Finish = new(d.Plating, o), Outline = [new(o[0].X - t, o[0].Y), new(o[1].X + t, o[1].Y), new(o[2].X + t, o[2].Y + t), new(o[3].X - t, o[3].Y + t)] };
         }
 
         /// <summary>A coat <paramref name="t"/> thick that follows the metal standing at <paramref name="y"/>, closing any gap
@@ -252,9 +336,12 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         {
             Dim("T", DimensionSide.Right, y, y + T, x);
             if (_surface == y && d.Cover != LineCover.Air && d.CoverH > 0) Dim("Cover", DimensionSide.Right, y + T, y + T + d.CoverH);
+            if (_shield is { } lid) Dim("Shield", DimensionSide.Right, y, lid);
         }
 
-        public LineCrossSection Done(bool ground, double? roof) => new(new CrossSectionProblem(_strips, _grounds, _slabs, _coats,
-            ground ? new CrossSectionPlane(0, s.Sigma, T, _rough) : null, roof is { } y ? new CrossSectionPlane(y, s.Sigma, T, _rough) : null, 1e-2), _dims);
+        public LineCrossSection Done(bool ground, double? roof) => new(new CrossSectionProblem([.. _strips.Select(Plated)], [.. _grounds.Select(Plated)], _slabs, _coats,
+            ground ? new CrossSectionPlane(0, s.Sigma, T, _rough) : null,
+            roof is { } y ? new CrossSectionPlane(y, s.Sigma, T, _rough) : _shield is { } lid ? new CrossSectionPlane(lid, s.Sigma, T) : null, 1e-2), _dims)
+            { HasShield = _shield is not null };
     }
 }

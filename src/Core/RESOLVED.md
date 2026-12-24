@@ -6044,3 +6044,11 @@ independent calculation to 1e-15 (VSWR 1.000), and a transformer, a tone's phase
   to 7.5, H2/H1 up to 2). The pair has no formula: it is SCLIN's solve with the grounds in it.
 - `NdfTests`' activity table names every component model. It had no rows for the uniform-line, side-coupled and field-solved models, so that test failed; they are passive, through
   TLIN's and CLIN's stamps.
+
+## Broadside pair synthesis: 15 s, then a refusal of a pair it had found (2026-12-24)
+
+`BroadsideSynthesis` ran Newton's method to 1e-10 with 1e-4 finite differences on a solve whose impedance steps by 0.06 % where the
+cross-section's cell count changes. Beside a step the slopes were wrong, the halved steps ran out, and after 76 solves (15 s) the pair was refused
+at a residual of 3e-4. The search now corrects its slopes from every solve (8 to 15 solves), measures them 50 times wider, and accepts 2e-3
+when it gets no closer. Where the old search converged, the new one gives the same W and O. The solve with and without the dielectric run together.
+The Line Calculator's field solve starts from this answer, so its stacked pair was slow for the same reason; the field solve itself is 0.3 s.

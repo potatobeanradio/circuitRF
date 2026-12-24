@@ -33,7 +33,7 @@ internal static partial class Impedance
         if (o.Path is { } path) return JsonRun.Fail(CliDiagnostics.ImpedanceLinePathNotUsed(path));
         if (o.ReviewOptions.FirstOrDefault() is { } review) return JsonRun.Fail(CliDiagnostics.ImpedanceLineOptionNotUsed(review));
 
-        if (ResolveTechnology(o.Tech!, out string label) is not { } tech)
+        if (ResolveTechnology(o.Tech!, "impedance", out string label) is not { } tech)
             return 1;   // the refusal is reported
 
         // The layer: --layer, or the layer a "<layer>=<w>" --width names.
@@ -88,7 +88,8 @@ internal static partial class Impedance
     /// technology), because that is the substrate an MLIN there elaborates on; else a shipped id.
     /// Null, with the refusal reported, when none resolves.
     /// </summary>
-    private static Technology? ResolveTechnology(string text, out string label)
+    /// <param name="verb">Whose <c>--tech</c> it is, for the refusals.</param>
+    internal static Technology? ResolveTechnology(string text, string verb, out string label)
     {
         label = text;
         if (File.Exists(text) || Directory.Exists(text))
@@ -98,7 +99,7 @@ internal static partial class Impedance
             if (File.Exists(full) && full.EndsWith(".ctech", StringComparison.OrdinalIgnoreCase))
             {
                 tech = TechnologyResolver.LoadForPath(full);
-                if (tech is null) { JsonRun.Report(CliDiagnostics.ImpedanceTechUnreadable(full)); return null; }
+                if (tech is null) { JsonRun.Report(CliDiagnostics.ImpedanceTechUnreadable(verb, full)); return null; }
                 label = tech.Name.Length > 0 ? tech.Name : Path.GetFileNameWithoutExtension(full);
                 return tech;
             }
@@ -113,7 +114,7 @@ internal static partial class Impedance
             {
                 tech = MicrostripSubstrateInjection.ResolveWorkspaceTechnology(Directory.Exists(full) ? full : Path.GetDirectoryName(full));
             }
-            if (tech is null) { JsonRun.Report(CliDiagnostics.ImpedanceTechNone(full)); return null; }
+            if (tech is null) { JsonRun.Report(CliDiagnostics.ImpedanceTechNone(verb, full)); return null; }
             label = tech.Name.Length > 0 ? tech.Name : Path.GetFileName(full);
             return tech;
         }
@@ -124,7 +125,7 @@ internal static partial class Impedance
             label = shipped.Id;
             return tech;
         }
-        JsonRun.Report(CliDiagnostics.ImpedanceTechNotFound(text, string.Join(", ", ShippedTechnologies.All.Select(e => e.Id))));
+        JsonRun.Report(CliDiagnostics.ImpedanceTechNotFound(verb, text, string.Join(", ", ShippedTechnologies.All.Select(e => e.Id))));
         return null;
     }
 

@@ -2016,6 +2016,63 @@ internal static class ToolCatalog
                     ""),
             ]),
 
+        // The Line Calculator — the `line` verb with no second implementation. What an agent designs a line with, and draws it with for
+        // its own report: attachImage hands the pictures back.
+        new("line",
+            "Transmission line calculator, with a 2D field solver: a line's Z0 or Ze/Zo/differential impedance, eeff, phase and loss from its "
+          + "dimensions, or (target) its dimensions from an impedance. Microstrip, stripline, coplanar, coupled pairs, coaxial, and shapes "
+          + "(bend, taper, radial stub, gap); solder mask, plating, a grounded shield, etch and roughness included. It draws the "
+          + "dimensioned cross-section, the E and H fields, and curves over frequency as .svg, .pdf or .png for a report. No file is "
+          + "read and nothing is drawn in a layout. With no type it lists the types; with list, one type's keys. For traces already on a "
+          + "layout use impedance.",
+            null, null,
+            [
+                new("", [ "line" ],
+                    [new("type", false, "The line: Microstrip, GroundedCoplanar, CoupledStripline… or its component (MLIN). Omit to list them.", Required: false)],
+                    [
+                        new("list", "--list", OptKind.Flag, "List this type's keys for set, target, vary and plot, with defaults. Nothing is solved."),
+                        new("set", "--set", OptKind.StrRepeat,
+                            "A dimension or property, KEY=VALUE (W=0.5mm, H=10mil, Er=3.66, F=10GHz, Shield=2mm, Finish=enig). Lengths and "
+                          + "frequencies need a unit. A key not given keeps its default or the technology's: the result's line lists all that were used. "
+                          + "With Shield, field.readings also gives how much it changes the impedance and the height for a 1 % change."),
+                        new("target", "--target", OptKind.StrRepeat,
+                            "Synthesize dimensions for this, KEY=VALUE: Z0=50, Phase=90, Zd=100. Without Phase, the length stays. The dimensions "
+                          + "meet it with everything in set there, a shield included."),
+                        new("vary", "--vary", OptKind.Str, "Which dimension target may change, where there is a choice: W or G, or W,S."),
+                        new("tech", "--tech", OptKind.PathOrName, "Take the substrate from this technology: a .ctech, a workspace, or a shipped id. set overrides it."),
+                        new("layer", "--layer", OptKind.Str, "With tech: the conductor layer the line is on. Default: the one a new part takes."),
+                        new("solver", "--solver", OptKind.Str, "field (default) or formula: which of them target and tolerance go by. Both answers are always reported. The formula leaves "
+                          + "out the shield and every other cross-section detail."),
+                        new("sweep", "--sweep", OptKind.Str, "Solve over frequency, START:STOP[:POINTS] (0:10GHz:101). The result shows up to 11 rows; output holds all."),
+                        new("next", "--next", OptKind.Str,
+                            "Crosstalk to a second line like this one, this far away centre to centre (1mm), or auto. The drawing and fields then show both, "
+                          + "the first one driven."),
+                        new("tolerance", "--tolerance", OptKind.StrList, "The impedance's spread for these tolerances: H=10%, Er=5%, W=25um."),
+                        new("drawing", "--drawing", OptKind.Path, "Write the cross-section with its dimensions: .svg, .pdf or .png."),
+                        new("eField", "--e-field", OptKind.Path, "Write the electric field over the cross-section, at F."),
+                        new("hField", "--h-field", OptKind.Path, "Write the magnetic field over the cross-section, at F."),
+                        new("arrows", "--arrows", OptKind.Flag, "Draw the field's direction over its colours."),
+                        new("db", "--db", OptKind.Flag, "Colour the field in dB, down to -40."),
+                        new("air", "--air", OptKind.Str, "How much air to draw over an open line (2mm)."),
+                        new("plot", "--plot", OptKind.PathMap,
+                            "With sweep: curves to draw, {curve: file}: impedance, loss, eeff, sparam, resistance, inductance, conductance, capacitance, "
+                          + "crosstalk (within a pair), next (to the next line)."),
+                        new("output", "-o", OptKind.Path, "With sweep: the line as .s2p (a pair .s4p), or impedance, eeff, RLGC and loss as .csv."),
+                        new("unit", "--unit", OptKind.Str, "The unit lengths are shown in: mm, um, cm, mil or in."),
+                        new("size", "--size", OptKind.Str, "Every picture's size, WIDTHxHEIGHT in points (720x420)."),
+                        new("scale", "--scale", OptKind.Number, "A .png's pixels per point (2)."),
+                        new("dark", "--dark", OptKind.Flag, "Draw on a dark background."),
+                        new("background", "--background", OptKind.Str, "opaque (default) or transparent."),
+                    ],
+                    ""),
+            ],
+            Adapter:
+            [
+                new(AttachImageArgument, "", OptKind.Flag,
+                    "Return the pictures themselves in the result, as well as writing them. Off by default. One over "
+                  + (AttachmentCapBytes / (1024 * 1024)) + " MB comes back as its path."),
+            ]),
+
         // The Layout Review — the `review` verb with no second implementation (brief-review-2
         // R-rev2-11). A reviewer's checklist an agent can run on a board it did not draw, and cannot
         // look at: copper at the board edge, and the checks the series adds.

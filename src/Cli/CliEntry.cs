@@ -290,6 +290,9 @@ return JsonRun.Finish(exit);
     // CircuitRF.Render's, which is what makes a matching network gateable in CI rather than only
     // draggable in a window (smith-chart.md §9, P3).
     "smith"  => CircuitRF.Cli.Smith.Run,
+    // The Line Calculator, with no display. It owns no calculation and no drawing: the numbers are src/Design's LineCalcElement and
+    // LineCalcSweep, the pictures src/Render's, the calls the window makes.
+    "line"   => CircuitRF.Cli.LineVerb.Run,
     // The RF Chain Budget window, with no display. It owns no arithmetic: the budget, the benches and the display are
     // src/Design/Chain's and src/Render's, the calls the window's Transfer to Schematic makes.
     "chain"  => CircuitRF.Cli.Chain.Run,
@@ -3366,6 +3369,7 @@ static int PrintHelp()
     Console.WriteLine("           (the Model Composer: a FET model or a passive cell from data; exit 3 = a check failed)");
     Console.WriteLine("  rail   <file.crail> (railRF: the DC drop, the ranked breakdown, the vias)");
     Console.WriteLine("  smith  <file.csmith> (the matching cascade: the reading, and the walk node by node)");
+    Console.WriteLine("  line   [<type>] [--set W=3mm]... [--target Z0=50] [--drawing d.svg] [--e-field e.png]  (the Line Calculator; alone: the types)");
     Console.WriteLine("  chain  <path.cchain> [-o budget.npy] [--to-schematic [dir]]  (the RF Chain Budget, stage by stage)");
     Console.WriteLine("  filter --band b --order n --f1 f [--f2 f] [--realiser r -o x.cnl]  (filter synthesis: the realisers, or one realised)");
     Console.WriteLine("  filter --band b --order n --f1 f --realiser r --pcell <name>  (one realised as a designed cell, for pcell)");

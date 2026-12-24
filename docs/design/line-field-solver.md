@@ -91,6 +91,10 @@ $Z_s(\omega)$ so internal reactance remains minimum-phase/causal. Each face grou
 sensitivity $\partial[L]/\partial n$ is extracted via Wheeler's incremental inductance rule by perturbing
 that face inward by a small normal step and re-solving the air-filled `[C0]` problem.
 
+**A finish** (`SurfaceFinish`) replaces the surface impedance of the top and the sides, the foot keeping the bare metal's. Each plated layer transforms the impedance under it,
+$Z \leftarrow \eta\,(Z + \eta\tanh\gamma t)/(\eta + Z\tanh\gamma t)$ from the copper outwards, so a layer thin against its skin depth is not there and a thick one is a solid conductor of that metal.
+The outline includes the plating; the low-frequency solve takes one conductivity with the same DC resistance. The layers are non-magnetic.
+
 ### 3.5 Low-Frequency 2D Filamentary PEEC Internal Impedance (`InternalImpedance2D`)
 
 At low frequencies (1 kHz – 10 MHz) where the skin depth $\delta$ is comparable to or larger than the
@@ -113,11 +117,28 @@ S-parameters (`SNP`). For 2-conductor differential structures, `RFNetwork.Single
 transforms the 4-port network (in `NearFarPairs` port order `P1=near+, P2=far+, P3=near-, P4=far-`)
 into the exact unitary mixed-mode matrix `[Sdd, Sdc; Scd, Scc]`.
 
+More than two conductors (a line beside its neighbour) take `CrossSectionBemSolver.ChainS` instead: the matrix exponential of the line's own Z and Y, by its series over a short piece and
+repeated squaring. Lines between two planes in one dielectric have equal lossless modes, so their modal basis is arbitrary, and a loss that is not diagonal in it would be dropped.
+
+### 3.8 A shield
+
+A lid over an open board is `TopGround`, with an air slab under it. With a plane under the line this is the parallel-plate Green's function; with none the single image is the lid's. The dielectric's
+interface is meshed out to four plate spacings when the lid is nearer than the ground. `ShieldRows` finds the height for a 1 % change of impedance from `QuickImpedance`, by interpolation on the
+logarithms of the change and the height. A finite-difference solve of the default microstrip (H 1.6 mm, W 2.9 mm, εr 4.4) has −14 % to −16 % at 2 mm and −1.1 % at 11.4 mm, against −14.3 % and −1 % here.
+
 ---
 
 A pair's even and odd numbers are the symmetric average of its two strips' own terms, the convention of
 `BroadsideCoupledPair`, so that a stacked pair on an open board reads as its component does. A pair of like strips is unchanged by it.
 The S-parameters are formed from the true modes.
+
+---
+
+### 3.7 The field drawn
+
+`ComputeFieldMap` sums the solved charges' own kernels on a grid. H is not solved separately: with the current on the metal's surface, A_z is in
+proportion to the potential of the same metal in air, so H is that field turned by 90° for a current out of the page. The map's scale is its own,
+so |H| is relative. It does not show the field inside the metal, nor the lower frequencies where the current fills it.
 
 ---
 
@@ -161,5 +182,7 @@ The etch is given as how much narrower the metal is at its top, both sides toget
   lossless summary, length-independent `Evaluate`, and the field map.
 - `tests/Ui.Tests/Em/TransmissionLineCalcTests.cs` — the board with no ground against an outside finite-difference solve, every line's
   field answer against its component's model, field synthesis on a coated, etched and rough board, and the window.
+- `tests/Ui.Tests/Em/LineShieldFinishCrosstalkTests.cs` — a shield against the stripline it makes and against none, a finish against bare copper and its own solid metal, a line and its
+  neighbour against the coupled pair, and two pairs far apart against one.
 - `tests/Ui.Tests/Render/LineCrossSectionRendererTests.cs` — every cross-section drawn with the dimensions typed.
 - `tests/Firewall.Tests` — Full UI firewall & user-facing text gate verification.

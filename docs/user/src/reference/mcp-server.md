@@ -98,7 +98,7 @@ the same documents.
 
 ## The tools {#tools}
 
-**Twenty-four tools, and all but two are a verb you already have:**
+**Twenty-five tools, and all but two are a verb you already have:**
 
 | Tool | Runs |
 |---|---|
@@ -116,6 +116,7 @@ the same documents.
 | `recognize` | [`recognize`](cli.html#recognize) — a board's artwork, or a picture, read as a circuit |
 | `lvs` | [`lvs`](cli.html#lvs) — does a cell's artwork implement its schematic |
 | `impedance` | [`impedance`](cli.html#impedance) — every trace on a layout against a target Z0, and its return path |
+| `line` | [`line`](cli.html#line) — the Line Calculator: a transmission line from its dimensions or its impedance, with its cross-section, fields and curves as pictures. With `set: ["Shield=1mm"]` the impedance, εeff and loss, and the dimensions found for a `target`, are those under that [shield](line-calculator.html#shield). It takes `attachImage` too |
 | `review` | [`review`](cli.html#review) — the Layout Review's checks over a board |
 | `model` | [`model`](cli.html#model) — the Model Composer's nouns, chosen by `noun` |
 | `history` | [`history checkpoint`, `list` or `restore`](history.html) — the correction nouns (`rename`, `retitle`, `correct`, `review`) are on the verb but not on this server |
@@ -130,7 +131,7 @@ the same documents.
 the verb rather than re-implementing it. Nothing is reachable through the server that is not
 reachable from your own shell, and nothing is reachable from your shell that the server cannot do.
 
-**`render` and `plot` can hand the picture back, not just its path.** Pass `attachImage: true` and the result
+**`render`, `plot` and `line` can hand the picture back, not just its path.** Pass `attachImage: true` and the result
 carries the rendered file itself — a `.png` or `.svg` as image content, a `.pdf` as an embedded
 resource with its own type. It is **off by default**, because an image is expensive in a way a JSON
 document is not, and a client that only wanted the path should not pay for one.

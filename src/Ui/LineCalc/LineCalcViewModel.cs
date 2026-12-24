@@ -148,6 +148,12 @@ public sealed record LineCoverChoice(string Label, LineCover Cover)
     public override string ToString() => Label;
 }
 
+/// <summary>What is plated on the open metal.</summary>
+public sealed record LineFinishChoice(string Label, LineFinish Finish)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>A roughness model, and what its number is.</summary>
 public sealed record RoughnessChoice(string Label, RoughnessModelKind Model)
 {
@@ -187,8 +193,8 @@ public sealed partial class LineCalcViewModel : ObservableObject
 
     /// <summary>The cross-section drawn; null for a part that has none.</summary>
     [ObservableProperty] private LineCrossSection? _section;
-    [ObservableProperty] private bool _showField;
     [ObservableProperty] private bool _fieldInDb;
+    [ObservableProperty] private bool _fieldArrows;
     [ObservableProperty] private CrossSectionFieldMap? _fieldMap;
 
     public IReadOnlyList<LineCalcUnit> LengthUnits => LineCalcField.Lengths;
@@ -212,9 +218,6 @@ public sealed partial class LineCalcViewModel : ObservableObject
     private bool _settingUnits;
     private LineCalcAnswer? _field, _formula;
 
-    private readonly IReadOnlyDictionary<string, double> _technology = new Dictionary<string, double>();   // its board, by box key
-    private readonly LineBoardDetails _technologyDetails = LineBoardDetails.Bare;
-
     /// <param name="technology">The board and the length unit to open on; null for the window's own board.</param>
     /// <param name="length">The unit lengths open in when no technology says; null for mm.</param>
     /// <param name="frequency">The unit the frequency opens in; null for GHz.</param>
@@ -222,29 +225,21 @@ public sealed partial class LineCalcViewModel : ObservableObject
     public LineCalcViewModel(Technology? technology = null, LayoutUnit? length = null, string? frequency = null, LineCalcInstance? instance = null)
     {
         (_instance, _reading) = (instance, instance?.Loaded);
+        _technology = technology;
         OpenMaterials(technology);
-        var details = LineBoardDetails.Bare;
-        if (SubstrateResolver.ResolveElectrical(technology, PCellLayerSelection.Default).Substrate is { } s)
-        {
-            _technology = new Dictionary<string, double>
-            {
-                ["H"] = s.HeightMeters, ["T"] = s.ThicknessMeters, ["Er"] = s.RelativePermittivity,
-                ["Sigma"] = s.ConductivitySPerM, ["TanD"] = s.LossTangent,
-            };
-            details = _technologyDetails = LineBoardDetails.Of(technology, s.SignalConductorName, s.RoughnessRmsMeters);
-        }
-        if (_reading is { } placed) details = placed.Details;
+        _element = _reading is { } on ? LineCalcElements.Of(on.Part) : LineCalcElements.All[0];
+        var details = _reading?.Details ?? BoardOf(_element)?.Details ?? LineBoardDetails.Bare;
         string name = (technology?.DefaultDisplayUnit ?? length) is { } unit ? LayoutUnits.Suffix(unit) : "";
         _lengthUnit = _shownUnit = _openLengthsIn = LengthUnits.FirstOrDefault(u => u.Name == name) ?? LengthUnits[0];
         _frequencyUnit = LineCalcField.Frequencies.FirstOrDefault(u => u.Name == frequency) ?? LineCalcField.Frequencies[0];
         _method = _methodChosen = Methods[_reading is { FieldSolved: false } r && ComponentTypeRegistry.HasFieldSwitch(LineCalcParts.Symbols[r.Part]) ? 1 : 0];
         _roughnessModel = RoughnessModels[0];
+        _finish = Finishes[0];
         Details = OpenDetails(details);
         _showDetails = !details.IsBare;
         _coverChoices = OpenCovers;
         _cover = OpenCovers.First(c => c.Cover == details.Cover);
         InitializeStudies();
-        _element = _reading is { } on ? LineCalcElements.Of(on.Part) : Elements[0];
         OnElementChanged(_element);
         if (instance is not null) Follow(instance);
     }
@@ -285,7 +280,10 @@ public sealed partial class LineCalcViewModel : ObservableObject
         Method = Methods[(CanChooseMethod ? _methodChosen.Field : value.HasField) ? 0 : 1];
         _settingMethod = false;
         (_field, _formula, Section, FieldMap) = (null, null, null, null);
+        OnPropertyChanged(nameof(ElementRow));
+        OfferLayers();
         OfferDetails();
+        TakeBoard();
         if (reread) ShowBoardDetails();
         ReadLengthUnit();
         OnPropertyChanged(nameof(ShowMaterials));
@@ -313,8 +311,6 @@ public sealed partial class LineCalcViewModel : ObservableObject
         Refresh();
     }
 
-    partial void OnShowFieldChanged(bool value) => Refresh();
-
     /// <summary>What a box opens on: the technology's number for the board, and for a dimension the part's own, a strip's in
     /// proportion to the technology's substrate, as three digits in the unit shown.</summary>
     private double Start(LineCalcElement element, LineCalcBox box)
@@ -331,10 +327,11 @@ public sealed partial class LineCalcViewModel : ObservableObject
                 case "TanD": return CoaxialLineModel.DefaultTanD;
                 case "Sigma": return box.Default;
             }
-        if (element.Substrate.Contains(box) && _technology.TryGetValue(box.Key, out double board)) return board;
+        var technology = BoardOf(element)?.Board;
+        if (element.Substrate.Contains(box) && technology?.TryGetValue(box.Key, out double board) == true) return board;
         if (box.Quantity != LineCalcQuantity.Length) return box.Default;
         double value = box.Default;
-        if (element.ScalesWithHeight.Contains(box.Key) && _technology.TryGetValue("H", out double h))
+        if (element.ScalesWithHeight.Contains(box.Key) && technology?.TryGetValue("H", out double h) == true)
             value *= h / element.Substrate.First(b => b.Key == "H").Default;
         return double.Parse((value / _openLengthsIn.Scale).ToString("G3", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
                * _openLengthsIn.Scale;
@@ -345,7 +342,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
         if (_settingUnits || value is null) return;
         _openLengthsIn = ShownUnit = value;
         _settingUnits = true;
-        foreach (var box in _boxes.Values.SelectMany(b => b.Physical.Concat(b.Electrical)).Concat(_substrate.Values).Concat(Details).Append(WidthTolerance))
+        foreach (var box in _boxes.Values.SelectMany(b => b.Physical.Concat(b.Electrical)).Concat(_substrate.Values).Concat(Details).Append(WidthTolerance).Append(Air).Append(Centres))
             if (box.Box.Quantity == LineCalcQuantity.Length && box.Units == LineCalcField.Lengths) box.Unit = value;
         _settingUnits = false;
         ShowRows();
@@ -374,6 +371,8 @@ public sealed partial class LineCalcViewModel : ObservableObject
         if (Electrical.Contains(box))
             foreach (var (key, value) in Element.Restate(Given(), box.Key)) this[key].Value = value;
         TypedOver(box);
+        if (Board.Contains(box)) _typedBoard.Add(SubstrateKey(Element, box.Key));
+        if (Details.Contains(box) && box != ShieldBox && box != FinishBox) _typedDetails = true;   // a technology has neither
         Refresh();
     }
 
@@ -381,7 +380,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
     private enum Then { Compare, FillElectrical, Nothing }
 
     /// <summary>A question for the solvers, put with everything it depends on.</summary>
-    private sealed record Job(int Asked, LineCalcElement Element, LineCalcValues Given, LineBoardDetails Details, Then Then, bool UsesField, LineCrossSection? Draw);
+    private sealed record Job(int Asked, LineCalcElement Element, LineCalcValues Given, LineBoardDetails Details, Then Then, bool UsesField, LineCrossSection? Draw, bool Magnetic, IReadOnlyList<double>? Drive);
 
     private int _asked;                 // the newest question; an older one's answer is dropped
     private Job? _next;
@@ -447,6 +446,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
         (IsError, Status) = (false, "");
         LineCalcValues given;
         LineBoardDetails details;
+        LineCrossSection? draw;
         bool usesField = UsesField;
         bool solves = Element.HasField || Element.FieldSolved;
         try
@@ -454,7 +454,9 @@ public sealed partial class LineCalcViewModel : ObservableObject
             Need([.. Physical, .. Board]);
             (given, details) = (Given(), ReadDetails());
             FormulaHeader = details.IsBare ? "Formula" : "Formula, bare line";
-            Section = Element.HasField ? Element.Section(given, details) : null;
+            draw = Element.HasField ? Drawn(Element.Section(given, details with { Neighbour = NeighbourShown(given, details) })) : null;
+            // With its field shown a line is drawn anew once it has one: its outline alone first would flash
+            if (!ShowField || draw is null) (Section, FieldMap) = (draw, null);
             if (!Element.FieldSolved)
             {
                 _formula = null;
@@ -467,7 +469,9 @@ public sealed partial class LineCalcViewModel : ObservableObject
 
         StudyAgain();
         if (!solves) { IsSolving = false; return Task.CompletedTask; }
-        _next = new(asked, Element, given, details, then, usesField, ShowField ? Section : null);
+        _next = new(asked, Element, given, details, then, usesField, ShowField ? draw : null, FieldShown.Shown == LineFieldShown.Magnetic,
+            // The first line driven and its neighbour quiet
+            ShowsNeighbour ? IsPair ? [1, -1, 0, 0] : [1, 0] : null);
         IsSolving = true;
         if (usesField || Element.FieldSolved) Status = Calculating;
         return _busy ? Settled : Settled = SolveNext();
@@ -486,11 +490,21 @@ public sealed partial class LineCalcViewModel : ObservableObject
                 {
                     if (job.Element.HasField)
                     {
-                        var (answer, map) = await Task.Run(() => (job.Element.AnalyzeField(job.Given, job.Details, cancel.Token),
-                            job.Draw is { } drawn ? Map(drawn, job.Given["F"], cancel.Token) : null));
+                        var mapping = job.Draw is not { } drawn ? null
+                            : Task.Run(() => LineCrossSectionRenderer.FieldMap(drawn, job.Given["F"], job.Magnetic, job.Drive, cancel.Token));
+                        var answer = await Task.Run(() => job.Element.AnalyzeField(job.Given, job.Details, cancel.Token));
+                        var map = mapping is null ? null : await mapping;
                         if (job.Asked != _asked) continue;
-                        (_field, FieldMap) = (answer, map);
+                        _field = answer;
+                        if (map is not null) (Section, FieldMap) = (job.Draw, map);
                         Take(answer, job.UsesField ? job.Then : null);
+                        if (job.Details.Shield > 0)
+                        {
+                            var shield = await Task.Run(() => job.Element.ShieldRows(job.Given, job.Details, cancel.Token));
+                            if (job.Asked != _asked) continue;
+                            _field = answer with { Readings = [.. answer.Readings, .. shield] };
+                            ShowRows();
+                        }
                     }
                     if (job.Element.FieldSolved)
                     {
@@ -504,19 +518,13 @@ public sealed partial class LineCalcViewModel : ObservableObject
                 catch (TransmissionLineException e)
                 {
                     if (job.Asked != _asked) continue;
+                    if (job.Draw is not null) Section = job.Draw;
                     Blank(e);
                 }
                 IsSolving = false;
             }
         }
         finally { _busy = false; }
-    }
-
-    private static CrossSectionFieldMap Map(LineCrossSection drawn, double f, CancellationToken ct)
-    {
-        LineCrossSectionRenderer.ComputeWorldBounds(drawn, out double x0, out double x1, out double y0, out double y1);
-        var (nx, ny) = drawn.Bore is null ? (240, 120) : (200, 200);
-        return CrossSectionBemSolver.ComputeFieldMap(drawn.Problem, f, x0, x1, y0, y1, nx, ny, ct: ct);
     }
 
     /// <summary>Shows <paramref name="answer"/>. <paramref name="then"/> is null for the answer that is only there to compare with.</summary>
@@ -526,9 +534,10 @@ public sealed partial class LineCalcViewModel : ObservableObject
             foreach (var (key, value) in answer.Electrical) this[key].Value = value;
         ShowRows();
         if (then is null) return;
-        Status = string.Join(" ", answer.Warnings);
+        (IsError, Status) = (false, string.Join(" ", answer.Warnings));
         if (then == Then.Compare && Status.Length == 0 && !answer.Electrical.All(e => Agrees(this[e.Key], e.Value)))
             Status = "Physical and Electrical differ. Analyze updates Electrical; Synthesize updates Physical.";
+        if (Shield && CanShield && !UsesField) Status = $"{LineBoardDetails.FormulaHasNoShield} {Status}".TrimEnd();
     }
 
     private void Refused(TransmissionLineException e) => (IsError, Status) = (true, e.Message);
@@ -546,7 +555,8 @@ public sealed partial class LineCalcViewModel : ObservableObject
 
     private void ShowRows()
     {
-        if ((_formula ?? _field) is not { } rows) return;
+        // The field's rows for a shield come after those both have
+        if ((_field?.Readings.Count > _formula?.Readings.Count ? _field : _formula ?? _field) is not { } rows) return;
         string At(LineCalcAnswer? answer, int i) => answer is null || i >= answer.Readings.Count ? Nothing : Format(answer.Readings[i]);
         Results = [.. rows.Readings.Select((r, i) => new LineCalcRow(r.Label, At(_field, i), At(_formula, i)))];
     }
@@ -557,21 +567,8 @@ public sealed partial class LineCalcViewModel : ObservableObject
             LineCalcQuantity.Angle => 0.1, LineCalcQuantity.Impedance or LineCalcQuantity.Decibel => 0.01, _ => 0,
         };
 
-    private string Format(LineCalcReading r)
-    {
-        var c = CultureInfo.InvariantCulture;
-        if (!double.IsFinite(r.Value)) return Nothing;
-        return r.Quantity switch
-        {
-            // Lengths in the unit the dimensions are typed in
-            LineCalcQuantity.Length => (r.Value / ShownUnit.Scale).ToString("G6", c) + " " + ShownUnit.Name,
-            LineCalcQuantity.Angle => r.Value.ToString("F2", c) + "°",
-            LineCalcQuantity.Impedance => (Math.Abs(r.Value) < 0.005 ? 0 : r.Value).ToString("F2", c) + " Ω",
-            LineCalcQuantity.Decibel => r.Value.ToString("F4", c) + " dB",
-            LineCalcQuantity.Capacitance => (r.Value * 1e12).ToString("F4", c) + " pF",
-            _ => r.Value.ToString("F4", c),
-        };
-    }
+    // Lengths in the unit the dimensions are typed in
+    private string Format(LineCalcReading r) => r.Text(ShownUnit.Name, ShownUnit.Scale) ?? Nothing;
 
     private LineCalcValues Given() => new(Shown.Where(f => f.Value is not null).ToDictionary(f => f.Key, f => f.Value!.Value));
 

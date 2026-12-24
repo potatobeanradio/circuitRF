@@ -43,9 +43,47 @@ public sealed partial class LineCalcViewModel
     /// <summary>The boxes only the field solver reads.</summary>
     public IReadOnlyList<LineCalcField> Details { get; }
 
-    /// <summary>The first three are the cover's, drawn under the choice of it.</summary>
-    public IEnumerable<LineCalcField> CoverBoxes => Details.Take(3);
-    public IEnumerable<LineCalcField> OtherDetails => Details.Skip(3);
+    // In the order of OpenDetails, for the window
+    public LineCalcField CoverThickness => Details[0];
+    public LineCalcField CoverEr => Details[1];
+    public LineCalcField CoverTanD => Details[2];
+    public LineCalcField FinishBox => Details[3];
+    public LineCalcField ShieldBox => Details[4];
+    public LineCalcField LowerThickness => Details[5];
+    public LineCalcField LowerEr => Details[6];
+    public LineCalcField LowerTanD => Details[7];
+    public IEnumerable<LineCalcField> OtherDetails => Details.Skip(8);
+
+    /// <summary>A flat grounded lid is over the line. The technology has no say in it, and its height stays while it is off.</summary>
+    [ObservableProperty] private bool _shield;
+
+    /// <summary>The line is open above, so there is somewhere for a shield.</summary>
+    [ObservableProperty] private bool _canShield;
+
+    partial void OnShieldChanged(bool value)
+    {
+        if (value && ShieldBox.Value is null or 0) ShieldBox.Value = 2e-3;
+        UseDetails();
+        Refresh();
+    }
+
+    public static IReadOnlyList<LineFinishChoice> Finishes { get; } =
+    [
+        new("None", LineFinish.None), new("ENIG", LineFinish.Enig), new("ENEPIG", LineFinish.Enepig), new("Immersion silver", LineFinish.ImmersionSilver),
+        new("Immersion tin", LineFinish.ImmersionTin), new("Immersion gold (DIG)", LineFinish.ImmersionGold), new("HASL, lead-free", LineFinish.Hasl),
+    ];
+
+    [ObservableProperty] private LineFinishChoice _finish;
+
+    /// <summary>The metal is open to the air: a finish goes nowhere else.</summary>
+    [ObservableProperty] private bool _canChooseFinish;
+
+    partial void OnFinishChanged(LineFinishChoice value)
+    {
+        FinishBox.Value = LineFinishes.UsualThickness(value.Finish);
+        UseDetails();
+        Refresh();
+    }
 
     /// <summary>The boxes are open: from the start for a technology that has something to say in them.</summary>
     [ObservableProperty] private bool _showDetails;
@@ -60,6 +98,7 @@ public sealed partial class LineCalcViewModel
     partial void OnCoverChanged(LineCoverChoice? value)
     {
         if (value is null) return;   // the list is being changed
+        if (!_fillingBoard) _typedDetails = true;
         UseDetails();
         Refresh();
     }
@@ -74,6 +113,8 @@ public sealed partial class LineCalcViewModel
         [
             Box("CoverH", "Thickness", LineCalcQuantity.Length, d.CoverH), Box("CoverEr", "εr", LineCalcQuantity.Number, d.CoverEr),
             Box("CoverTanD", "tan δ", LineCalcQuantity.Number, d.CoverTanD),
+            Box("FinishT", "Finish thickness", LineCalcQuantity.Length, d.FinishT, LineCalcField.Micrometres),
+            Box("Shield", "Shield height", LineCalcQuantity.Length, d.Shield),
             Box("LowerH", "H2, lower layer", LineCalcQuantity.Length, d.LowerH), Box("LowerEr", "H2 εr", LineCalcQuantity.Number, d.LowerEr),
             Box("LowerTanD", "H2 tan δ", LineCalcQuantity.Number, d.LowerTanD),
             Box("Cutout", "Opening in the plane", LineCalcQuantity.Length, d.Cutout),
@@ -87,18 +128,23 @@ public sealed partial class LineCalcViewModel
     {
         var kept = Cover?.Cover ?? LineCover.Air;
         CoverChoices = Element.Details.HasFlag(LineDetailUse.Cover) ? OpenCovers : Element.Details.HasFlag(LineDetailUse.OtherAbove) ? CoversUnderPlane : NoCover;
+        _fillingBoard = true;
         Cover = CoverChoices.FirstOrDefault(c => c.Cover == kept) ?? CoverChoices[0];
+        _fillingBoard = false;
         UseDetails();
     }
 
     private void UseDetails()
     {
-        bool cover = Cover?.Cover is not (null or LineCover.Air), lower = Element.Details.HasFlag(LineDetailUse.LowerLayer);
+        bool cover = Cover?.Cover is not (null or LineCover.Air), lower = Element.Details.HasFlag(LineDetailUse.LowerLayer), open = Element.Details.HasFlag(LineDetailUse.Cover);
+        (CanChooseFinish, CanShield) = (open && !cover, open);
         foreach (var box in Details)
             box.IsUsed = box.Key switch
             {
                 "CoverH" => cover && Element.Details.HasFlag(LineDetailUse.Cover),
                 "CoverEr" or "CoverTanD" => cover,
+                "FinishT" => CanChooseFinish && Finish.Finish != LineFinish.None,
+                "Shield" => open && Shield,
                 "LowerH" or "LowerEr" or "LowerTanD" => lower,
                 "Cutout" => Element.Details.HasFlag(LineDetailUse.Cutout),
                 "Etch" => !Element.Details.HasFlag(LineDetailUse.Round),
@@ -121,7 +167,8 @@ public sealed partial class LineCalcViewModel
         double At(string key) => Details.First(d => d.Key == key) is { IsUsed: true, Value: { } v } box
             ? v >= 0 ? v : throw TransmissionLineException.Refuse("negative", "{name} cannot be negative.", ("name", box.Label)) : 0;
         return new(Cover?.Cover ?? LineCover.Air, At("CoverH"), At("CoverEr"), At("CoverTanD"), At("LowerH"), At("LowerEr"), At("LowerTanD"),
-            At("Cutout"), Etch: At("Etch"), RoughnessModel: RoughnessModel.Model, Roughness: At("Rough"));
+            At("Cutout"), Etch: At("Etch"), RoughnessModel: RoughnessModel.Model, Roughness: At("Rough"),
+            Shield: At("Shield"), Finish: Finish.Finish, FinishT: At("FinishT"));
     }
 
     // ── the tabs ────────────────────────────────────────────────────────────────────────────────
@@ -131,7 +178,14 @@ public sealed partial class LineCalcViewModel
     [ObservableProperty] private int _tab;
     [ObservableProperty] private bool _hasSection;
 
-    partial void OnTabChanged(int value) => StudyAgain();
+    partial void OnTabChanged(int value) => ShowNeighbour();
+
+    /// <summary>Redraws where the drawing gains or loses the second line; else only the open tab is worked out.</summary>
+    private void ShowNeighbour()
+    {
+        OnPropertyChanged(nameof(ShowsNeighbour));
+        if (ShowsNeighbour != _neighbourDrawn) Refresh(); else StudyAgain();
+    }
 
     private void InitializeStudies()
     {
@@ -142,12 +196,18 @@ public sealed partial class LineCalcViewModel
         (StartFrequency, StopFrequency) = (Frequency("Start", "From", 0.1e9), Frequency("Stop", "To", 10e9));
         (HeightTolerance, ErTolerance) = (Fraction("dH", "Heights ±", 0.1), Fraction("dEr", "εr ±", 0.05));
         WidthTolerance = new(new LineCalcBox("dW", "Width ±", LineCalcQuantity.Length, 20e-6), 20e-6, _openLengthsIn, _ => StudyAgain(), _ => { });
+        Centres = new(new LineCalcBox("Centres", "Centre to centre", LineCalcQuantity.Length, 0), 0, _openLengthsIn, _ => Refresh(), _ => { }) { Value = null };
+        Air = new(new LineCalcBox("Air", "Air above", LineCalcQuantity.Length, 0), 0, _openLengthsIn, _ => Refresh(), _ => { }) { Value = null };
         PlotContainer = PlotHost.AddPlot(PlotType.Rect, FreqUnit.GHz, left: 0, top: 0, width: 560, height: 280);
     }
 
     private void ElementHasStudies()
     {
         HasSection = Element.HasField;
+        string kept = Curve;
+        if (kept is NextLine or NextPair) kept = IsPair ? NextPair : NextLine;
+        if (HasSection) Curves = LineCalcPlot.Curves(Element);
+        Curve = Curves.Contains(kept) ? kept : Curves[0];
         if (!HasSection) Tab = ResultsTab;   // the other tabs are for a line with a cross-section
         OnPropertyChanged(nameof(CanPlace));
         OnPropertyChanged(nameof(CanPlaceSnp));
@@ -191,128 +251,70 @@ public sealed partial class LineCalcViewModel
 
     public LineCalcField StartFrequency { get; private set; } = null!;
     public LineCalcField StopFrequency { get; private set; } = null!;
-    public static IReadOnlyList<string> Curves { get; } = ["Impedance", "Loss", "Effective εr", "S-parameters"];
-    [ObservableProperty] private string _curve = Curves[0];
+    private const string NextLine = LineCalcPlot.NextLine, NextPair = LineCalcPlot.NextPair;
+
+    /// <summary>From this line's centre to the next one's; empty for the calculator's own choice.</summary>
+    public LineCalcField Centres { get; private set; } = null!;
+
+    /// <summary>The curve is the crosstalk to a second line like this one, which the drawing then shows.</summary>
+    public bool ShowsNeighbour => Tab == FrequencyTab && Element.HasField && Curve is NextLine or NextPair && Element.Part != LineCalcPart.Coaxial;
+    private bool _neighbourDrawn;
+
+    private double NeighbourShown(LineCalcValues given, LineBoardDetails details)
+    {
+        _neighbourDrawn = ShowsNeighbour;
+        return _neighbourDrawn ? CentresOf(Element, given, details, Centres.Value) : 0;
+    }
+
+    /// <summary>The distance typed; with none, room for three heights of the board between the two.</summary>
+    private static double CentresOf(LineCalcElement element, LineCalcValues given, LineBoardDetails details, double? typed)
+    {
+        if (typed is { } centres)
+            return centres > 0 ? centres : throw TransmissionLineException.Refuse("centres", "Centre to centre must be more than zero.");
+        return element.UsualCentres(given, details);
+    }
+
+    [ObservableProperty] private IReadOnlyList<string> _curves = LineCalcPlot.Curves(LineCalcElements.All[0]);
+    [ObservableProperty] private string _curve = LineCalcPlot.Curves(LineCalcElements.All[0])[0];
+
+    private bool IsPair => Element.IsPair;
 
     public DataDisplayViewModel PlotHost { get; } = new(new DataSourceLibraryViewModel(), addEmptyPlot: false, selectEmptyPlot: false);
     public PlotContainerViewModel PlotContainer { get; private set; } = null!;
     public Plot Plot => PlotContainer.PlotVM.Plot;
 
-    private sealed record SweepShown(bool Pair, bool FromDc, double[] F, LineFieldSweepResult Field, IReadOnlyDictionary<string, double[]>? Formula);
-    private SweepShown? _sweep;
+    private LineCalcSweep? _sweep;
 
-    partial void OnCurveChanged(string value) => Draw();
+    partial void OnCurveChanged(string value)
+    {
+        if (value is null) return;   // the list is being changed
+        Draw();
+        ShowNeighbour();
+    }
 
     private async Task SweepAgain(CancellationToken ct)
     {
         if (!Element.HasField) { ClearStudies(); return; }
         var (element, given, details, f) = (Element, Given(), ReadDetails(), Frequencies());
         bool fromDc = StartFrequency.Value == 0;
-        var shown = await Task.Run(() =>
-        {
-            var field = element.Sweep(given, details, f, 50, ct);
-            Dictionary<string, double[]>? formula = null;
-            if (!element.FieldSolved)
-            {
-                var at = f.Select(x => element.Analyze(new(given.Keys.ToDictionary(k => k, k => k == "F" ? x : given[k]))).Readings.ToDictionary(r => r.Label, r => r.Value)).ToList();
-                formula = at[0].Keys.ToDictionary(k => k, k => at.Select(a => a[k]).ToArray());
-            }
-            return new SweepShown(element.Electrical.Any(b => b.Key == "Zd"), fromDc, f, field, formula);
-        }, ct);
+        double? next = ShowsNeighbour ? CentresOf(element, given, details, Centres.Value) : null;
+        var shown = await Task.Run(() => LineCalcSweep.Run(element, given, details, f, fromDc, next, ct), ct);
         ct.ThrowIfCancellationRequested();
         _sweep = shown;
-        _sweepLength = given["L"];
         Draw();
     }
 
-    private double _sweepLength;
-
-    /// <summary>The frequencies solved. A sweep from zero is solved from its next step: at 0 Hz only the loss and the S-parameters have a
-    /// value (<see cref="LineFieldSweepResult.DcS"/>), and the impedance and εeff have no limit.</summary>
     private double[] Frequencies()
     {
         Need([StartFrequency, StopFrequency]);
-        double a = StartFrequency.Value!.Value, b = StopFrequency.Value!.Value;
-        if (!(a >= 0 && b > a)) throw TransmissionLineException.Refuse("frequency-range", "The sweep runs from zero or more to a higher frequency.");
-        return [.. Enumerable.Range(0, 101).Select(i => a + (b - a) * i / 100).Where(f => f > 0)];
+        return LineCalcSweep.Frequencies(StartFrequency.Value!.Value, StopFrequency.Value!.Value);
     }
 
     private void Draw()
     {
-        if (_sweep is not { } s) return;
-        Plot.Traces.Clear();
-        double[] Of(Func<LineFieldPoint, double> value) => [.. s.Field.Points.Select(value)];
-        double[]? Formula(string label, double per = 1) => s.Formula?.GetValueOrDefault(label)?.Select(x => x / per).ToArray();
-        void Add(string label, double[]? y, bool formula = false) { if (y is not null) AddCurve(s.F, y, formula ? label + ", formula" : label, formula); }
-        // A curve with a value at 0 Hz, first when the sweep starts there
-        void AddFromDc(string label, double atDc, double[]? y, bool formula = false)
-        {
-            if (y is null) return;
-            if (s.FromDc) AddCurve([0, .. s.F], [atDc, .. y], formula ? label + ", formula" : label, formula);
-            else Add(label, y, formula);
-        }
-
-        switch (Curve)
-        {
-            case "Impedance" when s.Pair:
-                Add("Ze", Of(p => p.ZEven)); Add("Ze", Formula("Ze"), true);
-                Add("Zo", Of(p => p.ZOdd)); Add("Zo", Formula("Zo"), true);
-                break;
-            case "Impedance":
-                Add("Z0", Of(p => p.ZMag)); Add("Z0", Formula("Z0"), true);
-                break;
-            case "Loss" when s.Pair:
-                AddFromDc("Even mode", 0, Of(p => p.AlphaEvenDbPerM)); AddFromDc("Even mode", 0, Formula("Loss, even mode", _sweepLength), true);
-                AddFromDc("Odd mode", 0, Of(p => p.AlphaTotalDbPerM)); AddFromDc("Odd mode", 0, Formula("Loss, odd mode", _sweepLength), true);
-                break;
-            case "Loss":
-                AddFromDc("Total", 0, Of(p => p.AlphaTotalDbPerM)); AddFromDc("Total", 0, Formula("Loss over the length", _sweepLength), true);
-                AddFromDc("Metal", 0, Of(p => p.AlphaConductorDbPerM)); AddFromDc("Dielectric", 0, Of(p => p.AlphaDielectricDbPerM));
-                break;
-            case "Effective εr" when s.Pair:
-                Add("Even mode", Of(p => p.EeffEven)); Add("Even mode", Formula("Effective εr, even mode"), true);
-                Add("Odd mode", Of(p => p.EeffOdd)); Add("Odd mode", Formula("Effective εr, odd mode"), true);
-                break;
-            case "Effective εr":
-                Add("εeff", Of(p => p.Eeff)); Add("εeff", Formula("Effective εr"), true);
-                break;
-            default:
-                static double Db(System.Numerics.Complex x) => 20 * Math.Log10(Math.Max(x.Magnitude, 1e-9));
-                if (s.Pair)
-                {
-                    var dc = RFNetwork.SingleEndedToMixedMode(s.Field.DcS);
-                    AddFromDc("Sdd21", Db(dc.Sdd[1, 0]), Of(p => Db(p.Sdd21)));
-                    AddFromDc("Sdd11", Db(dc.Sdd[0, 0]), Of(p => Db(p.Sdd11)));
-                    AddFromDc("Scc21", Db(dc.Scc[1, 0]), Of(p => Db(p.Scc21)));
-                }
-                else { AddFromDc("S21", Db(s.Field.DcS[1, 0]), Of(p => Db(p.S21))); AddFromDc("S11", Db(s.Field.DcS[0, 0]), Of(p => Db(p.S11))); }
-                break;
-        }
-        Plot.CustomTitleOn = true;
-        Plot.CustomTitle = Curve switch
-        {
-            "Impedance" => "Impedance, Ω", "Loss" => "Loss, dB/m",
-            "S-parameters" => string.Create(CultureInfo.InvariantCulture, $"S-parameters, dB, {_sweepLength / ShownUnit.Scale:G4} {ShownUnit.Name} long, 50 Ω"),
-            _ => Curve,
-        };
-        Plot.SetXScale(AxisScale.Linear);
-        Plot.Autoscale(force: true);
-        // The curves clear of the frame
-        var w = Plot.Axes.Window;
-        if (w.Width > 0 && w.Height > 0) Plot.Axes.Window = new PlotRect(w.X, w.Y - 0.1 * w.Height, w.Width, 1.2 * w.Height);
+        if (_sweep is not { } s || Curve is null || !LineCalcPlot.Fill(Plot, s, Curve, ShownUnit.Name, ShownUnit.Scale)) return;
         PlotContainer.OnPlotChanged(this, EventArgs.Empty);
         PlotContainer.RequestPlotRedraw();
-    }
-
-    /// <summary>Each curve in the next colour, a formula's too: dashes alone are easy to miss where two curves lie close.</summary>
-    private void AddCurve(double[] f, double[] y, string label, bool dashed)
-    {
-        int index = TraceProperties.LineColorOrder[Plot.Traces.Count % TraceProperties.LineColorOrder.Length];
-        var trace = new Trace(new SNP([1e9], 1), MatrixType.S, 0, 0, DependentVarFormat.Real, secondaryAxis: false,
-            new TraceProperties { LineColorIndex = index, MarkerColorIndex = index, FillColorIndex = index, LineType = dashed ? LineType.Dashed : LineType.Solid, Custom = false })
-            { Label = label, CubeName = label, Expression = label, QuantityName = label };
-        trace.SetCubeData(f, null, y, "freq", "Hz", PlotType.Rect, Plot.FreqUnits, transformBaked: true);
-        Plot.Traces.Add(trace);
     }
 
     // ── tolerance ───────────────────────────────────────────────────────────────────────────────
@@ -328,7 +330,7 @@ public sealed partial class LineCalcViewModel
         if (!Element.HasField) { ClearStudies(); return; }
         Need([HeightTolerance, ErTolerance, WidthTolerance]);
         var (element, given, details, field) = (Element, Given(), ReadDetails(), UsesField);
-        string key = element.Electrical.Any(b => b.Key == "Zd") ? "Zd" : "Z0";
+        string key = element.IsPair ? "Zd" : "Z0";
         var (dh, der, dw) = (HeightTolerance.Value!.Value, ErTolerance.Value!.Value, WidthTolerance.Value!.Value);
         LineCalcAnswer At(LineCalcValues v)
         {
@@ -348,7 +350,7 @@ public sealed partial class LineCalcViewModel
     /// <summary>The schematic Place goes to, asked when it is pressed.</summary>
     public Func<SchematicViewModel?>? SchematicTarget { get; init; }
 
-    public int PortCount => Element.Electrical.Any(b => b.Key == "Zd") ? 4 : 2;
+    public int PortCount => IsPair ? 4 : 2;
 
     /// <summary>The line as a Touchstone file, from 0 Hz, or its R, L, G, C and loss as CSV, over the frequencies of the second tab. Null, and the
     /// status line says why, for boxes that hold no line.</summary>
@@ -359,29 +361,9 @@ public sealed partial class LineCalcViewModel
             Need([.. Physical, .. Board]);
             var (element, given, details, f) = (Element, Given(), ReadDetails(), Frequencies());
             var sweep = await Task.Run(() => element.Sweep(given, details, f, 50));
-            if (!touchstone) return Csv(sweep);
-            using var text = new StringWriter(CultureInfo.InvariantCulture);
-            TouchstoneIO.Write(sweep.SnpFromDc(), text);
-            return text.ToString();
+            return touchstone ? LineCalcSweep.Touchstone(sweep) : LineCalcSweep.Csv(sweep);
         }
         catch (TransmissionLineException e) { Refused(e); return null; }
-    }
-
-    private static string Csv(LineFieldSweepResult sweep)
-    {
-        var c = CultureInfo.InvariantCulture;
-        bool pair = sweep.MixedModeSnp is not null;
-        var text = new StringBuilder(pair
-            ? "Freq_Hz,Zdiff_Ohm,Zodd_Ohm,Zeven_Ohm,Eeff_odd,Eeff_even,Rdiff_Ohm_per_m,Ldiff_H_per_m,Gdiff_S_per_m,Cdiff_F_per_m,Loss_metal_dB_per_m,Loss_dielectric_dB_per_m,Loss_dB_per_m\n"
-            : "Freq_Hz,Z0_Ohm,Eeff,R_Ohm_per_m,L_H_per_m,G_S_per_m,C_F_per_m,Loss_metal_dB_per_m,Loss_dielectric_dB_per_m,Loss_dB_per_m\n");
-        foreach (var p in sweep.Points)
-        {
-            double[] row = pair
-                ? [p.FreqHz, p.ZDiff, p.ZOdd, p.ZEven, p.EeffOdd, p.EeffEven, p.RPerM, p.LPerM, p.GPerM, p.CPerM, p.AlphaConductorDbPerM, p.AlphaDielectricDbPerM, p.AlphaTotalDbPerM]
-                : [p.FreqHz, p.ZMag, p.Eeff, p.RPerM, p.LPerM, p.GPerM, p.CPerM, p.AlphaConductorDbPerM, p.AlphaDielectricDbPerM, p.AlphaTotalDbPerM];
-            text.Append(string.Join(',', row.Select(x => x.ToString("G9", c)))).Append('\n');
-        }
-        return text.ToString();
     }
 
     /// <summary>Stops what is being worked out: the window is closed.</summary>
@@ -407,10 +389,11 @@ public sealed partial class LineCalcViewModel
         if (PartToPlace() is not { } part) return;
         if (SchematicTarget?.Invoke() is not { } schematic) { Say("Open a schematic to place the part in."); return; }
         var fragment = new SchematicEditModel { GridSize = 100.0 };
-        fragment.Components.Add(NameMaterials(part, SchematicTechnology.Of(schematic.EditModel)));
+        var there = SchematicTechnology.Of(schematic.EditModel);
+        bool same = part.Symbol == SymbolKind.Coax || OnSameBoard(part, there);
+        fragment.Components.Add(NameMaterials(part, there));
         if (!schematic.ArmFragmentPlacement(fragment)) return;
-        Say(part.Symbol == SymbolKind.Coax || Board.All(b => b.Box.Quantity == LineCalcQuantity.Frequency || !_technology.TryGetValue(b.Key, out double t) || Math.Abs(b.Value!.Value - t) <= 1e-6 * t) && _technology.Count > 0
-                && (!PlacesFieldSolved(part.Symbol) || IsTechnologyBoard(ReadDetails()))
+        Say(same
             ? "Click on the schematic to place the part."
             : "Click on the schematic to place the part. It simulates on the schematic's own substrate, not the one typed here.");
     }
@@ -418,14 +401,29 @@ public sealed partial class LineCalcViewModel
     /// <summary>The part simulates by the field solver, as the window does.</summary>
     private bool PlacesFieldSolved(SymbolKind kind) => UsesField && ComponentTypeRegistry.HasFieldSwitch(kind);
 
-    /// <summary>What lies over and under the metal is what the technology has there, so a placed part finds the same. Etch is the
-    /// part's own.</summary>
-    private bool IsTechnologyBoard(LineBoardDetails d)
+    /// <summary>The schematic's technology gives <paramref name="part"/> the substrate typed here: on the layer a new part takes, or on
+    /// the one chosen here, which the part then names.</summary>
+    internal bool OnSameBoard(EditableComponent part, Technology? there)
     {
-        var t = _technologyDetails;
+        bool Matches(LineTechnologyBoard? t) => t is not null
+            && Board.All(b => b.Key == "F" || t.Board.TryGetValue(b.Key, out double v) && b.Value is { } typed && Math.Abs(typed - v) <= 1e-6 * Math.Abs(v))
+            && (!PlacesFieldSolved(part.Symbol) || IsTechnologyBoard(ReadDetails(), t.Details));
+        if (Matches(LineInstance.OnTechnology(there, Element.Part))) return true;
+        if (Layer is not { } layer || !Matches(LineInstance.OnTechnology(there, Element.Part, layer))) return false;
+        string row = LineFieldInjection.LayerRows(part.Symbol).Signal;
+        if (part.Parameters.FirstOrDefault(p => p.Name == row) is not { } named)
+            part.Parameters.Add(named = new EditableParameter { Name = row });
+        named.Expression = layer;
+        return true;
+    }
+
+    /// <summary>What lies over and under the metal is what a technology has there, so a placed part finds the same. Etch is the
+    /// part's own.</summary>
+    private static bool IsTechnologyBoard(LineBoardDetails d, LineBoardDetails t)
+    {
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Abs(b);
         return d.Cover == t.Cover && (d.Cover == LineCover.Air || Same(d.CoverH, t.CoverH) && Same(d.CoverEr, t.CoverEr) && Same(d.CoverTanD, t.CoverTanD))
-            && Same(d.Roughness, t.Roughness) && (d.Roughness == 0 || d.RoughnessModel == t.RoughnessModel) && !(d.LowerH > 0) && !(d.Cutout > 0);
+            && Same(d.Roughness, t.Roughness) && (d.Roughness == 0 || d.RoughnessModel == t.RoughnessModel) && !(d.LowerH > 0) && !(d.Cutout > 0) && !(d.Shield > 0) && d.Plating.Count == 0;
     }
 
     public bool CanPlaceSnp => Element.HasField;
@@ -456,7 +454,11 @@ public sealed partial class LineCalcViewModel
         var v = Given();
         double length = v.Positive("L");
         string name = Element.Part.ToString();
-        if (Element.Part != LineCalcPart.Coaxial) return (C3dLines.Planar(Element.Section(v, ReadDetails()), length, name, technology), null);
+        if (Element.Part != LineCalcPart.Coaxial)
+        {
+            var d = ReadDetails();
+            return (C3dLines.Planar(Element.Section(v, d with { Finish = LineFinish.None }), length, name, technology), d.Plating.Count > 0 ? "Its metal has no finish there." : null);
+        }
         double offset = v.NotNegative("Offset");
         Element.Section(v, LineBoardDetails.Bare);   // refuses a pin that does not fit
         return (C3dLines.Coaxial(v.Positive("W"), v.Positive("D"), length, v["Er"], v["TanD"], v["Sigma"], name, technology, offset,

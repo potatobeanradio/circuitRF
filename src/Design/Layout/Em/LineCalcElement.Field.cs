@@ -5,6 +5,7 @@
 // The solve is quasi-static: it sees the thickness of the metal and the shape of the board exactly, and does not see the
 // dispersion of a microstrip on a board thick against the wavelength, which the models do.
 
+using System.Globalization;
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.Coupled;
 using CircuitRF.Core.Devices.Microstrip;
@@ -22,7 +23,7 @@ public sealed record LineToleranceRow(string Label, double Low, double High);
 public enum LineDetailUse
 {
     None = 0,
-    /// <summary>A coat or a layer over an open board.</summary>
+    /// <summary>A coat or a layer over an open board, a finish on its metal, and a shield over it.</summary>
     Cover = 1,
     /// <summary>A second dielectric under the first.</summary>
     LowerLayer = 2,
@@ -40,6 +41,9 @@ public abstract partial class LineCalcElement
 
     /// <summary>The line has one cross-section, which can be solved as a field.</summary>
     public virtual bool HasField => false;
+
+    /// <summary>Two coupled lines, whose impedance is the differential one.</summary>
+    public bool IsPair => Electrical.Any(b => b.Key == "Zd");
 
     /// <summary>The cross-section of these dimensions on a board with <paramref name="d"/>. Only where <see cref="HasField"/>.</summary>
     public LineCrossSection Section(LineCalcValues v, LineBoardDetails d) => Guard(() => SectionCore(v, d));
@@ -60,6 +64,57 @@ public abstract partial class LineCalcElement
     public LineFieldSweepResult Sweep(LineCalcValues v, LineBoardDetails d, double[] frequencies, double referenceOhms, CancellationToken ct = default) => Guard(() =>
         CrossSectionBemSolver.Solve(SectionCore(v, d).Problem with { LengthMeters = Math.Max(v.NotNegative("L"), 1e-6), ReferenceZ0 = referenceOhms },
             frequencies, ct: ct));
+
+    /// <summary>The change of Z0 (a pair's differential impedance) that the rows of <see cref="ShieldRows"/> allow.</summary>
+    public const double ShieldLimit = 0.01;
+
+    /// <summary>What the shield of <paramref name="d"/> does to the impedance, and how low it could be; none for a line without one. Of the
+    /// lossless line: a shield close enough to change the loss has changed the impedance long before.</summary>
+    public IReadOnlyList<LineCalcReading> ShieldRows(LineCalcValues v, LineBoardDetails d, CancellationToken ct = default) => Guard<IReadOnlyList<LineCalcReading>>(() =>
+    {
+        if (!(d.Shield > 0) || !Details.HasFlag(LineDetailUse.Cover)) return [];
+        double f = v.Positive("F"), open = Z(0), least = v.NotNegative("T") + (d.Cover == LineCover.Air ? d.Plating.Sum(l => l.ThicknessM) : d.CoverH);
+        double Z(double h) => CrossSectionBemSolver.QuickImpedance(SectionCore(v, d with { Shield = h }).Problem, f, ct: ct).ZDiff;
+        double Change(double h) => Z(h) / open - 1;
+        // The change falls smoothly with height, near a straight line on two logarithms
+        double Over(double x) => Math.Log(Math.Max(Math.Abs(Change(Math.Exp(x))), 1e-6) / ShieldLimit);
+
+        double now = Change(d.Shield), floor = Math.Log(1.1 * Math.Max(least, 1e-6)), low = floor, high = Math.Log(d.Shield);
+        double atLow = Over(low), atHigh = Math.Log(Math.Max(Math.Abs(now), 1e-6) / ShieldLimit);
+        for (int i = 0; i < 12 && atHigh > 0; i++) atHigh = Over(high += Math.Log(2));
+        double lowest = atLow <= 0 ? low : double.NaN;
+        for (int i = 0; i < 12 && double.IsNaN(lowest) && atHigh <= 0; i++)
+        {
+            double x = Math.Clamp(low + (high - low) * atLow / (atLow - atHigh), low + 0.1 * (high - low), high - 0.1 * (high - low)), at = Over(x);
+            if (at > 0) (low, atLow) = (x, at); else (high, atHigh) = (x, at);
+            if (Math.Abs(at) < 0.01 || high - low < 0.005) lowest = x;
+        }
+        string z = IsPair ? "2·Zo" : "Z0";
+        return [new($"Shield changes {z} by", now, LineCalcQuantity.Percent), new("Shield height for a 1 % change", Math.Exp(lowest), LineCalcQuantity.Length)];
+    });
+
+    /// <summary>The line and a second one like it, <paramref name="centres"/> apart, over frequency: near- and far-end crosstalk as S-parameter
+    /// magnitudes, a pair's differential to differential.</summary>
+    public (double[] Near, double[] Far) NeighbourCrosstalk(LineCalcValues v, LineBoardDetails d, double centres, double[] frequencies, double referenceOhms,
+        CancellationToken ct = default)
+    {
+        var s = Sweep(v, d with { Neighbour = centres }, frequencies, referenceOhms, ct).SingleEndedSnp;
+        bool pair = IsPair;
+        // Ports 2i and 2i + 1 are strip i's ends; the second line's strips are the images of the first's
+        double From(NumFlat.Mat<System.Numerics.Complex> m, int end) => (pair ? 0.5 * (m[4 + end, 0] - m[4 + end, 2] - m[6 + end, 0] + m[6 + end, 2]) : m[2 + end, 0]).Magnitude;
+        return ([.. frequencies.Select((_, i) => From(s[i], 0))], [.. frequencies.Select((_, i) => From(s[i], 1))]);
+    }
+
+    /// <summary>From the line's centre to where another could begin: its outer strip's edge, or its coplanar gap's.</summary>
+    public double HalfSpan(LineCalcValues v, LineBoardDetails d) => Guard(() =>
+        SectionCore(v, d with { Neighbour = 0 }).Problem.SignalConductors.Max(c => c.Outline.Max(p => Math.Abs(p.X)))) + (Physical.Any(b => b.Key == "G") ? v.Or("G", 0) : 0);
+
+    /// <summary>How far a second line is when nobody says: three heights of the board between the two, rounded.</summary>
+    public double UsualCentres(LineCalcValues v, LineBoardDetails d)
+    {
+        double height = new[] { "H", "Hb" }.Select(k => v.Or(k, 0)).Max();
+        return double.Parse((2 * HalfSpan(v, d) + 3 * height).ToString("G3", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    }
 
     /// <summary>The impedance of <paramref name="key"/> (Z0, or Zd for a pair) as each tolerance takes it, one at a time, then all of
     /// them at once as root-sum-square and as the worst case.</summary>
@@ -114,7 +169,7 @@ public abstract partial class LineCalcElement
         List<string> warnings = [];
         // Between two planes in one dielectric the wave is TEM at any frequency
         if (section.Bore is not null) warnings.AddRange(AnalyzeCore(v).Warnings);
-        else if (problem.TopGround is null)
+        else if (problem.TopGround is null || section.HasShield)
         {
             var reporter = new MicrostripValidityReporter("Field solver");
             BroadsideCoupledPair.ReportQuasiStatic("Field solver", problem.Slabs[^1].YBottom - problem.Slabs[0].YBottom, v.Er(), f, reporter);

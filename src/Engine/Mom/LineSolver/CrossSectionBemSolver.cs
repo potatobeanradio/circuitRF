@@ -8,13 +8,18 @@ using RfCore.Data;
 namespace CircuitRF.Engine.Mom.LineSolver;
 
 /// <summary>A closed, simple 2D polygon conductor (trapezoidal or general) with per-face roughness.</summary>
+/// <param name="Finish">What is plated over its top and sides, inside <paramref name="Outline"/>; null for bare metal.</param>
 public sealed record CrossSectionConductor(
     string Name,
     IReadOnlyList<EmPoint> Outline,
     double SigmaSm,
-    FaceRoughness? Roughness = null)
+    FaceRoughness? Roughness = null,
+    SurfaceFinish? Finish = null)
 {
     public FaceRoughness EffectiveRoughness => Roughness ?? FaceRoughness.Smooth;
+
+    /// <summary>The conductivity of the whole outline at DC, its finish included.</summary>
+    internal double MeanSigma => Finish is { } f && SigmaSm > 0 && double.IsFinite(SigmaSm) ? f.MeanSigma(SigmaSm, Outline) : SigmaSm;
 }
 
 /// <summary>An infinite horizontal PEC/lossy reference plane at <c>y = Y</c>.</summary>
@@ -200,7 +205,15 @@ public sealed record CrossSectionStaticResult(
 public sealed record CrossSectionFieldMap(
     double XMin, double XMax, double YMin, double YMax, int Nx, int Ny,
     double[] Potential, double[] EMagnitude, bool[] InMetal, double EScale,
-    double PotentialMax, double PotentialMin, string Excitation);
+    double PotentialMax, double PotentialMin, string Excitation)
+{
+    /// <summary>The field's two components at each point; their scale is that of <see cref="EMagnitude"/>.</summary>
+    public double[] Fx { get; init; } = [];
+    public double[] Fy { get; init; } = [];
+
+    /// <summary>The field is H, not E: every "E" here is then |H|, in a scale of its own.</summary>
+    public bool Magnetic { get; init; }
+}
 
 /// <summary>One mode of a cross-section at one frequency, from <see cref="CrossSectionBemSolver.ModesAt"/>.</summary>
 /// <param name="Z0">√(L/C), real.</param>
@@ -219,7 +232,17 @@ public static class CrossSectionBemSolver
         double SigmaSm,
         double ThicknessM,
         RoughnessSpec Roughness,
-        bool OneSidedPlane);
+        bool OneSidedPlane,
+        SurfaceFinish? Finish = null)
+    {
+        /// <summary>Ω per square at ω. Under a finish the roughness counts against the skin depth of what carries the current.</summary>
+        public Complex SurfaceImpedance(double omegaRadS)
+        {
+            if (Finish is null) return Roughness.SurfaceImpedance(SigmaSm, ThicknessM, omegaRadS, OneSidedPlane);
+            var z = Finish.Over(RoughnessSpec.Smooth.SurfaceImpedance(SigmaSm, ThicknessM, omegaRadS, OneSidedPlane), omegaRadS);
+            return z * Roughness.Factor(omegaRadS * EmConstants.Mu0 / (2 * z.Real * z.Real), omegaRadS);
+        }
+    }
 
     private sealed record CrossSectionMesh(
         IReadOnlyList<EmSegment> Segments,
@@ -312,7 +335,7 @@ public static class CrossSectionBemSolver
 
         for (int i = 0; i < nSig; i++)
         {
-            double sigma = problem.SignalConductors[i].SigmaSm;
+            double sigma = problem.SignalConductors[i].MeanSigma;
             var poly = baseMesh.SignalOutlines[i];
             var (x0, y0, x1, y1) = Polygon2D.Bounds(poly);
             double t = Math.Max(Math.Min(x1 - x0, y1 - y0), 1e-12);
@@ -328,7 +351,8 @@ public static class CrossSectionBemSolver
 
         InternalImpedance2D? peec = problem.UseInternalImpedance2D
             ? InternalImpedance2D.Build(
-                problem.SignalConductors, problem.GroundConductors,
+                [.. problem.SignalConductors.Select(c => c with { SigmaSm = c.MeanSigma })],
+                [.. problem.GroundConductors.Select(c => c with { SigmaSm = c.MeanSigma })],
                 problem.BottomGround, problem.TopGround)
             : null;
 
@@ -697,23 +721,31 @@ public static class CrossSectionBemSolver
     /// the given window, from the solved segment charges at <paramref name="freqHz"/>, using the same
     /// kernels the solve used. A single line is driven at 1 V; a pair in its odd mode (+1 V / −1 V).
     /// </summary>
+    /// <param name="magnetic">H in place of E, with the current on the metal's surface as it is at RF. A_z is then in proportion to
+    /// the potential of the same metal in air, so H is that field turned by 90°, for a current that comes out of the page.</param>
+    /// <param name="drive">Each signal conductor's voltage; null for the usual one.</param>
+    /// <param name="potential">False leaves <see cref="CrossSectionFieldMap.Potential"/> empty, in a fraction of the time.</param>
     public static CrossSectionFieldMap ComputeFieldMap(
         CrossSectionProblem problem,
         double freqHz,
         double xMin, double xMax, double yMin, double yMax,
         int nx, int ny,
         EmMeshSettings? meshSettings = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool magnetic = false,
+        IReadOnlyList<double>? drive = null,
+        bool potential = true)
     {
         ArgumentNullException.ThrowIfNull(problem);
         if (problem.SignalConductors.Count == 0) throw new ArgumentException("empty");
+        if (magnetic) problem = problem with { Slabs = [.. problem.Slabs.Select(s => s with { Material = DispersiveDielectric.Air })], DielectricPolygons = [] };
         nx = Math.Clamp(nx, 2, 1024);
         ny = Math.Clamp(ny, 2, 1024);
         double f = freqHz > 0 ? freqHz : 1e9;
         bool hasParallelPlanes = problem.BottomGround is not null && problem.TopGround is not null;
         double yBot = problem.BottomGround?.Y ?? 0.0;
         double yTop = problem.TopGround?.Y ?? 0.0;
-        var singlePlane = !hasParallelPlanes && problem.BottomGround is { } bg ? new EmGroundPlane(bg.Y, bg.SigmaSm) : null;
+        var singlePlane = !hasParallelPlanes && (problem.BottomGround ?? problem.TopGround) is { } one ? new EmGroundPlane(one.Y, one.SigmaSm) : null;
 
         var mesh = BuildMesh(problem, meshSettings ?? DefaultMeshSettings, f, []);
         var segs = mesh.Segments;
@@ -725,6 +757,7 @@ public static class CrossSectionBemSolver
         var volts = new double[m];
         volts[0] = 1.0;
         if (m >= 2) volts[1] = -1.0;
+        if (drive is not null) for (int i = 0; i < m; i++) volts[i] = drive[i];
         var rhs = new Vec<Complex>(n);
         for (int i = 0; i < n; i++)
             if (segs[i].Kind == EmSegmentKind.Conductor && segs[i].ConductorIndex < m)
@@ -734,8 +767,10 @@ public static class CrossSectionBemSolver
         var q = new double[n];
         for (int i = 0; i < n; i++) q[i] = sol[i].Real;
 
-        var pot = new double[nx * ny];
+        var kernel = new FieldMapKernel(segs, q, singlePlane, yBot, yTop, hasParallelPlanes);
+        double[] pot = potential ? new double[nx * ny] : [];
         var emag = new double[nx * ny];
+        var (fx, fy) = (new double[nx * ny], new double[nx * ny]);
         var inMetal = new bool[nx * ny];
         var metals = problem.SignalConductors.Concat(problem.GroundConductors)
             .Select(c => (c.Outline, Box: Polygon2D.Bounds(c.Outline))).ToArray();
@@ -752,35 +787,21 @@ public static class CrossSectionBemSolver
                 double x = nx == 1 ? xMin : xMin + (xMax - xMin) * col / (nx - 1);
                 var p = new EmPoint(x, y);
                 double phi = 0.0, ex = 0.0, ey = 0.0;
-                bool outside = hasParallelPlanes ? y <= yBot || y >= yTop : singlePlane is not null && y <= singlePlane.Y;
+                bool outside = hasParallelPlanes ? y <= yBot || y >= yTop : singlePlane is not null && (problem.TopGround is null ? y <= singlePlane.Y : y >= singlePlane.Y);
                 if (!outside)
                 {
-                    for (int j = 0; j < n; j++)
-                    {
-                        if (q[j] == 0.0) continue;
-                        var sj = segs[j];
-                        double pj;
-                        EmPoint ej;
-                        if (hasParallelPlanes)
-                        {
-                            pj = ParallelPlateGreen2D.Potential(sj.A, sj.B, p, yBot, yTop);
-                            ej = ParallelPlateGreen2D.Field(sj.A, sj.B, p, yBot, yTop);
-                        }
-                        else
-                        {
-                            pj = Kernel2D.PotentialWithImage(sj.A, sj.B, p, singlePlane);
-                            ej = Kernel2D.FieldWithImage(sj.A, sj.B, p, singlePlane);
-                        }
-                        phi += q[j] * pj;
-                        ex += q[j] * ej.X;
-                        ey += q[j] * ej.Y;
-                    }
+                    (ex, ey) = kernel.FieldAt(x, y);
+                    for (int j = 0; potential && j < n; j++)
+                        phi += q[j] * (hasParallelPlanes ? ParallelPlateGreen2D.Potential(segs[j].A, segs[j].B, p, yBot, yTop)
+                                                         : Kernel2D.PotentialWithImage(segs[j].A, segs[j].B, p, singlePlane));
                 }
                 int k = row * nx + col;
-                pot[k] = phi;
+                if (potential) pot[k] = phi;
                 inMetal[k] = outside || Metal(p);
                 double e = Math.Sqrt(ex * ex + ey * ey);
-                emag[k] = double.IsFinite(e) ? e : 0.0;
+                if (!double.IsFinite(e)) continue;
+                emag[k] = e;
+                (fx[k], fy[k]) = magnetic ? (-ey, ex) : (ex, ey);
             }
         });
 
@@ -789,8 +810,9 @@ public static class CrossSectionBemSolver
         var sorted = emag.Where(double.IsFinite).OrderBy(v => v).ToArray();
         double eScale = sorted.Length == 0 ? 1.0 : Math.Max(sorted[(int)Math.Floor(0.985 * (sorted.Length - 1))], 1e-30);
 
-        string excitation = m >= 2 ? "odd mode, +1 V / −1 V" : "1 V on the signal";
-        return new CrossSectionFieldMap(xMin, xMax, yMin, yMax, nx, ny, pot, emag, inMetal, eScale, volts.Max(), volts.Min(), excitation);
+        string excitation = drive is not null ? string.Join(", ", volts.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " V")) : m >= 2 ? "odd mode, +1 V / −1 V" : "1 V on the signal";
+        return new CrossSectionFieldMap(xMin, xMax, yMin, yMax, nx, ny, pot, emag, inMetal, eScale, volts.Max(), volts.Min(), excitation)
+            { Fx = fx, Fy = fy, Magnetic = magnetic };
     }
 
     private static bool IsDispersive(CrossSectionProblem problem) =>
@@ -821,7 +843,7 @@ public static class CrossSectionBemSolver
         if (problem.TopGround is not null)
         {
             double dyTop = problem.TopGround.Y - y1;
-            if (dyTop > tol) hRef = problem.BottomGround is not null ? Math.Min(hRef, dyTop) : dyTop;
+            if (dyTop > tol) hRef = Math.Min(hRef, dyTop);
         }
 
         // Collect all horizontal interface Y coordinates from background slabs.
@@ -881,6 +903,8 @@ public static class CrossSectionBemSolver
 
         // 2. Horizontal slab interfaces (clipped against conductors AND split at conformal polygon boundaries).
         double truncation = settings.TruncationHeights * hRef;
+        // Between two planes the field dies away over their distance, however close one of them is to the metal
+        if (problem is { BottomGround: { } under, TopGround: { } over }) truncation = Math.Max(truncation, Math.Min(4 * (over.Y - under.Y), settings.TruncationHeights * (y0 - under.Y)));
         double featureMin = allOutlines.Select(BoundaryMesher.EdgeReference).DefaultIfEmpty(scale).Min();
         double ifaceC0 = settings.EdgeFractionOfWidth * featureMin;
         double growth = Math.Max(settings.EdgeGrowthRatio - 1.0, 1e-6);
@@ -1293,9 +1317,8 @@ public static class CrossSectionBemSolver
     {
         int n = segs.Count;
         var g = new double[n * n];
-        EmGroundPlane? singlePlane = !hasParallelPlanes && bottomGround is not null
-            ? new EmGroundPlane(bottomGround.Y, bottomGround.SigmaSm)
-            : null;
+        // One plane, under the line or over it: its image is the same
+        EmGroundPlane? singlePlane = !hasParallelPlanes && (bottomGround ?? topGround) is { } one ? new EmGroundPlane(one.Y, one.SigmaSm) : null;
         double yBot = bottomGround?.Y ?? 0.0;
         double yTop = topGround?.Y ?? 0.0;
 
@@ -1688,7 +1711,7 @@ public static class CrossSectionBemSolver
             double tCond = Math.Max(cy1 - cy0, 1e-9);
             var rough = cond.EffectiveRoughness;
 
-            if (rough.IsUniform)
+            if (rough.IsUniform && cond.Finish is null)
             {
                 var rec = new List<IReadOnlyList<EmPoint>>(allOutlines);
                 rec[k] = OffsetPolygonFaces(allOutlines[k], delta, null);
@@ -1709,7 +1732,8 @@ public static class CrossSectionBemSolver
                     rec[k] = OffsetPolygonFaces(allOutlines[k], delta, role);
                     jobs.Add(() => { var dLdn = ComputeRecessedDerivative(rec, baseMesh, problem.BottomGround, problem.TopGround,
                                                          hasParallelPlanes, lExt, delta);
-                    return new FaceLossEntry($"conductor:{cond.Name}:{suffix}", dLdn, cond.SigmaSm, tCond, rSpec, false); });
+                    return new FaceLossEntry($"conductor:{cond.Name}:{suffix}", dLdn, cond.SigmaSm, tCond, rSpec, false,
+                                             role == FaceRole.Bottom ? null : cond.Finish); });
                 }
             }
         }
@@ -1725,11 +1749,15 @@ public static class CrossSectionBemSolver
             var (_, gy0, _, gy1) = Polygon2D.Bounds(allOutlines[idx]);
             double tGnd = Math.Max(gy1 - gy0, 1e-9);
 
-            var rec = new List<IReadOnlyList<EmPoint>>(allOutlines);
-            rec[idx] = OffsetPolygonFaces(allOutlines[idx], delta, null);
-            jobs.Add(() => { var dLdn = ComputeRecessedDerivative(rec, baseMesh, problem.BottomGround, problem.TopGround,
-                                                 hasParallelPlanes, lExt, delta);
-            return new FaceLossEntry($"ground:{gc.Name}", dLdn, gc.SigmaSm, tGnd, gc.EffectiveRoughness.Top, false); });
+            foreach (FaceRole? role in gc.Finish is null ? new FaceRole?[] { null } : [FaceRole.Bottom, FaceRole.Top, FaceRole.Sidewall])
+            {
+                var rec = new List<IReadOnlyList<EmPoint>>(allOutlines);
+                rec[idx] = OffsetPolygonFaces(allOutlines[idx], delta, role);
+                jobs.Add(() => { var dLdn = ComputeRecessedDerivative(rec, baseMesh, problem.BottomGround, problem.TopGround,
+                                                     hasParallelPlanes, lExt, delta);
+                return new FaceLossEntry($"ground:{gc.Name}", dLdn, gc.SigmaSm, tGnd, gc.EffectiveRoughness.Top, false,
+                                         role == FaceRole.Bottom ? null : gc.Finish); });
+            }
         }
 
         // (c) Bottom infinite ground plane (move DOWN by delta).
@@ -1864,7 +1892,7 @@ public static class CrossSectionBemSolver
         foreach (var f in faces)
         {
             // Complex causal surface impedance with roughness (R_s + j X_s).
-            Complex zs = f.Roughness.SurfaceImpedance(f.SigmaSm, f.ThicknessM, omegaRadS, f.OneSidedPlane);
+            Complex zs = f.SurfaceImpedance(omegaRadS);
             double rCoeff = zs.Real / EmConstants.Mu0;
             double lCoeff = zs.Imaginary / (omegaRadS * EmConstants.Mu0);
 
@@ -1907,6 +1935,7 @@ public static class CrossSectionBemSolver
         var cSym = SymmetrizeReal(cReal);
         var lSym = SymmetrizeReal(lMat);
         var rSym = SymmetrizeReal(rMat);
+        if (n > 2) return (ChainS(rSym, lSym, cMat, omega, lengthM, z0PerPort[0].Real), PairSummary(cMat, lSym, rSym, omega));
 
         // Reuse RfCore.MulticonductorLine's exact GEVD & Route-A modal evaluation so Zc/Gamma/Block
         // share one normalization with RlgcToSparams.
@@ -1945,6 +1974,50 @@ public static class CrossSectionBemSolver
         var sMat = RFNetwork.ZToS(zMat, z0PerPort);
 
         return (sMat, PairSummary(cMat, lSym, rSym, omega));
+    }
+
+    /// <summary>
+    /// S of any number of conductors with nothing left out. Lossless modes, which <see cref="MulticonductorPoint"/> uses for a pair, are
+    /// arbitrary where they travel alike (any lines between two planes), and the loss that couples them would be dropped. The chain matrix
+    /// of a short piece is its series, squared up to the length.
+    /// </summary>
+    internal static Mat<Complex> ChainS(Mat<double> r, Mat<double> l, Mat<Complex> c, double omega, double lengthM, double z0)
+    {
+        int n = r.RowCount;
+        var (z, y, one) = (new Mat<Complex>(n, n), new Mat<Complex>(n, n), new Mat<Complex>(n, n));
+        double size = 0;
+        for (int i = 0; i < n; i++)
+        {
+            one[i, i] = 1;
+            for (int j = 0; j < n; j++)
+            {
+                z[i, j] = new Complex(r[i, j], omega * l[i, j]) / z0;
+                y[i, j] = Complex.ImaginaryOne * omega * 0.5 * (c[i, j] + c[j, i]) * z0;
+                size = Math.Max(size, n * Math.Max(z[i, j].Magnitude, y[i, j].Magnitude));
+            }
+        }
+        int halvings = Math.Max(0, (int)Math.Ceiling(Math.Log2(size * lengthM / 0.01)));
+        double piece = lengthM / Math.Pow(2, halvings);
+        var (series, shunt) = (z * (Complex)piece, y * (Complex)piece);
+        var (zy, yz) = (series * shunt, shunt * series);
+        // cosh and sinh to the sixth order in 0.01
+        var a = one + zy * (Complex)0.5 + zy * zy * (Complex)(1.0 / 24);
+        var d = one + yz * (Complex)0.5 + yz * yz * (Complex)(1.0 / 24);
+        var b = series + zy * series * (Complex)(1.0 / 6) + zy * zy * series * (Complex)(1.0 / 120);
+        var g = shunt + yz * shunt * (Complex)(1.0 / 6) + yz * yz * shunt * (Complex)(1.0 / 120);
+        for (int i = 0; i < halvings; i++) (a, b, g, d) = (a * a + b * g, a * b + b * d, g * a + d * g, g * b + d * d);
+
+        var inverse = (a + b + g + d).Inverse();
+        var (through, back) = (inverse * (Complex)2, inverse * (b + d - a - g));
+        var s = new Mat<Complex>(2 * n, 2 * n);
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                // A uniform line is reciprocal and the same from either end
+                s[2 * i, 2 * j] = s[2 * i + 1, 2 * j + 1] = 0.5 * (back[i, j] + back[j, i]);
+                s[2 * i, 2 * j + 1] = s[2 * i + 1, 2 * j] = 0.5 * (through[i, j] + through[j, i]);
+            }
+        return s;
     }
 
     /// <summary>

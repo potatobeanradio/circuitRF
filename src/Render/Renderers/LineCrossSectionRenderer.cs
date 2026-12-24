@@ -12,13 +12,15 @@ namespace CircuitRF.Render;
 /// <param name="Field">The field to draw in place of the dimensions.</param>
 /// <param name="FieldBands">Draws the field as this many bands of colour, as shapes, for a vector picture; null for pixels.</param>
 /// <param name="FieldInDb">Colours the field by its level in dB below the scale's top, down to −40 dB, in place of by its size.</param>
+/// <param name="FieldArrows">Draws the field's direction over its colours.</param>
 public sealed record LineCrossSectionRenderOptions(
     bool IsDark = false,
     string UnitName = "mm",
     double UnitMetres = 1e-3,
     CrossSectionFieldMap? Field = null,
     int? FieldBands = null,
-    bool FieldInDb = false);
+    bool FieldInDb = false,
+    bool FieldArrows = false);
 
 /// <summary>
 /// Framework-free Skia renderer for 2D PCB transmission-line cross sections. Lives below the UI
@@ -37,7 +39,7 @@ public static class LineCrossSectionRenderer
         if (bounds.Width <= 4 || bounds.Height <= 4) return;
 
         var problem = section.Problem;
-        var pal = Palette.ForTheme(opt.IsDark);
+        var pal = Palette.ForTheme(opt.IsDark) with { FieldRamp = opt.Field is { Magnetic: true } ? MagneticRamp : ElectricRamp };
 
         canvas.Save();
         canvas.ClipRect(bounds);
@@ -106,6 +108,7 @@ public static class LineCrossSectionRenderer
             {
             if (opt.FieldBands is { } bands) DrawFieldBands(canvas, field, bands, opt.FieldInDb, ToX, ToY, pal);
             else DrawField(canvas, field, opt.FieldInDb, ToX, ToY, pal);
+            if (opt.FieldArrows) DrawFieldArrows(canvas, field, opt.FieldInDb, ToX, ToY);
         }
 
         // 3. Bottom and optional top ground reference planes.
@@ -117,24 +120,27 @@ public static class LineCrossSectionRenderer
         if (problem.TopGround is not null)
         {
             float yG = ToY(problem.TopGround.Y);
-            DrawGroundPlane(canvas, new SKRect(slabLeft, yG - PlaneThickPx, slabRight, yG), "GND", pal);
+            DrawGroundPlane(canvas, new SKRect(slabLeft, yG - PlaneThickPx, slabRight, yG), section.HasShield ? "SHIELD" : "GND", pal);
         }
 
         // 4. Coplanar ground conductors (V = 0).
+        foreach (var gc in problem.GroundConductors.Where(g => g.Finish is not null))
+            DrawConductorPolygon(canvas, gc.Outline, ToX, ToY, pal.FinishFill, pal.FinishFill, "", pal.OnMetalInk, clipLeft: slabLeft, clipRight: slabRight);
         foreach (var gc in problem.GroundConductors)
-            DrawConductorPolygon(canvas, gc.Outline, ToX, ToY, pal.CoplanarGroundFill, pal.CopperStroke, "GND", pal.OnMetalInk, clipLeft: slabLeft, clipRight: slabRight);
+            DrawConductorPolygon(canvas, gc.Finish?.Core ?? gc.Outline, ToX, ToY, pal.CoplanarGroundFill, pal.CopperStroke, "GND", pal.OnMetalInk, clipLeft: slabLeft, clipRight: slabRight);
 
         // 5. Signal conductors (trapezoidal copper traces).
         for (int i = 0; i < problem.SignalConductors.Count; i++)
         {
             var sc = problem.SignalConductors[i];
-            string lbl = problem.SignalConductors.Count == 1 ? "" : i == 0 ? "1" : "2";
-            DrawConductorPolygon(canvas, sc.Outline, ToX, ToY, pal.CopperFill, pal.CopperStroke, lbl, pal.OnMetalInk);
+            string lbl = problem.SignalConductors.Count == 1 ? "" : (i + 1).ToString(CultureInfo.InvariantCulture);
+            if (sc.Finish is not null) DrawConductorPolygon(canvas, sc.Outline, ToX, ToY, pal.FinishFill, pal.FinishFill, "", pal.OnMetalInk);
+            DrawConductorPolygon(canvas, sc.Finish?.Core ?? sc.Outline, ToX, ToY, pal.CopperFill, pal.CopperStroke, lbl, pal.OnMetalInk);
         }
 
         // 6. The dimensions, or the field's scale in the margin reserved for it.
         if (opt.Field is { } scaled)
-            DrawFieldLegend(canvas, slabRight + 12f, plot.Top + 8f, plot.Height, opt.FieldBands, opt.FieldInDb, pal);
+            DrawFieldLegend(canvas, slabRight + 12f, plot.Top + 8f, plot.Height, opt.FieldBands, opt.FieldInDb, scaled.Magnetic, pal);
         else
             DrawDimensions(canvas, bounds, section, slabLeft, slabRight, ToX, ToY, opt, pal);
 
@@ -158,6 +164,7 @@ public static class LineCrossSectionRenderer
         {
             if (opt.FieldBands is { } bands) DrawFieldBands(canvas, field, bands, opt.FieldInDb, toX, toY, pal);
             else DrawField(canvas, field, opt.FieldInDb, toX, toY, pal);
+            if (opt.FieldArrows) DrawFieldArrows(canvas, field, opt.FieldInDb, toX, toY);
         }
         canvas.Restore();
 
@@ -171,7 +178,7 @@ public static class LineCrossSectionRenderer
 
         if (opt.Field is not null)
         {
-            DrawFieldLegend(canvas, cx + outside + 24f, plot.Top + 8f, plot.Height, opt.FieldBands, opt.FieldInDb, pal);
+            DrawFieldLegend(canvas, cx + outside + 24f, plot.Top + 8f, plot.Height, opt.FieldBands, opt.FieldInDb, opt.Field.Magnetic, pal);
             return;
         }
         float foot = toY(pin.Outline.Min(pt => pt.Y));
@@ -197,7 +204,7 @@ public static class LineCrossSectionRenderer
         yMin = prob.Slabs.Min(s => s.YBottom);
         foreach (var g in prob.GroundConductors) yMin = Math.Min(yMin, g.Outline.Min(pt => pt.Y));
         yMax = prob.Slabs.Where(s => !double.IsInfinity(s.YTop)).Max(s => s.YTop);
-        double board = yMax - yMin, margin = Math.Max(0.6 * (xMax - xMin), 0.7 * board), x0 = xMin;
+        double board = Board(prob), margin = Math.Max(0.6 * (xMax - xMin), 0.7 * board), x0 = xMin;
         // Enough of a ground beside the line to show that it goes on
         if (prob.GroundConductors.Count > 0) margin = Math.Max(margin,
             3 * prob.GroundConductors.Where(g => g.Outline.Max(pt => pt.X) <= 0).Max(g => x0 - g.Outline.Max(pt => pt.X)));
@@ -210,9 +217,18 @@ public static class LineCrossSectionRenderer
     /// <summary>The same for any line: a coaxial one's window is square, round its shell.</summary>
     public static void ComputeWorldBounds(LineCrossSection section, out double xMin, out double xMax, out double yMin, out double yMax)
     {
-        if (section.Bore is not { } bore) ComputeWorldBounds(section.Problem, out xMin, out xMax, out yMin, out yMax);
-        else (xMin, xMax, yMin, yMax) = (-1.02 * bore.Outside, 1.02 * bore.Outside, -1.02 * bore.Outside, 1.02 * bore.Outside);
+        if (section.Bore is { } bore)
+        {
+            (xMin, xMax, yMin, yMax) = (-1.02 * bore.Outside, 1.02 * bore.Outside, -1.02 * bore.Outside, 1.02 * bore.Outside);
+            return;
+        }
+        ComputeWorldBounds(section.Problem, out xMin, out xMax, out yMin, out yMax);
+        if (section.Problem.TopGround is null && section.AirShown is { } air) yMax += air - 0.12 * Board(section.Problem);
     }
+
+    private static double Board(CrossSectionProblem prob) =>
+        prob.Slabs.Where(s => !double.IsInfinity(s.YTop)).Max(s => s.YTop) - Math.Min(prob.Slabs.Min(s => s.YBottom),
+            prob.GroundConductors.SelectMany(g => g.Outline).Select(pt => pt.Y).DefaultIfEmpty(double.PositiveInfinity).Min());
 
     private const double DbShown = 40;
 
@@ -342,6 +358,28 @@ public static class LineCrossSectionRenderer
     }
 
     /// <summary>What the drawing is seen on: the window's card, and a copy's background when it has one.</summary>
+    /// <summary><paramref name="section"/> with the air to draw over it, where it is open above: <paramref name="air"/> metres, or with none given
+    /// enough for a field to be seen in.</summary>
+    public static LineCrossSection WithAir(LineCrossSection section, double? air, bool forField)
+    {
+        if (!HasAir(section)) return section;
+        var metal = section.Problem.SignalConductors.SelectMany(c => c.Outline).Select(p => p.X).ToList();
+        double board = section.Problem.Slabs.Where(s => double.IsFinite(s.YTop)).Max(s => s.YTop) - section.Problem.Slabs[0].YBottom;
+        return section with { AirShown = air is > 0 and var typed ? typed : forField ? Math.Max(0.75 * board, 0.15 * (metal.Max() - metal.Min())) : null };
+    }
+
+    /// <summary>The line is open above.</summary>
+    public static bool HasAir(LineCrossSection section) => section.Bore is null && section.Problem.TopGround is null;
+
+    /// <summary>The field over what the drawing of <paramref name="section"/> shows.</summary>
+    /// <param name="drive">Each strip's voltage; null for a line at 1 V, or a pair in its odd mode.</param>
+    public static CrossSectionFieldMap FieldMap(LineCrossSection section, double freqHz, bool magnetic, IReadOnlyList<double>? drive = null, CancellationToken ct = default)
+    {
+        ComputeWorldBounds(section, out double x0, out double x1, out double y0, out double y1);
+        var (nx, ny) = section.Bore is null ? (240, 120) : (200, 200);
+        return CrossSectionBemSolver.ComputeFieldMap(section.Problem, freqHz, x0, x1, y0, y1, nx, ny, ct: ct, magnetic: magnetic, drive: drive, potential: false);
+    }
+
     public static SKColor Paper(bool dark) => dark ? new SKColor(0x2B, 0x2B, 0x2B) : new SKColor(0xFC, 0xFC, 0xFC);
 
     /// <summary><paramref name="c"/> as it looks on the paper, opaque.</summary>
@@ -352,7 +390,78 @@ public static class LineCrossSectionRenderer
         return new SKColor(Mix(c.Red, paper.Red), Mix(c.Green, paper.Green), Mix(c.Blue, paper.Blue));
     }
 
-    private static void DrawFieldLegend(SKCanvas canvas, float x, float y, float available, int? bands, bool inDb, Palette pal)
+    /// <summary>Which way the field points, at even steps on the screen, longer where it is stronger on the scale the colours use, and never too short to
+    /// read. Each bends along the field line through its middle, and is turned as the drawing's two scales turn it, so it still lies along the field line drawn there.</summary>
+    private static void DrawFieldArrows(SKCanvas canvas, CrossSectionFieldMap field, bool inDb, Func<double, float> toX, Func<double, float> toY)
+    {
+        int nx = field.Nx, ny = field.Ny;
+        if (nx < 2 || ny < 2 || field.Fx.Length != nx * ny) return;
+        const float step = 24f, shortest = 3.5f, longest = 11f;
+        const int steps = 3;   // each way from the middle
+        const double weakest = 1e-3;
+        float left = toX(field.XMin), top = toY(field.YMax), width = toX(field.XMax) - left, height = toY(field.YMin) - top;
+        double sx = width / (field.XMax - field.XMin), sy = height / (field.YMax - field.YMin);
+        int columns = Math.Max((int)(width / step), 1), rows = Math.Max((int)(height / step), 1);
+        double[] levels = Levels(field, inDb);
+        using var path = new SKPath();
+        for (int r = 0; r < rows; r++)
+        for (int c = 0; c < columns; c++)
+        {
+            float u = (c + 0.5f) / columns, v = (r + 0.5f) / rows;
+            int k = (int)Math.Round((1 - v) * (ny - 1)) * nx + (int)Math.Round(u * (nx - 1));
+            if (field.InMetal[k] || !(field.EMagnitude[k] > weakest * field.EScale)) continue;
+            float half = shortest + (longest - shortest) * (float)levels[k], head = Math.Min(4.5f, 0.9f * half);
+            var middle = new SKPoint(left + u * width, top + v * height);
+            if (Along(middle) is not { } way) continue;
+            List<SKPoint> tail = Follow(middle, way, -half / steps), front = Follow(middle, way, half / steps);
+            path.MoveTo(tail[^1]);
+            for (int i = tail.Count - 2; i >= 0; i--) path.LineTo(tail[i]);
+            foreach (var p in front.Skip(1)) path.LineTo(p);
+            // The head lies along the last piece drawn
+            var (tipX, tipY) = (front[^1].X, front[^1].Y);
+            var from = front.Count > 1 ? front[^2] : tail.Count > 1 ? tail[1] : new SKPoint(tipX - way.X, tipY - way.Y);
+            float piece = SKPoint.Distance(from, front[^1]), ax = (tipX - from.X) / piece, ay = (tipY - from.Y) / piece;
+            path.MoveTo(tipX - head * (ax - 0.6f * ay), tipY - head * (ay + 0.6f * ax));
+            path.LineTo(tipX, tipY);
+            path.LineTo(tipX - head * (ax + 0.6f * ay), tipY - head * (ay - 0.6f * ax));
+        }
+        // The field's direction on the screen, between the grid's points; null in metal and off the map
+        SKPoint? Along(SKPoint at)
+        {
+            double col = (at.X - left) / width * (nx - 1), row = (1 - (at.Y - top) / height) * (ny - 1);
+            if (!(col >= 0 && col <= nx - 1 && row >= 0 && row <= ny - 1)) return null;
+            if (field.InMetal[(int)Math.Round(row) * nx + (int)Math.Round(col)]) return null;
+            int i = Math.Min((int)col, nx - 2), j = Math.Min((int)row, ny - 2), k = j * nx + i;
+            double a = col - i, b = row - j;
+            double Between(double[] f) => (1 - b) * ((1 - a) * f[k] + a * f[k + 1]) + b * ((1 - a) * f[k + nx] + a * f[k + nx + 1]);
+            double dx = Between(field.Fx) * sx, dy = -Between(field.Fy) * sy, length = Math.Sqrt(dx * dx + dy * dy);
+            return length > 0 ? new((float)(dx / length), (float)(dy / length)) : null;
+        }
+
+        // From the middle along the field line, or against it, ending at metal and where the field turns sharply, as it does across a thin strip
+        List<SKPoint> Follow(SKPoint at, SKPoint way, float by)
+        {
+            List<SKPoint> points = [at];
+            for (int i = 0; i < steps; i++)
+            {
+                if (Along(new(at.X + way.X * by / 2, at.Y + way.Y * by / 2)) is not { } next || next.X * way.X + next.Y * way.Y < 0.5f) break;
+                at = new(at.X + next.X * by, at.Y + next.Y * by);
+                if (Along(at) is not { } there || there.X * next.X + there.Y * next.Y < 0.5f) break;
+                points.Add(at);
+                way = there;
+            }
+            return points;
+        }
+
+        // White on a dark edge shows on every colour of the scale
+        using var pen = new SKPaint { Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+        (pen.Color, pen.StrokeWidth) = (new SKColor(0, 0, 0, 130), 2.8f);
+        canvas.DrawPath(path, pen);
+        (pen.Color, pen.StrokeWidth) = (SKColors.White, 1.2f);
+        canvas.DrawPath(path, pen);
+    }
+
+    private static void DrawFieldLegend(SKCanvas canvas, float x, float y, float available, int? bands, bool inDb, bool magnetic, Palette pal)
     {
         float barH = Math.Min(Math.Max(available * 0.55f, 48f), 120f);
         if (bands is { } count)
@@ -375,14 +484,21 @@ public static class LineCrossSectionRenderer
         using var legendInk = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
         canvas.DrawText(inDb ? "0 dB" : "max", x + 14f, y + 8f, legendFont, legendInk);
         canvas.DrawText(inDb ? string.Create(CultureInfo.InvariantCulture, $"−{DbShown:0} dB") : "0", x + 14f, y + barH, legendFont, legendInk);
-        canvas.DrawText("|E|", x, y + barH + 13f, legendFont, legendInk);
+        canvas.DrawText(magnetic ? "|H|" : "|E|", x, y + barH + 13f, legendFont, legendInk);
     }
 
     /// <summary>A short viridis ramp: dark purple through teal to yellow.</summary>
+    private static readonly (double r, double g, double b)[] ElectricRamp =
+        [(0.267, 0.005, 0.329), (0.190, 0.407, 0.557), (0.208, 0.719, 0.471), (0.993, 0.906, 0.144)];
+
+    /// <summary>H's own, so the two are not taken for each other: navy through magenta to pale pink. It rises in lightness as E's does, and
+    /// has no orange, which is the metal's.</summary>
+    private static readonly (double r, double g, double b)[] MagneticRamp =
+        [(0.060, 0.070, 0.300), (0.400, 0.130, 0.560), (0.860, 0.240, 0.560), (1.000, 0.850, 0.900)];
+
     private static SKColor FieldColor(double t, Palette pal)
     {
-        (double r, double g, double b)[] stops =
-            [(0.267, 0.005, 0.329), (0.190, 0.407, 0.557), (0.208, 0.719, 0.471), (0.993, 0.906, 0.144)];
+        var stops = pal.FieldRamp;
         double x = Math.Clamp(t, 0.0, 1.0) * (stops.Length - 1);
         int i = Math.Min((int)x, stops.Length - 2);
         double f = x - i;
@@ -403,7 +519,7 @@ public static class LineCrossSectionRenderer
         int slabIdx = 0;
         foreach (var slab in prob.Slabs)
         {
-            if (double.IsInfinity(slab.YTop)) continue;
+            if (double.IsInfinity(slab.YTop) || slab.Material == DispersiveDielectric.Air) continue;
             float yTopPx = toY(slab.YTop);
             float yBotPx = toY(slab.YBottom);
             var rect = new SKRect(left, Math.Min(yTopPx, yBotPx), right, Math.Max(yTopPx, yBotPx));
@@ -798,12 +914,15 @@ public static class LineCrossSectionRenderer
         SKColor GroundFill,
         SKColor CoplanarGroundFill,
         SKColor CopperStroke,
+        SKColor FinishFill,
         SKColor SubtleInk,
         SKColor OnMetalInk,
         SKColor DimLine,
         SKColor DimText,
         bool IsDark)
     {
+        public (double r, double g, double b)[] FieldRamp { get; init; } = ElectricRamp;
+
         public static Palette ForTheme(bool dark) => dark
             ? new(
                 DielectricFill1:    new(0x23, 0x30, 0x2A),
@@ -816,6 +935,7 @@ public static class LineCrossSectionRenderer
                 GroundFill:         new(0xB4, 0x68, 0x2E),
                 CoplanarGroundFill: new(0xB8, 0x6E, 0x34),
                 CopperStroke:       new(0xF2, 0xAE, 0x68),
+                FinishFill:         new(0xE8, 0xE2, 0xC4),
                 SubtleInk:          new(0x9E, 0xAD, 0xBC),
                 OnMetalInk:         new(0x1A, 0x10, 0x06),
                 DimLine:            new(0x88, 0x98, 0xAA),
@@ -832,6 +952,7 @@ public static class LineCrossSectionRenderer
                 GroundFill:         new(0xB5, 0x62, 0x22),
                 CoplanarGroundFill: new(0xBD, 0x6A, 0x29),
                 CopperStroke:       new(0x7C, 0x3F, 0x10),
+                FinishFill:         new(0x8E, 0x8E, 0x86),
                 SubtleInk:          new(0x47, 0x55, 0x69),
                 OnMetalInk:         new(0xFF, 0xFA, 0xF2),
                 DimLine:            new(0x52, 0x61, 0x71),

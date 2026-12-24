@@ -3,6 +3,7 @@ using CircuitRF.Core.Devices;
 using CircuitRF.Core.Expressions;
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout.Em.LineSolver;
+using CircuitRF.Design.Layout.PCells;
 using CircuitRF.Design.Schematic;
 using CircuitRF.Text;
 
@@ -56,6 +57,10 @@ public sealed record LineInstanceReading(LineCalcPart Part, IReadOnlyDictionary<
     public double? this[string box] => Physical.TryGetValue(box, out double p) ? p : Board.TryGetValue(box, out double b) ? b : null;
 }
 
+/// <summary>What a technology gives a line on one of its layers, in the calculator's boxes. Base SI.</summary>
+/// <param name="Layer">The conductor the line's metal is on.</param>
+public sealed record LineTechnologyBoard(string Layer, IReadOnlyDictionary<string, double> Board, LineBoardDetails Details);
+
 /// <summary>The boxes to write back, as <see cref="LineInstanceReading"/> has them.</summary>
 /// <param name="Units">The unit chosen for each dimension, for a row that has none yet.</param>
 public sealed record LineInstanceEdit(LineCalcPart Part, IReadOnlyDictionary<string, double> Physical, IReadOnlyDictionary<string, double> Board,
@@ -69,6 +74,40 @@ public sealed record LineInstanceEdit(LineCalcPart Part, IReadOnlyDictionary<str
 public static class LineInstance
 {
     private const double Same = 1e-6;
+
+    /// <summary>The board <paramref name="technology"/> gives a <paramref name="part"/> on <paramref name="layer"/>, as a run gives it to one
+    /// placed there; null where it has no place for that line.</summary>
+    /// <param name="layer">Null for the layer a new part takes.</param>
+    public static LineTechnologyBoard? OnTechnology(Technology? technology, LineCalcPart part, string? layer = null)
+    {
+        var kind = LineCalcParts.Symbols[part];
+        if (technology is null || kind == SymbolKind.Coax || LineFieldInjection.SignalOf(technology, kind, layer, null) is not { } signal
+            || layer is not null && !signal.Equals(layer, StringComparison.OrdinalIgnoreCase)) return null;
+        var probe = new EditableComponent { Symbol = kind, InstanceName = "X" };
+        if (layer is not null) probe.Parameters.Add(new EditableParameter { Name = LineFieldInjection.LayerRows(kind).Signal, Expression = layer });
+        var nominal = SchematicNominal.Of([]);
+        if (BoardOf(probe, technology, nominal, null).Board is not { Count: > 0 } board) return null;
+        bool planes = PlanarLineSubstrateInjection.IsStripline(kind);
+        if (part == LineCalcPart.Stripline && !Near(board["H1"], board["H2"])) return null;   // the one off centre has it
+        return new(signal, LineCalcElements.Of(part).Substrate.Where(b => b.Key != "F").ToDictionary(b => b.Key, b => b.Key switch
+        {
+            "T" when BroadsideSubstrateInjection.IsBroadsideKind(kind) => board["Ta"],
+            "H" when planes => board["H1"] + board["H2"] + board["T"],
+            _ => board[LineCalcParts.Parameter(kind, b.Key)],
+        }), DetailsOf(probe, technology, nominal, layer, null));
+    }
+
+    /// <summary>The layers of <paramref name="technology"/> a <paramref name="part"/> can be on, top first. One between two planes is a
+    /// stripline's, and is offered to a line over one plane only where that is all there is.</summary>
+    public static IReadOnlyList<string> LayersFor(Technology? technology, LineCalcPart part)
+    {
+        if (OnTechnology(technology, part) is not { } usual) return [];
+        var kind = LineCalcParts.Symbols[part];
+        bool onePlane = MicrostripSubstrateInjection.IsMicrostripKind(kind) || PlanarLineSubstrateInjection.TakesGroundReference(kind);
+        return [.. technology!.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor && !l.IsGroundReference && OnTechnology(technology, part, l.Name) is not null
+            && (l.Name == usual.Layer || !onePlane || SubstrateResolver.ResolveElectrical(technology, new(l.Name, null)).Substrate is { IsStripline: false }))
+            .Select(l => l.Name).Distinct()];
+    }
 
     /// <param name="part">The part to read it as; null for its own.</param>
     public static (LineInstanceReading? Reading, string? Refusal) Read(EditableComponent comp, SchematicEditModel model, LineCalcPart? part = null)
@@ -296,6 +335,8 @@ public static class LineInstance
         if (a.Cover != b.Cover || a.Cover != LineCover.Air && !(Near(a.CoverH, b.CoverH) && Near(a.CoverEr, b.CoverEr) && Near(a.CoverTanD, b.CoverTanD)))
             yield return "Above the line";
         if (a.LowerH > 0 && !(a.Cutout > 0 && under is { } u && Near(a.LowerH, u.HMeters) && Near(a.LowerEr, u.Er) && Near(a.LowerTanD, u.TanD))) yield return "H2";
+        if (a.Shield > 0) yield return "Shield";
+        if (a.Plating.Count > 0) yield return "Finish";
         if (!Near(a.Roughness, b.Roughness) || a.Roughness > 0 && a.RoughnessModel != b.RoughnessModel) yield return "Roughness";
     }
 

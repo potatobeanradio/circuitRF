@@ -64,28 +64,57 @@
         <DataTemplate x:Key="Box" x:DataType="lc:LineCalcField">
             <Grid ColumnDefinitions="*,96,74" ColumnSpacing="6" Margin="0,2" IsEnabled="{Binding IsUsed}">
                 <TextBlock Classes="lbl" Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
-                <TextBox Grid.Column="1" Classes="num" Text="{Binding Text}" AutomationProperties.Name="{Binding Label}"/>
+                <TextBox Grid.Column="1" Classes="num" Text="{Binding Text, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{Binding Label}"/>
                 <ComboBox Grid.Column="2" ItemsSource="{Binding Units}" SelectedItem="{Binding Unit}" IsVisible="{Binding HasUnitChoice}"/>
                 <TextBlock Grid.Column="2" Classes="lbl" Margin="8,0,0,0" Text="{Binding Unit.Name}" IsVisible="{Binding HasFixedUnit}"/>
             </Grid>
         </DataTemplate>
         <!-- A box in a row of them: over the plot, over the tolerances -->
+        <DataTemplate x:Key="ElementName" x:DataType="lc:LineCalcElementRow"><TextBlock Text="{Binding Label}"/></DataTemplate>
         <DataTemplate x:Key="Short" x:DataType="lc:LineCalcField">
             <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,0">
                 <TextBlock Classes="lbl" Text="{Binding Label}"/>
-                <TextBox Classes="num" Width="52" Text="{Binding Text}" AutomationProperties.Name="{Binding Label}"/>
+                <TextBox Classes="num" Width="52" Text="{Binding Text, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{Binding Label}"/>
                 <TextBlock Classes="lbl" Text="{Binding Unit.Name}"/>
             </StackPanel>
         </DataTemplate>
     </Window.Resources>
 
-    <Grid ColumnDefinitions="350,370,*" ColumnSpacing="8" Margin="8">
+    <DockPanel Margin="8">
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+        <Button Name="ImportButton" Classes="small" Click="OnImport" IsEnabled="{Binding CanImport}" ToolTip.ShowOnDisabled="True"
+                ToolTip.Tip="Fills the substrate, the metal and what is over it from a .ctech">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <mi:MaterialIcon Kind="FileImportOutline" Width="16" Height="16"/>
+                <TextBlock Text="Import .ctech" VerticalAlignment="Center"/>
+                <mi:MaterialIcon Kind="ChevronDown" Width="14" Height="14"/>
+            </StackPanel>
+        </Button>
+        <TextBlock Classes="lbl" Margin="8,0,0,0" Text="Technology:"/>
+        <TextBlock Name="TechnologyBox" Classes="lbl" MaxWidth="320" TextTrimming="CharacterEllipsis" Text="{Binding TechnologyName}" ToolTip.Tip="{Binding TechnologyName}"/>
+        <TextBlock Classes="lbl" Margin="12,0,0,0" Text="Layer:"/>
+        <ComboBox Name="LayerBox" Width="190" ItemsSource="{Binding Layers}" SelectedItem="{Binding Layer}" IsEnabled="{Binding CanChooseLayer}"
+                  PlaceholderText="{Binding LayerHint}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="The conductor the line is on"/>
+    </StackPanel>
+    <Grid ColumnDefinitions="350,370,*" ColumnSpacing="8">
 
         <StackPanel Spacing="8">
             <Grid ColumnDefinitions="78,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4" Margin="10,2">
                 <TextBlock Classes="lbl" Text="Element"/>
-                <ComboBox Grid.Column="1" Name="ElementBox" ItemsSource="{Binding Elements}" SelectedItem="{Binding Element}"
-                          DisplayMemberBinding="{Binding Label}"/>
+                <ComboBox Grid.Column="1" Name="ElementBox" ItemsSource="{Binding ElementRows}" SelectedItem="{Binding ElementRow}" MaxDropDownHeight="640"
+                          SelectionBoxItemTemplate="{StaticResource ElementName}">
+                    <ComboBox.Styles>
+                        <Style Selector="ComboBoxItem" x:DataType="lc:LineCalcElementRow"><Setter Property="IsEnabled" Value="{Binding !IsHeading}"/></Style>
+                    </ComboBox.Styles>
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="lc:LineCalcElementRow">
+                            <Panel>
+                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" IsVisible="{Binding IsHeading}"/>
+                                <TextBlock Text="{Binding Label}" Margin="10,0,0,0" IsVisible="{Binding !IsHeading}"/>
+                            </Panel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <TextBlock Grid.Row="1" Classes="lbl" Text="Solve with"/>
                 <ComboBox Grid.Row="1" Grid.Column="1" Name="MethodBox" ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}"
                           IsEnabled="{Binding CanChooseMethod}"
@@ -137,7 +166,7 @@
             </Panel>
         </StackPanel>
 
-        <StackPanel Grid.Column="1" Spacing="8">
+        <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8" Margin="0,0,0,40">
             <Border Classes="pane">
                 <StackPanel>
                     <Panel>
@@ -160,16 +189,41 @@
                 </StackPanel>
             </Border>
 
-            <!-- Last in its column, so opening it moves nothing -->
-            <Expander Name="DetailsBox" HorizontalAlignment="Stretch" IsEnabled="{Binding HasSection}"
-                      IsExpanded="{Binding ShowDetails}" ToolTip.Tip="What the formula leaves out: solder mask, a second layer, etch and roughness">
+            <!-- Last in its column, so opening it moves nothing. It scrolls rather than reach the buttons under it. -->
+            <ScrollViewer Grid.Row="1" Name="DetailsScroll">
+            <Expander Name="DetailsBox" VerticalAlignment="Top" HorizontalAlignment="Stretch" IsEnabled="{Binding HasSection}"
+                      IsExpanded="{Binding ShowDetails}" ToolTip.Tip="What the formula leaves out: solder mask, finish, shield, a second layer, etch and roughness">
                 <Expander.Header><TextBlock FontWeight="SemiBold" Text="Cross-section details"/></Expander.Header>
                 <StackPanel>
                     <Grid ColumnDefinitions="*,176" ColumnSpacing="6" Margin="0,2">
                         <TextBlock Classes="lbl" Text="Above the line"/>
                         <ComboBox Grid.Column="1" Name="CoverBox" ItemsSource="{Binding CoverChoices}" SelectedItem="{Binding Cover}"/>
                     </Grid>
-                    <ItemsControl Name="CoverBoxes" ItemsSource="{Binding CoverBoxes}" ItemTemplate="{StaticResource Box}"/>
+                    <ContentControl Content="{Binding CoverThickness}" ContentTemplate="{StaticResource Box}"/>
+                    <Grid ColumnDefinitions="*,96,74" ColumnSpacing="6" Margin="0,2">
+                        <TextBlock Classes="lbl" Text="εr, tan δ"/>
+                        <TextBox Grid.Column="1" Classes="num" Text="{Binding CoverEr.Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CoverEr.IsUsed}" AutomationProperties.Name="{Binding CoverEr.Label}"/>
+                        <TextBox Grid.Column="2" Classes="num" Text="{Binding CoverTanD.Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CoverTanD.IsUsed}" AutomationProperties.Name="{Binding CoverTanD.Label}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="66,*,74" ColumnSpacing="6" Margin="0,2">
+                        <TextBlock Classes="lbl" Text="Finish, µm"/>
+                        <ComboBox Grid.Column="1" Name="FinishList" ItemsSource="{x:Static lc:LineCalcViewModel.Finishes}" SelectedItem="{Binding Finish}"
+                                  IsEnabled="{Binding CanChooseFinish}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="Plated on bare copper. Under a solder mask there is none."/>
+                        <TextBox Grid.Column="2" Name="FinishThickness" Classes="num" Text="{Binding FinishBox.Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding FinishBox.IsUsed}"
+                                 AutomationProperties.Name="Finish thickness" ToolTip.Tip="Its thickness: the nickel's for ENIG and ENEPIG"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,96,74" ColumnSpacing="6" Margin="0,2" IsEnabled="{Binding CanShield}">
+                        <CheckBox Name="ShieldCheck" Content="Shield, over substrate" FontSize="12" MinHeight="26" IsChecked="{Binding Shield}"
+                                  ToolTip.Tip="A flat grounded lid over the line, at this height over the substrate's surface"/>
+                        <TextBox Grid.Column="1" Name="ShieldHeight" Classes="num" Text="{Binding ShieldBox.Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding ShieldBox.IsUsed}" AutomationProperties.Name="Shield height"/>
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding ShieldBox.Units}" SelectedItem="{Binding ShieldBox.Unit}" IsEnabled="{Binding ShieldBox.IsUsed}"/>
+                    </Grid>
+                    <ContentControl Content="{Binding LowerThickness}" ContentTemplate="{StaticResource Box}"/>
+                    <Grid ColumnDefinitions="*,96,74" ColumnSpacing="6" Margin="0,2">
+                        <TextBlock Classes="lbl" Text="H2 εr, tan δ"/>
+                        <TextBox Grid.Column="1" Classes="num" Text="{Binding LowerEr.Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding LowerEr.IsUsed}" AutomationProperties.Name="{Binding LowerEr.Label}"/>
+                        <TextBox Grid.Column="2" Classes="num" Text="{Binding LowerTanD.Text, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding LowerTanD.IsUsed}" AutomationProperties.Name="{Binding LowerTanD.Label}"/>
+                    </Grid>
                     <ItemsControl Name="DetailBoxes" ItemsSource="{Binding OtherDetails}" ItemTemplate="{StaticResource Box}"/>
                     <Grid ColumnDefinitions="*,176" ColumnSpacing="6" Margin="0,2">
                         <TextBlock Classes="lbl" Text="Roughness model"/>
@@ -178,7 +232,8 @@
                     </Grid>
                 </StackPanel>
             </Expander>
-        </StackPanel>
+            </ScrollViewer>
+        </Grid>
 
         <Grid Grid.Column="2" RowDefinitions="2*,3*" RowSpacing="8">
             <Border Classes="pane" Padding="4" Name="DrawingPane">
@@ -188,15 +243,23 @@
                         <MenuItem Header="Export…" Click="OnExportDrawing"><MenuItem.Icon><mi:MaterialIcon Kind="FileExportOutline"/></MenuItem.Icon></MenuItem>
                     </ContextMenu>
                 </Border.ContextMenu>
-                <Grid RowDefinitions="24,*">
-                    <c:LineCrossSectionCanvas Name="SectionView" Grid.Row="1" Section="{Binding Section}" Field="{Binding FieldMap}" FieldInDb="{Binding FieldInDb}" IsVisible="{Binding HasSection}"
+                <Grid RowDefinitions="28,*">
+                    <c:LineCrossSectionCanvas Name="SectionView" Grid.Row="1" Section="{Binding Section}" Field="{Binding FieldMap}" FieldInDb="{Binding FieldInDb}" FieldArrows="{Binding FieldArrows}" IsVisible="{Binding HasSection}"
                                               UnitName="{Binding ShownUnit.Name}" UnitMetres="{Binding ShownUnit.Scale}"/>
                     <v:LineSectionControl Name="PartView" Grid.Row="1" Part="{Binding Element.Part}" Ink="{DynamicResource SystemControlForegroundBaseHighBrush}"
                                           IsVisible="{Binding !HasSection}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="16" Margin="4,0" IsVisible="{Binding HasSection}">
-                        <CheckBox Name="FieldBox" Content="Electric field" FontSize="12" MinHeight="24" IsChecked="{Binding ShowField}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0" IsVisible="{Binding HasSection}">
+                        <ComboBox Name="FieldBox" Width="130" ItemsSource="{Binding FieldChoices}" SelectedItem="{Binding FieldShown}" AutomationProperties.Name="Drawing shows"/>
+                        <CheckBox Name="FieldArrowsBox" Content="Arrows" FontSize="12" MinHeight="24" IsChecked="{Binding FieldArrows}" IsEnabled="{Binding ShowField}"
+                                  ToolTip.Tip="Which way the field points"/>
                         <CheckBox Name="FieldDbBox" Content="dB" FontSize="12" MinHeight="24" IsChecked="{Binding FieldInDb}" IsEnabled="{Binding ShowField}"
                                   ToolTip.Tip="Colours the field from 0 to −40 dB, which shows how far it spreads"/>
+                        <Grid ColumnDefinitions="Auto,64,Auto" ColumnSpacing="4" Margin="8,0,0,0" IsEnabled="{Binding HasAir}">
+                            <TextBlock Classes="lbl" Text="{Binding Air.Label}"/>
+                            <TextBox Name="AirBox" Grid.Column="1" Classes="num" Text="{Binding Air.Text, UpdateSourceTrigger=LostFocus}" PlaceholderText="auto" AutomationProperties.Name="{Binding Air.Label}"
+                                     ToolTip.Tip="How much air is drawn over the line. The solve has air without end."/>
+                            <TextBlock Grid.Column="2" Classes="lbl" Text="{Binding Air.Unit.Name}"/>
+                        </Grid>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -229,11 +292,17 @@
                     <TabItem Header="Over frequency" IsEnabled="{Binding HasSection}">
                         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4" Margin="6,4">
                             <StackPanel Orientation="Horizontal">
-                                <ComboBox Name="CurveBox" Width="130" Margin="0,0,12,0" ItemsSource="{x:Static lc:LineCalcViewModel.Curves}" SelectedItem="{Binding Curve}"/>
+                                <ComboBox Name="CurveBox" Width="160" Margin="0,0,12,0" ItemsSource="{Binding Curves}" SelectedItem="{Binding Curve}"/>
                                 <ContentControl Content="{Binding StartFrequency}" ContentTemplate="{StaticResource Short}"/>
                                 <ContentControl Content="{Binding StopFrequency}" ContentTemplate="{StaticResource Short}"/>
                             </StackPanel>
                             <ddc:PlotControl Grid.Row="1" Name="PlotView" Plot="{Binding Plot}" CanDeletePlot="False" CanEditPlotProperties="False"/>
+                            <StackPanel Grid.Row="2" Name="CentresBox" Orientation="Horizontal" Spacing="4" IsEnabled="{Binding ShowsNeighbour}">
+                                <TextBlock Classes="lbl" Text="{Binding Centres.Label}"/>
+                                <TextBox Classes="num" Width="64" Text="{Binding Centres.Text, UpdateSourceTrigger=LostFocus}" PlaceholderText="auto" AutomationProperties.Name="{Binding Centres.Label}"
+                                         ToolTip.Tip="From this line to the next one like it"/>
+                                <TextBlock Classes="lbl" Text="{Binding Centres.Unit.Name}"/>
+                            </StackPanel>
                             <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                                 <Button Classes="small" Name="TouchstoneButton" Content="Export S-parameters…" Click="OnExportTouchstone"/>
                                 <Button Classes="small" Name="CsvButton" Content="Export RLGC…" Click="OnExportCsv"/>
@@ -287,4 +356,5 @@
             <Button Grid.Column="3" Name="CloseButton" Click="OnClose" Content="Close"/>
         </Grid>
     </Grid>
+    </DockPanel>
 </Window>

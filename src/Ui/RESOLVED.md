@@ -43968,3 +43968,26 @@ Gate: `CellRewriteAtomicTests.MoveDirectory_MovesTheFolder_AndKnowsWhatIsInsideI
 
 Gate: `OptimizerSettingsTests`, `EmOptimizationTests.EachEmSolve_IsReportedAsItStartsAndAsItIsScored`, `EmCellPartsTests.ADeviceValue_IsOptimized_ForOneSolve`,
 `PlacedEmComponentTests.Mixed_OnlyThePartSetToEm_IsSolved_AndTheOthersMoveFree`.
+
+## Line Calculator: a .ctech imported, H and arrows, crosstalk (discussion #108, 2026-12-24)
+
+- **Import .ctech** fills the board from `LineInstance.OnTechnology`, which reads a probe part through the injections a run uses, so the boxes are what a part placed on
+  that layer simulates on. The window opened on a technology only ever had its microstrip board: a stripline opened on 0.2 mm halves and H carried over from microstrip.
+  Each element now reads its own, and only a box typed over is kept from one element to the next.
+- **A centred stripline is refused a layer whose halves differ.** Their sum would have filled its H and read as a centred line.
+- **Place Component compared the boxes with the window's technology, not the schematic's.** With an import the two can differ. It compares with the schematic's, and names
+  the layer when that is what makes the two agree.
+- **H is E of the same metal in air, turned by 90°** (`line-field-solver.md` 3.7). It has a colour ramp of its own, with no orange, which is the metal's. An arrow bends along the field line through its
+  middle and stops at metal. Its length follows the colour scale, dB included, down to a shortest one that still shows its direction. Copy and Export carry the field, its ramp and the arrows.
+- An answer that arrived after a refusal left its status in the error colour.
+- **Finish, shield, next line.** All three are `LineBoardDetails`, so every solve, the drawing and Place as SnP read them. A technology has none of them: an import leaves them as they are, and Update refuses
+  them. The next line is in the drawing and its own crosstalk sweep only, never in the results.
+- **A pair of pairs needed another way to S.** The modal route leaves out what couples the lossless modes. For two strips symmetry makes that zero; for four between two planes the modes are degenerate and it is not
+  (`line-field-solver.md` 3.6).
+- **A solve per key, and a flash.** Every box pushed its text on each key, so a field was solved for `0`, `0.` and `0.7` on the way to `0.75`. The boxes are read on Enter
+  or when left. The new outline was published before its field was ready, over the old field; with a field shown the two are now set together.
+- **The field picture cost more than the solve.** It called the general kernels for each pixel and segment, and summed a potential nobody draws. `FieldMapKernel` works out once what
+  does not depend on the pixel; under a lid it needs one exponential where there were sixteen complex hyperbolic functions. 7 to 8 times faster, the same pixels.
+
+Gate: `TransmissionLineCalcTests.AnImportedTechnology_FillsTheBoard_ForTheLineAndTheLayer`, `LineCrossSectionRendererTests.ACoaxsFields_AreRadialAndRound`,
+`LineShieldFinishCrosstalkTests`.

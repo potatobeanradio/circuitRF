@@ -172,8 +172,8 @@ string? dxfMappingTech = null, dxfMappingMap = null;
 bool gltfExportDialog = false;                                   // File > Export > glTF
 string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File > Export > Hertzon Project
 string? lineCalcInstance = null; bool lineCalcUpdate = false;   // the calculator on a placed part, file.csch#TL1, and its Update button pressed
-string? lineCalc = null, lineCalcSet = null; bool lineCalcSynthesize = false;   // Tools > Line Calculator, by LineCalcPart
-string? lineCalcCover = null, lineCalcCurve = null; bool lineCalcField = false, lineCalcDb = false;   // what is above the line, the curve of the second tab, the field drawn
+string? lineCalc = null, lineCalcSet = null; bool lineCalcSynthesize = false, lineCalcFormula = false;   // Tools > Line Calculator, by LineCalcPart
+string? lineCalcFinish = null; string? lineCalcCover = null, lineCalcCurve = null; bool lineCalcField = false, lineCalcDb = false, lineCalcMagnetic = false, lineCalcArrows = false; string? lineCalcOpen = null, lineCalcWorkspace = null, lineCalcImport = null, lineCalcLayer = null, lineCalcAir = null;   // what is above the line, the curve of the second tab, the field drawn
 string? lineCalcCopy = null; // writes what Copy and Export... make of the drawing and the plot, and Copy Window of the window, at this stem
 int lineCalcBands = 32;
 string? lineCalcUnits = null;        // the LayoutUnit its lengths open in
@@ -383,12 +383,21 @@ for (int i = 0; i < args.Length; i++)
         case "--line-calc-update": lineCalcUpdate = true; break;
         case "--line-calc-set" when i + 1 < args.Length: lineCalcSet = args[++i]; break;
         case "--line-calc-cover" when i + 1 < args.Length: lineCalcCover = args[++i]; break;
+        case "--line-calc-finish" when i + 1 < args.Length: lineCalcFinish = args[++i]; break;
         case "--line-calc-curve" when i + 1 < args.Length: lineCalcCurve = args[++i]; break;
         case "--line-calc-copy" when i + 1 < args.Length: lineCalcCopy = Path.GetFullPath(args[++i]); break;
         case "--line-calc-bands" when i + 1 < args.Length: lineCalcBands = int.Parse(args[++i]); break;
         case "--line-calc-db": lineCalcField = lineCalcDb = true; break;
         case "--line-calc-field": lineCalcField = true; break;
+        case "--line-calc-magnetic": lineCalcField = lineCalcMagnetic = true; break;
+        case "--line-calc-arrows": lineCalcField = lineCalcArrows = true; break;
+        case "--line-calc-open": lineCalcOpen = args[++i]; break;
+        case "--line-calc-workspace": lineCalcWorkspace = Path.GetFullPath(args[++i]); break;
+        case "--line-calc-air": lineCalcAir = args[++i]; break;
+        case "--line-calc-import": lineCalcImport = args[++i]; break;
+        case "--line-calc-layer": lineCalcLayer = args[++i]; break;
         case "--line-calc-synthesize": lineCalcSynthesize = true; break;
+        case "--line-calc-formula": lineCalcFormula = true; break;
         case "--line-calc-units" when i + 1 < args.Length: lineCalcUnits = args[++i]; break;
         case "--line-calc-tech" when i + 1 < args.Length: lineCalcTech = Path.GetFullPath(args[++i]); break;
         case "--plugin-instance-menu" when i + 1 < args.Length: pluginInstanceMenu = args[++i]; break;
@@ -1862,28 +1871,43 @@ else if (lineCalc is not null || lineCalcInstance is not null)
     var calc = new CircuitRF.Ui.LineCalc.LineCalcViewModel(
         lineCalcTech is null ? null : CircuitRF.Design.Layout.TechPersistence.LoadFromFile(lineCalcTech), lineCalcUnits is null ? null : Enum.Parse<CircuitRF.Design.Layout.LayoutUnit>(lineCalcUnits, true), instance: placedLine);
     if (lineCalc is not null) calc.Element = calc.Elements.Single(e => e.Part.ToString().Equals(lineCalc, StringComparison.OrdinalIgnoreCase));
+    if (lineCalcFinish is not null) calc.Finish = CircuitRF.Ui.LineCalc.LineCalcViewModel.Finishes.First(c => c.Finish.ToString().Equals(lineCalcFinish, StringComparison.OrdinalIgnoreCase));
+    if (openExpanders) calc.ShowDetails = true;
     foreach (var item in (lineCalcSet ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
     {
         var kv = item.Split('=', 2);
-        (kv[0] == "Start" ? calc.StartFrequency : kv[0] == "Stop" ? calc.StopFrequency : calc[kv[0]]).Text = kv[1];
+        if (kv[0] == "Shield") calc.Shield = true;
+        (kv[0] == "Centres" ? calc.Centres : kv[0] == "Start" ? calc.StartFrequency : kv[0] == "Stop" ? calc.StopFrequency : calc[kv[0]]).Text = kv[1];
     }
     if (lineCalcCover is not null) calc.Cover = calc.CoverChoices.First(c => c.Cover.ToString().Equals(lineCalcCover, StringComparison.OrdinalIgnoreCase));
-    host = new CircuitRF.Ui.Views.LineCalc.LineCalcWindow { DataContext = calc };
+    host = new CircuitRF.Ui.Views.LineCalc.LineCalcWindow { DataContext = calc, WorkspaceRoot = () => lineCalcWorkspace };
     if (sizeGiven) { host.Width = width; host.Height = height; }
     host.Show();
+    if (lineCalcFormula) calc.Method = calc.Methods.First(m => !m.Field);
     if (lineCalcSynthesize)
     {
         var synthesis = calc.SynthesizeCommand.ExecuteAsync(null);
         while (!synthesis.IsCompleted) { Pump(); Thread.Sleep(10); }
     }
+    if (lineCalcImport is not null) calc.Import(CircuitRF.Design.Layout.TechPersistence.LoadFromFile(lineCalcImport));
+    if (lineCalcLayer is not null) calc.Layer = lineCalcLayer;
+    if (lineCalcAir is not null) calc.Air.Text = lineCalcAir;
     calc.ShowField = lineCalcField;
+    if (lineCalcMagnetic) calc.FieldShown = calc.FieldChoices[2];
     calc.FieldInDb = lineCalcDb;
+    calc.FieldArrows = lineCalcArrows;
     calc.Tab = previewTab;
     if (lineCalcCurve is not null) calc.Curve = lineCalcCurve;
     while (!calc.Settled.IsCompleted || !calc.Studied.IsCompleted) { Pump(); Thread.Sleep(10); }
     if (lineCalcUpdate) calc.PlaceCommand.Execute(null);
     if (placedLine is not null) Console.WriteLine($"{calc.Title} | {calc.PlaceText} | {calc.Status}");
     Pump();
+    if (lineCalcOpen is not null)
+    {
+        var opened = host.FindControl<Control>(lineCalcOpen)!;
+        if (opened is ComboBox list) list.IsDropDownOpen = true; else opened.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+    }
     if (lineCalcCopy is not null)
     {
         var shownCalc = (CircuitRF.Ui.Views.LineCalc.LineCalcWindow)host;

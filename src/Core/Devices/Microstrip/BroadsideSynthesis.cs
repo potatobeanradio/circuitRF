@@ -9,14 +9,18 @@ namespace CircuitRF.Core.Devices.Microstrip;
 /// Zo, and the length λg/4 at their mean εeff. The stack fixes the strips' separation, so the offset is the coupling's
 /// handle: strips one over the other couple most, and moving them apart sideways weakens it.
 ///
-/// <para><b>The search.</b> Newton's method in (ln W, O) on ln √(Ze·Zo) and ln(Ze/Zo), with a finite-difference
-/// Jacobian and halved steps until the residual falls; each step is three cross-section solves or a few more, which the
-/// pair's cache keeps, and the search is capped so a stack that cannot give the pair is refused in bounded time. A
-/// coupling tighter than the strips reach one over the other (O = 0) is a coded refusal, as is a pair the search does
-/// not reach.</para>
+/// <para><b>The search.</b> A quasi-Newton method in (ln W, O) on ln √(Ze·Zo) and ln(Ze/Zo): the slopes are measured once and
+/// then corrected by every solve, with halved steps until the residual falls, and the search is capped so a stack that
+/// cannot give the pair is refused in bounded time. The solved impedance steps by up to about 0.1 % where the cell count of
+/// the cross-section changes, so a pair met to <see cref="Resolution"/> that gets no closer is an answer. A coupling tighter
+/// than the strips reach one over the other (O = 0) is a coded refusal, as is a pair the search does not reach.</para>
 /// </summary>
 public static class BroadsideSynthesis
 {
+    /// <summary>The residual, |Δln √(Ze·Zo)| + |Δln(Ze/Zo)|, below which only the cross-section's cell count may be left in it.</summary>
+    private const double Resolution = 2e-3;
+    private const int MostSolves = 60;
+
     /// <summary>The solved modes of strips <paramref name="w"/> wide, <paramref name="o"/> apart, on <paramref name="stack"/>,
     /// exactly as the part's model solves them.</summary>
     public static BroadsideModes ModesOf(double w, double o, BroadsideStack stack)
@@ -30,40 +34,56 @@ public static class BroadsideSynthesis
         BroadsideStack stack, string part)
     {
         double z0 = Math.Sqrt(ze * zo), ratio = ze / zo, h = stack.Hb + stack.Tb + stack.Hs;
-        (double, double) F(double lnW, double o)
+        int solves = 0;
+        (double Mean, double Ratio) F(double lnW, double o)
         {
+            solves++;
             var m = ModesOf(Math.Exp(lnW), o, stack);
             return (Math.Log(Math.Sqrt(m.Ze * m.Zo) / z0), Math.Log(m.Ze / m.Zo / ratio));
         }
+        static double Size((double Mean, double Ratio) e) => Math.Abs(e.Mean) + Math.Abs(e.Ratio);
+
         double x = Math.Log(2.0 * h), y = Math.Exp(x) / 2.0;
-        var (f1, f2) = F(x, y);
-        for (int it = 0; it < 25 && Math.Abs(f1) + Math.Abs(f2) > 1e-10; it++)
+        var f = F(x, y);
+        double a = 0, b = 0, c = 0, d = 0;   // ∂mean/∂x, ∂mean/∂y, ∂ratio/∂x, ∂ratio/∂y
+        bool have = false, fresh = false;
+        while (Size(f) > 1e-6 && solves < MostSolves)
         {
-            double dx = 1e-4, dy = 1e-4 * Math.Exp(x);
-            var (a1, a2) = F(x + dx, y);
-            var (b1, b2) = F(x, y + dy);
-            double j11 = (a1 - f1) / dx, j21 = (a2 - f2) / dx, j12 = (b1 - f1) / dy, j22 = (b2 - f2) / dy;
-            double det = j11 * j22 - j12 * j21;
-            if (det == 0 || !double.IsFinite(det)) break;
-            double sx = -(j22 * f1 - j12 * f2) / det, sy = -(-j21 * f1 + j11 * f2) / det;
-            sx = Math.Clamp(sx, -0.5, 0.5);
-            sy = Math.Clamp(sy, -Math.Exp(x), Math.Exp(x));
-            double t = 1.0, norm = Math.Abs(f1) + Math.Abs(f2);
-            for (int back = 0; back < 8; back++, t /= 2)
+            if (!have)
             {
-                double nx = Math.Clamp(x + t * sx, Math.Log(h / 50.0), Math.Log(h * 50.0)), ny = Math.Max(0.0, y + t * sy);
-                var (n1, n2) = F(nx, ny);
-                if (Math.Abs(n1) + Math.Abs(n2) < norm) { x = nx; y = ny; f1 = n1; f2 = n2; break; }
+                // Wide enough that a step of the cell count between the two solves is small in the slope
+                double dx = 5e-3, dy = 5e-3 * Math.Exp(x);
+                var (p, q) = (F(x + dx, y), F(x, y + dy));
+                (a, c, b, d) = ((p.Mean - f.Mean) / dx, (p.Ratio - f.Ratio) / dx, (q.Mean - f.Mean) / dy, (q.Ratio - f.Ratio) / dy);
+                have = fresh = true;
             }
-            if (Math.Abs(f1) + Math.Abs(f2) >= norm) break;
+            double det = a * d - b * c;
+            if (det == 0 || !double.IsFinite(det)) break;
+            double stepX = Math.Clamp((b * f.Ratio - d * f.Mean) / det, -0.5, 0.5);
+            double stepY = Math.Clamp((c * f.Mean - a * f.Ratio) / det, -Math.Exp(x), Math.Exp(x));
+            bool close = Size(f) < Resolution, better = false;
+            double t = 1.0, scale = Math.Exp(-2.0 * x);   // O is measured against W
+            for (int tries = close ? 1 : 6; tries > 0 && !better; tries--, t /= 2)
+            {
+                double nx = Math.Clamp(x + t * stepX, Math.Log(h / 50.0), Math.Log(h * 50.0)), ny = Math.Max(0.0, y + t * stepY);
+                double ex = nx - x, ey = ny - y, norm = ex * ex + scale * ey * ey;
+                if (norm == 0) break;
+                var tried = F(nx, ny);
+                double missMean = (tried.Mean - f.Mean - a * ex - b * ey) / norm, missRatio = (tried.Ratio - f.Ratio - c * ex - d * ey) / norm;
+                (a, b, c, d) = (a + missMean * ex, b + missMean * scale * ey, c + missRatio * ex, d + missRatio * scale * ey);
+                if (better = Size(tried) < Size(f)) (x, y, f) = (nx, ny, tried);
+            }
+            if (better) { fresh = false; continue; }
+            if (fresh || close) break;
+            have = false;
         }
-        if (Math.Abs(f2) > 1e-6 && y == 0.0 && f2 < 0)
+        if (Size(f) > Resolution && y == 0.0 && f.Ratio < 0)
             throw new ParameterRefusalException(Diagnostic.Create("device.coupled-line.broadside-too-tight",
                 DiagnosticSeverity.Error, "{part}: {c} dB coupling needs strips closer than this stack's {hs} µm between the two "
               + "conductors; even one over the other they reach only {cmax} dB.", ("part", part),
                 ("c", CoupledLineSynthesis.Decibels(CoupledLineSynthesis.Coupling(ze, zo))), ("hs", CoupledLineSynthesis.Microns(stack.Hs)),
                 ("cmax", CoupledLineSynthesis.Decibels(MaxCoupling(Math.Exp(x), stack)))));
-        if (Math.Abs(f1) + Math.Abs(f2) > 1e-6)
+        if (Size(f) > Resolution)
             throw new ParameterRefusalException(Diagnostic.Create("device.coupled-line.broadside-unreached",
                 DiagnosticSeverity.Error, "{part}: no broadside pair on this stack has Ze = {ze} ohm and Zo = {zo} ohm.",
                 ("part", part), ("ze", Math.Round(ze, 2)), ("zo", Math.Round(zo, 2))));

@@ -900,10 +900,10 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
         //
         // `impedance` is the Trace Impedance Analysis — a board review an agent can run on artwork it
         // did not draw. `recognize` (brief-artsch-7) turns that artwork into a circuit. `review`
-        // (brief-review-2) is the Layout Review, a reviewer's checklist over the same artwork.
+        // (brief-review-2) is the Layout Review, a reviewer's checklist over the same artwork. `line` is the Line Calculator.
         // `job` (brief EMB-5) follows a run or check started with async=true — server state, like `batch`.
         Assert.Equal(["run", "check", "explain", "create", "import", "convert", "render", "netlist", "plot",
-                      "find", "lvs", "recognize", "impedance", "review", "read", "model", "pcell", "history", "solver", "remote", "plugin", "reference", "batch",
+                      "find", "lvs", "recognize", "impedance", "line", "review", "read", "model", "pcell", "history", "solver", "remote", "plugin", "reference", "batch",
                       "job"],
                      tools);
 
@@ -1045,6 +1045,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["lvs/"]              = ["path"],
             // Trace Impedance Analysis. Single-mode: one layout, its layers named by flag.
             ["impedance/"]        = ["path"],
+            ["line/"]             = [],                // the Line Calculator: a type, or none for the list
             ["review/"]           = ["path"],
             // brief-artsch-7 R-as7-7. Single-mode: one layout, the kind inferred from the path.
             ["recognize/"]        = ["path"],

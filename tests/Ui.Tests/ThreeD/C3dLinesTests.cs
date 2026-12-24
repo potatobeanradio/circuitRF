@@ -18,14 +18,21 @@ public class C3dLinesTests
         try
         {
             foreach (var part in Enum.GetValues<LineCalcPart>())
-                foreach (string cutout in new[] { "0", "2" })   // a coax's pin off centre instead
+                foreach (string cutout in new[] { "0", "2", "shield" })   // a coax's pin off centre instead
                 {
                     var vm = new LineCalcViewModel { Element = LineCalcElements.Of(part) };
                     if (!vm.CanPlace3D) continue;
+                    if (cutout == "shield")
+                    {
+                        if (!vm.CanShield) continue;
+                        vm.Shield = true;
+                        vm.Details.First(d => d.Key == "Shield").Text = "1";
+                        Assert.Contains("\"top_plane\"", vm.SolidLine(null).Copy.Content);
+                    }
                     var box = vm.Details.First(d => d.Key == "Cutout");
-                    if (cutout != "0" && !box.IsUsed && part != LineCalcPart.Coaxial) continue;
-                    if (cutout != "0" && part == LineCalcPart.Coaxial) vm["Offset"].Text = "0.3";
-                    if (box.IsUsed) box.Text = cutout;
+                    if (cutout == "2" && !box.IsUsed && part != LineCalcPart.Coaxial) continue;
+                    if (cutout == "2" && part == LineCalcPart.Coaxial) vm["Offset"].Text = "0.3";
+                    if (box.IsUsed && cutout != "shield") box.Text = cutout;
 
                     var (copy, note) = vm.SolidLine(null);
                     var doc = new C3dDocument();

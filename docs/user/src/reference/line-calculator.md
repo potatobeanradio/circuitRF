@@ -4,7 +4,7 @@ slug: reference/line-calculator.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Line Calculator
 lede: A transmission line's dimensions from its impedance and phase, or the impedance and phase from its dimensions.
-keywords: line calculator, field solver, microstrip, stripline, coplanar, CPW, CPWG, coaxial, coupled lines, differential, impedance, Z0, electrical length, synthesize, analyze, solder mask, roughness, etch, tolerance, RLGC, Touchstone, taper, radial stub
+keywords: line calculator, field solver, microstrip, stripline, coplanar, CPW, CPWG, coaxial, coupled lines, differential, impedance, Z0, electrical length, synthesize, analyze, solder mask, surface finish, ENIG, HASL, shield, lid, crosstalk, roughness, etch, tolerance, RLGC, Touchstone, taper, radial stub
 ---
 
 <nav class="toc">
@@ -25,12 +25,13 @@ keywords: line calculator, field solver, microstrip, stripline, coplanar, CPW, C
 
 ## Using it {#use}
 
-**Tools ▸ Line Calculator** opens the window, with or without a workspace. Pick the line under **Element**.
+**Tools ▸ Line Calculator** opens the window, with or without a workspace. Pick the line under **Element**, which lists the lines
+of one cross-section first and then the shapes: curve, taper, radial stub and gap.
 
 - **Synthesize** takes the Electrical values and fills in the dimensions.
 - **Analyze** takes the dimensions and fills in the Electrical values.
 
-**Results** always describes the dimensions in the boxes, and follows them as you type. When a line can be sized two ways, as a
+A number you type counts when you press Enter or leave the box. **Results** and the drawing then follow it. When a line can be sized two ways, as a
 coplanar line can by its width or its gap, **Synthesize changes** picks which.
 
 {{ui: line-calculator}}
@@ -46,7 +47,7 @@ Results shows two answers side by side, and **Solve with** picks the one Synthes
 |---|---|---|
 | What it is | A solve of the cross-section you see drawn | The component's own model |
 | In a schematic | The component with **Field solver** ticked | The component as it opens |
-| Solder mask, second layer, etch | Included | Left out |
+| Solder mask, second layer, etch, finish, shield | Included | Left out |
 | Dispersion of a microstrip | Left out | Included |
 | Speed | A moment; the old numbers are dimmed until it is done | At once, for most lines |
 
@@ -60,6 +61,11 @@ The window opens on the technology of the layout you open it from, or else the w
 thickness, εr, tan δ and conductivity, and its length unit. The starting widths are in proportion to that height. With no
 technology it opens on 1.6 mm FR-4, in the [length unit chosen in Settings](settings.html). The frequency
 opens in the unit chosen there. Changing a box here changes nothing in the technology.
+
+**Import .ctech** fills these boxes, and what lies over the metal, from another technology: one of the open workspace's, one that is built in, or a
+file. **Layer** picks the conductor the line is on, among those that have the planes it needs. The dimensions stay as they are, so press
+**Synthesize** to size the line for the new substrate. A box you type over keeps your number when you change Element, until you import again or
+pick another layer. For a coaxial line the import offers the technology's materials.
 
 **Length units** puts every length in one unit. Each box also keeps a unit of its own; when they differ, Length units
 reads *Mixed*. A unit changes how a number reads, never the line.
@@ -75,25 +81,83 @@ the technology has a dielectric over the metal or a roughness.
 | Box | Meaning |
 |---|---|
 | Above the line | Air, a thin coat that follows the metal, or a flat dielectric. Thickness is measured over the metal. |
+| Finish, µm | A [surface finish](#finish) on the open metal, and its thickness |
+| Shield, over substrate | A flat grounded [shield](#shield) over the line. The tick switches it on and off, and it keeps its height. |
 | H2, lower layer | A second dielectric between the first and the ground plane. 0 for none. |
 | Opening in the plane | The width of a [cut-out](components.html#cutout) in the plane under a microstrip or a grounded coplanar line. 0 for none. With it, H2 is what lies between the opened plane and the next one down; with H2 at 0 there is nothing under the opening. |
 | Top narrower by | The etch: how much narrower the metal is at its top than at its foot, both sides together. **W** is the width at the foot. |
 | Roughness | RMS height, or peak to valley (Rz) for the snowball model |
 
-A stripline has another dielectric above it instead of a coat. While any of these is set, the formula's column is headed
+A stripline has another dielectric above it instead of a coat, and no finish or shield. While any of these is set, the formula's column is headed
 *Formula, bare line*.
+
+### Surface finish {#finish}
+
+A finish covers the top and the sides of the metal that is open to the air, coplanar grounds included. **W** stays the copper's width. At high frequency the
+current runs in the finish first, so a poor conductor there adds loss. Nickel adds the most. With a solder mask or a dielectric above the line the metal is not open, and
+there is no finish.
+
+| Finish | Metals over the copper | The thickness is |
+|---|---|---|
+| ENIG | Nickel, then 0.05 µm of gold | The nickel's |
+| ENEPIG | Nickel, 0.1 µm of palladium, then 0.05 µm of gold | The nickel's |
+| Immersion silver, immersion tin, immersion gold (DIG) | That metal | That metal's |
+| HASL, lead-free | Solder | The solder's |
+
+An organic finish (OSP) is no metal: choose None. The nickel is the non-magnetic kind these finishes use, at 1.4·10⁶ S/m. Real finishes vary, so compare the loss with a measurement
+before you rely on it.
+
+### Shield {#shield}
+
+The shield is a flat grounded lid, wide against the line, with air under it. Its height is from the surface of the substrate to the lid. The drawing, the fields, the
+impedance and the loss all include it. **Results** then has two more rows:
+
+- **Shield changes Z0 by**: against the same line with no shield. A pair shows its differential impedance, 2·Zo.
+- **Shield height for a 1 % change**: how low the shield can go before it moves the impedance by 1 %. To go lower, set the height you want and press **Synthesize** to
+  find the width that gives the impedance back.
+
+**Every field solver result includes the shield**: Z0 or Ze and Zo, effective εr, phase and loss. A lid takes some of the field into the air, so it lowers Z0 and effective εr
+together, and the same length is then fewer degrees. For a 0.525 mm line on 0.254 mm of εr 3.66 at 10 GHz:
+
+| Shield, over substrate | Z0 | Effective εr | Synthesized W for 50 Ω | Synthesized L for 90° |
+|---|---|---|---|---|
+| Off | 50.0 Ω | 2.78 | 0.525 mm | 4.50 mm |
+| 2 mm | 49.5 Ω | 2.74 | 0.516 mm | 4.53 mm |
+| 1 mm | 48.3 Ω | 2.67 | 0.495 mm | 4.60 mm |
+| 0.5 mm | 45.1 Ω | 2.50 | 0.443 mm | 4.77 mm |
+| 0.3 mm | 40.5 Ω | 2.28 | 0.375 mm | 4.99 mm |
+
+**Synthesize includes it too.** With **Solve with** on *Field solver* and Shield ticked, Synthesize solves the shielded cross-section again and again, in the background, until
+the dimensions give your impedance and phase under that lid. Untick Shield to size the line without one. There is nothing else to switch on. The same goes for a
+mask, a finish and the other cross-section details.
+
+The **Formula** leaves the shield out of both Analyze and Synthesize, and the window says so while a shield is on. Its column stays the line with no lid.
+
+Coaxial and stripline have planes or a tube around them already, so Shield is greyed for them.
+
+The shield is taken to be the line's own metal, joined to ground all along. The walls of a shield can and its resonances are not in the solve.
 
 ## Over frequency, and tolerance {#studies}
 
-**Over frequency** plots impedance, loss, effective εr or S-parameters between two frequencies. Each curve has its own colour. The formula is dashed where the
+**Over frequency** plots impedance, loss, effective εr, S-parameters, or the resistance, inductance, conductance or capacitance per metre, between two frequencies. Each curve has its own colour. The formula is dashed where the
 component has one. εr and tan δ are taken as given at the Frequency box, and change slowly with frequency from there.
 From can be 0. Impedance and effective εr then start at the next step, because a line with loss has no impedance at 0 Hz.
+
+<a id="crosstalk"></a>**Crosstalk**, for a pair, plots what one line puts on the other over the length **L**, every end in 50 Ω: at the near end (NEXT, S31) and at the
+far end (FEXT, S41). For crosstalk between two single lines, choose **Crosstalk, next line**, or the coupled version of the line with the space between them as **S**.
+
+**Crosstalk, next line** and **Crosstalk, next pair** put a second line like this one beside it, its mirror image, **Centre to centre** away. The drawing shows the two. For
+a pair the crosstalk is from one pair to the other, differential to differential (Sdd31 and Sdd41). Grounds between them are at zero volts all along, as with closely spaced vias. The impedance
+and the other curves stay those of the line alone.
 
 **Tolerance** shows what manufacturing tolerances do to the impedance: one at a time, then together. *RSS* is the likely spread;
 *Worst case* has every tolerance at its limit at once. A wider strip takes its extra width from the gaps beside it.
 
-**Electric field** over the drawing shows where the field is strongest. **dB** colours it from 0 to −40 dB, which shows how far it
-spreads towards its neighbours. A pair is shown in its odd mode.
+The list over the drawing changes it from the dimensions to the **Electric field** or the **Magnetic field**. The colours show where that field is
+strongest, each field in colours of its own, and the legend reads |E| or |H|. **Arrows** adds the direction of the same field: they bend along its lines and are longer where it is stronger. **dB** colours it from 0 to −40 dB, which shows how far it
+spreads towards its neighbours. **Air above** sets how much air is drawn over an open line; the solve itself has air without end. A pair is
+shown in its odd mode. The magnetic field is the one at radio frequencies, with the current on the surface of the metal. Arrows follow the usual convention: E points away from the positive
+strip, and H circles it by the right-hand rule for a current coming out of the page. In a pair, strip 1 is the positive one.
 
 ## Into a schematic or a file {#out}
 
@@ -106,6 +170,8 @@ spreads towards its neighbours. A pair is shown in its odd mode.
 | Changing a dimension | Tune or edit it in the schematic | Change it here and place it again |
 | Frequencies | Any | From and To on the **Over frequency** tab. Include the harmonics a harmonic balance run needs. |
 
+A component names its **Layer** when the schematic's technology has the same substrate there and it is not the layer a new part takes.
+
 A component placed from the field solver has **Field solver** ticked, with the etch and the opening from this window; its solder mask and roughness
 come from the schematic's technology. A curve, a taper and the other parts without that box place with their formula.
 A component's εr and tan δ hold at 1 GHz, and this window's at its Frequency box: on FR-4 at 2.4 GHz that is about 0.5 % of Z0. See
@@ -117,6 +183,8 @@ are used; the Paste dialog offers to create the others.
 
 - The grounds are joined by a wall along each side, where a real one has a row of vias. The two answers then describe one line.
 - A line with copper beside it gets that copper round its ends too, and each port lies across the end gap.
+- A [shield](#shield) comes along as the plane over the line, joined to the ground by those walls. An etched strip keeps its shape. A finish and roughness do not come: the metal
+  is plain there, so the 3D loss is lower.
 - A strip much narrower than it is long needs a finer mesh than a setup starts with: allow a few adaptive passes, or place a shorter
   length. A coarse mesh reads the impedance low.
 - A pair stacked on an open substrate (MBCLIN) gets a wall past each end, joined to the plane. Each strip's port lies flat between the strip's end and that wall.
@@ -137,10 +205,12 @@ its name in the title. Change what you like, then press **Update TL1**. Only wha
 
 - **Export S-parameters…** writes a Touchstone file of the line at its length, field solver and cross-section details included. It
   starts at 0 Hz, so a DC or harmonic balance run can use it. So does the file of **Place as SnP…**.
-- **Copy** and **Export…**, on a right-click of the drawing or the plot, make a picture of it, with or without the electric field.
+- **Copy** and **Export…**, on a right-click of the drawing or the plot, make a picture of it, with or without a field.
   Copy uses the **Format** and **Text** chosen in [Settings ▸ Copy / Image Export](settings.html#window-capture); Export… writes SVG,
-  PDF or PNG. A vector picture draws the electric field in as many colours as **Field bands** says there.
+  PDF or PNG. A vector picture draws the field in as many colours as **Field bands** says there.
 - **Export RLGC…** writes impedance, effective εr, R, L, G, C and loss over frequency as CSV.
+
+From a command line, or for an AI agent over [MCP](mcp-server.html), [`circuitrf line`](cli.html#line) gives the same numbers, pictures and files.
 
 ## What it calculates {#parts}
 

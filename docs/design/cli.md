@@ -5637,3 +5637,25 @@ a placement. Repeat it per part; a second run moves a placed part. MCP: `create 
 fromLayout=true`.
 
 Gate: `tests/Ui.Tests/SchematicSync/PackageAndPinPlacementTests.cs`, `AuthoringCliVerbTests`' source scan.
+
+## 50. `line` — the Line Calculator, headless
+
+`circuitrf line <type>` answers what Tools ▸ Line Calculator answers and writes the pictures it shows. It takes no document, like `filter`.
+
+- **It owns no calculation and no drawing.** The numbers are `LineCalcElement`'s and `LineCalcSweep`'s (`src/Design`), the cross-section and its fields
+  `LineCrossSectionRenderer`'s and the curves `LineCalcPlot`'s (`src/Render`). The sweep, the CSV and Touchstone text, the curves and the field map were
+  the view model's; they moved so that both call one copy.
+- **One `--set` for every number given**, by key. `LineCalcElement`'s boxes are the keys, so a box added to an element is a key here with nothing written. The
+  board's details are a table in `LineVerb.cs`, each with the `LineDetailUse` that gives a cross-section a place for it.
+- **`--target` is apart from `--set`** because the same letters mean two things: `S` is a gap to give, `Zd` an impedance to reach. A key on the wrong one is
+  refused with the right flag. With no `Phase` asked for, the length given stands; the window always solves for both, since both boxes are on screen.
+- **`Zd` alone varies `W`.** The window opens on W and S, for which Ze must also be asked. On a command line that default would answer `Zd=150` with a refusal
+  about a Ze nobody typed.
+- **A shield is in the synthesis.** `--target` solves the section with every detail set, so `--set Shield=1mm --target Z0=50` sizes the line under its lid.
+  `--solver formula` cannot, and says so as a warning (`LineBoardDetails.FormulaHasNoShield`, the window's own words).
+- **What would be ignored is refused**: a shield on a coax, a cover's εr with no cover, a finish under a mask, `--plot` with no `--sweep`.
+- **Every file is built before the first is written**, so a refusal or a cancellation leaves none.
+- **`result.line`** holds SI values by key. A sweep shows at most 11 rows there, and says so (`pointsShown`); the file holds all.
+- **`impedance --tech`** stays: it compares the circuit model with what Trace Impedance Analysis reports of a line drawn at that width, a question about that analysis.
+
+Gate: `tests/Ui.Tests/Cli/LineCliTests.cs`.

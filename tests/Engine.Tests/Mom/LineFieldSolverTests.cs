@@ -417,6 +417,32 @@ public class LineFieldSolverTests
         Assert.All(map.EMagnitude, e => Assert.True(double.IsFinite(e)));
     }
 
+    /// <summary>The field drawn is the solver's own kernels', open above, over one plane, and under a lid.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TheFieldMapsKernel_IsTheSolvers(bool plane, bool lid)
+    {
+        var ground = plane ? new EmGroundPlane(0, CopperSigma) : null;
+        const double top = 0.4e-3;
+        EmPoint[] corners = [new(-1e-4, 1.27e-4), new(1e-4, 1.27e-4), new(1e-4, 1.62e-4), new(-1e-4, 1.62e-4)];
+        var segments = Enumerable.Range(0, 4).Select(i => new EmSegment(corners[i], corners[(i + 1) % 4], new(0, 1), EmSegmentKind.Conductor, 0, -1, 1, 0)).ToList();
+        double[] charge = [3e-9, 1e-9, 2e-9, -4e-9];
+        var kernel = new FieldMapKernel(segments, charge, ground, 0, top, lid);
+        foreach (double x in new[] { 0, 3e-5, 1.2e-4, -9e-4, 5e-3, 2e-2 })
+            foreach (double y in new[] { 1e-6, 1.2e-4, 1.28e-4, 1.7e-4, 3.9e-4 })
+            {
+                var sum = new EmPoint(0, 0);
+                for (int j = 0; j < 4; j++)
+                    sum += (lid ? ParallelPlateGreen2D.Field(segments[j].A, segments[j].B, new(x, y), 0, top)
+                                : Kernel2D.FieldWithImage(segments[j].A, segments[j].B, new(x, y), ground)) * charge[j];
+                var (ex, ey) = kernel.FieldAt(x, y);
+                double size = Math.Max(sum.Norm, 1e-6 * charge[0] / (2 * Math.PI * EmConstants.Eps0));
+                Assert.True(Math.Abs(ex - sum.X) + Math.Abs(ey - sum.Y) < 1e-6 * size, $"{x:G3}, {y:G3}: {ex:G6}, {ey:G6} for {sum.X:G6}, {sum.Y:G6}");
+            }
+    }
+
     private static CrossSectionProblem Microstrip()
     {
         double w = 200e-6, t = 35e-6, h = 127e-6;

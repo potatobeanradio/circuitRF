@@ -266,6 +266,8 @@ internal sealed class McpServer
                 "'reference examples <name>' gives one's README, files, " +
                 "cells and analyses; 'create what=example path=<dir> name=<name>' copies it under the root " +
                 "to read, run and change. Start from the nearest one.\n" +
+                "Transmission lines: 'line' sizes one from an impedance or analyzes its dimensions with a field solver, and draws its cross-section, " +
+                "E and H fields and curves as pictures for a report (attachImage returns them).\n" +
                 // The Package component's types are values of one parameter, which no catalogue entry lists.
                 "Device packages (QFN, DFN, SOIC, power flanges, ceramic): 'reference packages' lists every Package= type with its " +
                 "body, leads and pad and how to place one; 'reference packages <name>' gives its pins and lead estimates.\n" +

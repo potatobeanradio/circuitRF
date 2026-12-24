@@ -958,6 +958,11 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "import.source.not-found",
         "import.variant.not-found",
         "limits.summary",
+        "line.args.refused",
+        "line.cancelled",
+        "line.refused",
+        "line.warning",
+        "line.write.failed",
         // AUT-9 R-aut9-4/5/6 — what the shape of a loadpull result says about the run. All three are
         // warnings: a grid with dead points in it is an ordinary result, and these exist because
         // `status` alone was not a diagnosis.

@@ -29,6 +29,29 @@ public class LineCrossSectionRendererTests
         }
     }
 
+    /// <summary>Round a coax's pin E points away from it and H goes round it, right-handed for a current out of the page; both fall as 1/r, and
+    /// H not by εr.</summary>
+    [Fact]
+    public void ACoaxsFields_AreRadialAndRound()
+    {
+        var e = LineCalcElements.Of(LineCalcPart.Coaxial);
+        var section = e.Section(new(e.Physical.Concat(e.Substrate).ToDictionary(b => b.Key, b => b.Default)), LineBoardDetails.Bare);
+        double r = section.Bore!.Radius;
+        foreach (bool magnetic in new[] { false, true })
+        {
+            var map = CrossSectionBemSolver.ComputeFieldMap(section.Problem, 1e9, -r, r, -r, r, 41, 41, magnetic: magnetic);
+            double? constant = null;
+            foreach (var (row, col) in new[] { (20, 33), (32, 28), (8, 12), (20, 5) })
+            {
+                double x = map.XMin + 2 * r * col / 40, y = map.YMin + 2 * r * row / 40, at = Math.Sqrt(x * x + y * y);
+                int k = row * 41 + col;
+                double outward = (map.Fx[k] * x + map.Fy[k] * y) / at / map.EMagnitude[k], round = (map.Fy[k] * x - map.Fx[k] * y) / at / map.EMagnitude[k];
+                Assert.True((magnetic ? round : outward) > 0.999, $"{(magnetic ? "H" : "E")} at {x:G3}, {y:G3}: outward {outward:F4}, round {round:F4}");
+                Assert.Equal(1, map.EMagnitude[k] * at / (constant ??= map.EMagnitude[k] * at), 0.01);
+            }
+        }
+    }
+
     /// <summary>The 0 inside a metal is not drawn beside it: a field equal everywhere outside the metal looks like one equal everywhere.</summary>
     [Theory]
     [InlineData(LineCalcPart.Stripline)]

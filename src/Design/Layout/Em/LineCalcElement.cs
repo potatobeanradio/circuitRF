@@ -6,6 +6,7 @@
 // which also takes what the model leaves out: a solder mask, a second layer, etch. Not here: parts that already take electrical parameters and size themselves (dividers, couplers, MDLY,
 // MKLOPF), and junctions (MBEND, MMITER, MTEE, MCROSS), whose widths are their lines'.
 
+using System.Globalization;
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.Coupled;
 using CircuitRF.Core.Devices.Microstrip;
@@ -24,13 +25,31 @@ public enum LineCalcPart
 }
 
 /// <summary>What a number is, which decides the units it can be shown in.</summary>
-public enum LineCalcQuantity { Length, Frequency, Angle, Impedance, Decibel, Number, Count, Conductivity, Capacitance }
+public enum LineCalcQuantity { Length, Frequency, Angle, Impedance, Decibel, Number, Count, Conductivity, Capacitance, Percent }
 
 /// <summary>One box. Values are base SI, angles in degrees.</summary>
 public sealed record LineCalcBox(string Key, string Label, LineCalcQuantity Quantity, double Default);
 
 /// <summary>One line of the results.</summary>
-public sealed record LineCalcReading(string Label, double Value, LineCalcQuantity Quantity);
+public sealed record LineCalcReading(string Label, double Value, LineCalcQuantity Quantity)
+{
+    /// <summary>The value as shown, lengths in the unit named; null for one that is not a number.</summary>
+    public string? Text(string unitName, double unitMetres)
+    {
+        var c = CultureInfo.InvariantCulture;
+        if (!double.IsFinite(Value)) return null;
+        return Quantity switch
+        {
+            LineCalcQuantity.Length => (Value / unitMetres).ToString(Label.StartsWith("Shield", StringComparison.Ordinal) ? "G4" : "G6", c) + " " + unitName,
+            LineCalcQuantity.Angle => Value.ToString("F2", c) + "°",
+            LineCalcQuantity.Impedance => (Math.Abs(Value) < 0.005 ? 0 : Value).ToString("F2", c) + " Ω",
+            LineCalcQuantity.Decibel => Value.ToString("F4", c) + " dB",
+            LineCalcQuantity.Percent => (100 * Value).ToString("+0.00;−0.00;0.00", c) + " %",
+            LineCalcQuantity.Capacitance => (Value * 1e12).ToString("F4", c) + " pF",
+            _ => Value.ToString("F4", c),
+        };
+    }
+}
 
 /// <summary>What a part's dimensions give: a value for each electrical box, and the rows to show.</summary>
 public sealed record LineCalcAnswer(
@@ -61,6 +80,9 @@ public abstract partial class LineCalcElement(LineCalcPart part, string label)
 
     public LineCalcPart Part { get; } = part;
     public string Label { get; } = label;
+
+    /// <summary>A shape drawn on the board, where the others are a line of one cross-section.</summary>
+    public bool IsPlanarShape => Part is LineCalcPart.Curve or LineCalcPart.Taper or LineCalcPart.RadialStub or LineCalcPart.Gap;
 
     public abstract IReadOnlyList<LineCalcBox> Physical { get; }
     public abstract IReadOnlyList<LineCalcBox> Electrical { get; }
@@ -136,17 +158,13 @@ public abstract partial class LineCalcElement(LineCalcPart part, string label)
 
 public static class LineCalcElements
 {
-    /// <summary>The microstrip library first, then the other lines.</summary>
+    /// <summary>The lines, microstrip first, then the shapes (<see cref="LineCalcElement.IsPlanarShape"/>).</summary>
     public static IReadOnlyList<LineCalcElement> All { get; } =
     [
         new SingleLineElement(LineCalcPart.Microstrip, "Microstrip line (MLIN)", TransmissionLineKind.Microstrip),
         new CoupledMicrostripElement(),
         new BroadsideElement(stripline: false),
         new CoupledArrayElement(),
-        new CurveElement(),
-        new TaperElement(),
-        new RadialStubElement(),
-        new GapElement(),
         new SingleLineElement(LineCalcPart.Coplanar, "Coplanar, no ground below (CPW)", TransmissionLineKind.Coplanar),
         new SingleLineElement(LineCalcPart.GroundedCoplanar, "Grounded coplanar (CPWG)", TransmissionLineKind.GroundedCoplanar),
         new CoupledPlanarElement(LineCalcPart.CoupledGroundedCoplanar, "Coupled coplanar (CPWGCLIN)"),
@@ -158,6 +176,10 @@ public static class LineCalcElements
         new SingleLineElement(LineCalcPart.GroundedStripline, "Stripline, coplanar grounds (GSLIN)", TransmissionLineKind.GroundedStripline, offset: true),
         new CoupledPlanarElement(LineCalcPart.CoupledGroundedStripline, "Coupled stripline, coplanar grounds (GSCLIN)"),
         new SingleLineElement(LineCalcPart.Coaxial, "Coaxial (COAX)", TransmissionLineKind.Coaxial),
+        new CurveElement(),
+        new TaperElement(),
+        new RadialStubElement(),
+        new GapElement(),
     ];
 
     public static LineCalcElement Of(LineCalcPart part) => All.Single(e => e.Part == part);

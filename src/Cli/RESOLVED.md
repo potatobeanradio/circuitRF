@@ -3889,3 +3889,11 @@ excepted (it has its own).
   technology list puts shipped ones first, since a caller takes the first row that fits.
 - **A server tool whose modes share a parameter showed the first mode's description for all of them.** Where they differ,
   each is listed with its mode.
+
+## `line`: the Line Calculator, headless (2026-12-24)
+
+- **What the window alone held had to move first**: the sweep with its formula curves, the CSV, the Touchstone text, the curves of the frequency
+  plot and the window's rule for how much air a field is drawn in were all in the view model. They are `LineCalcSweep` (Design), `LineCalcPlot` and
+  `LineCrossSectionRenderer.WithAir`/`FieldMap` (Render) now, and the window calls them.
+- **A synthesis default that suits two boxes on screen does not suit a command line.** A pair opens on "W and S", which meets Ze and Zo; asked for
+  `Zd` alone it would have used the Ze box's default. `Zd` alone varies W.

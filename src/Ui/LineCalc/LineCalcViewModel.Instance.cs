@@ -118,6 +118,7 @@ public sealed partial class LineCalcViewModel
         if (_reading?.Details is not { } d) return;
         void Put(string key, double value) => Details.First(b => b.Key == key).Restore(value);
         Put("CoverH", d.CoverH); Put("CoverEr", d.CoverEr); Put("CoverTanD", d.CoverTanD); Put("LowerH", 0); Put("Rough", d.Roughness);
+        (Finish, Shield) = (Finishes[0], false);
         RoughnessModel = RoughnessModels[0];
         Cover = CoverChoices.FirstOrDefault(c => c.Cover == d.Cover) ?? CoverChoices[0];
     }

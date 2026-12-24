@@ -248,6 +248,40 @@ public class TransmissionLineCalcTests
         Assert.Equal("118", new LineCalcViewModel(length: LayoutUnit.Mil)["W"].Text);
     }
 
+    /// <summary>An imported technology fills the board's boxes for the layer chosen, line by line, and leaves the dimensions and what was typed
+    /// since. A part placed where the schematic has the same board names a layer that is not its usual one.</summary>
+    [Fact]
+    public void AnImportedTechnology_FillsTheBoard_ForTheLineAndTheLayer()
+    {
+        var vm = new LineCalcViewModel();
+        string w = vm["W"].Text;
+        var four = ShippedTechnologies.Load("pcb-4layer_FR-4_62mil_1oz");
+        vm.Import(four);
+        Assert.False(vm.IsError, vm.Status);
+        Assert.Equal((w, "0.2032", "0.035"), (vm["W"].Text, vm["H"].Text, vm["T"].Text));
+        Assert.Equal(["Top Copper (1 oz)"], vm.Layers);   // the inner one is between two planes
+
+        vm["Er"].Text = "4.1";
+        vm.Element = LineCalcElements.Of(LineCalcPart.OffsetStripline);
+        Assert.Equal(("Inner 2", "1.0668", "0.2032", "0.0175"), (vm.Layer, vm["Ha"].Text, vm["Hb"].Text, vm["T"].Text));
+        Assert.Equal("4.1", vm["Er"].Text);
+        vm.Element = LineCalcElements.Of(LineCalcPart.Microstrip);
+        Assert.Equal(("0.2032", "0.035"), (vm["H"].Text, vm["T"].Text));
+
+        var six = ShippedTechnologies.Load("pcb-6layer_FR-4_1.6mm_1oz");
+        vm.Import(six);
+        Assert.Equal("4.4", vm["Er"].Text);
+        Assert.Contains("Inner 1", vm.Layers);
+        vm.Layer = "Inner 1";
+        Assert.Equal(("0.4", "0.018"), (vm["H"].Text, vm["T"].Text));
+
+        var part = vm.PartToPlace()!;
+        Assert.False(vm.OnSameBoard(part, four));
+        Assert.DoesNotContain(part.Parameters, p => p.Name == "SignalLayer" && p.Expression.Length > 0);
+        Assert.True(vm.OnSameBoard(part, six));
+        Assert.Equal("Inner 1", part.Parameters.Single(p => p.Name == "SignalLayer").Expression);
+    }
+
     private static LineCalcValues Opening(LineCalcElement e) =>
         new(e.Physical.Concat(e.Substrate).ToDictionary(b => b.Key, b => b.Default));
 
@@ -363,9 +397,10 @@ public class TransmissionLineCalcTests
         var vm = new LineCalcViewModel { Element = LineCalcElements.Of(part), Tab = 1 };
         vm.StartFrequency.Text = "0";
         await vm.Studied;
-        foreach (string curve in LineCalcViewModel.Curves)
+        foreach (string curve in vm.Curves)
         {
             vm.Curve = curve;
+            await vm.Studied;   // the next line's crosstalk is solved when it is asked for
             Assert.NotEmpty(vm.Plot.Traces);
             Assert.All(vm.Plot.Traces, t => Assert.Equal(curve is "Loss" or "S-parameters" ? 0 : 0.1e9, t.CubeXValues![0]));
         }

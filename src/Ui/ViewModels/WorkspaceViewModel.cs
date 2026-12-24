@@ -11105,7 +11105,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private void NewLineCalc() => Views.LineCalc.LineCalcWindow.ShowStandalone(
         ResolveOwner(null),
         (ResolveActiveDocumentForCommands() as LayoutDocument)?.ActiveViewModel?.Technology ?? ResolveTechFor(techRef: null, clayPath: null).Tech,
-        PreferredUnits.Length, PreferredUnits.Frequency, () => _lastActiveSchematicDoc?.ActiveViewModel, ActiveThreeD);
+        PreferredUnits.Length, PreferredUnits.Frequency, () => _lastActiveSchematicDoc?.ActiveViewModel, ActiveThreeD, () => CurrentWorkspaceRoot);
 
     private ThreeD.C3dEditorViewModel? ActiveThreeD() => (_factory.DocumentDock?.ActiveDockable as ThreeD.C3dEditorDocument)?.ViewModel;
 

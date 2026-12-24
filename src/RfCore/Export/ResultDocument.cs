@@ -222,7 +222,10 @@ namespace RfCore.Export
         System.Text.Json.Nodes.JsonObject? Remote = null,
         // brief-em3d-146: `simulate` — the run beside its cubes (status, notes, warnings, errors, convergence), or its estimate.
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        System.Text.Json.Nodes.JsonObject? Simulate = null);
+        System.Text.Json.Nodes.JsonObject? Simulate = null,
+        // `line`: the Line Calculator's answer for one line, or its types and keys.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        System.Text.Json.Nodes.JsonObject? Line = null);
 
     /// <summary>
     /// Where an <c>em</c> run put its temporary files — so a caller can tell which disk a run filled, or why it was refused.

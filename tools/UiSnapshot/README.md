@@ -97,8 +97,10 @@ Default size 700x260.
 
 **Line Calculator** opens on one part, by its `LineCalcPart` name; `--line-calc-set` types into boxes by key,
 `--line-calc-units Mil` opens its lengths in that unit, `--line-calc-tech <file.ctech>` opens it on that board, and
-`--line-calc-synthesize` presses Synthesize. `--line-calc-cover SolderMask` coats the line, `--line-calc-field` draws the
-electric field, `--line-calc-db` in dB, and `--tab 1` or `2` opens the later tabs, with `--line-calc-curve Loss` for the plot. `--line-calc-copy <stem>` also writes what Copy and Export… make of the drawing
+`--line-calc-synthesize` presses Synthesize, and `--line-calc-formula` solves with the formula. `--line-calc-cover SolderMask` coats the line, `--line-calc-finish Enig` plates it, `Shield=3` in `--line-calc-set` puts a shield over it, `--open-expanders` opens Cross-section details, `--line-calc-field` draws the
+electric field, `--line-calc-magnetic` the magnetic one, `--line-calc-arrows` their direction, `--line-calc-air 5` that much air,
+`--line-calc-db` in dB, `--line-calc-import <file.ctech>` presses Import and `--line-calc-layer <name>` picks the layer, `--line-calc-open ElementBox` opens a list (or
+`ImportButton` its menu), and `--tab 1` or `2` opens the later tabs, with `--line-calc-curve Loss` for the plot. `--line-calc-copy <stem>` also writes what Copy and Export… make of the drawing
 and the plot, in every format, and Copy Window's SVG, their field in `--line-calc-bands 16` bands:
 
 ```bash

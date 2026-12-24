@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -10,6 +12,7 @@ using CircuitRF.Ui.Diagnostics;
 using CircuitRF.Ui.LineCalc;
 using CircuitRF.Ui.Theming;
 using CircuitRF.Ui.ViewModels;
+using CircuitRF.Ui.Views.Dialogs;
 using CircuitRF.Ui.Views.Match;
 
 namespace CircuitRF.Ui.Views.LineCalc;
@@ -23,9 +26,68 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
     public LineCalcWindow()
     {
         InitializeComponent();
+        // A box is read when it is left, or on Enter: a solve for every key typed would be behind the typing
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Source is not TextBox box || e.Key != Key.Enter) return;
+            BindingOperations.GetBindingExpressionBase(box, TextBox.TextProperty)?.UpdateSource();
+            box.SelectAll();
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => { ApplyTheme(); WirePlot(); };
         ActualThemeVariantChanged += (_, _) => ApplyTheme();
         Closed += (_, _) => { Shown?.Cancel(); Shown?.Leave(); };
+    }
+
+    /// <summary>The open workspace, whose technologies Import offers first; asked when its menu opens.</summary>
+    public Func<string?>? WorkspaceRoot { get; init; }
+
+    // Filled before it opens: items added while it opens are not laid out
+    private void OnImport(object? sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        string? root = WorkspaceRoot?.Invoke();
+        foreach (var choice in WorkspaceTechnologyChoices.Enumerate(root, root is null ? null : Path.Combine(root, "tech")))
+        {
+            var row = new MenuItem { Header = new TextBlock { Text = choice.Label } };   // a name is not an access key
+            ToolTip.SetTip(row, choice.AbsolutePath);
+            row.Click += (_, _) => Import(choice.AbsolutePath);
+            menu.Items.Add(row);
+        }
+        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        var shipped = new MenuItem { Header = "Built in" };
+        foreach (var entry in ShippedTechnologies.All)
+        {
+            var row = new MenuItem { Header = new TextBlock { Text = entry.Id } };
+            row.Click += (_, _) => Shown?.Import(ShippedTechnologies.Load(entry));
+            shipped.Items.Add(row);
+        }
+        menu.Items.Add(shipped);
+        var browse = new MenuItem { Header = "Browse…" };
+        browse.Click += async (_, _) => await Browse();
+        menu.Items.Add(browse);
+        menu.ShowAt(ImportButton);
+    }
+
+    private async Task Browse()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import a Technology",
+            SuggestedStartLocation = await StorageProvider.TryGetReachableFolderAsync(WorkspaceRoot?.Invoke()),
+            FileTypeFilter = [new FilePickerFileType("circuitRF Technology") { Patterns = ["*.ctech"] }],
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) Import(path);
+        ComeBack();
+    }
+
+    private void Import(string path)
+    {
+        try { Shown?.Import(TechPersistence.LoadFromFile(path)); }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or FormatException or NotSupportedException)
+        {
+            Shown?.Say($"{Path.GetFileName(path)}: {x.Message}");
+        }
     }
 
     private LineCalcViewModel? Shown => DataContext as LineCalcViewModel;
@@ -37,11 +99,14 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
     /// <param name="frequency">The unit the frequency opens in; null for the window's own.</param>
     /// <param name="schematic">Where Place Component and Place as SnP put the line, asked when one is pressed.</param>
     /// <param name="threeD">Where Place in 3D puts it, asked the same way.</param>
+    /// <param name="workspaceRoot">The open workspace, asked when Import's menu opens.</param>
     public static LineCalcWindow ShowStandalone(Window? owner, Technology? technology = null, LayoutUnit? length = null, string? frequency = null,
-        Func<SchematicViewModel?>? schematic = null, Func<CircuitRF.Ui.ThreeD.C3dEditorViewModel?>? threeD = null)
+        Func<SchematicViewModel?>? schematic = null, Func<CircuitRF.Ui.ThreeD.C3dEditorViewModel?>? threeD = null,
+        Func<string?>? workspaceRoot = null)
     {
         var window = new LineCalcWindow
         {
+            WorkspaceRoot = workspaceRoot,
             DataContext = new LineCalcViewModel(technology, length, frequency) { SchematicTarget = schematic, ThreeDTarget = threeD },
             WindowStartupLocation = WindowStartupLocation.Manual,
             _opener = owner,

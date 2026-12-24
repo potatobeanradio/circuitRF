@@ -147,6 +147,16 @@ public class CouplerOptionsPlanTests(ITestOutputHelper output)
         output.WriteLine($"W {p.W * 1e6:F1} um, O {p.O * 1e6:F1} um, L {p.L * 1e3:F3} mm; Ze {m.Ze:F2} Zo {m.Zo:F2}");
     }
 
+    /// <summary>The solved impedance steps where the cross-section's cell count changes; a pair beside such a step is still found.</summary>
+    [Fact]
+    public void ABroadsidePairBesideAMeshStep_IsFound()
+    {
+        var stack = new BroadsideStack(0.1e-3, 0.2e-3, double.NaN, double.NaN, 35e-6, 35e-6, 4.4, 5.8e7, 0.02, false);
+        var m = BroadsideSynthesis.Synthesize(60, 30, F0, stack, "MBCLIN").Modes;
+        Assert.InRange(m.Ze, 59.9, 60.1);
+        Assert.InRange(m.Zo, 29.95, 30.05);
+    }
+
     [Theory]
     [InlineData("broadside-no-stack", "device.coupled-line-coupler.no-second-layer")]
     [InlineData("combined", "device.coupled-line-coupler.options-combined")]

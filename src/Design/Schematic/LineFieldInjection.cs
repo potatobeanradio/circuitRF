@@ -36,6 +36,17 @@ public static class LineFieldInjection
     public static (string Signal, string Ground) LayerRows(SymbolKind kind) => BroadsideSubstrateInjection.IsBroadsideKind(kind)
         ? (BroadsideSubstrateInjection.LayerAParam, BroadsideSubstrateInjection.LayerBParam) : ("SignalLayer", "GroundReference");
 
+    /// <summary>The conductor the line's metal is on, or null where the technology has no place for the line.</summary>
+    public static string? SignalOf(Technology? technology, SymbolKind kind, string? signalLayer, string? groundReference) => kind switch
+    {
+        _ when PlanarLineSubstrateInjection.IsStripline(kind) => SubstrateResolver.ResolveStripline(technology, signalLayer).Stripline?.SignalConductorName,
+        // Its own layer rows, so signalLayer is LayerA here and groundReference LayerB
+        _ when BroadsideSubstrateInjection.IsBroadsideKind(kind) =>
+            SubstrateResolver.ResolveBroadsidePair(technology, signalLayer, groundReference, kind == SymbolKind.BCLine).Pair?.A.Name,
+        SymbolKind.Cpw or SymbolKind.Cpwclin => SubstrateResolver.ResolveOpenCoplanar(technology, signalLayer).Substrate?.SignalConductorName,
+        _ => SubstrateResolver.ResolveElectrical(technology, new PCellLayerSelection(signalLayer, groundReference)).Substrate?.SignalConductorName,
+    };
+
     /// <param name="signalLayer">What the instance says in the first of <see cref="LayerRows"/>, and
     /// <paramref name="groundReference"/> in the second.</param>
     /// <param name="stated">Whether the instance, or the substrate already injected, has a parameter. A line that states any
@@ -43,15 +54,7 @@ public static class LineFieldInjection
     public static IReadOnlyList<ParameterAssignment> Build(Technology? technology, SymbolKind kind, string? signalLayer,
         string? groundReference, Func<string, bool> stated)
     {
-        string? signal = kind switch
-        {
-            _ when PlanarLineSubstrateInjection.IsStripline(kind) => SubstrateResolver.ResolveStripline(technology, signalLayer).Stripline?.SignalConductorName,
-            // Its own layer rows, so signalLayer is LayerA here and groundReference LayerB
-            _ when BroadsideSubstrateInjection.IsBroadsideKind(kind) =>
-                SubstrateResolver.ResolveBroadsidePair(technology, signalLayer, groundReference, kind == SymbolKind.BCLine).Pair?.A.Name,
-            SymbolKind.Cpw or SymbolKind.Cpwclin => SubstrateResolver.ResolveOpenCoplanar(technology, signalLayer).Substrate?.SignalConductorName,
-            _ => SubstrateResolver.ResolveElectrical(technology, new PCellLayerSelection(signalLayer, groundReference)).Substrate?.SignalConductorName,
-        };
+        string? signal = SignalOf(technology, kind, signalLayer, groundReference);
         if (technology is null || signal is null) return [];
 
         var found = new List<ParameterAssignment>();

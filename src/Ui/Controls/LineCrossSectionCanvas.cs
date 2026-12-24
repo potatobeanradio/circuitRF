@@ -32,8 +32,12 @@ public sealed class LineCrossSectionCanvas : Control
     public static readonly StyledProperty<bool> FieldInDbProperty =
         AvaloniaProperty.Register<LineCrossSectionCanvas, bool>(nameof(FieldInDb));
 
+    /// <summary>The field's direction drawn over its colours.</summary>
+    public static readonly StyledProperty<bool> FieldArrowsProperty =
+        AvaloniaProperty.Register<LineCrossSectionCanvas, bool>(nameof(FieldArrows));
+
     static LineCrossSectionCanvas() =>
-        AffectsRender<LineCrossSectionCanvas>(SectionProperty, UnitNameProperty, UnitMetresProperty, FieldProperty, FieldInDbProperty);
+        AffectsRender<LineCrossSectionCanvas>(SectionProperty, UnitNameProperty, UnitMetresProperty, FieldProperty, FieldInDbProperty, FieldArrowsProperty);
 
     public LineCrossSectionCanvas()
     {
@@ -46,6 +50,7 @@ public sealed class LineCrossSectionCanvas : Control
     public double UnitMetres { get => GetValue(UnitMetresProperty); set => SetValue(UnitMetresProperty, value); }
     public CrossSectionFieldMap? Field { get => GetValue(FieldProperty); set => SetValue(FieldProperty, value); }
     public bool FieldInDb { get => GetValue(FieldInDbProperty); set => SetValue(FieldInDbProperty, value); }
+    public bool FieldArrows { get => GetValue(FieldArrowsProperty); set => SetValue(FieldArrowsProperty, value); }
 
     public override void Render(DrawingContext context)
     {
@@ -54,7 +59,7 @@ public sealed class LineCrossSectionCanvas : Control
         if (bounds.Width <= 2 || bounds.Height <= 2 || Section is not { } section) return;
         context.Custom(new DrawOp(bounds, section,
             new LineCrossSectionRenderOptions(ActualThemeVariant == ThemeVariant.Dark, UnitName, UnitMetres, Field,
-                WindowCapture.Recording is { IsBitmap: false } capture ? capture.FieldBands : null, FieldInDb)));
+                WindowCapture.Recording is { IsBitmap: false } capture ? capture.FieldBands : null, FieldInDb, FieldArrows)));
     }
 
     /// <summary>The drawing as shown, to copy or export: in the colours and on the background Copied Pictures asks for.</summary>
@@ -63,7 +68,7 @@ public sealed class LineCrossSectionCanvas : Control
         if (Section is not { } section) return null;
         var (variant, transparent) = Theming.ClipboardRenderPolicy.Resolve();
         var (width, height) = ((float)Math.Max(Bounds.Width, 240), (float)Math.Max(Bounds.Height, 140));
-        var options = new LineCrossSectionRenderOptions(variant == ColorVariant.Dark, UnitName, UnitMetres, Field, FieldInDb: FieldInDb);
+        var options = new LineCrossSectionRenderOptions(variant == ColorVariant.Dark, UnitName, UnitMetres, Field, FieldInDb: FieldInDb, FieldArrows: FieldArrows);
         return new((canvas, bands) =>
         {
             if (!transparent) canvas.Clear(LineCrossSectionRenderer.Paper(options.IsDark));

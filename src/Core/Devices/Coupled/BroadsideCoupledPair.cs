@@ -112,10 +112,12 @@ public static class BroadsideCoupledPair
     private static BroadsideModes SolveUncached(BroadsideGeometry g, bool useHomogeneity)
     {
         var cs = g.ToCrossSection();
+        bool homogeneous = useHomogeneity && g.Homogeneous;
+        // The line without its dielectric is a solve of its own, taken beside the other
+        var vacuum = homogeneous ? null : Task.Run(() => QuasiStaticSolver2D.Solve(cs, airOnly: true));
         var sol = QuasiStaticSolver2D.Solve(cs);
         CrossSectionSolution air;
         double[,] c0;
-        bool homogeneous = useHomogeneity && g.Homogeneous;
         if (homogeneous)
         {
             // Vacuum is the same field with ε scaled out: C₀ = C/εr, and the charge distribution (so the
@@ -132,7 +134,7 @@ public static class BroadsideCoupledPair
         }
         else
         {
-            air = QuasiStaticSolver2D.Solve(cs, airOnly: true);
+            air = vacuum!.GetAwaiter().GetResult();
             c0 = air.C;
         }
 
