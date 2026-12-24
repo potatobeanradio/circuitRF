@@ -501,7 +501,7 @@ Display uses this to default its node picker to the meaningful nets, so you see 
 <pre><code class="language-netlist">technology &quot;../board/board.ctech&quot;
 </code></pre>
 <p>Names the technology the netlist's stackup-bound parts — MLIN and its bends, tees, crosses and tapers,
-CPWG, SLIN, GSLIN, CPW, SCLIN, GSCLIN, CPWGCLIN, VIA, VIAGND and the MMIC passives — take their substrate from. A line with
+CPWG, SLIN, GSLIN, CPW, SCLIN, GSCLIN, CPWGCLIN, CPWCLIN, VIA, VIAGND and the MMIC passives — take their substrate from. A line with
 <a href="components.html#field-solve"><code>FieldSolve=yes</code></a> also takes the solder mask over it and, with a <code>Cutout</code>, the board under the opened plane. The path is relative to the
 <code>.cnl</code> (an absolute one is taken as it is). Without the line, they take the workspace's default
 technology, found by walking up from the netlist's folder to the nearest <code>.cws</code>.</p>

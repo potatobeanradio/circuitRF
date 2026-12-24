@@ -118,6 +118,7 @@ public sealed class PCellGeneratorVersioningTests : IDisposable
             { "CPW",       (1, "e260eac0767b44a3") },
             { "CPWG",      (1, "e730cfa94852b2bc") },
             { "CPWGCLIN",  (1, "499e71ed2542a248") },
+            { "CPWCLIN",   (1, "499e71ed2542a248") },
             { "FET",       (2, "f325a053466ccbee") },
             { "GSCLIN",    (1, "7e7aa49c7cc05aea") },
             { "GSGPAD",    (1, "b82e14468afbcc83") },

@@ -11,6 +11,7 @@ using CircuitRF.Design.ThreeD;
 using CircuitRF.Render.Scene3D;
 using CircuitRF.Render.Scene3D.Edit;
 using CircuitRF.Ui.Viewer3D;
+using CircuitRF.Ui.ThreeD.Operations;
 
 namespace CircuitRF.Ui.ThreeD;
 
@@ -145,8 +146,18 @@ public sealed partial class C3dEditorViewModel
     /// Ctrl/Cmd+V in the tree, and its Paste item: <paramref name="text"/> planned against this document — straight in when
     /// nothing needs asking, else the Paste dialog (<see cref="PasteDialogRequested"/>). Null, or why nothing happened.
     /// </summary>
-    public string? Paste(string? text)
+    public string? Paste(string? text) => Paste(text, place: false);
+
+    /// <summary>The same for a part made elsewhere: once pasted, it follows the pointer by the origin it was made at, and a click puts it
+    /// down. Esc leaves it at the origin.</summary>
+    public string? PasteToPlace(string? text) => Paste(text, place: true);
+
+    private bool _placePasted;
+    private C3dPasteResult? _placeAfterAdopt;
+
+    private string? Paste(string? text, bool place)
     {
+        _placePasted = place;
         if (IsViewOnly) return "A setup's view shows the design; paste into the design itself.";
         if (!C3dFragment.TryDeserialize(text, out var payload)) return Said(NothingCopied + ".");
         var plan = C3dFragment.Plan(Document, Elaboration?.Technology, PasteContext(), payload!);
@@ -188,9 +199,25 @@ public sealed partial class C3dEditorViewModel
         // brief-em3d-95 D2 — a plane that does not lie on the model's extent as pasted still pastes, and says so
         if (result.SymmetryPlanes.Count > 0 && Elaboration is { } e) result.Report.AddRange(C3dFragment.PlanesOffExtent(e, Document, result.SymmetryPlanes));
         SelectPasted(result);
+        _placeAfterAdopt = _placePasted ? result : null;
+        _placePasted = false;
         StatusMessage = result.Summary + ".";
         PasteReported?.Invoke(result.Report);
         return null;
+    }
+
+    /// <summary>Starts the Move of what <see cref="PasteToPlace"/> pasted, once the scene has it to draw.</summary>
+    private void PlacePasted()
+    {
+        if (_placeAfterAdopt is not { } r) return;
+        _placeAfterAdopt = null;
+        if (_tool is not null) return;
+        var names = r.Objects.ToHashSet(StringComparer.Ordinal);
+        List<C3dTarget> targets = [.. Document.Objects.Select((o, i) => (o, i)).Where(x => names.Contains(x.o.Name)).Select(x => new C3dTarget(false, x.i))];
+        if (targets.Count == 0) return;
+        var tool = new MoveTool(this, targets, default) { Ports = MovablePorts([.. Document.Ports.Where(p => C3dPorts.Numbers(p).Any(r.Ports.Contains))]), Places = true };
+        tool.SetBase(default, exact: true);
+        BeginOperation(tool);
     }
 
     /// <summary>The pasted rows, selected in the tree and the scene, their sections expanded to show them.</summary>

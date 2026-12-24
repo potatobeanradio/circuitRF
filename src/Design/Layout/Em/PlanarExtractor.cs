@@ -899,6 +899,11 @@ public static class PlanarExtractor
                   "run's α is that much low; set that layer's σ in the technology editor's Stackup " +
                   "tab to carry it.");
 
+            // An opening cut in the plane under a line (its Cutout, or one drawn) is not in the medium, and the answer reads as ordinary.
+            if (OverAnOpening(shapes, levels, groundBand, tech))
+                notes.Add(EmFinding.Warn($"A line runs over an opening in '{groundBand.Layer.Name}', and this run takes that plane as unbroken. " +
+                                         "Solve the layout in a 3D view to have the opening in the answer."));
+
             // ── A GROUND PLANE SKIPPED OVER IS NOT A GROUND PLANE — IT IS SUBSTRATE ───────────
             //
             // R-em-4 asks for the highest designated ground BELOW THE LOWEST LEVEL, so a designated
@@ -3774,6 +3779,43 @@ public static class PlanarExtractor
             polys.Add(new PlanarPolygon(ToPoints(rings[0], perDbu), holes.Count == 0 ? null : holes));
         }
         return polys;
+    }
+
+    /// <summary>Metal on an analysis level crosses a hole in the return plane's artwork that no drill goes through: an opening under a
+    /// line, not a via's clearance.</summary>
+    private static bool OverAnOpening(IReadOnlyList<LayoutShape> shapes, IReadOnlyList<Band> levels, Band ground, Technology tech)
+    {
+        var signals = levels.SelectMany(l => l.Layer.DrawingLayers).ToHashSet();
+        var drillLayers = ViaSpanResolver.DrillLayerKeys(tech);
+        List<(long X, long Y)>? drills = null;
+        List<(Bbox Box, LayoutShape Shape)>? metal = null;
+        foreach (var plane in shapes)
+        {
+            if (plane is LabelShape or ViaShape || !ground.Layer.DrawingLayers.Contains(plane.Layer) || signals.Contains(plane.Layer)) continue;
+            IReadOnlyList<long[]> rings;
+            try { rings = LayoutFlattener.Flatten(plane, LayoutFlattener.ResolveTolDbu(plane, tech)); }
+            catch (ArgumentOutOfRangeException) { continue; }
+            foreach (long[] ring in rings.Skip(1))
+            {
+                var path = Clipper2Lib.Clipper.MakePath(ring);
+                var b = Clipper2Lib.Clipper.GetBounds(path);
+                drills ??= [.. shapes.Where(s => drillLayers.Contains(s.Layer)).Select(LayoutGeometry.BboxOf).Where(d => !d.IsEmpty)
+                                     .Select(d => ((d.MinX + d.MaxX) / 2, (d.MinY + d.MaxY) / 2)).OrderBy(d => d.Item1)];
+                int first = drills.BinarySearch((b.left, long.MinValue));
+                if (drills.Skip(first < 0 ? ~first : first).TakeWhile(d => d.X <= b.right).Any(d => d.Y >= b.top && d.Y <= b.bottom)) continue;
+                metal ??= [.. shapes.Where(s => s is not LabelShape and not ViaShape && signals.Contains(s.Layer)).Select(s => (LayoutGeometry.BboxOf(s), s))];
+                var hole = new Bbox(b.left, b.top, b.right, b.bottom);
+                foreach (var (_, s) in metal.Where(m => m.Box.Intersects(hole)))
+                {
+                    List<long[]> copper = [];
+                    foreach (var region in RegionsToMesh(s, tech))
+                        try { copper.AddRange(LayoutFlattener.Flatten(region, LayoutFlattener.ResolveTolDbu(s, tech))); }
+                        catch (ArgumentOutOfRangeException) { }
+                    if (copper.Count > 0 && Clipper2Lib.Clipper.Intersect([path], [.. copper.Select(r => Clipper2Lib.Clipper.MakePath(r))], Clipper2Lib.FillRule.EvenOdd).Count > 0) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static Dictionary<LayerKey, List<Band>> BuildLayerBinding(List<Band> stack)

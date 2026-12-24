@@ -4,7 +4,7 @@ slug: reference/components.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Components
 lede: Every component in the standard library — its symbol, what it does, and its parameters.
-keywords: resistor, capacitor, inductor, transmission line, microstrip, MLIN, CPWG, GCPW, CPW, coplanar waveguide, COAX, coaxial, SLIN, SCLIN, CPWGCLIN, GSLIN, GSCLIN, cut-out, defected ground, stripline, via, VIA, VIAGND, part, symbol, library, bead, ferrite, MMIC, MIMCAP, MIM capacitor, SPIRAL, spiral inductor, OSPIRAL, octagonal spiral, TFR, thin-film resistor, AIRBRIDGE, air bridge, CLIN, MCLIN, MCLINN, coupled lines, multiconductor, BCLIN, MBCLIN, MMITER, broadside, coupler, combiner, splitter, power divider, Wilkinson, MWPD, MOD_Source, modulated, LTE, NR, OFDM, pulsed CW, pCW, radar pulse, FSK, GFSK, GMSK, PN9, wireless M-Bus, DBPSK, UNB, LPWAN, CSS, chirp spread spectrum, Bluetooth LE, LoRa, LoRaWAN, Sigfox, MCRC, coupled-resonator filter, edge-coupled filter, parallel-coupled filter, hairpin filter, zig-zag filter, SIR, open-loop filter, cross-coupled filter, ring resonator filter, bandstop filter, spurline, lumped, Realization, MRPAD, attenuator, resistive pad, resistive splitter, MRADIAL, radial stub, butterfly stub, MSHAPE, drawn metal, pad, polygon, MGPD, Gysel, MBPD, Bagley, MTPD, tee divider, MBLC, branch-line, MRRC, rat-race, MCLC, directional coupler, MIDC, Lange, MCBL, balun, Marchand, MSPS, Schiffman, phase shifter, MDLY, delay line, meander, MLAD, ladder, stub filter, stepped-impedance filter, MCLA, interdigital filter, combline filter, pseudo-interdigital, sites, Place Site Parts
+keywords: resistor, capacitor, inductor, transmission line, microstrip, MLIN, CPWG, GCPW, CPW, coplanar waveguide, COAX, coaxial, SLIN, SCLIN, CPWGCLIN, CPWCLIN, GSLIN, GSCLIN, cut-out, defected ground, stripline, via, VIA, VIAGND, part, symbol, library, bead, ferrite, MMIC, MIMCAP, MIM capacitor, SPIRAL, spiral inductor, OSPIRAL, octagonal spiral, TFR, thin-film resistor, AIRBRIDGE, air bridge, CLIN, MCLIN, MCLINN, coupled lines, multiconductor, BCLIN, MBCLIN, MMITER, broadside, coupler, combiner, splitter, power divider, Wilkinson, MWPD, MOD_Source, modulated, LTE, NR, OFDM, pulsed CW, pCW, radar pulse, FSK, GFSK, GMSK, PN9, wireless M-Bus, DBPSK, UNB, LPWAN, CSS, chirp spread spectrum, Bluetooth LE, LoRa, LoRaWAN, Sigfox, MCRC, coupled-resonator filter, edge-coupled filter, parallel-coupled filter, hairpin filter, zig-zag filter, SIR, open-loop filter, cross-coupled filter, ring resonator filter, bandstop filter, spurline, lumped, Realization, MRPAD, attenuator, resistive pad, resistive splitter, MRADIAL, radial stub, butterfly stub, MSHAPE, drawn metal, pad, polygon, MGPD, Gysel, MBPD, Bagley, MTPD, tee divider, MBLC, branch-line, MRRC, rat-race, MCLC, directional coupler, MIDC, Lange, MCBL, balun, Marchand, MSPS, Schiffman, phase shifter, MDLY, delay line, meander, MLAD, ladder, stub filter, stepped-impedance filter, MCLA, interdigital filter, combline filter, pseudo-interdigital, sites, Place Site Parts
 ---
 
 Symbols are rendered from the live drawing engine, with their connection leads and their pins shown
@@ -1305,6 +1305,11 @@ A coaxial line from its diameters: `Di` is the inner conductor's, `Do` the insid
 part's own, since a cable is not on the board's technology, and it has no layout. The defaults are a 50 Ω semi-rigid line. The outer
 conductor is ground at both ends. Above the frequency where a second mode can travel, the run says so.
 
+- `Offset` is how far the inner conductor is off centre. It lowers the impedance and raises the loss.
+- `Dielectric` and `Conductor` take a material by name, in place of `Er`, `TanD` and `Sigma`. The names are the workspace technology's, or
+  those of the `.cmat` file in `MaterialLibrary`. A name found in neither stops the run. State the name or the number, not both.
+- **Place in 3D**, in the [Line Calculator](line-calculator.html#place-3d), draws the cable.
+
 {{table: components/Coax}}
 
 ### Coupled Stripline, Side by Side (SCLIN) {#sclin}
@@ -1331,6 +1336,15 @@ grounds to the plane are yours to add.
 
 {{table: components/Cpwgclin}}
 
+### Coupled Coplanar, No Ground Below (CPWCLIN) {#cpwclin}
+
+{{symbol: cpwclin}}
+
+CPWGCLIN with no plane under the board: two strips a gap `S` apart, with ground copper a gap `G` beyond each. The substrate comes from
+the technology, as a CPW's does. Keep other conductors clear of the area below it, and bridge the two side grounds near bends and junctions.
+
+{{table: components/Cpwclin}}
+
 ### Coupled Stripline with Coplanar Grounds (GSCLIN) {#gsclin}
 
 {{symbol: gsclin}}
@@ -1341,7 +1355,7 @@ An SCLIN with ground copper a gap `G` beyond each strip, as GSLIN has. Even and 
 
 ### Solving a line with its solder mask, etch and cut-outs {#field-solve}
 
-MLIN, CPWG, CPW, SLIN, GSLIN, MCLIN, SCLIN, GSCLIN and CPWGCLIN each simulate by a formula, or by a 2D field solve of their cross-section. Tick
+MLIN, CPWG, CPW, SLIN, GSLIN, MCLIN, SCLIN, GSCLIN, CPWGCLIN, CPWCLIN, BCLIN and MBCLIN each simulate by a formula, or by a 2D field solve of their cross-section. Tick
 **Field solver** in the parameters dialog (`FieldSolve=yes`) for the field solve. It takes in what the formulas leave out:
 
 | Parameter | Meaning | From |
@@ -1359,6 +1373,8 @@ State any mask or cover value on the part and it takes all of them from the part
 - A cross-section is solved once, in a few milliseconds to half a second, and reused for every frequency and every part with the same
   dimensions. Sweeping or tuning `W`, `S`, `G`, `Etch` or `Cutout` solves each new value; `L` costs nothing.
 - Width steps, open ends and the drawn artwork are the same either way.
+- A stacked pair on an open board (MBCLIN) keeps its two unlike strips; its formula averages them. The solder mask goes over the upper strip.
+  MBCLIN with a stated `Ha`, a cover above it, has no field solve and says so.
 - A transient run takes a single line, and refuses a pair, as it does with the formula.
 
 [Tools ▸ Line Calculator](line-calculator.html) is the same solver. Its **Place Component** ticks the box for you when you solve with the
@@ -1373,8 +1389,9 @@ opening's edges and on the next plane down.
 - What is under the plane comes from the technology: the dielectric as far as the next ground plane, or to the bottom of the board when there
   is none. State `CutoutH`, `CutoutEr`, `CutoutTanD` and `CutoutPlane` (1 or 0) to give your own.
 - The next plane is taken to be tied to the opened one along the line. On the board, vias do that.
-- Draw the opening itself in the layout; Update Layout from Schematic draws the line only.
-- The line's temperature is not estimated over an opening.
+- Update Layout from Schematic cuts the opening out of the [ground it pours](pcells.html), and pours the next plane under it. In a plane you
+  drew yourself, cut it yourself; the message names the line.
+- [`TraceTemp`](#mlin) allows for the opening: the heat goes out to its edges and down to the next plane, so the line runs hotter.
 
 ### Swapping one line type for another {#swap-line-type}
 
@@ -1385,7 +1402,7 @@ cannot be swapped is named in **Messages** and the rest still swap.
 | | Swaps among |
 |---|---|
 | Single lines | MLIN, CPWG, CPW, SLIN, GSLIN, COAX, TLIN |
-| Pairs side by side | MCLIN, CPWGCLIN, SCLIN, GSCLIN |
+| Pairs side by side | MCLIN, CPWGCLIN, CPWCLIN, SCLIN, GSCLIN |
 
 The instance name, its wiring and its position stay the same, and so do `W`, `S` and `L` &mdash; the impedance
 follows from the new line type, and the parameters dialog shows it.

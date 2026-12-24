@@ -1,5 +1,7 @@
 using Clipper2Lib;
+using CircuitRF.Core.Devices;
 using CircuitRF.Design.PCellDesigner;
+using CircuitRF.Design.Schematic;
 
 namespace CircuitRF.Design.Layout.PCells;
 
@@ -24,14 +26,22 @@ public sealed record GroundPour(
     StackupLayer Ground, LayerKey DrawingLayer, IReadOnlyList<LayoutShape> Shapes,
     int Lines, int ViaClearances, int ViasJoined, long MarginDbu,
     IReadOnlyList<LayoutShape>? Replaces = null, int GroundVias = 0, bool BoundedByOutline = false,
-    double MarginHeights = GroundPourPlanner.DefaultMarginHeights);
+    double MarginHeights = GroundPourPlanner.DefaultMarginHeights)
+{
+    /// <summary>The lines whose <c>Cutout</c> opens this plane.</summary>
+    public IReadOnlyList<string> Cutouts { get; init; } = [];
+}
 
 /// <summary>A region a ground conductor has to cover besides the microstrip lines — a ground via and the part it
 /// grounds (<see cref="GroundArtwork"/>) — with the substrate height its margin is taken in.</summary>
 public sealed record GroundPourRegion(StackupLayer Ground, Bbox Region, double SubstrateHeightMeters);
 
 /// <summary>What a plan proposes, and the ground conductors it left alone because the designer has drawn on them.</summary>
-public sealed record GroundPourOutcome(IReadOnlyList<GroundPour> Pours, IReadOnlyList<StackupLayer> LeftAlone);
+public sealed record GroundPourOutcome(IReadOnlyList<GroundPour> Pours, IReadOnlyList<StackupLayer> LeftAlone)
+{
+    /// <summary>Each line whose <c>Cutout</c> is in a plane the designer drew, and so was not cut.</summary>
+    public IReadOnlyList<(string Line, StackupLayer Ground)> NotCut { get; init; } = [];
+}
 
 /// <summary>
 /// The ground plane a layout's microstrip lines return through, drawn as artwork (designer feedback round 10).
@@ -133,12 +143,14 @@ public static class GroundPourPlanner
         // cell's footprint on it to the cell's own ground (a slot stays a slot).
         var ownGround = new HashSet<string>(StringComparer.Ordinal);
         var holes = new Dictionary<string, Paths64>(StringComparer.Ordinal);
+        var cutouts = new Dictionary<string, List<(string Line, Path64 Opening)>>(StringComparer.Ordinal);   // a line's own Cutout
         foreach (var inst in instances)
         {
             string cell = Path.GetFileName(inst.CellRef.TrimEnd('/', '\\'));
             if (!snapshots.TryGetValue(cell, out var snap)) continue;
             bool designed = snap.GeneratorId.StartsWith(PCellDesign.GeneratorPrefix, StringComparison.Ordinal);
-            if (!designed && !MicrostripGenerators.Contains(snap.GeneratorId)) continue;
+            double cut = snap.Parameters.Real(LineFields.CutoutParameter, 0);
+            if (!designed && !MicrostripGenerators.Contains(snap.GeneratorId) && !(cut > 0)) continue;
             var bb = CellHierarchy.InstanceBbox(inst, layoutBaseDir);
             if (bb.IsEmpty) continue;
 
@@ -166,6 +178,14 @@ public static class GroundPourPlanner
             if (GroundUnder(technology, snap.SignalLayerNameOverride, snap.GroundLayerNameOverride) is not ({ } ground, { } height))
                 continue;
             Note(ground, bb, height, 1);
+            if (!(cut > 0) || Opening(inst, cut, layoutBaseDir, technology, view.DbuPerMicron) is not { } opening) continue;
+            (cutouts.TryGetValue(ground.Name, out var cuts) ? cuts : cutouts[ground.Name] = []).Add((inst.SchematicId ?? cell, opening));
+            // The pour goes round the opening, and the line returns through the plane that shows in it
+            var open = Clipper.GetBounds(opening);
+            var box = new Bbox(open.left, open.top, open.right, open.bottom);
+            Note(ground, box, height, 0);
+            if (LineFieldInjection.UnderPlane(technology, snap.SignalLayerNameOverride, snap.GroundLayerNameOverride) is { Next: { DrawingLayers.Count: > 0 } next } under)
+                Note(next, box, height + under.HMeters, 1);
         }
         foreach (var r in extra)
             if (r.Ground.DrawingLayers.Count > 0 && !r.Region.IsEmpty) Note(r.Ground, r.Region, r.SubstrateHeightMeters, 0);
@@ -201,6 +221,8 @@ public static class GroundPourPlanner
             int viaClearances = clearances.Count;
             clearances.AddRange(openings);
             if (holes.TryGetValue(name, out var cellGround)) clearances.AddRange(cellGround);
+            var cutHere = cutouts.GetValueOrDefault(name) ?? [];
+            clearances.AddRange(cutHere.Select(c => c.Opening));
 
             var layer = ground.DrawingLayers[0];
             var subject = new Paths64 { Rect(outer) };
@@ -210,9 +232,13 @@ public static class GroundPourPlanner
             foreach (var shape in drawn) shape.Generated = GroundArtwork.PourTag;
             var replaces = shapes.Where(s => s.Generated == GroundArtwork.PourTag && ground.DrawingLayers.Contains(s.Layer)).ToList();
             pours.Add(new GroundPour(ground, layer, drawn, lines, viaClearances, joined, outline is null ? margin : 0,
-                                     replaces, groundVias, outline is not null, marginHeights));
+                                     replaces, groundVias, outline is not null, marginHeights) { Cutouts = [.. cutHere.Select(c => c.Line)] });
         }
-        return new(pours, leftAlone);
+        return new(pours, leftAlone)
+        {
+            NotCut = [.. cutouts.Where(c => pours.All(p => p.Ground.Name != c.Key))
+                                .SelectMany(c => c.Value.Select(l => (l.Line, byGround[c.Key].Ground)))],
+        };
     }
 
     /// <summary>The ground conductor a line on <paramref name="signal"/> returns through, with the substrate height under
@@ -224,6 +250,17 @@ public static class GroundPourPlanner
         var ground = technology.Stackup.Layers.FirstOrDefault(l =>
             l.Kind == StackupKind.Conductor && l.Name == substrate.GroundConductorName);
         return ground is null || ground.DrawingLayers.Count == 0 ? (null, null) : (ground, substrate.HeightMeters);
+    }
+
+    /// <summary>The opening a line's <c>Cutout</c> makes in the plane under it: that wide, as long as the line and centred on its copper.</summary>
+    private static Path64? Opening(LayoutInstance inst, double widthMeters, string layoutBaseDir, Technology technology, int dbuPerMicron)
+    {
+        if (CellLayoutResolver.Resolve(inst, layoutBaseDir, technology) is not { State: CellLayoutState.Resolved, View: { } cell }) return null;
+        var copper = cell.Shapes.Where(s => s is not LabelShape and not ViaShape).Aggregate(Bbox.Empty, (b, s) => b.Union(LayoutGeometry.BboxOf(s)));
+        if (copper.IsEmpty) return null;
+        long half = (long)Math.Round(widthMeters * 1e6 * dbuPerMicron / 2), mid = (copper.MinY + copper.MaxY) / 2;
+        return [.. new[] { (copper.MinX, mid - half), (copper.MaxX, mid - half), (copper.MaxX, mid + half), (copper.MinX, mid + half) }
+            .Select(p => LayoutInstanceTransform.TransformPoint(p.Item1, p.Item2, inst, 0, 0)).Select(p => new Point64(p.X, p.Y))];
     }
 
     /// <summary>brief-pcd-2: each conductor a placed cell's own copper is on, with that copper's extent in the parent.</summary>

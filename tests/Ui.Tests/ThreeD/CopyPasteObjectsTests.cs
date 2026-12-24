@@ -116,6 +116,39 @@ public sealed class CopyPasteObjectsTests : IDisposable
         Assert.Contains(vm.Document.Variables, v => v.Name == "h_2");
     }
 
+    /// <summary>A line from the Line Calculator follows the pointer by its own origin, its ports with it.</summary>
+    [Fact]
+    public void ALinePlacedFromTheCalculator_GoesWhereTheClickIs_AndStaysAtTheOriginOnEsc()
+    {
+        foreach (bool click in new[] { true, false })
+        {
+            var vm = Open();
+            vm.Viewer.Resized(400, 300);
+            var calc = new LineCalc.LineCalcViewModel { ThreeDTarget = () => vm };
+            calc.Place3DCommand.Execute(null);
+            Assert.False(calc.IsError, calc.Status);
+            Settle(vm);
+            var tool = Assert.IsType<CircuitRF.Ui.ThreeD.Operations.MoveTool>(vm.Tool);
+            var (strip, port) = (vm.Document.Objects.Single(o => o.Name.StartsWith("strip")), vm.Document.Ports[0]);
+            Assert.Equal((default(C3dPoint3), 2), (strip.Placement.Origin, tool.Ports.Count));
+            var (portAt, name) = ((port.Offset, port.Rect.Min), strip.Name);
+            if (!click)
+            {
+                vm.DrawKey(Avalonia.Input.Key.Escape, Avalonia.Input.KeyModifiers.None);
+                Assert.Null(vm.Tool);
+                Assert.Equal(default, vm.Document.Objects.Single(o => o.Name == name).Placement.Origin);
+                continue;
+            }
+            vm.Viewer.Hover(150, 170);
+            vm.Viewer.Click(false);
+            Settle(vm);
+            var d = vm.Document.Objects.Single(o => o.Name == name).Placement.Origin;
+            Assert.NotEqual(default, d);
+            Assert.All(vm.Document.Objects.Where(o => o.Name is not ("a" or "b")), o => Assert.Equal(d, o.Placement.Origin));
+            Assert.Equal((portAt.Offset + d.X, new C3dPoint2(portAt.Min.U + d.Y, portAt.Min.V + d.Z)), (vm.Document.Ports[0].Offset, vm.Document.Ports[0].Rect.Min));
+        }
+    }
+
     // ── fixtures ─────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Two 20 µm Gold boxes a and b; <paramref name="records"/> adds a port and an EM face boundary on a's top.</summary>

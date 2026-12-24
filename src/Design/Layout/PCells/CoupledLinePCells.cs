@@ -24,6 +24,7 @@ public static class CoupledLinePCells
     public const string BcLinId = "BCLIN";
     public const string ScLinId = "SCLIN";
     public const string CpwgcLinId = "CPWGCLIN";
+    public const string CpwcLinId = "CPWCLIN";
     public const string GscLinId = "GSCLIN";
     public const string MbcLinId = "MBCLIN";
 

@@ -1,9 +1,14 @@
 // brief-artsch-5-traces-to-line-elements.md §4 — D13's line types and R-as5-2's coplanar reading: the user's
 // choice and gap factor decide CPWG against MLIN, the measured gaps are recorded whatever is chosen, a stripline
-// is an SLIN and a stripline with coplanar ground a TLIN at the solved Z and εeff.
+// is an SLIN, one with coplanar ground a GSLIN, and a line with copper beside it and no plane a CPW.
 
 using System.Linq;
+using CircuitRF.Core.Devices;
+using CircuitRF.Core.Elaboration;
+using CircuitRF.Core.Netlist;
+using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Recognition;
+using CircuitRF.Design.Schematic;
 using Xunit;
 using static CircuitRF.Ui.Tests.Recognition.LineBoards;
 using static CircuitRF.Ui.Tests.Recognition.RecognitionBoards;
@@ -45,17 +50,47 @@ public sealed class LineTypeChoiceTests
     }
 
     [Fact]
-    public void AStriplineWithCoplanarGroundIsTlinAtTheStationsMean()
+    public void AStriplineWithCoplanarGroundIsGslin_AndItsCircuitIsTheCrossSection()
     {
         var result = Recognize(InnerLine(sideGapUm: 300), FourLayerStripline());
 
         var line = Assert.Single(Lines(result));
-        Assert.Equal(LineElementType.TLIN, line.Type);
-        Assert.Equal("stripline with coplanar ground", line.Fallback);
-        var solved = result.Review!.AllTraces.Single().Stations.Where(s => s.Z0 is not null).ToList();
-        double len = solved.Sum(s => s.Length);
-        Assert.Equal(solved.Sum(s => s.Z0!.Value * s.Length) / len, line.Parameters["Z"], 1e-9);
-        Assert.Equal(solved.Sum(s => s.Eeff!.Value * s.Length) / len, line.Parameters["Eeff"], 1e-9);
-        Assert.Equal(1, result.Report.Count(RecognitionFindingClass.TlinFallbacks));
+        Assert.Equal(LineElementType.GSLIN, line.Type);
+        Assert.Equal(300, line.Micro("G"), 1.0);
+        Assert.Equal(0, result.Report.Count(RecognitionFindingClass.TlinFallbacks));
+        var rows = line.Parameters.Select(p => FormattableString.Invariant($"{p.Key}={p.Value:R}"))
+            .Concat(PlanarLineSubstrateInjection.Build(FourLayerStripline(), SymbolKind.Gslin, line.SignalLayer, null).Overrides.Select(o => $"{o.Name}={o.Expression}"));
+        var (lib, tb) = new CnlReader().Read("Port:P1 a 0 Num=1 Z=50 Ohm\nPort:P2 b 0 Num=2 Z=50 Ohm\nGSLIN:X a b " + string.Join(" ", rows) + " FieldSolve=yes\n");
+        using var nl = new Elaborator(lib).Elaborate(tb);
+        double z0 = nl.Components.Select(c => c.Model).OfType<IPlanarLineModel>().Single().LineParameters(1e9).Z0;
+        Assert.InRange(z0 / line.Z0!.Value, 0.98, 1.02);
+    }
+
+    private static Technology NoPlane()
+    {
+        var tech = TwoLayer();
+        tech.Stackup.Layers[3].IsGroundReference = false;
+        tech.Stackup.Bottom = BoundaryCondition.Open;
+        return tech;
+    }
+
+    [Fact]
+    public void ALineWithCopperBesideItAndNoPlaneIsCpw()
+    {
+        var board = Coplanar(300);
+        board.Shapes.RemoveAll(s => s.Layer == Bottom);
+        var line = Assert.Single(Lines(Recognize(board, NoPlane())));
+        Assert.Equal(LineElementType.CPW, line.Type);
+        Assert.Equal(300, line.Micro("G"), 1.0);
+    }
+
+    [Theory]
+    [InlineData(200.0, 1_200.0, LineElementType.TLIN)]   // beside it on one side only
+    [InlineData(200.0, 250.0, LineElementType.GSLIN)]
+    public void AStriplineWithUnequalGapsIsGslinOnlyWhereBothAreClose(double left, double right, LineElementType expected)
+    {
+        var line = Assert.Single(Lines(Recognize(InnerLine(left, right), FourLayerStripline())));
+        Assert.Equal(expected, line.Type);
+        if (expected == LineElementType.TLIN) Assert.Equal("stripline with coplanar ground on one side", line.Fallback);
     }
 }

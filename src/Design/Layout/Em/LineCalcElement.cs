@@ -20,7 +20,7 @@ public enum LineCalcPart
 {
     Microstrip, Curve, Taper, RadialStub, Gap, CoupledMicrostrip, BroadsideMicrostrip, CoupledArray,
     Coplanar, GroundedCoplanar, CoupledGroundedCoplanar, Stripline, OffsetStripline, CoupledStripline, BroadsideStripline, Coaxial,
-    GroundedStripline, CoupledGroundedStripline,
+    GroundedStripline, CoupledGroundedStripline, CoupledCoplanar,
 }
 
 /// <summary>What a number is, which decides the units it can be shown in.</summary>
@@ -150,6 +150,7 @@ public static class LineCalcElements
         new SingleLineElement(LineCalcPart.Coplanar, "Coplanar, no ground below (CPW)", TransmissionLineKind.Coplanar),
         new SingleLineElement(LineCalcPart.GroundedCoplanar, "Grounded coplanar (CPWG)", TransmissionLineKind.GroundedCoplanar),
         new CoupledPlanarElement(LineCalcPart.CoupledGroundedCoplanar, "Coupled coplanar (CPWGCLIN)"),
+        new CoupledPlanarElement(LineCalcPart.CoupledCoplanar, "Coupled coplanar, no ground below (CPWCLIN)"),
         new SingleLineElement(LineCalcPart.Stripline, "Stripline (SLIN)", TransmissionLineKind.Stripline),
         new SingleLineElement(LineCalcPart.OffsetStripline, "Stripline, off centre (SLIN)", TransmissionLineKind.Stripline, offset: true),
         new CoupledPlanarElement(LineCalcPart.CoupledStripline, "Coupled stripline (SCLIN)"),
@@ -171,7 +172,7 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
 
     public override IReadOnlyList<LineCalcBox> Physical { get; } = kind switch
     {
-        TransmissionLineKind.Coaxial => [Length("W", "Inner diameter", 3e-3), Length("D", "Outer diameter", 10e-3), Length("L", "L, length", 17e-3)],
+        TransmissionLineKind.Coaxial => [Length("W", "Inner diameter", 3e-3), Length("D", "Outer diameter", 10e-3), Length("Offset", "Pin offset", 0), Length("L", "L, length", 17e-3)],
         TransmissionLineKind.Coplanar or TransmissionLineKind.GroundedCoplanar =>
             [Length("W", "W, width", 3e-3), Length("G", "G, gap", 0.4e-3), Length("L", "L, length", 17e-3)],
         TransmissionLineKind.GroundedStripline => [Length("W", "W, width", 0.12e-3), Length("G", "G, gap", 0.15e-3), Length("L", "L, length", 17e-3)],
@@ -205,13 +206,18 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
             new("Loss over the length", r.LossDbPerM * l, LineCalcQuantity.Decibel),
         ], r.Warnings);
 
-    public override bool HasField => !_coax;
-    public override LineDetailUse Details => _planes ? LineDetailUse.OtherAbove
+    public override bool HasField => true;
+    public override LineDetailUse Details => _coax ? LineDetailUse.Round : _planes ? LineDetailUse.OtherAbove
         : LineDetailUse.Cover | LineDetailUse.LowerLayer | (kind == TransmissionLineKind.Coplanar ? 0 : LineDetailUse.Cutout);
 
     protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d)
     {
         double w = v.Positive("W");
+        if (_coax)
+        {
+            TransmissionLineCalc.Analyze(Spec(v), v.Positive("F"));   // refuses a pin that does not fit
+            return LineCrossSection.Coaxial(new(0, 0, v.Er(), v.NotNegative("TanD"), v.Positive("Sigma"), v.Positive("F")), d, w, v.Positive("D"), v.NotNegative("Offset"));
+        }
         double? g = _coplanar ? v.Positive("G") : null;
         if (!_planes)
             return LineCrossSection.Planar(Board(v, v.Positive("H")), d, w, null, g, kind != TransmissionLineKind.Coplanar, null, ("H", ""));
@@ -242,7 +248,7 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
 
     private TransmissionLineSpec Spec(LineCalcValues v) => new(kind, v.Or("W", 0), v.Or("G", 0), v.Or("D", 0),
         offset ? v.Positive("Ha") + v.Positive("Hb") + v.NotNegative("T") : v.Or("H", 0), v.Or("T", 0), v["Er"], v["TanD"], v["Sigma"],
-        offset ? v.Positive("Hb") : null);
+        offset ? v.Positive("Hb") : null, v.Or("Offset", 0));
 }
 
 /// <summary>MCURVE: the line's Z0 from its width, and its phase over the effective arc (<see cref="MicrostripCurve"/>).</summary>

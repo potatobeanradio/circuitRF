@@ -169,6 +169,7 @@ filling the board outline when one is drawn.</li>
 <li>It is redrawn by every Update Layout and by <strong>Design ▸ Draw Ground Pour</strong>, from where the lines are
 then, so rearranging the board and running either again puts the plane under the new arrangement.
 Reshape it and it is yours; copper you draw on a ground layer stops that layer being poured.</li>
+<li>A line with a <a href="components.html#cutout"><code>Cutout</code></a> and <strong>Field solver</strong> ticked gets that opening in the plane, and the next plane is poured under it.</li>
 <li>Every via that passes <strong>through</strong> the plane gets a clearance hole 250 µm beyond its pad. That is a
 default, because a technology states no antipad; edit the pour to change it.</li>
 <li>A via that <strong>ends</strong> on the plane is joined to it, and the message counts them. A layout has no nets to

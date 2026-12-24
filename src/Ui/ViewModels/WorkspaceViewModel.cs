@@ -11097,8 +11097,18 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private void NewLineCalc() => Views.LineCalc.LineCalcWindow.ShowStandalone(
         ResolveOwner(null),
         (ResolveActiveDocumentForCommands() as LayoutDocument)?.ActiveViewModel?.Technology ?? ResolveTechFor(techRef: null, clayPath: null).Tech,
-        PreferredUnits.Length, PreferredUnits.Frequency, () => _lastActiveSchematicDoc?.ActiveViewModel,
-        () => (_factory.DocumentDock?.ActiveDockable as ThreeD.C3dEditorDocument)?.ViewModel);
+        PreferredUnits.Length, PreferredUnits.Frequency, () => _lastActiveSchematicDoc?.ActiveViewModel, ActiveThreeD);
+
+    private ThreeD.C3dEditorViewModel? ActiveThreeD() => (_factory.DocumentDock?.ActiveDockable as ThreeD.C3dEditorDocument)?.ViewModel;
+
+    /// <summary>A schematic's Open in Line Calculator: the calculator on that part, which it writes back to.</summary>
+    public void OpenInLineCalculator(SchematicDocument doc, SchematicViewModel schematic, EditableComponent comp)
+    {
+        // A closed tab is in no dock; a floated one is in its window's
+        var (instance, refusal) = LineCalc.LineCalcInstance.Of(schematic, comp, () => doc.Owner is IDock { VisibleDockables: { } tabs } && tabs.Contains(doc));
+        if (instance is null) schematic.MessageSink?.Warning(refusal!);
+        else Views.LineCalc.LineCalcWindow.ShowForInstance(ResolveOwner(null), instance, ActiveThreeD);
+    }
 
     /// <summary>
     /// Tools ▸ Signal Designer: the Designer on no MOD_Source, to design a signal — or read an I/Q file — preview it and

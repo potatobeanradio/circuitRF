@@ -2,6 +2,8 @@ using System.Numerics;
 using CircuitRF.Core.Devices.Coupled;
 using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Elaboration;
+using NumFlat;
+using RfCore;
 
 namespace CircuitRF.Core.Devices;
 
@@ -21,11 +23,19 @@ namespace CircuitRF.Core.Devices;
 /// then 0 too.</param>
 /// <param name="CutoutH">The dielectric under that plane; 0 for air alone.</param>
 /// <param name="CutoutPlane">A plane under that dielectric.</param>
+/// <param name="Stack">A second strip over the first, on another layer; null for none. The metal of <paramref name="T"/> is then
+/// the upper strip, <paramref name="H"/> is under the lower and <paramref name="Above"/> over the upper.</param>
 public sealed record LineFieldGeometry(
     double W, double? S, double? G, double H, double? Above, bool Plane,
     double T, double EpsR, double TanD, double SigmaSPerM, double RoughnessMeters,
     double MaskH, double MaskEr, double MaskTanD, double CoverH, double CoverEr, double CoverTanD, double Etch,
-    double Cutout = 0, double CutoutH = 0, double CutoutEr = 1, double CutoutTanD = 0, bool CutoutPlane = false);
+    double Cutout = 0, double CutoutH = 0, double CutoutEr = 1, double CutoutTanD = 0, bool CutoutPlane = false,
+    LineFieldStack? Stack = null);
+
+/// <param name="Offset">From the lower strip's centre to the upper's.</param>
+/// <param name="Hs">Between the two strips' facing surfaces.</param>
+/// <param name="LowerT">The lower strip's thickness.</param>
+public sealed record LineFieldStack(double Offset, double Hs, double LowerT);
 
 /// <summary>One mode of a solved line at one frequency.</summary>
 /// <param name="Z0">√(L/C), Ω: real and nearly flat over frequency, where <paramref name="Zc"/> turns complex as R
@@ -36,10 +46,22 @@ public sealed record LineFieldGeometry(
 /// <param name="Eeff">The effective permittivity.</param>
 public readonly record struct LineFieldMode(double Z0, Complex Zc, Complex Gamma, double ConductorNpPerM, double Eeff);
 
+/// <summary>The modes of strips that differ: mode m is a line of <c>Zc[m]</c> and <c>Gamma[m]</c>, and carries the currents of
+/// <see cref="Ti"/>'s column m (<see cref="MulticonductorLine.Block"/>). At 0 Hz lossless, with every gamma zero.</summary>
+public sealed record LineFieldModes(Mat<double> Ti, IReadOnlyList<double> CurrentScale, Complex[] Zc, Complex[] Gamma);
+
 /// <summary>A solved cross-section, asked for any frequency. One strip has the same mode twice.</summary>
 public interface ILineFields
 {
     (LineFieldMode Even, LineFieldMode Odd) At(double freqHz);
+
+    /// <summary>A pair's own two modes, whose strips need not be alike: what an even and odd pair cannot say of one strip over
+    /// another.</summary>
+    LineFieldModes ModesAt(double freqHz);
+
+    /// <summary>The heat a strip gives its grounds through the board, per metre and kelvin and per W/(m·K) of the board: a pair's
+    /// with both strips as warm, and with one as cold as the other is warm. One strip has the same number twice.</summary>
+    (double Even, double Odd) HeatShape { get; }
 }
 
 /// <summary>Where a <c>FieldSolve</c> line gets its fields. The solver is above this assembly, so <c>src/Design</c> supplies it.</summary>
@@ -66,9 +88,9 @@ public static class LineFields
 
     private static readonly HashSet<string> Parts = new(StringComparer.OrdinalIgnoreCase)
         { "MLIN", "MCLIN", "CPWG", "SLIN", UngroundedCoplanarLineModel.TypeName, SideCoupledLineModel.StriplineTypeName, SideCoupledLineModel.CoplanarTypeName,
-          GroundedStriplineModel.TypeName, SideCoupledLineModel.GroundedStriplineTypeName };
+          GroundedStriplineModel.TypeName, SideCoupledLineModel.GroundedStriplineTypeName, SideCoupledLineModel.OpenCoplanarTypeName, "BCLIN", "MBCLIN" };
 
-    /// <summary>The parts that can be solved: those with one cross-section of one strip or a pair side by side.</summary>
+    /// <summary>The parts that can be solved: those with one cross-section of one strip or a pair.</summary>
     public static bool Applies(string componentType) => Parts.Contains(componentType);
 
     public static Func<LineFieldGeometry, ILineFields>? Source { get; set; }
@@ -102,9 +124,11 @@ public sealed class FieldSolvedLineModel : ComponentModel, IPlanarLineModel, IDc
     public FieldSolvedLineModel(string lineKind, LineFieldGeometry geometry, double lMeters, string instancePath, TraceLine? trace = null)
     {
         FieldSolvedLines.Check(lineKind, geometry);
-        (LineKind, _g, _l, Trace) = (lineKind, geometry, lMeters, trace);
+        (LineKind, _g, _l) = (lineKind, geometry, lMeters);
         _reporter = new MicrostripValidityReporter(instancePath);
         _fields = new(() => LineFields.Solve(geometry));
+        // The closed forms of a trace's heat are those of an unbroken plane
+        Trace = geometry.Cutout > 0 && trace is not null ? trace with { Fields = _fields } : trace;
     }
 
     public TraceLine? Trace { get; }
@@ -142,7 +166,7 @@ public sealed class FieldSolvedLineModel : ComponentModel, IPlanarLineModel, IDc
     }
 }
 
-/// <summary>MCLIN, SCLIN, CPWGCLIN or GSCLIN with <c>FieldSolve=yes</c>, on <see cref="FieldSolvedLineModel"/>'s terms: the pair's even and
+/// <summary>MCLIN, SCLIN, CPWGCLIN, CPWCLIN or GSCLIN with <c>FieldSolve=yes</c>, on <see cref="FieldSolvedLineModel"/>'s terms: the pair's even and
 /// odd modes, in CLIN's pin order.</summary>
 public sealed class FieldSolvedPairModel : ComponentModel, IReportsWarnings, IDcShortedTerminals, ICoupledPair, ICoupledTraceHeated
 {
@@ -163,9 +187,10 @@ public sealed class FieldSolvedPairModel : ComponentModel, IReportsWarnings, IDc
     public FieldSolvedPairModel(string type, LineFieldGeometry geometry, double lMeters, string instancePath, CoupledTrace? coupled = null)
     {
         FieldSolvedLines.Check(type, geometry);
-        (_type, _g, _l, Coupled) = (type, geometry, lMeters, coupled);
+        (_type, _g, _l) = (type, geometry, lMeters);
         _reporter = new MicrostripValidityReporter(instancePath);
         _fields = new(() => LineFields.Solve(geometry));
+        Coupled = geometry.Cutout > 0 && coupled is not null ? coupled with { Strips = [.. coupled.Strips.Select(s => s with { Fields = _fields })] } : coupled;
     }
 
     public CoupledTrace? Coupled { get; }
@@ -205,6 +230,51 @@ public sealed class FieldSolvedPairModel : ComponentModel, IReportsWarnings, IDc
     }
 }
 
+/// <summary>BCLIN or MBCLIN with <c>FieldSolve=yes</c>: one strip over the other, stamped by the modes the two have together. Their
+/// strips differ, so this is not <see cref="FieldSolvedPairModel"/>'s even and odd pair. Pins as CLIN's, the upper strip first.</summary>
+public sealed class FieldSolvedStackedPairModel : ComponentModel, IReportsWarnings, IDcShortedTerminals
+{
+    /// <summary>Lossless at DC: each strip a short end to end (1-2, 3-4).</summary>
+    public IReadOnlyList<(int A, int B)> DcShortedTerminals { get; } = [(0, 1), (2, 3)];
+
+    public override int PortCount => 4;
+    public override ModelKind Kind => ModelKind.Linear;
+
+    private readonly string _type;
+    private readonly LineFieldGeometry _g;
+    private readonly double _l;
+    private readonly Lazy<ILineFields> _fields;
+    private readonly MicrostripValidityReporter _reporter;
+
+    public IReadOnlyList<(string Key, string Message)> DrainWarnings() => _reporter.Drain();
+
+    public FieldSolvedStackedPairModel(string type, LineFieldGeometry geometry, double lMeters, string instancePath)
+    {
+        ArgumentNullException.ThrowIfNull(geometry.Stack);
+        FieldSolvedLines.Check(type, geometry);
+        (_type, _g, _l) = (type, geometry, lMeters);
+        _reporter = new MicrostripValidityReporter(instancePath);
+        _fields = new(() => LineFields.Solve(geometry));
+    }
+
+    public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
+    {
+        double f = Math.Max(omega / (2.0 * Math.PI), 0);
+        if (f > 0) FieldSolvedLines.ReportRange(_type, _g, f, _reporter);
+        var m = _fields.Value.ModesAt(f);
+        var (self, cross) = CLineModel.GeneralBlocks(m.Ti, m.CurrentScale, m.Zc, [.. m.Gamma.Select(g => g * _l)]);
+        int[] near = [c.Nodes[0], c.Nodes[2]], far = [c.Nodes[1], c.Nodes[3]];
+        for (int a = 0; a < 2; a++)
+            for (int b = 0; b < 2; b++)
+            {
+                mna.AddBlockAdmittance(near[a], near[b], self[a, b]);
+                mna.AddBlockAdmittance(far[a], far[b], self[a, b]);
+                mna.AddBlockAdmittance(near[a], far[b], cross[a, b]);
+                mna.AddBlockAdmittance(far[a], near[b], cross[a, b]);
+            }
+    }
+}
+
 internal static class FieldSolvedLines
 {
     /// <summary>Refuses a cross-section no line can have, naming the dimension.</summary>
@@ -224,6 +294,6 @@ internal static class FieldSolvedLines
     /// <summary>Between two planes in one dielectric the wave is TEM at any frequency; on an open board it is not.</summary>
     public static void ReportRange(string part, LineFieldGeometry g, double freqHz, MicrostripValidityReporter reporter)
     {
-        if (g.Above is null) BroadsideCoupledPair.ReportQuasiStatic(part, g.H + g.CutoutH, g.EpsR, freqHz, reporter);
+        if (g.Above is null) BroadsideCoupledPair.ReportQuasiStatic(part, g.H + g.CutoutH + (g.Stack is { } s ? s.LowerT + s.Hs : 0), g.EpsR, freqHz, reporter);
     }
 }

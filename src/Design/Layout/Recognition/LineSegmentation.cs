@@ -48,7 +48,10 @@ internal sealed class LineDraft
     public readonly Dictionary<string, double> Below = [], Above = [];
 
     public bool Fresh => WidthLen <= 0;
-    public bool IsLine => Type is LineElementType.MLIN or LineElementType.CPWG or LineElementType.SLIN or LineElementType.TLIN;
+    /// <summary>A line with ground beside it, so one with a gap.</summary>
+    public bool IsCoplanar => Type is LineElementType.CPWG or LineElementType.GSLIN or LineElementType.CPW;
+
+    public bool IsLine => Type is LineElementType.MLIN or LineElementType.CPWG or LineElementType.SLIN or LineElementType.TLIN or LineElementType.GSLIN or LineElementType.CPW;
 
     public void AddWidth(double w, double len)
     {
@@ -141,7 +144,7 @@ internal static class LineSegmentation
     /// <summary>A width ramp at least this many of its NARROW end's widths long is an MTAPER (R-as5-4).</summary>
     public const double TaperMinWidths = 2;
 
-    private const int Unsolved = 4;
+    private const int Unsolved = -1;
 
     private sealed class Atom
     {
@@ -317,6 +320,8 @@ internal static class LineSegmentation
                 LineKind.Mlin => LineElementType.MLIN,
                 LineKind.Cpwg => LineElementType.CPWG,
                 LineKind.Slin => LineElementType.SLIN,
+                LineKind.Gslin => LineElementType.GSLIN,
+                LineKind.Cpw => LineElementType.CPW,
                 _ => LineElementType.TLIN,
             };
             drafts.Add(line);

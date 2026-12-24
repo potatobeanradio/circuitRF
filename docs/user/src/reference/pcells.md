@@ -166,6 +166,7 @@ the pour is what railRF, LVS, the 3D model and a fabrication export read.
 - It is redrawn by every Update Layout and by **Design ▸ Draw Ground Pour**, from where the lines are
   then, so rearranging the board and running either again puts the plane under the new arrangement.
   Reshape it and it is yours; copper you draw on a ground layer stops that layer being poured.
+- A line with a [`Cutout`](components.html#cutout) and **Field solver** ticked gets that opening in the plane, and the next plane is poured under it.
 - Every via that passes **through** the plane gets a clearance hole 250 µm beyond its pad. That is a
   default, because a technology states no antipad; edit the pour to change it.
 - A via that **ends** on the plane is joined to it, and the message counts them. A layout has no nets to

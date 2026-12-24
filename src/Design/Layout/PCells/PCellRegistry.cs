@@ -62,6 +62,8 @@ public static class PCellRegistry
             { "GSLIN",  (p, t, l) => CpwgPCell.Generate(p, t, SubstrateResolver.OnStripline(t, l)) },
             { CoupledLinePCells.ScLinId,   CoupledLinePCells.GenerateSclin },
             { CoupledLinePCells.CpwgcLinId, CoupledLinePCells.GenerateCpwgclin },
+            // CPWCLIN's metal is CPWGCLIN's; what differs is under it
+            { CoupledLinePCells.CpwcLinId, CoupledLinePCells.GenerateCpwgclin },
             { CoupledLinePCells.GscLinId,  CoupledLinePCells.GenerateGsclin },
             { ViaPCell.GeneratorId,       ViaPCell.Generate       },
             { ViaPCell.GroundGeneratorId, ViaPCell.GenerateGround },

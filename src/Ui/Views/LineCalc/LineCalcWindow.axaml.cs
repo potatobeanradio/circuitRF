@@ -8,6 +8,7 @@ using CircuitRF.Ui.Capture;
 using CircuitRF.Ui.DataDisplay;
 using CircuitRF.Ui.Diagnostics;
 using CircuitRF.Ui.LineCalc;
+using CircuitRF.Ui.Theming;
 using CircuitRF.Ui.ViewModels;
 using CircuitRF.Ui.Views.Match;
 
@@ -23,12 +24,12 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
         InitializeComponent();
         DataContextChanged += (_, _) => { ApplyTheme(); WirePlot(); };
         ActualThemeVariantChanged += (_, _) => ApplyTheme();
-        Closed += (_, _) => Shown?.Cancel();
+        Closed += (_, _) => { Shown?.Cancel(); Shown?.Leave(); };
     }
 
     private LineCalcViewModel? Shown => DataContext as LineCalcViewModel;
 
-    public string WindowMenuHeader => LineCalcViewModel.ToolName;
+    public string WindowMenuHeader => Shown?.Title ?? LineCalcViewModel.ToolName;
 
     /// <param name="technology">The board and the length unit to open on, or null.</param>
     /// <param name="length">The unit lengths open in without one; null for the window's own.</param>
@@ -43,6 +44,31 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
             DataContext = new LineCalcViewModel(technology, length, frequency) { SchematicTarget = schematic, ThreeDTarget = threeD },
             WindowStartupLocation = WindowStartupLocation.Manual,
         };
+        if (owner is not null)
+            window.Position = MatchWindowPlacement.Cascade(owner.Position, owner.RenderScaling, owner.Screens?.ScreenFromWindow(owner)?.WorkingArea);
+        window.Show();
+        return window;
+    }
+
+    private static readonly Dictionary<EditableComponent, LineCalcWindow> OnInstances = [];
+
+    /// <summary>Opens on a placed part, or raises the window already on it.</summary>
+    /// <param name="threeD">Where Place in 3D puts the line.</param>
+    public static LineCalcWindow ShowForInstance(Window? owner, LineCalcInstance instance, Func<CircuitRF.Ui.ThreeD.C3dEditorViewModel?>? threeD = null)
+    {
+        if (OnInstances.TryGetValue(instance.Part, out var open))
+        {
+            open.Activate();
+            return open;
+        }
+        var window = new LineCalcWindow
+        {
+            DataContext = new LineCalcViewModel(SchematicTechnology.Of(instance.Schematic.EditModel), PreferredUnits.Length, PreferredUnits.Frequency, instance)
+                { SchematicTarget = () => instance.Schematic, ThreeDTarget = threeD },
+            WindowStartupLocation = WindowStartupLocation.Manual,
+        };
+        OnInstances[instance.Part] = window;
+        window.Closed += (_, _) => OnInstances.Remove(instance.Part);
         if (owner is not null)
             window.Position = MatchWindowPlacement.Cascade(owner.Position, owner.RenderScaling, owner.Screens?.ScreenFromWindow(owner)?.WorkingArea);
         window.Show();

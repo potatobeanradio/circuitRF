@@ -1521,6 +1521,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
 
                 var row = new ParameterRowViewModel(param, _schematicVm, comp.Symbol, comp);
                 if (comp.Symbol == SymbolKind.Package && param.Name[0] is 'L' or 'C') row.ExpressionPlaceholder = "estimated";
+                row.OfferCoaxMaterials();
                 if (row.IsFilePathParam) row.PickFileAsync = IsArrayRecordRow(row) ? PickArrayRecordAsync : PickModelFileAsync;
                 if (comp.Symbol == SymbolKind.WBond)
                 {

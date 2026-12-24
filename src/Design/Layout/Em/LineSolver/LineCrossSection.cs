@@ -64,9 +64,47 @@ public sealed record CrossSectionDimension(string Name, DimensionSide Side, doub
 /// <summary>The substrate a cross-section stands on, base SI; εr and tan δ are those at <paramref name="FreqHz"/>.</summary>
 public sealed record LineSubstrate(double H, double T, double Er, double TanD, double Sigma, double FreqHz);
 
+/// <summary>A round shell: its inside radius, and its outside one.</summary>
+public sealed record CrossSectionBore(double Radius, double Outside);
+
 /// <summary>A cross-section to solve, and the dimensions to draw on it.</summary>
-public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList<CrossSectionDimension> Dimensions)
+/// <param name="Bore">The shell of a coaxial line, centred on (0, 0): nothing outside it is part of the line.</param>
+public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList<CrossSectionDimension> Dimensions, CrossSectionBore? Bore = null)
 {
+    private const int Sides = 32;
+
+    /// <summary>A round pin in a round shell, <paramref name="offset"/> off its centre. Both are 32-sided and have their circles' areas.</summary>
+    public static LineCrossSection Coaxial(LineSubstrate s, LineBoardDetails d, double inner, double outer, double offset)
+    {
+        double step = 2 * Math.PI / Sides, area = Math.Sqrt(step / Math.Sin(step)), shell = outer / 10;
+        double a = inner / 2 * area, b = outer / 2 * area;
+        var rough = d.Roughness > 0 ? new RoughnessSpec(d.RoughnessModel, d.Roughness) : RoughnessSpec.Smooth;
+        FaceRoughness faces = new(rough, rough, rough);
+        static EmPoint At(double r, double angle, double x = 0) => new(x + r * Math.Cos(angle), r * Math.Sin(angle));
+
+        // Two halves: a conductor's outline has no hole. A slit keeps them apart, since a face two conductors share is singular
+        const double Slit = 2e-3;
+        List<EmPoint> Half(double from)
+        {
+            double Angle(int i) => from + Slit + (Math.PI - 2 * Slit) * i / (Sides / 2);
+            var around = Enumerable.Range(0, Sides / 2 + 1).ToList();
+            return [.. around.Select(i => At(b + shell, Angle(i))), .. around.AsEnumerable().Reverse().Select(i => At(b, Angle(i)))];
+        }
+
+        var fill = new DispersiveDielectric(Math.Max(s.Er, 1), Math.Max(s.TanD, 0), DielectricDispersionKind.WidebandDebye, s.FreqHz);
+        var problem = new CrossSectionProblem(
+            [new("sig", [.. Enumerable.Range(0, Sides).Select(i => At(a, i * step, offset))], s.Sigma, faces)],
+            [new("shell0", Half(0), s.Sigma, faces), new("shell1", Half(Math.PI), s.Sigma, faces)],
+            [new DielectricSlab(-10 * outer, 10 * outer, fill)], [], null, null, 1e-2);
+        List<CrossSectionDimension> dims =
+        [
+            new("Di", DimensionSide.Right, -inner / 2, inner / 2, offset),
+            new("Do", DimensionSide.Below, -outer / 2, outer / 2, 0),
+        ];
+        if (offset > 0) dims.Add(new("Offset", DimensionSide.Above, 0, offset, 0));
+        return new(problem, dims, new(outer / 2, outer / 2 + shell));
+    }
+
     private const double ThinnestMetal = 0.2e-6;
 
     /// <summary>One strip or a pair side by side.</summary>
@@ -123,12 +161,14 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
     /// <summary>One strip over another. <paramref name="offset"/> is between their centres.</summary>
     /// <param name="above">The dielectric between the upper strip and a plane over it; null for an open board, the upper strip
     /// on its surface.</param>
-    public static LineCrossSection Stacked(LineSubstrate s, LineBoardDetails d, double w, double offset, double below, double between, double? above)
+    /// <param name="lowerT">The lower strip's thickness; null for the upper's.</param>
+    public static LineCrossSection Stacked(LineSubstrate s, LineBoardDetails d, double w, double offset, double below, double between, double? above, double? lowerT = null)
     {
         var b = new Build(s, d);
-        double low = below, high = low + b.T + between, top = high + b.T;
-        b.Strip(-offset / 2, low, w);
+        double t = Math.Max(lowerT ?? s.T, ThinnestMetal), low = below, high = low + t + between, top = high + b.T;
+        // Upper first: pins 1 and 2 of BCLIN and MBCLIN
         b.Strip(offset / 2, high, w);
+        b.Strip(-offset / 2, low, w, t);
         double? roof = above is { } over ? top + over : null;
         b.Slab(0, roof ?? high, s.Er, s.TanD);
         if (roof is null) b.Cover(high);
@@ -136,7 +176,7 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         b.Dim("W", DimensionSide.Below, -offset / 2 - w / 2, -offset / 2 + w / 2, low);
         if (offset != 0) b.Dim("O", DimensionSide.Above, -offset / 2, offset / 2, top);
         b.Dim("Hb", DimensionSide.Left, 0, low);
-        b.Dim("Hs", DimensionSide.Left, low + b.T, high);
+        b.Dim("Hs", DimensionSide.Left, low + t, high);
         b.MetalDims(Math.Abs(offset) / 2 + w / 2, high);
         if (roof is { } plane) b.Dim("Ha", DimensionSide.Right, top, plane);
         return b.Done(ground: true, roof);
@@ -159,11 +199,12 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
             new(Math.Max(er, 1), Math.Max(tanD, 0), DielectricDispersionKind.WidebandDebye, s.FreqHz);
 
         /// <summary>Metal <paramref name="w"/> wide at its foot.</summary>
-        public void Strip(double x, double y, double w)
+        public void Strip(double x, double y, double w, double? thickness = null)
         {
+            double t = thickness ?? T;
             double head = Math.Max(w - Math.Max(d.Etch, 0), 0.1 * w) / 2;
             _strips.Add(new(_strips.Count == 0 ? "sig" : "sig2",
-                [new(x - w / 2, y), new(x + w / 2, y), new(x + head, y + T), new(x - head, y + T)], s.Sigma, Faces));
+                [new(x - w / 2, y), new(x + w / 2, y), new(x + head, y + t), new(x - head, y + t)], s.Sigma, Faces));
         }
 
         public void Ground(double x0, double x1, double y) =>

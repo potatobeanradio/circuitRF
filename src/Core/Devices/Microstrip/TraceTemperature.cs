@@ -19,6 +19,11 @@ namespace CircuitRF.Core.Devices.Microstrip;
 // the line's impedance comes from. That is the heat spreading under the trace. Heat along the trace, and into the air, are
 // not counted: both only cool it, so the answer errs hot.
 //
+// OVER AN OPENING in the plane the closed forms do not hold, and the line is one solved as a field: its resistance, its
+// dielectric loss and its waves are the solve's, and so is the conductance, from the same cross-section with a board of
+// near-unbounded permittivity. The opening's edges, and a plane under it, are then what is held at the baseplate's temperature.
+// The solved resistance has the grounds' share in it, which errs hot too.
+//
 // σ(T) follows copper's table (WireMaterials.Copper), scaled to the line's own 20 °C conductivity, and the temperature is
 // solved with it: T = T_base + q'(T)/G'_th, from below, so the answer is the lowest steady state. Past the table's top there
 // is none (runaway) and the temperature is NaN.
@@ -36,8 +41,9 @@ public readonly record struct TraceSection(double WidthM, double LengthM);
 /// <param name="ThicknessM">Strip thickness, m.</param>
 /// <param name="SigmaSPerM">The strip's conductivity at 20 °C, S/m.</param>
 /// <param name="RoughnessM">RMS surface roughness, m (0 = smooth).</param>
+/// <param name="Fields">The line's solved fields, where the plane under it is cut; null where the closed forms hold.</param>
 public sealed record TraceLine(double HeightM, double ThicknessM, double EpsR, double SigmaSPerM, double TanD, double RoughnessM,
-                               IReadOnlyList<TraceSection> Sections, TraceThermal Thermal)
+                               IReadOnlyList<TraceSection> Sections, TraceThermal Thermal, Lazy<ILineFields>? Fields = null)
 {
     public double LengthM => Sections.Sum(s => s.LengthM);
 }
@@ -201,7 +207,12 @@ public static class TraceTemperature
             double betaMax = 0;
             for (int f = 0; f < nf; f++)
             {
-                (zc[f], gamma[f]) = MicrostripLineModel.Propagation(drive.FrequenciesHz[f], sec.WidthM, line.HeightM, line.ThicknessM,
+                if (line.Fields is { } fields)
+                {
+                    var m = fields.Value.At(drive.FrequenciesHz[f]).Odd;
+                    (zc[f], gamma[f]) = (m.Z0, m.Gamma);
+                }
+                else (zc[f], gamma[f]) = MicrostripLineModel.Propagation(drive.FrequenciesHz[f], sec.WidthM, line.HeightM, line.ThicknessM,
                     line.EpsR, line.SigmaSPerM, line.TanD, line.RoughnessM, Quiet);
                 betaMax = Math.Max(betaMax, gamma[f].Imaginary);
             }
@@ -246,7 +257,15 @@ public static class TraceTemperature
         var first = trace.Strips[0];
         var places = trace.Strips.Select(s => new Place(s, s.Sections[0].WidthM, drive.FrequenciesHz)).ToArray();
         var r = new double[n, n];
-        for (int i = 0; i < n; i++)
+        if (first.Fields is { } solved)
+        {
+            // Both strips warm, and one warm with the other cold by as much: their mean is a strip's own, half their difference its neighbour's
+            var (even, odd) = solved.Value.HeatShape;
+            double k = first.Thermal.KWPerMK, own = (1 / even + 1 / odd) / (2 * k), other = (1 / even - 1 / odd) / (2 * k);
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++) r[i, j] = i == j ? own : other;
+        }
+        else for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++)
             {
                 double self = 1 / places[i].Gth;
@@ -391,12 +410,27 @@ public static class TraceTemperature
         private readonly double _w, _gth, _recession;
         private readonly IReadOnlyList<double> _freqs;
         private readonly double[] _gd;
+        private readonly double[]? _solvedR;   // the solved resistance at 20 °C, Ω/m
 
         public Place(TraceLine line, double wM, IReadOnlyList<double> freqsHz)
         {
             _line = line;
             _w = wM;
             _freqs = freqsHz;
+            if (line.Fields is { } fields)
+            {
+                var (even, odd) = fields.Value.HeatShape;
+                _gth = line.Thermal.KWPerMK * 2 / (1 / even + 1 / odd);
+                (_gd, _solvedR) = (new double[freqsHz.Count], new double[freqsHz.Count]);
+                for (int f = 0; f < freqsHz.Count; f++)
+                {
+                    if (!(freqsHz[f] > 0)) continue;
+                    var (e, o) = fields.Value.At(freqsHz[f]);   // one strip has one mode twice
+                    _gd[f] = (e.Gamma.Real - e.ConductorNpPerM) / e.Z0 + (o.Gamma.Real - o.ConductorNpPerM) / o.Z0;
+                    _solvedR[f] = e.ConductorNpPerM * e.Z0 + o.ConductorNpPerM * o.Z0;
+                }
+                return;
+            }
             _gth = ThermalConductancePerM(wM, line.HeightM, line.ThicknessM, line.Thermal.KWPerMK);
             _recession = StripRecessionFactor(wM, line.HeightM, line.ThicknessM);
             _gd = [.. freqsHz.Select(f => f > 0 ? DielectricConductancePerM(f, wM, line.HeightM, line.ThicknessM, line.EpsR, line.TanD) : 0)];
@@ -411,7 +445,9 @@ public static class TraceTemperature
             for (int f = 0; f < _freqs.Count; f++)
             {
                 if (_freqs[f] <= 0) { q += peakA[f] * peakA[f] * DcResistancePerM(_w, _line.ThicknessM, sigma); continue; }
-                q += 0.5 * peakA[f] * peakA[f] * AcResistancePerM(_freqs[f], _w, _line.ThicknessM, sigma, _line.RoughnessM, _recession);
+                q += 0.5 * peakA[f] * peakA[f] * (_solvedR is { } solved
+                    ? Math.Max(solved[f] * Math.Sqrt(_line.SigmaSPerM / sigma), DcResistancePerM(_w, _line.ThicknessM, sigma))
+                    : AcResistancePerM(_freqs[f], _w, _line.ThicknessM, sigma, _line.RoughnessM, _recession));
                 q += DielectricShare * 0.5 * peakV[f] * peakV[f] * _gd[f];
             }
             return q;

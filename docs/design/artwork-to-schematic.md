@@ -352,14 +352,14 @@ choice applies without touching the review:
 | References | Reading |
 |---|---|
 | below only | MLIN; CPWG under **Auto** when both gaps ≤ `CoplanarGapFactor`·H (default 3, the review's own), under **Gcpw** when both gaps are measured at all; never under **Microstrip** |
-| both sides | SLIN; TLIN ("stripline with coplanar ground") when a side gap is within the factor |
+| both sides | SLIN; GSLIN when both side gaps are within the factor, TLIN when one is |
 | above only | TLIN ("… (reference above)") |
-| none | TLIN ("coplanar waveguide (no ground plane)") |
+| none | CPW when there is a gap on both sides; else TLIN ("coplanar waveguide (no ground plane)") |
 
-An MLIN, CPWG or SLIN the stackup cannot bind — `SubstrateResolver.ResolveElectrical` with the trace's conductor and its
+A line the stackup cannot bind — `SubstrateResolver.ResolveElectrical` with the trace's conductor and its
 **measured** reference, or `ResolveStripline` — is a TLIN naming the resolver's reason. A cut with no Z0 is *unsolved*.
 A run of one reading shorter than max(2·W, 0.5 mm) takes its neighbours' (both, where they agree; else the longer). A
-CPWG whose mean gaps differ by more than 1.5× is a TLIN. Every MLIN and CPWG records the measured gaps, length-weighted,
+CPWG, CPW or GSLIN whose mean gaps differ by more than 1.5× is a TLIN. Every MLIN and CPWG records the measured gaps, length-weighted,
 whatever was chosen (D12, D19).
 
 ### 6.3 Segmentation (R-as5-3 … R-as5-5)

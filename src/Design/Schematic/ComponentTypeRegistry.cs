@@ -901,6 +901,10 @@ public static class ComponentTypeRegistry
             Category: ComponentCategory.TransmissionLine,
             SearchTerms: ["CPWGCLIN", "coupled coplanar", "grounded coplanar", "CPWG", "coupled lines", "coupler",
                           "differential pair", "even mode", "odd mode"]),
+        [SymbolKind.Cpwclin]       = new("CPWCLIN", "CPC",
+            Category: ComponentCategory.TransmissionLine,
+            SearchTerms: ["CPWCLIN", "coupled coplanar", "coplanar", "CPW", "no ground", "ungrounded", "coupled lines", "coupler",
+                          "differential pair", "even mode", "odd mode"]),
         [SymbolKind.MBend]         = new("MBEND", "MB",
             Category: ComponentCategory.Microstrip,
             SearchTerms: ["MBEND", "microstrip bend", "bend", "corner", "miter"],
@@ -1258,7 +1262,7 @@ public static class ComponentTypeRegistry
         SymbolKind.Tline or SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw or SymbolKind.Coax or SymbolKind.Gslin =>
             "The two terminals are interchangeable: the line is uniform, so neither end is the input.",
 
-        SymbolKind.CLine or SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Gsclin =>
+        SymbolKind.CLine or SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gsclin =>
             "Terminals 1 and 2 are the two ends of one line, 3 and 4 the two ends of the other; 3 sits "
           + "beside 1 and 4 beside 2. Driving 1 of a matched pair, 2 is the through port, 3 the "
           + "coupled port and 4 the isolated port.",
@@ -1639,6 +1643,7 @@ public static class ComponentTypeRegistry
         SymbolKind.Gslin         => GroundedStriplineModel.TypeName,
         SymbolKind.Gsclin        => SideCoupledLineModel.GroundedStriplineTypeName,
         SymbolKind.Cpwgclin      => SideCoupledLineModel.CoplanarTypeName,
+        SymbolKind.Cpwclin       => SideCoupledLineModel.OpenCoplanarTypeName,
         SymbolKind.MBend         => "MBEND",
         SymbolKind.MCurve        => "MCURVE",
         SymbolKind.MMiter        => "MMITER",
@@ -1727,6 +1732,7 @@ public static class ComponentTypeRegistry
     public static bool IsFilePathParameter(SymbolKind kind, string parameterName)
         => (kind is SymbolKind.VerilogA or SymbolKind.WBond && parameterName.Equals("File", StringComparison.Ordinal))
         || (kind is SymbolKind.PhasedArray && parameterName.Equals("Record", StringComparison.Ordinal))
+        || (kind is SymbolKind.Coax && parameterName.Equals(CoaxMaterials.Library, StringComparison.Ordinal))
         || (kind is SymbolKind.VPwl or SymbolKind.IPwl && parameterName.Equals("File", StringComparison.Ordinal))
         || (kind is SymbolKind.PropagationChannel && parameterName is "File" or "Terrain" or "Codebook");
 
@@ -1865,7 +1871,7 @@ public static class ComponentTypeRegistry
         or SymbolKind.Mtaper or SymbolKind.Mklopf or SymbolKind.MMiter or SymbolKind.MGap or SymbolKind.Cpwg or SymbolKind.Slin
         or SymbolKind.MRadial
         or SymbolKind.CLine or SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.MCLineN
-        or SymbolKind.Cpw or SymbolKind.Coax or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Gslin or SymbolKind.Gsclin
+        or SymbolKind.Cpw or SymbolKind.Coax or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gslin or SymbolKind.Gsclin
         or SymbolKind.Via or SymbolKind.ViaGnd or SymbolKind.WBond or SymbolKind.Match
         or SymbolKind.MimCap or SymbolKind.Spiral or SymbolKind.OctSpiral or SymbolKind.Tfr or SymbolKind.Airbridge
         or SymbolKind.TestPad or SymbolKind.GsgPad or SymbolKind.BondPad or SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc
@@ -2161,6 +2167,10 @@ public static class ComponentTypeRegistry
         (SymbolKind.Coax, "Er") => "The dielectric's relative permittivity.",
         (SymbolKind.Coax, "TanD") => "The dielectric's loss tangent.",
         (SymbolKind.Coax, "Sigma") => "Conductivity of both conductors, S/m.",
+        (SymbolKind.Coax, CoaxMaterials.Dielectric) => "A material by name, in place of Er and TanD.",
+        (SymbolKind.Coax, CoaxMaterials.Conductor) => "A metal by name, in place of Sigma: its conductivity at 20 °C.",
+        (SymbolKind.Coax, CoaxMaterials.Library) => "The .cmat the names are in. Empty: the technology's materials.",
+        (SymbolKind.Coax, "Offset") => "How far the inner conductor is off centre.",
         (SymbolKind.Mwpd, "K") => "Split ratio: P3/P2 = K², so port 3 takes K² times the power port 2 does. 1 is the equal split; "
                                 + "any other value gives the unequal split's arms, a quarter-wave transformer at each output and "
                                 + "Z0·(K + 1/K) across R2-R3. Equal split only with N above 1.",
@@ -2605,13 +2615,13 @@ public static class ComponentTypeRegistry
           + "incremental-inductance conductor loss with roughness; filling-factor dielectric loss. Both side grounds are at one "
           + "potential: bridge them near bends and junctions.",
         SymbolKind.Coax =>
-            "Exact TEM: Z0 = 60·ln(Do/Di)/√εr. Skin-effect loss in both conductors, tanD dielectric loss. Above the TE11 cutoff the "
+            "Exact TEM: Z0 = 60·ln(Do/Di)/√εr, and the exact form for an off-centre pin. Skin-effect loss in both conductors, tanD dielectric loss. Above the TE11 cutoff the "
           + "run says so.",
         SymbolKind.Gslin =>
             "Conformal map of a strip between two planes and wide coplanar grounds, one dielectric; SLIN once the grounds are far. "
           + "Z0 within 3 % of a field solve for T/G <= 0.2 and H2/H1 <= 2. TEM: eeff = er. Wheeler incremental-inductance "
           + "conductor loss with roughness; tanD dielectric loss. Tie the side grounds to the planes with vias.",
-        SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Gsclin =>
+        SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gsclin =>
             "Quasi-static: even and odd modes from circuitRF's 2D field solver, once per geometry. Impedances within 2 % "
           + "for strips several skin depths thick; each mode has its own velocity. Conductor loss from the solved charge.",
         SymbolKind.MimCap =>
@@ -2761,13 +2771,15 @@ public static class ComponentTypeRegistry
                                       + "published model covers S/H from 0.1 to 10.",
             (SymbolKind.MCLine, "L") => "Length of the coupled section. Coupling peaks where it is a quarter "
                                       + "wavelength, between the even and odd modes' own.",
-            (SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Gsclin, "W") => "Width of each strip. Both strips are the same width.",
-            (SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Gsclin, "S") => "Edge-to-edge gap between the strips. Smaller is tighter coupling.",
-            (SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Gsclin, "L") => "Length of the coupled section.",
-            (SymbolKind.Cpwgclin or SymbolKind.Gsclin, "G") => "Gap from each strip's outer edge to the coplanar ground beside it.",
+            (SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gsclin, "W") => "Width of each strip. Both strips are the same width.",
+            (SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gsclin, "S") => "Edge-to-edge gap between the strips. Smaller is tighter coupling.",
+            (SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gsclin, "L") => "Length of the coupled section.",
+            (SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gsclin, "G") => "Gap from each strip's outer edge to the coplanar ground beside it.",
             (SymbolKind.Sclin, "SignalLayer") => "The conductor the strips are on. Empty: the topmost conductor with a plane on both sides.",
             (SymbolKind.Gsclin, "SignalLayer") => "The conductor the strips and their grounds are on. Empty: the topmost conductor with a plane on both sides.",
             (SymbolKind.Cpwgclin, "SignalLayer") => "The conductor the strips and their grounds are on. Empty: the technology's top conductor.",
+            (SymbolKind.Cpwclin, "SignalLayer") => "The conductor the strips and their grounds are on. Empty: the technology's top conductor. The board is "
+                                                  + "every dielectric below it.",
             (SymbolKind.Cpwgclin, "GroundReference") => "The plane under the pair. Empty: the nearest ground-designated conductor below.",
             (SymbolKind.MCLineN, "N") => "Strips, two or more. The pins follow it: the near ends 1 to N, then the far "
                                       + "ends N + 1 to 2N.",
@@ -4981,7 +4993,11 @@ public static class ComponentTypeRegistry
                         new("L",  "10",   "mm", true, UnitDimension.Length),
                         new("Er", "2.1", "", true, UnitDimension.None),
                         new("TanD", "0.0003", "", false, UnitDimension.None),
-                        new("Sigma", "5.8e7", "", false, UnitDimension.None)];
+                        new("Sigma", "5.8e7", "", false, UnitDimension.None),
+                        new("Offset", "0", "mm", false, UnitDimension.Length),
+                        new(CoaxMaterials.Dielectric, "", "", false, UnitDimension.None),
+                        new(CoaxMaterials.Conductor, "", "", false, UnitDimension.None),
+                        new(CoaxMaterials.Library, "", "", false, UnitDimension.None)];
 
             // SCLIN and CPWGCLIN: SLIN's and CPWG's rows with MCLIN's gap S.
             case SymbolKind.Sclin:
@@ -4994,6 +5010,12 @@ public static class ComponentTypeRegistry
                         new("S", "0.5",  "mm", true, UnitDimension.Length),
                         new("G", "0.3",  "mm", true, UnitDimension.Length),
                         new("L", "10",   "mm", true, UnitDimension.Length),
+                        SignalGroundLayerParams[0]];
+            case SymbolKind.Cpwclin:
+                return [new("W", "1.4", "mm", true, UnitDimension.Length),
+                        new("S", "0.5", "mm", true, UnitDimension.Length),
+                        new("G", "0.3", "mm", true, UnitDimension.Length),
+                        new("L", "10",  "mm", true, UnitDimension.Length),
                         SignalGroundLayerParams[0]];
             case SymbolKind.Cpwgclin:
                 return [new("W", "1.4", "mm", true, UnitDimension.Length),
@@ -5537,6 +5559,8 @@ public static class ComponentTypeRegistry
             case "GSCLIN":   kind = SymbolKind.Gsclin;       return true;
             case "CPWGCLIN":
             case "CPCL":     kind = SymbolKind.Cpwgclin;     return true;
+            case "CPWCLIN":
+            case "CPC":      kind = SymbolKind.Cpwclin;      return true;
             case "VIA":      kind = SymbolKind.Via;          return true;
             case "VIAGND":   kind = SymbolKind.ViaGnd;       return true;
             case "TESTPAD":  kind = SymbolKind.TestPad;      return true;

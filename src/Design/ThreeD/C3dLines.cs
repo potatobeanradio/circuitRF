@@ -8,7 +8,8 @@
 //
 // THE PORTS are lumped sheets. A line with copper beside it has the copper wrapped round its ends, and each port lies in the board's
 // surface across that end gap: a port to one side's copper alone would drive the two sides unequally. Any other line's stands on
-// its end face, between the strip and the plane. An opening in the plane is as long as the line, so the plane is there for the port.
+// its end face, between the strip and the plane. The upper of two stacked strips has the lower one between it and the plane, so there
+// a wall stands on the plane past each end and every strip's port lies across the gap to it. An opening in the plane is as long as the line, so the plane is there for the port.
 
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em.LineSolver;
@@ -22,13 +23,13 @@ public static class C3dLines
     /// <summary>A line of <paramref name="section"/>, <paramref name="lengthM"/> long, from x = 0 along +x, its lowest plane's top at
     /// z = 0, in a group called <paramref name="name"/>.</summary>
     /// <param name="target">The technology it is placed on: a material of the same values there is used by its name.</param>
-    /// <returns>The copy, and what the user has left to draw; null when nothing.</returns>
-    public static (C3dFragment.Payload Copy, string? Note) Planar(LineCrossSection section, double lengthM, string name, Technology? target)
+    public static C3dFragment.Payload Planar(LineCrossSection section, double lengthM, string name, Technology? target)
     {
         var p = section.Problem;
         var b = new Build(name, target);
         var strips = p.SignalConductors;
-        double foot = Low(strips[0].Outline), head = High(strips[0].Outline), t = head - foot;
+        var lowest = strips.MinBy(s => Low(s.Outline))!.Outline;
+        double foot = Low(lowest), head = High(lowest), t = head - foot;
         double outer = strips.Max(s => s.Outline.Max(pt => pt.X));
         var beside = p.GroundConductors.Where(g => Low(g.Outline) == foot).ToList();
         var opened = p.GroundConductors.Except(beside).ToList();
@@ -39,6 +40,9 @@ public static class C3dLines
         double height = Math.Max(foot - (opened.Count > 0 ? High(opened[0].Outline) : floor), ceiling - head);
         double half = Math.Max(outer, opening) + gap + 5 * Math.Max(height, gap);
         double end = beside.Count > 0 || opened.Count > 0 ? gap + Math.Max(3 * Math.Max(gap, t), height) : 0;
+        bool stacked = p.TopGround is null && strips.Any(s => Low(s.Outline) > foot);
+        double toWall = stacked ? strips.Min(s => Low(s.Outline)) - floor : 0, endWall = stacked ? Math.Max(t, half / 50) : 0;
+        if (stacked) end = toWall + endWall;
         var (x0, x1) = (-end, lengthM + end);
         string metal = b.Conductor(strips[0].SigmaSm);
 
@@ -77,14 +81,18 @@ public static class C3dLines
         for (int i = 0; i < strips.Count; i++)
             b.Prism(strips.Count == 1 ? "strip" : $"strip{i + 1}", metal, 0, lengthM, strips[i].Outline.Select(pt => (pt.X, pt.Y)));
 
-        // The upper of two stacked strips on an open board has the lower one between it and the plane
-        if (p.TopGround is null && strips.Any(s => Low(s.Outline) > foot))
-            return (b.Copy(), "Its ports are yours to draw: the lower strip is between the upper one and the plane.");
+        if (stacked)
+        {
+            double top = strips.Max(s => High(s.Outline)) + height;
+            b.Box("endwall1", metal, x0, x0 + endWall, -half, half, 0, top);
+            b.Box("endwall2", metal, x1 - endWall, x1, -half, half, 0, top);
+        }
         foreach (var strip in strips)
         {
             var o = strip.Outline;   // foot left, foot right, head right, head left
             foreach (double x in new[] { 0, lengthM })
-                if (beside.Count > 0) b.Port(C3dPlane.XY, foot, x == 0 ? -gap : x, o[0].X, gap, o[1].X - o[0].X);
+                if (stacked) b.Port(C3dPlane.XY, Low(o), x == 0 ? -toWall : x, o[0].X, toWall, o[1].X - o[0].X);
+                else if (beside.Count > 0) b.Port(C3dPlane.XY, foot, x == 0 ? -gap : x, o[0].X, gap, o[1].X - o[0].X);
                 else if (Low(o) > foot) b.Port(C3dPlane.YZ, x, o[3].X, High(o), o[2].X - o[3].X, ceiling - High(o));
                 else
                 {
@@ -92,14 +100,15 @@ public static class C3dLines
                     b.Port(C3dPlane.YZ, x, o[0].X, plane, o[1].X - o[0].X, foot - plane);
                 }
         }
-        return (b.Copy(), null);
+        return b.Copy();
     }
 
     /// <summary>A cable along +x from the origin, its shell a tube, with a coaxial port at each end.</summary>
-    public static C3dFragment.Payload Coaxial(double inner, double outer, double lengthM, double er, double tanD, double sigma, string name, Technology? target)
+    public static C3dFragment.Payload Coaxial(double inner, double outer, double lengthM, double er, double tanD, double sigma, string name, Technology? target, double offset = 0,
+        TechMaterial? dielectric = null, TechMaterial? conductor = null)
     {
         var b = new Build(name, target);
-        string metal = b.Conductor(sigma);
+        string metal = conductor is null ? b.Conductor(sigma) : b.Named(conductor);
         C3dCylinder Rod(string called, string? material, double diameter) => new()
         {
             Name = called, Material = material, Axis = C3dAxis.X, Length = b.D(lengthM), Radius = b.D(diameter / 2),
@@ -109,9 +118,12 @@ public static class C3dLines
             Name = "shell", Op = C3dBooleanOp.Subtract,
             Blank = Rod("", metal, outer + Math.Max(inner, outer / 10)), Tools = [Rod("bore", null, outer)],
         });
-        if (er > 1) b.Add(Rod("dielectric", b.Dielectric(new DispersiveDielectric(er, tanD)), outer));
-        b.Add(Rod("pin", metal, inner));
-        foreach (double x in new[] { 0, lengthM })
+        if (er > 1) b.Add(Rod("dielectric", dielectric is null ? b.Dielectric(new DispersiveDielectric(er, tanD)) : b.Named(dielectric), outer));
+        var pin = Rod("pin", metal, inner);
+        pin.Base = new(0, b.D(offset), 0);
+        b.Add(pin);
+        // A coaxial port is a ring on both conductors, so the pin must be centred
+        foreach (double x in offset == 0 ? new[] { 0, lengthM } : [])
             b.Port(C3dPlane.YZ, x, new C3dPortAnnulus { Inner = b.D(inner / 2), Outer = b.D(outer / 2) });
         return b.Copy();
     }
@@ -181,6 +193,10 @@ public static class C3dLines
 
         public string Conductor(double sigma) => Material(
             FormattableString.Invariant($"Conductor {sigma / 1e6:G4}"), new TechMaterial { Sigma20 = sigma }, at => Same(at.Sigma20, sigma));
+
+        /// <summary>A material by its own name, for the paste to offer when the target has none of it.</summary>
+        public string Named(TechMaterial m) => Material(m.Name, MaterialLibraryPersistence.Deserialize(MaterialLibraryPersistence.Serialize([m]))[0], at => at.Name.Equals(m.Name, StringComparison.OrdinalIgnoreCase) &&
+            (at.Epsr ?? 0) == (m.Epsr ?? 0) && (at.TanD ?? 0) == (m.TanD ?? 0) && (at.Sigma20 ?? 0) == (m.Sigma20 ?? 0));
 
         private static bool Same(double? a, double b) => a is { } v && Math.Abs(v - b) <= 1e-6 * Math.Abs(b);
 

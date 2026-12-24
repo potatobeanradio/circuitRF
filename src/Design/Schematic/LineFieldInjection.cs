@@ -32,6 +32,12 @@ public static class LineFieldInjection
     public static bool IsOn(SymbolKind kind, string? text) =>
         text is not null && Applies(kind) && BooleanParameter.TrueSpellings.Contains(text.Trim().Trim('"').Trim(), StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The rows that name the line's two layers.</summary>
+    public static (string Signal, string Ground) LayerRows(SymbolKind kind) => BroadsideSubstrateInjection.IsBroadsideKind(kind)
+        ? (BroadsideSubstrateInjection.LayerAParam, BroadsideSubstrateInjection.LayerBParam) : ("SignalLayer", "GroundReference");
+
+    /// <param name="signalLayer">What the instance says in the first of <see cref="LayerRows"/>, and
+    /// <paramref name="groundReference"/> in the second.</param>
     /// <param name="stated">Whether the instance, or the substrate already injected, has a parameter. A line that states any
     /// coat has stated all of it.</param>
     public static IReadOnlyList<ParameterAssignment> Build(Technology? technology, SymbolKind kind, string? signalLayer,
@@ -40,7 +46,10 @@ public static class LineFieldInjection
         string? signal = kind switch
         {
             _ when PlanarLineSubstrateInjection.IsStripline(kind) => SubstrateResolver.ResolveStripline(technology, signalLayer).Stripline?.SignalConductorName,
-            SymbolKind.Cpw => SubstrateResolver.ResolveOpenCoplanar(technology, signalLayer).Substrate?.SignalConductorName,
+            // Its own layer rows, so signalLayer is LayerA here and groundReference LayerB
+            _ when BroadsideSubstrateInjection.IsBroadsideKind(kind) =>
+                SubstrateResolver.ResolveBroadsidePair(technology, signalLayer, groundReference, kind == SymbolKind.BCLine).Pair?.A.Name,
+            SymbolKind.Cpw or SymbolKind.Cpwclin => SubstrateResolver.ResolveOpenCoplanar(technology, signalLayer).Substrate?.SignalConductorName,
             _ => SubstrateResolver.ResolveElectrical(technology, new PCellLayerSelection(signalLayer, groundReference)).Substrate?.SignalConductorName,
         };
         if (technology is null || signal is null) return [];
@@ -68,7 +77,7 @@ public static class LineFieldInjection
 
     /// <summary>What is on the far side of the plane under a line: the dielectric as far as the next plane, or all that is left
     /// of the board when there is none.</summary>
-    public static (double HMeters, double Er, double TanD, bool Plane)? UnderPlane(Technology technology, string? signalLayer, string? groundReference)
+    public static (double HMeters, double Er, double TanD, bool Plane, StackupLayer? Next)? UnderPlane(Technology technology, string? signalLayer, string? groundReference)
     {
         if (SubstrateResolver.ResolveElectrical(technology, new PCellLayerSelection(signalLayer, groundReference)).Substrate is not { } s) return null;
         var layers = technology.Stackup.Layers;
@@ -79,13 +88,13 @@ public static class LineFieldInjection
         for (int i = plane + way; i >= 0 && i < layers.Count; i += way)
         {
             var l = layers[i];
-            if (l.Kind == StackupKind.Conductor && l.IsGroundReference) return Of(true);
+            if (l.Kind == StackupKind.Conductor && l.IsGroundReference) return Of(true, l);
             if (l.Kind != StackupKind.Dielectric) continue;
             h += l.ThicknessDbu; er += l.Epsr * l.ThicknessDbu; tanD += l.TanD * l.ThicknessDbu;
         }
         return Of((way > 0 ? technology.Stackup.Bottom : technology.Stackup.Top) != BoundaryCondition.Open);
 
-        (double, double, double, bool) Of(bool isPlane) =>
-            h > 0 ? (h * 1e-6 / LayoutUnits.DefaultDbuPerMicron, er / h, tanD / h, isPlane) : (0, 1, 0, isPlane);
+        (double, double, double, bool, StackupLayer?) Of(bool isPlane, StackupLayer? next = null) =>
+            h > 0 ? (h * 1e-6 / LayoutUnits.DefaultDbuPerMicron, er / h, tanD / h, isPlane, next) : (0, 1, 0, isPlane, next);
     }
 }

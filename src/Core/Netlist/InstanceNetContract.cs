@@ -58,6 +58,8 @@ public static class InstanceNetContract
         TLineModel or MicrostripLineModel or CoplanarLineModel or StriplineModel or MicrostripBendModel
             or MicrostripCurveModel or MicrostripMiterBendModel or MicrostripGapModel or MicrostripTaperModel
             or MicrostripKlopfModel                                                           => 2,
+        // CPW, GSLIN and COAX, and any line solved as a field
+        UniformLineModel or FieldSolvedLineModel                                              => 2,
         MicrostripTeeModel                                                                    => 3,
         // A radial stub, one sector or a butterfly: its shunt node alone, over the implicit reference.
         MicrostripRadialStubModel                                                             => 1,
@@ -83,7 +85,8 @@ public static class InstanceNetContract
         MicrostripCrossModel                                                                  => 4,
         // The coupled pairs: four signal terminals over the implicit reference, in CLIN's port order.
         CLineModel or MicrostripCoupledLineModel
-            or StriplineBroadsideCoupledModel or MicrostripBroadsideCoupledModel              => 4,
+            or StriplineBroadsideCoupledModel or MicrostripBroadsideCoupledModel
+            or SideCoupledLineModel or FieldSolvedPairModel or FieldSolvedStackedPairModel    => 4,
         // N coupled strips: each strip's two ends, near ends first, over the implicit reference.
         MicrostripMultiLineModel lines                                                        => lines.PortCount,
 
@@ -361,6 +364,16 @@ public static class InstanceNetContract
             case "CPW":
             case "GSLIN":
                 p["W"] = new Expressions.Value(1e-4);
+                p["G"] = new Expressions.Value(1e-4);
+                break;
+
+            // Nor do the pairs side by side; a G is ignored by the one without grounds beside it.
+            case "SCLIN":
+            case "GSCLIN":
+            case "CPWGCLIN":
+            case "CPWCLIN":
+                p["W"] = new Expressions.Value(1e-4);
+                p["S"] = new Expressions.Value(1e-4);
                 p["G"] = new Expressions.Value(1e-4);
                 break;
 

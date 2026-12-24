@@ -68,7 +68,7 @@ native circuitRF components:</p>
 <li>every two-terminal part as an <strong>R</strong>, <strong>L</strong>, <strong>C</strong>, or an S-parameter file where the workspace has one for its
 part number;</li>
 <li>every trace as <strong>MLIN</strong> (with <strong>MBEND</strong>, <strong>MTEE</strong>, <strong>MCROSS</strong> and <strong>MTAPER</strong> where the copper has them),
-<strong>CPWG</strong>, <strong>SLIN</strong>, or <strong>TLIN</strong> where no circuit model fits — each bound to the layout's own technology;</li>
+<strong>CPWG</strong>, <strong>CPW</strong>, <strong>SLIN</strong>, <strong>GSLIN</strong>, or <strong>TLIN</strong> where no circuit model fits — each bound to the layout's own technology;</li>
 <li>the vias that matter as <strong>VIA</strong> and <strong>VIAGND</strong>, and ground stitching dropped;</li>
 <li>a port wherever a line leaves the circuit, and an S-parameter analysis ready to run.</li>
 </ul>
@@ -646,8 +646,12 @@ the dialog and from the command line alike. They are kept with your own settings
 <td><code>CPWG</code> — see <a href="#coplanar">the coplanar choice</a></td>
 </tr>
 <tr>
+<td>A trace with ground close on both sides and no plane under it</td>
+<td><code>CPW</code></td>
+</tr>
+<tr>
 <td>A trace between two planes</td>
-<td><code>SLIN</code>, its heights from the stackup</td>
+<td><code>SLIN</code>, its heights from the stackup; <code>GSLIN</code> with ground close on both sides</td>
 </tr>
 <tr>
 <td>Any other cross-section</td>
@@ -658,7 +662,7 @@ the dialog and from the command line alike. They are kept with your own settings
 <td><code>MTEE</code> or <code>MCROSS</code> with the lines' widths — the nearest model, since there is no coplanar tee; the report says so</td>
 </tr>
 <tr>
-<td>A corner on a <code>CPWG</code>, <code>SLIN</code> or <code>TLIN</code>, or a junction on an <code>SLIN</code> or <code>TLIN</code></td>
+<td>A corner on any line but an <code>MLIN</code>, or a junction on an <code>SLIN</code>, <code>GSLIN</code>, <code>CPW</code> or <code>TLIN</code></td>
 <td>No discontinuity model: a corner is centre-line length, a junction a plain node</td>
 </tr>
 <tr>

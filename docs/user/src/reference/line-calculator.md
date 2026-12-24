@@ -16,6 +16,8 @@ keywords: line calculator, field solver, microstrip, stripline, coplanar, CPW, C
 <li><a href="#details">Board details</a></li>
 <li><a href="#studies">Over frequency, and tolerance</a></li>
 <li><a href="#out">Into a schematic or a file</a></li>
+<li><a href="#edit">Editing a line already placed</a></li>
+<li><a href="#files">Files and pictures</a></li>
 <li><a href="#parts">What it calculates</a></li>
 <li><a href="#limits">Limits</a></li>
 </ol>
@@ -62,6 +64,9 @@ opens in the unit chosen there. Changing a box here changes nothing in the techn
 **Length units** puts every length in one unit. Each box also keeps a unit of its own; when they differ, Length units
 reads *Mixed*. A unit changes how a number reads, never the line.
 
+A coaxial line has no board. **Dielectric** and **Conductor** beside its boxes offer the technology's materials by name, and a placed
+COAX keeps the name.
+
 ## Board details {#details}
 
 **Board details** holds what a real board has and the formulas leave out. Only the field solver reads it. It opens filled in when
@@ -101,21 +106,33 @@ spreads towards its neighbours. A pair is shown in its odd mode.
 | Frequencies | Any | From and To on the **Over frequency** tab. Include the harmonics a harmonic balance run needs. |
 
 A component placed from the field solver has **Field solver** ticked, with the etch and the opening from this window; its solder mask and roughness
-come from the schematic's technology. A curve, a taper, a stacked pair and the other parts without that box place with their formula.
+come from the schematic's technology. A curve, a taper and the other parts without that box place with their formula.
 A component's εr and tan δ hold at 1 GHz, and this window's at its Frequency box: on FR-4 at 2.4 GHz that is about 0.5 % of Z0. See
 [Solving a line with its solder mask, etch and cut-outs](components.html#field-solve).
 
-<a id="place-3d"></a>**Place in 3D** draws the line in the 3D view in front: metal, planes, dielectrics and solder mask as solids in one group at the origin, as
-long as **L**, with a lumped port at each end. Every element with a field solver has it, and COAX, which gets coaxial ports. Materials the technology already has
+<a id="place-3d"></a>**Place in 3D** draws the line in the 3D view in front: metal, planes, dielectrics and solder mask as solids in one group, as
+long as **L**, with a lumped port at each end. It follows the pointer until you click where it goes. Esc leaves it at the origin. Every element with a field solver has it, and COAX, which gets coaxial ports. Materials the technology already has
 are used; the Paste dialog offers to create the others.
 
 - The grounds are joined by a wall along each side, where a board has a row of vias. The two answers then describe one line.
 - A line with copper beside it gets that copper round its ends too, and each port lies across the end gap.
 - A strip much narrower than it is long needs a finer mesh than a setup starts with: allow a few adaptive passes, or place a shorter
   length. A coarse mesh reads the impedance low.
-- A pair stacked on an open board (MBCLIN) comes without ports: draw them where its feeds are.
+- A pair stacked on an open board (MBCLIN) gets a wall past each end, joined to the plane. Each strip's port lies flat between the strip's end and that wall.
 
 In a pair, one line runs from port 1 to port 2 and the other from port 3 to port 4.
+
+## Editing a line already placed {#edit}
+
+Right-click a line in a schematic and choose **Open in Line Calculator…**. The window opens on that line's dimensions and board, with
+its name in the title. Change what you like, then press **Update TL1**. Only what you changed is written, as one undo step.
+
+- **The board stays the schematic's.** You can try another εr or height here, but **Update** refuses while the board differs, and says which boxes.
+  **Reset** puts them back. A COAX states its own dielectric and metal, so those are written.
+- **A dimension set by a variable** keeps its variable. If you change it here, Update refuses and names the variable to change.
+- **Another element** works within its kind, as [Swap Line Type](components.html#swap-line-type) does: MLIN to CPWG, or MCLIN to SCLIN.
+
+## Files and pictures {#files}
 
 - **Export S-parameters…** writes a Touchstone file of the line at its length, field solver and board details included.
 - **Copy** and **Export…**, on a right-click of the drawing or the plot, make a picture of it, with or without the electric field.
@@ -129,9 +146,9 @@ In a pair, one line runs from port 1 to port 2 and the other from port 3 to port
 |---|---|---|
 | Microstrip (MLIN), stripline (SLIN), stripline off centre | Width and length | Yes |
 | Coplanar (CPW), grounded coplanar (CPWG), stripline with coplanar grounds (GSLIN) | Width or gap, and length | Yes |
-| Coupled lines (MCLIN, SCLIN, GSCLIN, CPWGCLIN, MBCLIN, BCLIN) | Width, gap or offset, and length | Yes |
+| Coupled lines (MCLIN, SCLIN, GSCLIN, CPWGCLIN, CPWCLIN, MBCLIN, BCLIN) | Width, gap or offset, and length | Yes |
 | Coupled array (MCLA, MCLINN) | One width and one gap for all the strips, and length | |
-| Coaxial (COAX) | Inner or outer diameter, and length | |
+| Coaxial (COAX), with its pin centred or not | Inner or outer diameter, and length | Yes |
 | Curved line (MCURVE) | Width, and the radius for the angle turned | |
 | Taper (MTAPER) | Both widths, and length | |
 | Radial stub (MRADIAL) | Outer radius for a reactance at the feed | |
@@ -143,6 +160,6 @@ The formula is the named component's own model.
 
 - An answer outside a model's range is refused, and the message says what the line can reach.
 - The field solver is quasi-static. The status line says when the board is thick enough against the wavelength for that to matter.
-- A pair stacked on an open board has two unlike strips. Its Ze and Zo are the average pair's, as MBCLIN's are.
+- A pair stacked on an open board has two unlike strips. Its Ze and Zo are the average pair's; its S-parameters keep the two apart.
 - The calculation is for a uniform line. For copper you have drawn, use the [Impedance panel](layout-editor.html#impedance-analysis) or an
   [EM setup](em-setup.html).

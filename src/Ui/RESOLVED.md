@@ -1,5 +1,13 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A placed line opened in the Line Calculator, and a 3D part on the pointer (2026-12-23)
+
+- `LineCalcViewModel.Instance.cs` holds the link to the part; what is read and written is `LineInstance`'s in `src/Design`. One window per
+  instance, and Update is one `SwapLineTypeCommand`, so Undo needs nothing of its own.
+- **Reset takes the space of nothing**: its place is kept whether or not a line is being edited, so no control moves.
+- **Place in 3D starts a Move after the scene has adopted the paste**, not at the paste: before that there is nothing to draw on the pointer. A paste
+  already carried by the pointer has no base point, so the Move tool's first step is skipped (`MoveTool.Places`).
+
 ## One Line Calculator, with the field solver in it (2026-12-23)
 
 Two windows answered the same question from different boxes: the Line Calculator by the components' formulas, and a Line Field Solver

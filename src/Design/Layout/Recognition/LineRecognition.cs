@@ -343,8 +343,8 @@ public static class LineRecognition
                 GroundReference = binder?.GroundOverride(reference),
                 Source = d.Source,
                 Anchor = [.. d.Anchor],
-                GapLeft = d.Type is LineElementType.MLIN or LineElementType.CPWG ? Metres(d.GapLeft, dbu) : null,
-                GapRight = d.Type is LineElementType.MLIN or LineElementType.CPWG ? Metres(d.GapRight, dbu) : null,
+                GapLeft = d.IsCoplanar || d.Type is LineElementType.MLIN ? Metres(d.GapLeft, dbu) : null,
+                GapRight = d.IsCoplanar || d.Type is LineElementType.MLIN ? Metres(d.GapRight, dbu) : null,
                 Width = d.IsLine ? d.W / dbu * 1e-6 : null,
                 Z0 = d.Z0,
                 Eeff = d.Eeff,
@@ -352,11 +352,11 @@ public static class LineRecognition
                 Unsolved = unsolved,
             });
         }
-        // A CPWG whose gaps differ by more than 1.5× is a TLIN (D13) — decided on the segment's mean gaps.
+        // A coplanar line whose gaps differ by more than 1.5× is a TLIN (D13) — decided on the segment's mean gaps.
         for (int i = 0; i < elements.Count; i++)
         {
             var e = elements[i];
-            if (e.Type != LineElementType.CPWG) continue;
+            if (!drafts[i].IsCoplanar) continue;
             if (e.GapLeft is { } gl && e.GapRight is { } gr && Math.Max(gl, gr) <= LineTypeChoice.MaxGapRatio * Math.Min(gl, gr)) continue;
             var d = drafts[i];
             d.Type = LineElementType.TLIN;
@@ -608,6 +608,8 @@ public static class LineRecognition
             case LineElementType.SLIN:
                 return new() { ["W"] = M(d.W), ["L"] = M(d.L) };
             case LineElementType.CPWG:
+            case LineElementType.GSLIN:
+            case LineElementType.CPW:
                 double g = d.GapLeft is { } gl && d.GapRight is { } gr ? 0.5 * (gl + gr) : d.GapLeft ?? d.GapRight ?? 0;
                 return new() { ["W"] = M(d.W), ["L"] = M(d.L), ["G"] = M(g) };
             case LineElementType.MBEND:
@@ -652,7 +654,7 @@ public static class LineRecognition
     private static List<(LineElement A, LineElement B, (long X, long Y) At)> CoupledPairs(
         List<LineElement> elements, double topHz, int dbu)
     {
-        var lines = elements.Where(e => e.Type is LineElementType.MLIN or LineElementType.CPWG or LineElementType.SLIN or LineElementType.TLIN
+        var lines = elements.Where(e => e.Type is LineElementType.MLIN or LineElementType.CPWG or LineElementType.SLIN or LineElementType.TLIN or LineElementType.GSLIN or LineElementType.CPW
                                         && e.Anchor.Count >= 2 && e.Parameters.ContainsKey("L")).ToList();
         double cosTol = Math.Cos(CoupledParallelDeg * Math.PI / 180);
         var pairs = new List<(LineElement, LineElement, (long, long))>();

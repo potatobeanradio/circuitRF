@@ -4,6 +4,8 @@ using CircuitRF.Core.Devices.Planar;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em.LineSolver;
+using CircuitRF.Engine.Mom;
+using CircuitRF.Engine.Mom.LineSolver;
 using CircuitRF.Ui.LineCalc;
 using Xunit;
 
@@ -330,8 +332,11 @@ public class TransmissionLineCalcTests
         var s = part.Parameters.Single(p => p.Name == "S");
         Assert.Equal(("12", "mil"), (s.Expression, s.Unit));
         var coax = new LineCalcViewModel { Element = LineCalcElements.Of(LineCalcPart.Coaxial) };
+        Assert.Equal(("2.1", "0.0003"), (coax["Er"].Text, coax["TanD"].Text));   // not the board's
         coax["D"].Text = "7";
-        Assert.Equal(["3", "7"], new[] { "Di", "Do" }.Select(n => coax.PartToPlace()!.Parameters.Single(p => p.Name == n).Expression));
+        coax["Er"].Text = "1.5";
+        coax["TanD"].Text = "0.0007";
+        Assert.Equal(["0.91", "7", "1.5", "0.0007"], new[] { "Di", "Do", "Er", "TanD" }.Select(n => coax.PartToPlace()!.Parameters.Single(p => p.Name == n).Expression));
         Assert.All(LineCalcElements.All, e => Assert.True(new LineCalcViewModel { Element = e }.CanPlace, e.Label));
 
         vm.StopFrequency.Text = "1";
@@ -341,5 +346,51 @@ public class TransmissionLineCalcTests
         string Of(string name) => block.Parameters.Single(p => p.Name == name).Expression;
         Assert.Equal(("Pair.s4p", "4", "DualRow"), (Of("File"), Of("NumPorts"), Of("PinConfig")));
         Assert.Equal(102, (await vm.Export(touchstone: false))!.TrimEnd().Split('\n').Length);
+    }
+
+    /// <summary>A coax has an exact answer with its pin anywhere, so the field is held to that: Z0 within 0.3 %, and the metal's loss.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.535)]   // half of the space round the pin
+    public void ACoaxsField_HasTheExactImpedance_AndBothSynthesesReturnIt(double offsetMm)
+    {
+        var e = LineCalcElements.Of(LineCalcPart.Coaxial);
+        var v = new LineCalcValues(new Dictionary<string, double>
+            { ["W"] = 0.91e-3, ["D"] = 3.05e-3, ["Offset"] = offsetMm * 1e-3, ["L"] = 0.1, ["F"] = 2.4e9, ["Er"] = 2.1, ["TanD"] = 0, ["Sigma"] = 5.8e7 });
+        var (exact, field) = (e.Analyze(v), e.AnalyzeField(v, LineBoardDetails.Bare));
+        double z = exact.Electrical["Z0"], c = 2 * offsetMm / 3.05, a = 0.91 / 3.05;
+        Assert.Equal(376.730313668 / (2 * Math.PI * Math.Sqrt(2.1)) * Math.Acosh((a * a + 1 - c * c) / (2 * a)), z, 1e-6);
+        Assert.InRange(RfCore.RfHelpers.VswrFromZ(field.Electrical["Z0"], z), 1, 1.003);
+        double Loss(LineCalcAnswer x) => x.Readings.Single(r => r.Label.StartsWith("Loss", StringComparison.Ordinal)).Value;
+        Assert.InRange(Loss(field) / Loss(exact), 0.98, 1.02);
+
+        foreach (string key in e.Adjustable)
+        {
+            var asked = new LineCalcValues(v.Keys.ToDictionary(k => k, k => v[k]).Concat(exact.Electrical).ToDictionary(p => p.Key, p => p.Value));
+            Assert.Equal(v[key], e.Synthesize(asked, key)[key], 1e-9);
+        }
+    }
+
+    [Fact]
+    public void ACrossSectionWhoseMetalTouches_IsRefused_AndSoIsAPinInTheShell()
+    {
+        var coax = LineCalcElements.Of(LineCalcPart.Coaxial);
+        LineCalcValues At(double offset) => new(new Dictionary<string, double>
+            { ["W"] = 0.91e-3, ["D"] = 3.05e-3, ["Offset"] = offset, ["L"] = 0.1, ["F"] = 1e9, ["Er"] = 2.1, ["TanD"] = 0, ["Sigma"] = 5.8e7 });
+        Assert.Contains("touches", Assert.Throws<TransmissionLineException>(() => coax.Analyze(At(1.2e-3))).Message);
+        Assert.Contains("touches", Assert.Throws<TransmissionLineException>(() => coax.AnalyzeField(At(1.2e-3), LineBoardDetails.Bare)).Message);
+
+        // Two halves of a shell on one face, 48 sides: singular
+        double area = Math.Sqrt(2 * Math.PI / 48 / Math.Sin(2 * Math.PI / 48)), bore = 1.525e-3 * area;
+        List<EmPoint> Arc(double r, double from, int n) =>
+            [.. Enumerable.Range(0, n + 1).Select(i => from + 2 * Math.PI * i / 48).Select(t => new EmPoint(r * Math.Cos(t), r * Math.Sin(t)))];
+        List<EmPoint> Half(double from) => [.. Arc(bore + 0.3e-3, from, 24), .. Arc(bore, from, 24).AsEnumerable().Reverse()];
+        var shared = coax.Section(At(0), LineBoardDetails.Bare).Problem with
+        {
+            SignalConductors = [new("pin", Arc(0.455e-3 * area, 0, 47), 5.8e7)],
+            GroundConductors = [new("a", Half(0), 5.8e7), new("b", Half(Math.PI), 5.8e7)],
+        };
+        var e = Assert.Throws<CircuitRF.Core.Devices.ParameterRefusalException>(() => CrossSectionBemSolver.Solve(shared, [1e9]));
+        Assert.Contains("two conductors touch", e.Message);
     }
 }

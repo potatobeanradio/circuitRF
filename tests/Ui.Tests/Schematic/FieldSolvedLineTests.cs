@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Numerics;
 using CircuitRF.Core.Design;
 using CircuitRF.Core.Devices;
+using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Devices.Planar;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Netlist;
@@ -36,10 +37,13 @@ public sealed class FieldSolvedLineTests : IDisposable
     [InlineData(LineCalcPart.GroundedCoplanar)]
     [InlineData(LineCalcPart.CoupledGroundedCoplanar)]
     [InlineData(LineCalcPart.Coplanar)]
+    [InlineData(LineCalcPart.CoupledCoplanar)]
     [InlineData(LineCalcPart.Stripline)]
     [InlineData(LineCalcPart.CoupledStripline)]
     [InlineData(LineCalcPart.GroundedStripline)]
     [InlineData(LineCalcPart.CoupledGroundedStripline)]
+    [InlineData(LineCalcPart.BroadsideMicrostrip)]
+    [InlineData(LineCalcPart.BroadsideStripline)]
     public void APlacedPart_HasTheCalculatorsSParameters(LineCalcPart which)
     {
         var e = LineCalcElements.Of(which);
@@ -59,6 +63,7 @@ public sealed class FieldSolvedLineTests : IDisposable
             .SelectMany(b => (b.Key, which) switch
             {
                 ("H", LineCalcPart.Stripline) => [("H1", (b.V - vm["T"].Value!.Value) / 2), ("H2", (b.V - vm["T"].Value!.Value) / 2)],
+                (_, LineCalcPart.BroadsideMicrostrip or LineCalcPart.BroadsideStripline) => [(b.Key, b.V)],
                 ("Ha", _) => [("H1", b.V)],
                 ("Hb", _) => [("H2", b.V)],
                 _ => new[] { (b.Key, b.V) },
@@ -130,6 +135,69 @@ public sealed class FieldSolvedLineTests : IDisposable
         var drawn = NetExtractor.Extract(model).TestBench.Instances.ToDictionary(i => i.InstanceName, i => i.Overrides.Select(o => o.Name).ToList());
         Assert.DoesNotContain(drawn["M1"], n => LineFields.CoatParameters.Contains(n) || n == LineFields.Parameter);
         Assert.Superset(new HashSet<string> { "FieldSolve", "MaskH", "MaskEr", "MaskTanD" }, drawn["M2"].ToHashSet());
+    }
+
+    /// <summary>A strip on a board over whole metal has an exact heat path, and the solved one is it; over an opening the trace runs hotter, and a pair
+    /// more than one strip of it.</summary>
+    [Fact]
+    public void ALineOverACutout_ReportsItsTemperature()
+    {
+        const double h = 0.5e-3, t = 35e-6, k = 0.6;
+        foreach (double w in new[] { 0.3e-3, 1e-3 })
+        {
+            var g = new LineFieldGeometry(w, null, null, h, null, true, t, 4.4, 0.02, 5.8e7, 0, 0, 1, 0, 0, 1, 0, 0);
+            double m = Math.Tanh(Math.PI * w / (4 * h));
+            Assert.InRange(LineFields.Source!(g).HeatShape.Even * EllipticRatio.Of(Math.Sqrt(1 - m * m), m) / 2, 0.98, 1.02);
+        }
+
+        static CircuitRF.Core.ComponentModel Of(string type, double cutout, params (string, double)[] more) => ComponentModelFactory.TryCreate(type,
+            (((string, double)[])[("W", 0.5e-3), ("L", 1e-2), ("H", h), ("T", t), ("Er", 4.4), ("Kth", k), ("FieldSolve", 1.0), ("Cutout", cutout), .. more]
+                ).ToDictionary(x => x.Item1, x => new CircuitRF.Core.Expressions.Value(x.Item2)))!;
+        static double Rise(CircuitRF.Core.ComponentModel m, double amps) => (m switch
+        {
+            ITraceHeated { Trace: { } one } => TraceTemperature.Solve(one, TraceDrive.Dc(amps)),
+            ICoupledTraceHeated two => TraceTemperature.SolveCoupled(two, new([amps, amps], [], [], [])),
+            _ => throw new InvalidOperationException(),
+        }).PeakC - 25;
+        double whole = Rise(Of("MLIN", 0), 2), cut = Rise(Of("MLIN", 1.5e-3), 2), wide = Rise(Of("MLIN", 3e-3), 2),
+            over = Rise(Of("MLIN", 3e-3, ("CutoutH", 0.5e-3)), 2);
+        Assert.True(whole < cut && cut < wide, $"{whole} {cut} {wide}");
+        Assert.InRange(over, whole, wide);   // a plane under the opening takes heat too
+        double pair = Rise(Of("MCLIN", 3e-3, ("S", 0.2e-3)), 2);
+        Assert.True(pair > wide, $"{pair} {wide}");
+        Assert.InRange(Rise(Of("MCLIN", 0, ("S", 0.2e-3)), 2), whole, pair);
+
+        // At RF the solved line's own waves and loss; a matched line's current alone gives a finite answer near its DC one's
+        var line = (ITraceHeated)Of("MLIN", 1.5e-3);
+        double z = ((IPlanarLineModel)line).LineParameters(1e9).Z0;
+        var hot = TraceTemperature.Solve(line.Trace!, new(0, [1e9], [2 * z], [2]));
+        Assert.True(hot.Solved && hot.PeakC - 25 > Rise(Of("MLIN", 1.5e-3), Math.Sqrt(2)), $"{hot.PeakC}");
+    }
+
+    /// <summary>A strip over another takes the mask on the upper one's layer, and its two strips are not alike.</summary>
+    [Fact]
+    public void AStackedPair_TakesTheMaskOverItsUpperStrip()
+    {
+        var tech = PlanarLineInjectionTests.FourLayer();
+        foreach (var l in tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor).SkipLast(1)) l.IsGroundReference = false;
+        tech.Stackup.Layers.Insert(0, new StackupLayer { Kind = StackupKind.Dielectric, Name = "Mask", ThicknessDbu = 25_000, Epsr = 3.5, TanD = 0.025 });
+        var names = tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor).Select(l => l.Name).ToList();
+        double? Mask(string upper) => LineFieldInjection.Build(tech, SymbolKind.MBCLine, upper, null, _ => false)
+            .FirstOrDefault(o => o.Name == "MaskH")?.Expression is { } e ? double.Parse(e, CultureInfo.InvariantCulture) : null;
+        Assert.Equal(25e-6, Mask(names[0])!.Value, 9);
+        Assert.Null(Mask(names[1]));
+
+        var (lib, tb) = new CnlReader().Read("""
+            MBCLIN:X n1 n2 n3 n4 W=0.4 mm O=0 L=8 mm Hs=0.1 mm Hb=0.2 mm Er=4.4 FieldSolve=yes
+            Port:P1 n1 0 Num=1 Z=50 Ohm
+            Port:P2 n2 0 Num=2 Z=50 Ohm
+            Port:P3 n3 0 Num=3 Z=50 Ohm
+            Port:P4 n4 0 Num=4 Z=50 Ohm
+            """);
+        using var nl = new Elaborator(lib).Elaborate(tb);
+        var s = SParameterEngine.Run(nl, [2e9])["S"];
+        Assert.True(((Complex)s[0, 0, 0] - (Complex)s[0, 2, 2]).Magnitude > 0.02);
+        Assert.True(((Complex)s[0, 2, 0] - (Complex)s[0, 0, 2]).Magnitude < 1e-9);
     }
 
     /// <summary>A line over an opening finds the next plane down in its technology, with the board between them.</summary>

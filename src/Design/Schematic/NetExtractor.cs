@@ -3987,11 +3987,31 @@ public static class NetExtractor
             }
         }
 
+        // A cable's materials by name become its numbers. Refused, it keeps the names, so the run's own binding refuses it again.
+        if (comp.Symbol == SymbolKind.Coax)
+        {
+            overrides2.RemoveAll(o => CoaxMaterials.Rows.Contains(o.Name));
+            var (made, refused) = CoaxMaterials.Build(comp, microstripTech, model.SchematicDirectory);
+            if (refused is null)
+            {
+                if (made.Count > 0) overrides2.RemoveAll(o => string.IsNullOrWhiteSpace(o.Expression));
+                overrides2.AddRange(made);
+            }
+            else
+            {
+                warningsOut?.Add($"Instance '{comp.InstanceName}' ({ComponentTypeRegistry.EngineReference(comp.Symbol)}) is refused: {refused}.");
+                foreach (string row in new[] { CoaxMaterials.Dielectric, CoaxMaterials.Conductor })
+                    if (CoaxMaterials.Named(comp, row) is { } named) overrides2.Add(new ParameterAssignment(row, $"\"{named}\""));
+                if (WBondPlacement.MaterialLibraryOf(comp) is { } library)
+                    overrides2.Add(new ParameterAssignment(CoaxMaterials.Library, $"\"{WBondPlacement.ResolveMaterialLibrary(comp, model.SchematicDirectory) ?? library}\""));
+            }
+        }
+
         // A line solved as a field: what lies over its metal, which its formula has no place for.
         if (LineFieldInjection.IsOn(comp.Symbol, comp.Parameters.FirstOrDefault(p => p.Name == LineFields.Parameter)?.Expression))
             overrides2.AddRange(LineFieldInjection.Build(microstripTech, comp.Symbol,
-                NonEmptyOrNull(comp.Parameters.FirstOrDefault(p => p.Name == "SignalLayer")?.Expression),
-                NonEmptyOrNull(comp.Parameters.FirstOrDefault(p => p.Name == "GroundReference")?.Expression),
+                NonEmptyOrNull(comp.Parameters.FirstOrDefault(p => p.Name == LineFieldInjection.LayerRows(comp.Symbol).Signal)?.Expression),
+                NonEmptyOrNull(comp.Parameters.FirstOrDefault(p => p.Name == LineFieldInjection.LayerRows(comp.Symbol).Ground)?.Expression),
                 name => overrides2.Any(o => o.Name == name)));
 
         // AA-1: the MMIC passives take their process numbers from the same technology, by the same

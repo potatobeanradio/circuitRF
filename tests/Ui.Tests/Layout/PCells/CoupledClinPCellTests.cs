@@ -174,7 +174,7 @@ public class CoupledClinPCellTests
     public void EveryCoupledPair_IsRegistered_ForLvs_AndTheMicrostripOneForTheGroundPour()
     {
         foreach (var (id, kind) in new[] { ("MCLIN", SymbolKind.MCLine), ("BCLIN", SymbolKind.BCLine), ("MBCLIN", SymbolKind.MBCLine),
-                                         ("SCLIN", SymbolKind.Sclin), ("CPWGCLIN", SymbolKind.Cpwgclin) })
+                                         ("SCLIN", SymbolKind.Sclin), ("CPWGCLIN", SymbolKind.Cpwgclin), ("CPWCLIN", SymbolKind.Cpwclin) })
         {
             Assert.True(DeviceTypes.TryGetSymbolKind(id, out var k));
             Assert.Equal(kind, k);

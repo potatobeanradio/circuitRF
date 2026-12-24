@@ -489,6 +489,11 @@ public static class CrossSectionBemSolver
             }
         }
 
+        // Metal that shares a face with other metal leaves the system singular
+        if (points.Any(p => !(p.ZMag > 0) || !double.IsFinite(p.ZMag) || !double.IsFinite(p.AlphaTotalDbPerM)))
+            throw new CircuitRF.Core.Devices.ParameterRefusalException(CircuitRF.Diagnostics.Diagnostic.Create("line-field.no-answer",
+                CircuitRF.Diagnostics.DiagnosticSeverity.Error, "This cross-section has no solution: two conductors touch or nearly touch."));
+
         // ── Package into standard circuitRF SNP & DataSet ─────────────────────────────────────
         var seSnp = new SNP((double[])freqsHz.Clone(), sMats, MatrixType.S, MatrixFormat.RI, new Complex(referenceZ0, 0.0));
         SNP? mmSnp = mmMats is not null
@@ -598,6 +603,29 @@ public static class CrossSectionBemSolver
                 MulticonductorLine.PrincipalSqrt(series * new Complex(0, omega * cm.Real)).Real,
                 Math.Pow(EmConstants.C0 * gamma.Imaginary / omega, 2));
         }
+    }
+
+    /// <summary>The two modes of a pair whose strips differ, as <see cref="MulticonductorLine"/> forms them; at 0 Hz lossless, with
+    /// no propagation.</summary>
+    public static (Mat<double> Ti, IReadOnlyList<double> CurrentScale, Complex[] Zc, Complex[] GammaPerM) GeneralModesAt(CrossSectionFields fields, double freqHz)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        bool still = !(freqHz > 0);
+        double omega = 2.0 * Math.PI * (still ? 1e9 : freqHz);
+        var c = InterpolateC(fields.KnotFreqs, fields.KnotC, still ? 1e9 : freqHz);
+        var (r, l) = (new Mat<double>(c.RowCount, c.RowCount), fields.LExt);
+        if (still)
+        {
+            var lossless = new Mat<Complex>(c.RowCount, c.RowCount);
+            for (int i = 0; i < c.RowCount; i++)
+                for (int j = 0; j < c.RowCount; j++) lossless[i, j] = c[i, j].Real;
+            c = lossless;
+        }
+        else (r, l, _) = SeriesAt(fields, omega);
+        var modes = MulticonductorLine.Decompose(c, fields.C0, l);
+        var at = MulticonductorLine.EvaluateAt(r, l, c, modes, omega);
+        return (modes.Ti, modes.CurrentScale, [.. at.Z.Zip(at.Y, (z, y) => MulticonductorLine.PrincipalSqrt(z / y))],
+            [.. at.Z.Zip(at.Y, (z, y) => still ? Complex.Zero : MulticonductorLine.PrincipalSqrt(z * y))]);
     }
 
     /// <summary>One mode's L, R and complex C per metre from a pair's matrices, <paramref name="sign"/> +1 for even and −1 for odd.</summary>

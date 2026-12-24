@@ -863,6 +863,8 @@ public partial class SchematicView : UserControl
         }
         CtxShowInArtwork.IsVisible = CircuitRF.Ui.Recognition.ArtworkCrossProbe.Offers(comp);
 
+        CtxLineCalc.IsVisible = comp is not null && LineCalcParts.Has(comp.Symbol);
+
         // Swap Line Type: on a line, for every selected line when the clicked one is selected.
         var swapTargets = Vm?.LineSwapTargets(id) ?? [];
         CtxSwapLineType.IsVisible = swapTargets.Count > 0;
@@ -1097,6 +1099,14 @@ public partial class SchematicView : UserControl
         var comp = id is not null ? Vm?.EditModel.FindComponent(id) : null;
         if (comp is null) return;
         doc.Hierarchy?.ShowInArtwork(doc, comp);
+    }
+
+    /// <summary>Context menu ▸ Open in Line Calculator….</summary>
+    private void OnCtxLineCalc(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is SchematicDocument doc && Vm is { } vm && SchematicCanvasCtrl.ContextMenuTargetId is { } id
+            && vm.EditModel.FindComponent(id) is { } comp)
+            doc.Hierarchy?.OpenInLineCalculator(doc, vm, comp);
     }
 
     /// <summary>Context menu ▸ Swap Line Type ▸ a type (brief-artsch-11). The swap, its one undo step and its

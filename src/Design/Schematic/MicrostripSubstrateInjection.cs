@@ -454,7 +454,7 @@ public static class MicrostripSubstrateInjection
         if (PlanarLineSubstrateInjection.IsPlanarLineKind(kind))
         {
             // A coplanar line with no plane is a coplanar line only while its gaps are small beside the board's height.
-            if (kind == SymbolKind.Cpw && SubstrateResolver.ResolveOpenCoplanar(technology, null).Substrate is { } open)
+            if (kind is SymbolKind.Cpw or SymbolKind.Cpwclin && SubstrateResolver.ResolveOpenCoplanar(technology, null).Substrate is { } open)
                 foreach (var p in parameters)
                     if (p.Name == "G" && p.Unit == DefaultParameterUnit
                         && double.TryParse(p.Expression, NumberStyles.Float, CultureInfo.InvariantCulture, out double wide))
@@ -471,7 +471,7 @@ public static class MicrostripSubstrateInjection
             if (kind is SymbolKind.Cpwg or SymbolKind.Cpwgclin && substrate is not null && gM is { } g)
                 w50Mm = PlanarLineSynthesis.CpwgWidth(50.0, g, substrate.HeightMeters, substrate.ThicknessMeters,
                                                       substrate.RelativePermittivity, quietLine) * 1000.0;
-            if (kind == SymbolKind.Cpw && gM is { } gap && SubstrateResolver.ResolveOpenCoplanar(technology, null).Substrate is { } board)
+            if (kind is SymbolKind.Cpw or SymbolKind.Cpwclin && gM is { } gap && SubstrateResolver.ResolveOpenCoplanar(technology, null).Substrate is { } board)
                 w50Mm = PlanarLineSynthesis.CpwWidth(50.0, gap, board.HeightMeters, board.ThicknessMeters,
                                                      board.RelativePermittivity, quietLine) * 1000.0;
             if (PlanarLineSubstrateInjection.IsStripline(kind) && SubstrateResolver.ResolveStripline(technology, null).Stripline is { } sl)
@@ -502,7 +502,7 @@ public static class MicrostripSubstrateInjection
                 bool narrowEnd = kind == SymbolKind.Mtaper && p.Name == "W2";
                 value = ConvertMmTo(targetUnit, narrowEnd ? w100Mm!.Value : w50Mm.Value);
             }
-            else if ((kind is SymbolKind.MCLine or SymbolKind.MCLineN or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Gsclin && p.Name == "S"
+            else if ((kind is SymbolKind.MCLine or SymbolKind.MCLineN or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gsclin && p.Name == "S"
                       || kind == SymbolKind.Mcla && p.Name is "S" or "Wf" or "G") && w50Mm is not null)
             {
                 // The gap starts at the strip's own width (S = W) on THIS technology: a loose, ordinary

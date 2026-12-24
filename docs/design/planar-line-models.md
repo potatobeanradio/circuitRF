@@ -195,15 +195,16 @@ a coupled pair with no plane under it; discontinuities of any family (a CPWG/SLI
 a junction a plain node — D14). No physics reference covers dispersion or loss: a
 quasi-static solve has neither, so those rest on the implementation table and the published forms.
 
-## 7. The other lines: CPW, COAX, GSLIN, SCLIN, CPWGCLIN, GSCLIN
+## 7. The other lines: CPW, COAX, GSLIN, SCLIN, CPWGCLIN, CPWCLIN, GSCLIN
 
 | | Model | Checked against |
 |---|---|---|
 | `CPW` | `CoplanarWaveguide`: the conformal map on a finite board, air below; CPWG's dispersion and loss | the calculator's boundary-element solve, 3 % |
-| `COAX` | exact TEM | the closed form |
+| `COAX` | exact TEM, with the exact form for an off-centre pin | the closed form; the boundary-element solve, 0.3 % |
 | `GSLIN` | `ShieldedCoplanar`: the coplanar map with each plane, plus the slot walls; the stripline's when that is larger | the boundary-element solve, 4.4 % |
 | `SCLIN` | `SideCoupledPair`: one vacuum solve of `QuasiStaticSolver2D`, both modes at c/√εr | the exact thin centred pair, 1.5 % |
 | `CPWGCLIN` | `SideCoupledPair`: two solves, side grounds as strips at 0 V | the boundary-element solve, 3 % |
+| `CPWCLIN` | `CPWGCLIN`'s, over 4·(Span + H) of air instead of a plane | the exact thin pair in air, 2 %; the boundary-element solve, 1 % |
 | `GSCLIN` | `SCLIN`'s solve with the side grounds in it | the boundary-element solve |
 
 - The side grounds are H + W + S + G wide. Four times that moves Ze and Zo by under 0.1 %.
@@ -213,8 +214,8 @@ quasi-static solve has neither, so those rest on the implementation table and th
 
 ## 8. `FieldSolve=yes`
 
-Any line of one strip or a pair side by side (MLIN, CPWG, CPW, SLIN, GSLIN, MCLIN, SCLIN, CPWGCLIN, GSCLIN) can be stamped from the boundary-element
-solve instead of its formula: `FieldSolvedLineModel` and `FieldSolvedPairModel` (`src/Core/Devices/FieldSolvedLines.cs`).
+Any line of one strip or a pair (MLIN, CPWG, CPW, SLIN, GSLIN, MCLIN, SCLIN, CPWGCLIN, CPWCLIN, GSCLIN, BCLIN, MBCLIN) can be stamped from the boundary-element
+solve instead of its formula: `FieldSolvedLineModel`, `FieldSolvedPairModel` and, for unlike strips, `FieldSolvedStackedPairModel` (`src/Core/Devices/FieldSolvedLines.cs`).
 
 - **One cross-section.** `LineFieldSource` (`src/Design`) fills the seam `LineFields.Source` and builds the section with the Line
   Calculator's own `LineCrossSection.Planar`. `FieldSolvedLineTests` holds each part's S-parameters to the calculator's within 2e-3.
@@ -225,5 +226,7 @@ solve instead of its formula: `FieldSolvedLineModel` and `FieldSolvedPairModel` 
 - **Injected only with the switch**: the coat over the conductor and its roughness (`LineFieldInjection`), for a schematic and a
   hand-written netlist alike. A netlist without the switch is unchanged.
 - **`Cutout`** opens the plane under the line; what lies below it, down to the next plane, comes from the technology. Only this solve reads it.
-- **Not in it**: dispersion of a microstrip; a second dielectric under or over the metal (the resolver averages them); BCLIN and MBCLIN,
-  which are field solves of their own without coat or etch; a transient run of a pair, refused by name as the other lossy pairs are.
+- **Temperature over an opening** uses the same section. The heat a strip gives its grounds is C′/(ε₀·εr) of a board of εr = 10⁴, so that no
+  field is in the air: within 1.4 % of the exact thin strip over an unbroken plane.
+- **Not in it**: dispersion of a microstrip; a second dielectric under or over the metal (the resolver averages them); a cover above MBCLIN
+  (`Ha`), refused; a transient run of a pair, refused by name as the other lossy pairs are.

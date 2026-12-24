@@ -27,6 +27,8 @@ public sealed record LineCrossSectionRenderOptions(
 /// </summary>
 public static class LineCrossSectionRenderer
 {
+    private const float PlaneThickPx = 14f;
+
     public static void Draw(SKCanvas canvas, SKRect bounds, LineCrossSection section, LineCrossSectionRenderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
@@ -39,14 +41,14 @@ public static class LineCrossSectionRenderer
 
         canvas.Save();
         canvas.ClipRect(bounds);
-        ComputeWorldBounds(problem, out double xMin, out double xMax, out double yMin, out double yMax);
+        ComputeWorldBounds(section, out double xMin, out double xMax, out double yMin, out double yMax);
 
         // Margins hold the dimension lanes. They stay small enough that a short pane still
         // leaves the board tall enough to read, including the εr label inside each dielectric.
         bool dims = opt.Field is null;
         float padLeft = dims ? 100f : 12f;
         float padRight = dims ? 124f : 64f;
-        float padTop = dims ? 44f : 14f;
+        float padTop = dims ? 44f : problem.TopGround is null ? 14f : 16f + PlaneThickPx;   // a plane is drawn above its face
         float padBottom = dims ? 62f : 30f;
         FitPadding(bounds, ref padLeft, ref padRight, ref padTop, ref padBottom);
         var plot = new SKRect(
@@ -65,6 +67,7 @@ public static class LineCrossSectionRenderer
         double ratio = sy / sx;
         if (ratio > 2.6) sy = sx * 2.6;
         else if (ratio < 0.65) sx = sy / 0.65;
+        if (section.Bore is not null) sx = sy = Math.Min(plot.Width / wWorld, plot.Height / hWorld);   // a circle stays one
 
         double cxW = 0.5 * (xMin + xMax);
         double cyW = 0.5 * (yMin + yMax);
@@ -83,7 +86,13 @@ public static class LineCrossSectionRenderer
             slabLeft = Math.Max(plot.Left, ToX(shown.XMin));
             slabRight = Math.Min(plot.Right, ToX(shown.XMax));
         }
-        const float planeThickPx = 14f;
+
+        if (section.Bore is { } bore)
+        {
+            DrawCoaxial(canvas, bounds, section, bore, opt, ToX, ToY, plot, pal);
+            canvas.Restore();
+            return;
+        }
 
         // 1. Horizontal dielectric slabs (skip infinite air above the board).
         DrawDielectricSlabs(canvas, problem, slabLeft, slabRight, ToY, opt.Field is null, pal);
@@ -103,12 +112,12 @@ public static class LineCrossSectionRenderer
         if (problem.BottomGround is not null)
         {
             float yG = ToY(problem.BottomGround.Y);
-            DrawGroundPlane(canvas, new SKRect(slabLeft, yG, slabRight, yG + planeThickPx), "GND", pal);
+            DrawGroundPlane(canvas, new SKRect(slabLeft, yG, slabRight, yG + PlaneThickPx), "GND", pal);
         }
         if (problem.TopGround is not null)
         {
             float yG = ToY(problem.TopGround.Y);
-            DrawGroundPlane(canvas, new SKRect(slabLeft, yG - planeThickPx, slabRight, yG), "GND", pal);
+            DrawGroundPlane(canvas, new SKRect(slabLeft, yG - PlaneThickPx, slabRight, yG), "GND", pal);
         }
 
         // 4. Coplanar ground conductors (V = 0).
@@ -132,6 +141,50 @@ public static class LineCrossSectionRenderer
         canvas.Restore();
     }
 
+    private static void DrawCoaxial(SKCanvas canvas, SKRect bounds, LineCrossSection section, CrossSectionBore bore, LineCrossSectionRenderOptions opt,
+        Func<double, float> toX, Func<double, float> toY, SKRect plot, Palette pal)
+    {
+        float cx = toX(0), cy = toY(0), inside = toX(bore.Radius) - cx, outside = toX(bore.Outside) - cx;
+        using var hole = new SKPath();
+        hole.AddCircle(cx, cy, inside + 0.5f);
+
+        // The dielectric and the field are only inside the shell
+        canvas.Save();
+        canvas.ClipPath(hole, antialias: true);
+        var square = new SKRect(cx - inside, cy - inside, cx + inside, cy + inside);
+        using (var fill = new SKPaint { Color = pal.DielectricFill1 }) canvas.DrawRect(square, fill);
+        DrawDiagonalHatch(canvas, square, pal.DielectricHatch, spacing: 11f);
+        if (opt.Field is { } field)
+        {
+            if (opt.FieldBands is { } bands) DrawFieldBands(canvas, field, bands, opt.FieldInDb, toX, toY, pal);
+            else DrawField(canvas, field, opt.FieldInDb, toX, toY, pal);
+        }
+        canvas.Restore();
+
+        using var ring = new SKPath { FillType = SKPathFillType.EvenOdd };
+        ring.AddCircle(cx, cy, outside);
+        ring.AddCircle(cx, cy, inside);
+        using (var metal = new SKPaint { Color = pal.CoplanarGroundFill, IsAntialias = true }) canvas.DrawPath(ring, metal);
+        using (var edge = new SKPaint { Color = pal.CopperStroke, Style = SKPaintStyle.Stroke, StrokeWidth = 1.3f, IsAntialias = true }) canvas.DrawPath(ring, edge);
+        var pin = section.Problem.SignalConductors[0];
+        DrawConductorPolygon(canvas, pin.Outline, toX, toY, pal.CopperFill, pal.CopperStroke, "", pal.OnMetalInk);
+
+        if (opt.Field is not null)
+        {
+            DrawFieldLegend(canvas, cx + outside + 24f, plot.Top + 8f, plot.Height, opt.FieldBands, opt.FieldInDb, pal);
+            return;
+        }
+        float foot = toY(pin.Outline.Min(pt => pt.Y));
+        if (cy + inside - foot > 16f)
+        {
+            using var font = new SKFont(SkiaFonts.PlexRegular, 10.5f);
+            using var ink = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
+            canvas.DrawText(string.Create(CultureInfo.InvariantCulture, $"εr {section.Problem.Slabs[0].Material.EpsRRef:0.###}"), cx, (foot + cy + inside) / 2 + 3.5f,
+                SKTextAlign.Center, font, ink);
+        }
+        DrawDimensions(canvas, bounds, section, cx - outside, cx + outside, toX, toY, opt, pal);
+    }
+
     // ── Sub-drawers ───────────────────────────────────────────────────────────────────────────
 
     /// <summary>The window <see cref="Draw"/> frames the cross section in, in metres, and the one to solve a field on: the metal
@@ -152,6 +205,13 @@ public static class LineCrossSectionRenderer
         yMax = Math.Max(yMax, metal.Max(pt => pt.Y));
         foreach (var pt in prob.DielectricPolygons.SelectMany(p => p.Outline)) yMax = Math.Max(yMax, pt.Y);
         if (prob.TopGround is null) yMax += 0.12 * board;
+    }
+
+    /// <summary>The same for any line: a coaxial one's window is square, round its shell.</summary>
+    public static void ComputeWorldBounds(LineCrossSection section, out double xMin, out double xMax, out double yMin, out double yMax)
+    {
+        if (section.Bore is not { } bore) ComputeWorldBounds(section.Problem, out xMin, out xMax, out yMin, out yMax);
+        else (xMin, xMax, yMin, yMax) = (-1.02 * bore.Outside, 1.02 * bore.Outside, -1.02 * bore.Outside, 1.02 * bore.Outside);
     }
 
     private const double DbShown = 40;
@@ -449,8 +509,10 @@ public static class LineCrossSectionRenderer
         var problem = section.Problem;
         double top = problem.Slabs.Where(s => !double.IsInfinity(s.YTop)).Max(s => s.YTop);
         foreach (var c in problem.SignalConductors) top = Math.Max(top, c.Outline.Max(pt => pt.Y));
+        double bottom = problem.Slabs.Min(s => s.YBottom);
+        if (section.Bore is { } bore) (top, bottom) = (bore.Outside, -bore.Outside);
         float over = Math.Max(toY(top) - (problem.TopGround is null ? 0f : 14f) - 20f, bounds.Top + 20f);
-        float under = Math.Min(toY(problem.Slabs.Min(s => s.YBottom)) + (problem.BottomGround is null ? 0f : 14f) + 18f, bounds.Bottom - 30f);
+        float under = Math.Min(toY(bottom) + (problem.BottomGround is null ? 0f : 14f) + 18f, bounds.Bottom - 30f);
 
         List<(float X0, float X1, float YFeature, string Text)> above = [], below = [];
         List<(float X, float Y, string Text, bool Left)> beside = [];

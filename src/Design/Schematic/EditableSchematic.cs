@@ -236,7 +236,7 @@ public static class SymbolPortDefs
                                              ("3", -200f,  100f), ("4", 200f,  100f)];
             // The physical coupled pairs keep CLIN's pins exactly — same corners, same ORDER — so a
             // CLIN in a schematic is swapped for one of them without rewiring.
-            case SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Gsclin:
+            case SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gsclin:
                                      return [("1", -200f, -100f), ("2", 200f, -100f),
                                              ("3", -200f,  100f), ("4", 200f,  100f)];
             // MCLINN: the strips' near ends 1..N down the left and their far ends N + 1..2N down the right, strip k on the

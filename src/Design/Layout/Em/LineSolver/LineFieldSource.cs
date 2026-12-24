@@ -44,6 +44,9 @@ internal static class LineFieldSource
         if (g.Cutout > 0) details = details with { Cutout = g.Cutout, LowerH = g.CutoutH, LowerEr = g.CutoutEr, LowerTanD = g.CutoutTanD, LowerPlane = g.CutoutPlane };
         // Between two planes there is no surface to coat
         if (g.Above is not null) details = details with { Cover = LineCover.Air };
+        if (g.Stack is { } pair)
+            return LineCrossSection.Stacked(new(g.H, g.T, g.EpsR, g.TanD, g.SigmaSPerM, CausalLoss.DielectricReferenceHz), details,
+                g.W, pair.Offset, g.H, pair.Hs, g.Above, pair.LowerT);
         return LineCrossSection.Planar(new(g.H, g.T, g.EpsR, g.TanD, g.SigmaSPerM, CausalLoss.DielectricReferenceHz), details,
             g.W, g.S, g.G, g.Plane, g.Above, ("H", "H1"));
     }
@@ -52,10 +55,12 @@ internal static class LineFieldSource
     {
         private readonly CrossSectionFields _fields;
         private readonly ConcurrentDictionary<double, (LineFieldMode, LineFieldMode)> _at = new();
+        private readonly ConcurrentDictionary<double, LineFieldModes> _modesAt = new();
 
         public Fields(LineFieldGeometry g)
         {
             Interlocked.Increment(ref _solves);
+            _heat = new(() => Conduction(g));
             _fields = CrossSectionBemSolver.Prepare(Section(g).Problem, Band);
         }
 
@@ -67,6 +72,35 @@ internal static class LineFieldSource
                 var (even, odd) = CrossSectionBemSolver.ModesAt(_fields, f);
                 return (Of(even), Of(odd));
             });
+        }
+
+        public LineFieldModes ModesAt(double freqHz)
+        {
+            if (_modesAt.Count >= FrequenciesKept) _modesAt.Clear();
+            return _modesAt.GetOrAdd(freqHz, f =>
+            {
+                var (ti, scale, zc, gamma) = CrossSectionBemSolver.GeneralModesAt(_fields, f);
+                return new(ti, scale, zc, gamma);
+            });
+        }
+
+        public (double Even, double Odd) HeatShape => _heat.Value;
+        private readonly Lazy<(double, double)> _heat;
+
+        // Conduction through a board insulated above, to metal held at one temperature, is the field of a board so dense that none is in
+        // the air: C'/(ε₀ε_r) is then the shape alone. A coat over the metal is left out: it carries no heat anywhere.
+        private static (double, double) Conduction(LineFieldGeometry g)
+        {
+            const double Dense = 1e4;
+            var section = Section(g with
+            {
+                EpsR = Dense, TanD = 0, CutoutEr = g.CutoutH > 0 ? Dense : 1, CutoutTanD = 0, MaskH = 0, CoverH = 0, RoughnessMeters = 0,
+            }).Problem;
+            var (even, odd) = CrossSectionBemSolver.ModesAt(CrossSectionBemSolver.Prepare(section, [1e9]), 0);
+            return (Shape(even), Shape(odd));
+
+            // C' = √ε_eff/(c·Z0), and 1/(c·ε₀) = η₀
+            static double Shape(LineMode m) => Math.Sqrt(m.Eeff) * PlanarLineLoss.Eta0 / (m.Z0 * Dense);
         }
 
         private static LineFieldMode Of(LineMode m) => new(m.Z0, m.Zc, m.GammaPerM, m.ConductorNpPerM, m.Eeff);

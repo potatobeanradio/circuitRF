@@ -948,6 +948,8 @@ public static partial class SchematicLayoutPlanner
         }
         foreach (var layer in plan.PoursLeftAlone)
             Info($"'{layer.Name}' already carries copper you drew, so no pour was drawn over it.");
+        foreach (var c in plan.Pours.SelectMany(p => p.Cutouts))
+            Info($"Cut the plane open under {c}.");
         foreach (string note in plan.Notes) Warn(note);
         return lines;
     }
@@ -1808,7 +1810,14 @@ public static partial class SchematicLayoutPlanner
         {
             var at = fromCell?.Contains(p.Name) == true ? cellScope : scope;
             if (NonPCellParamNames.Contains(p.Name)) continue;
-            if (LineFieldInjection.IsFieldParameter(comp.Symbol, p.Name)) continue;   // the model's, not the copper's
+            // The model's, not the copper's. A cut-out that is solved is in the plane under the line, which the ground pour draws.
+            if (LineFieldInjection.IsFieldParameter(comp.Symbol, p.Name))
+            {
+                if (p.Name == Core.Devices.LineFields.CutoutParameter && LineFieldInjection.IsOn(comp.Symbol, parameters.FirstOrDefault(q => q.Name == Core.Devices.LineFields.Parameter)?.Expression)
+                    && TryResolveSiValue(p.Expression, p.Unit, at, evaluator, out var cut, out _, p.Dimension) && cut > 0)
+                    resolved[p.Name] = cut;
+                continue;
+            }
             if (IsInactiveMklopfEntryParam(comp, p.Name)) continue; // R-L5f-3
             // A word reaches its generator as the word: the netlist quotes it ("Straight"), as a bare word would be a name.
             string text = Unquote(p.Expression.Trim()).Trim();

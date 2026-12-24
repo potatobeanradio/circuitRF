@@ -21,7 +21,7 @@ public class LineCrossSectionRendererTests
             var section = e.Section(new(typed), details);
             foreach (var d in section.Dimensions.Where(d => typed.ContainsKey(d.Name)))
                 Assert.True(Math.Abs(d.Metres - typed[d.Name]) < 1e-9, $"{e.Label}: {d.Name} drawn as {d.Metres}, typed {typed[d.Name]}");
-            Assert.Contains(section.Dimensions, d => d.Name == "W");
+            Assert.Contains(section.Dimensions, d => d.Name == (section.Bore is null ? "W" : "Di"));
 
             using var bitmap = new SKBitmap(480, 260);
             using (var canvas = new SKCanvas(bitmap)) LineCrossSectionRenderer.Draw(canvas, new SKRect(0, 0, 480, 260), section);

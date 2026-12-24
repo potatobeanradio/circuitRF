@@ -57,6 +57,9 @@ public interface IHierarchyHost
     /// schematic was created from and marks the component's anchor there. A host with no layouts does nothing.</summary>
     void ShowInArtwork(SchematicDocument doc, EditableComponent comp) { }
 
+    /// <summary>Opens the Line Calculator on a placed line.</summary>
+    void OpenInLineCalculator(SchematicDocument doc, ViewModels.SchematicViewModel schematic, EditableComponent comp) { }
+
     /// <summary>brief vendorlib-10 R-vl10-1a: the schematic toolbar's Export to Library… — File ▸ Export to Library… on
     /// this document. A host with no workspace does nothing.</summary>
     Task ExportToLibraryAsync(SchematicDocument doc) => Task.CompletedTask;

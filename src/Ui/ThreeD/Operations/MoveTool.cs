@@ -47,7 +47,7 @@ public sealed class MoveTool : C3dOperationTool
     }
 
     public override C3dToolKind Kind => C3dToolKind.Move;
-    public override string Name => _duplicate ? "Duplicate" : "Move";
+    public override string Name => _duplicate ? "Duplicate" : Places ? "Place" : "Move";
     public override bool KeepsOriginal => _duplicate;
     public override bool TranslationOnly => true;
 
@@ -60,6 +60,9 @@ public sealed class MoveTool : C3dOperationTool
     /// <summary>brief-hzn-12 — the plane wave this Move carries instead of objects (its targets are then empty): the commit moves its
     /// phase origin, where the view draws it. Null on every other Move.</summary>
     public string? PlaneWave { get; init; }
+
+    /// <summary>Puts down a part just pasted, which is held by its own origin: there is no base point to go back to.</summary>
+    public bool Places { get; init; }
 
     /// <summary>Started by a press on a gizmo handle: the release commits it (R-em3d46-5).</summary>
     public bool FromGizmo { get; init; }
@@ -84,7 +87,7 @@ public sealed class MoveTool : C3dOperationTool
     /// construction and a gizmo drag's is the handle, so neither has a base-point stage to go back to.</summary>
     public override bool StepBack()
     {
-        if (Step == 0 || _duplicate || FromGizmo) return false;
+        if (Step == 0 || _duplicate || FromGizmo || Places) return false;
         Step = 0;
         Committed = null;
         return true;

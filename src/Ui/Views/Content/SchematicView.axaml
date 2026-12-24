@@ -585,6 +585,14 @@
                         <!-- brief-artsch-11 R-as11-5: a line or pair only, hidden for
                              every other. Acts on every selected line when the clicked one is selected; the type
                              they all already are is disabled. The rows are LineTypeSwap's. -->
+                        <MenuItem x:Name="CtxLineCalc"
+                                  Header="Open in Line Calculator…"
+                                  IsVisible="False"
+                                  Click="OnCtxLineCalc">
+                            <MenuItem.Icon>
+                                <mi:MaterialIcon Kind="Calculator" Width="14" Height="14"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
                         <MenuItem x:Name="CtxSwapLineType"
                                   Header="Swap Line Type"
                                   IsVisible="False">

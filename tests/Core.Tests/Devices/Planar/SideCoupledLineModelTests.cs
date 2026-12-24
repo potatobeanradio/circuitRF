@@ -24,6 +24,20 @@ public class SideCoupledLineModelTests
         Assert.Equal(4.4, m.EeffE);
     }
 
+    /// <summary>Thin strips between wide grounds with only air around them have an exact answer too: the square of the coordinate
+    /// opens a quarter of the plane into half of it.</summary>
+    [Theory]
+    [InlineData(1.4e-3, 0.5e-3, 0.3e-3)]
+    [InlineData(0.2e-3, 0.1e-3, 0.4e-3)]
+    public void Cpwclin_IsTheExactThinPairInAir_Within2Percent(double w, double s, double g)
+    {
+        double a = Math.Pow(s / 2, 2), b = Math.Pow(s / 2 + w, 2), c = Math.Pow(s / 2 + w + g, 2);
+        double Exact(double k2) => PlanarLineLoss.Eta0 / 2 * EllipticRatio.Of(Math.Sqrt(1 - k2), Math.Sqrt(k2));
+        var m = new SideCoupledLineModel(new SideCoupledGeometry(w, s, 0, 1e-3, 1, null, g, Plane: false), 1e-3, 5.8e7, 0, "CPWCLIN:X1").Modes;
+        Assert.InRange(m.Ze / Exact((b - a) / (c - a)), 0.98, 1.02);
+        Assert.InRange(m.Zo / Exact((b - a) * c / ((c - a) * b)), 0.98, 1.02);
+    }
+
     /// <summary>Copper beside a stripline lowers its Z0; moved away, it leaves the stripline, and the field solve of the two agree.</summary>
     [Fact]
     public void Gslin_IsTheStriplineWithItsCopperFar_AndLowerWithItNear()
@@ -48,6 +62,7 @@ public class SideCoupledLineModelTests
         Assert.Equal(Math.PI / 2, stated.LineAt(1e9).GammaLength.Imaginary, 9);
         Assert.IsType<UngroundedCoplanarLineModel>(Of("CPW", ("W", 1e-3), ("G", 2e-4), ("L", 1e-2)));
         Assert.NotNull(Assert.IsType<SideCoupledLineModel>(Of("CPWGCLIN")).Geometry.G);
+        Assert.False(Assert.IsType<SideCoupledLineModel>(Of("CPWCLIN")).Geometry.Plane);
         Assert.NotNull(Assert.IsType<SideCoupledLineModel>(Of("SCLIN")).Geometry.Above);
         Assert.IsType<GroundedStriplineModel>(Of("GSLIN", ("W", 3e-4), ("G", 2e-4), ("L", 1e-2)));
         var tri = Assert.IsType<SideCoupledLineModel>(Of("GSCLIN")).Geometry;

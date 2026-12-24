@@ -5,6 +5,20 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## Stacked pairs solved as a field, CPWCLIN, and heat over an opening (2026-12-23)
+
+- **MBCLIN's two strips are unlike**, so its field solve stamps through its own two modes (`FieldSolvedStackedPairModel`, `CLineModel.GeneralBlocks`).
+  The formula model averages them. The two answers differ for that reason, not from an error in either.
+- **`GeneralModesAt` works on a copy of C.** At 0 Hz it writes to the matrix, and the solve is shared by every instance of the geometry.
+- **`SideCoupledGeometry.Plane = false`** is a board over air 4·(Span + H) deep with side grounds that wide. The exact pair in air has
+  k² = (b² − a²)/(c² − a²) for the even mode, and that times c²/b² for the odd, with a, b, c the distances of the strip's inner edge,
+  its outer edge and the ground from the centre.
+- **`TraceTemp` was silently absent over a `Cutout`.** `TraceLine.Fields` carries the solved line's waves, loss and heat path instead of the
+  closed forms, which are those of a whole plane. A new model with a trace needs only `Trace`; the opening is added by the field-solved model.
+- **`InstanceNetContract` had no net count for CPW, GSLIN, COAX, the side-coupled pairs or a field-solved line**, so a short net list ended in an
+  index error. Its exhaustive test skips a type it cannot build from `MinimalParameters`, so a part that refuses a zero width needs its row there
+  or the test says nothing about it.
+
 ## Lines solved as a field, `FieldSolve=yes` (2026-12-23)
 
 `docs/design/planar-line-models.md` §8 has the design.

@@ -18,12 +18,13 @@ public class C3dLinesTests
         try
         {
             foreach (var part in Enum.GetValues<LineCalcPart>())
-                foreach (string cutout in new[] { "0", "2" })
+                foreach (string cutout in new[] { "0", "2" })   // a coax's pin off centre instead
                 {
                     var vm = new LineCalcViewModel { Element = LineCalcElements.Of(part) };
                     if (!vm.CanPlace3D) continue;
                     var box = vm.Details.First(d => d.Key == "Cutout");
-                    if (cutout != "0" && !box.IsUsed) continue;
+                    if (cutout != "0" && !box.IsUsed && part != LineCalcPart.Coaxial) continue;
+                    if (cutout != "0" && part == LineCalcPart.Coaxial) vm["Offset"].Text = "0.3";
                     if (box.IsUsed) box.Text = cutout;
 
                     var (copy, note) = vm.SolidLine(null);
@@ -42,6 +43,9 @@ public class C3dLinesTests
 
                     var stood = C3dElaborator.ElaborateOnce(doc, Path.Combine(folder, "a.c3d"), null);
                     Assert.True(stood.Ok, $"{part}, cutout {cutout}: {string.Join("; ", stood.Refusals)}");
+                    // The checks say nothing of a port a run would refuse
+                    foreach (var port in C3dPorts.Resolve(doc, C3dProblemAssembly.PortContext(null, doc, stood, null)))
+                        Assert.True(port.Refusal is null, $"{part}, cutout {cutout}: {port.Refusal}");
                     var wrong = C3dPortChecks.For(doc, stood).Where(d => d.Severity > DiagnosticSeverity.Info).Select(C3dPortChecks.Text);
                     Assert.True(!wrong.Any(), $"{part}, cutout {cutout}: {string.Join("; ", wrong)}");
                     Assert.Equal(note is null ? vm.PortCount : 0, doc.Ports.Count);

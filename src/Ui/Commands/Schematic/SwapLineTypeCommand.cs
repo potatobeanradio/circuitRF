@@ -18,14 +18,14 @@ internal sealed class SwapLineTypeCommand : IUiCommand
 
     /// <param name="swaps">Each component in the model, with the swapped component <see cref="LineTypeSwap.Swap"/>
     /// returned for it (not in the model).</param>
-    public SwapLineTypeCommand(SchematicEditModel model, IReadOnlyList<(EditableComponent Target, EditableComponent Swapped)> swaps)
+    public SwapLineTypeCommand(SchematicEditModel model, IReadOnlyList<(EditableComponent Target, EditableComponent Swapped)> swaps, string? description = null)
     {
         _model = model;
         foreach (var (target, swapped) in swaps)
             _swaps.Add((target, State.Of(target), State.Of(swapped)));
-        Description = swaps.Count == 1
+        Description = description ?? (swaps.Count == 1
             ? $"Swap {swaps[0].Target.InstanceName} to {ComponentTypeRegistry.DisplayName(swaps[0].Swapped.Symbol)}"
-            : $"Swap {swaps.Count} lines to {ComponentTypeRegistry.DisplayName(swaps[0].Swapped.Symbol)}";
+            : $"Swap {swaps.Count} lines to {ComponentTypeRegistry.DisplayName(swaps[0].Swapped.Symbol)}");
     }
 
     public void Execute()

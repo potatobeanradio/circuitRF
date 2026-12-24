@@ -122,6 +122,7 @@ public static class CnlTechnologyBinding
         if (MmicPassiveInjection.IsMmicKind(kind)) return BindMmic(inst, kind, context);
         if (kind == SymbolKind.TestPad) return BindTestPad(inst, context);
         if (PlanarLineSubstrateInjection.IsPlanarLineKind(kind)) return BindPlanarLine(inst, kind, context);
+        if (kind == SymbolKind.Coax) return BindCoax(inst, context);
 
         bool microstrip = MicrostripSubstrateInjection.IsMicrostripKind(kind);
         bool via        = ViaSubstrateInjection.IsViaKind(kind);
@@ -343,6 +344,25 @@ public static class CnlTechnologyBinding
                 $"{label}: substrate from the technology {context.TechnologyName} — " +
                 string.Join(", ", added.Select(a => $"{a.Name}={a.Expression}")) + ".");
         return Rebuilt(inst, kept);
+    }
+
+    /// <summary>A COAX's materials by name (<see cref="CoaxMaterials"/>). A library is relative to this netlist.</summary>
+    private static Instance? BindCoax(Instance inst, Context context)
+    {
+        if (!inst.Overrides.Any(o => CoaxMaterials.Rows.Contains(o.Name))) return null;
+        string? Text(string name) => inst.Overrides.LastOrDefault(o => o.Name == name)?.Expression is { } e && Unquote(e) is { Length: > 0 } t ? t : null;
+        string? library = Text(CoaxMaterials.Library) is { } file ? Path.GetFullPath(Path.Combine(context.Directory ?? "", file.Replace('\\', '/'))) : null;
+        var (dielectric, conductor) = (Text(CoaxMaterials.Dielectric), Text(CoaxMaterials.Conductor));
+        var (made, refusal) = CoaxMaterials.Build(library is null && (dielectric ?? conductor) is not null ? context.Technology : null, library, dielectric, conductor,
+            n => inst.Overrides.Any(o => o.Name == n));
+        string label = $"{inst.Reference}:{inst.InstanceName}";
+        if (refusal is not null) throw new InvalidOperationException(CircuitRF.Diagnostics.Diagnostic.Create("device.coax.material.refused",
+            CircuitRF.Diagnostics.DiagnosticSeverity.Error, "{line} is refused: {why}.", ("line", label), ("why", refusal)).Render());
+        foreach (var (row, name) in new[] { (CoaxMaterials.Dielectric, dielectric), (CoaxMaterials.Conductor, conductor) })
+            if (name is not null)
+                context.Tb.ReadNotes.Add($"{label}: {row} {name} — " +
+                    string.Join(", ", made.Where(m => CoaxMaterials.Replaces(row).Contains(m.Name)).Select(m => $"{m.Name}={m.Expression}")) + ".");
+        return Rebuilt(inst, [.. inst.Overrides.Where(o => !CoaxMaterials.Rows.Contains(o.Name)), .. made]);
     }
 
     private static Instance Rebuilt(Instance inst, List<ParameterAssignment> overrides)

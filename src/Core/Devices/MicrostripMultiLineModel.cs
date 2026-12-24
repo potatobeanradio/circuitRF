@@ -272,23 +272,10 @@ public sealed class MicrostripMultiLineModel : ComponentModel, IReportsWarnings,
     {
         var modes = Section.Modes;
         var pt = MulticonductorLine.EvaluateAt(Resistance(freqHz), Section.L, Section.CComplex, modes, 2.0 * Math.PI * freqHz);
-        var self = new Complex[_n];
-        var cross = new Complex[_n];
+        var zc = new Complex[_n];
+        var gl = new Complex[_n];
         for (int m = 0; m < _n; m++)
-        {
-            Complex gamma = MulticonductorLine.PrincipalSqrt(pt.Z[m] * pt.Y[m]);
-            Complex zc = MulticonductorLine.PrincipalSqrt(pt.Z[m] / pt.Y[m]);
-            (self[m], cross[m]) = CLineModel.Modal(zc, gamma * lengthM);
-        }
-        return (ToArray(MulticonductorLine.Block(modes.Ti, modes.CurrentScale, self)),
-                ToArray(MulticonductorLine.Block(modes.Ti, modes.CurrentScale, cross)));
-    }
-
-    private Complex[,] ToArray(Mat<Complex> m)
-    {
-        var a = new Complex[_n, _n];
-        for (int i = 0; i < _n; i++)
-            for (int j = 0; j < _n; j++) a[i, j] = m[i, j];
-        return a;
+            (zc[m], gl[m]) = (MulticonductorLine.PrincipalSqrt(pt.Z[m] / pt.Y[m]), MulticonductorLine.PrincipalSqrt(pt.Z[m] * pt.Y[m]) * lengthM);
+        return CLineModel.GeneralBlocks(modes.Ti, modes.CurrentScale, zc, gl);
     }
 }

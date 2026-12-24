@@ -835,6 +835,9 @@ public enum SymbolKind
     /// <summary>Two strips side by side between two planes and coplanar grounds (engine "GSCLIN"): CLIN's four pins,
     /// W/S/G/L.</summary>
     Gsclin,
+    /// <summary>Two strips side by side between coplanar grounds, with no plane (engine "CPWCLIN"): CLIN's four pins,
+    /// W/S/G/L.</summary>
+    Cpwclin,
 }
 
 public enum PortConnectionState { Unconnected, Connected }

@@ -76,7 +76,7 @@ public sealed class PlanarLineInjectionTests : IDisposable
         Assert.Equal((4.2 * 350 + 3.5 * 250) / 600, Value(b, "Er"), 12);
         Assert.Contains("keep 'Gnd2' clear", Assert.Single(b.Warnings));
 
-        foreach (var (pair, line) in new[] { (SymbolKind.Sclin, SymbolKind.Slin), (SymbolKind.Cpwgclin, SymbolKind.Cpwg) })
+        foreach (var (pair, line) in new[] { (SymbolKind.Sclin, SymbolKind.Slin), (SymbolKind.Cpwgclin, SymbolKind.Cpwg), (SymbolKind.Cpwclin, SymbolKind.Cpw) })
             Assert.Equal(Bound(line), Bound(pair));
         Assert.NotNull(PlanarLineSubstrateInjection.Build(FourLayer(), SymbolKind.Sclin, "Top", null).Refusal);
 

@@ -20,7 +20,7 @@ namespace CircuitRF.Design.Schematic;
 /// a REFUSAL naming the missing one, never a silent MLIN.</item>
 /// <item><b>CPWGCLIN</b> and <b>SCLIN</b>, the pairs side by side, bind as CPWG and SLIN do; <b>GSLIN</b> and
 /// <b>GSCLIN</b>, the striplines with coplanar grounds, as SLIN.</item>
-/// <item><b>CPW</b> takes every dielectric below its layer as its board (<see cref="SubstrateResolver.ResolveOpenCoplanar"/>),
+/// <item><b>CPW</b> and its pair <b>CPWCLIN</b> take every dielectric below its layer as its board (<see cref="SubstrateResolver.ResolveOpenCoplanar"/>),
 /// and says so when a plane is in it.</item>
 /// </list>
 /// </summary>
@@ -29,7 +29,7 @@ public static class PlanarLineSubstrateInjection
     /// <summary>The overrides each kind is given — what a line stating all of them has stated its substrate as.</summary>
     public static IReadOnlyList<string> InjectedNames(SymbolKind kind) => kind switch
     {
-        SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Cpwgclin => ["H", "T", "Er", "Sigma", "TanD"],
+        SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Cpwgclin or SymbolKind.Cpwclin => ["H", "T", "Er", "Sigma", "TanD"],
         _ when IsStripline(kind) => ["H1", "H2", "T", "Er", "Sigma", "TanD"],
         _ => [],
     };
@@ -38,13 +38,13 @@ public static class PlanarLineSubstrateInjection
     public static IReadOnlyList<string> LayerParams(SymbolKind kind) => kind switch
     {
         SymbolKind.Cpwg or SymbolKind.Cpwgclin => ["SignalLayer", "GroundReference"],
-        SymbolKind.Cpw => ["SignalLayer"],
+        SymbolKind.Cpw or SymbolKind.Cpwclin => ["SignalLayer"],
         _ when IsStripline(kind) => ["SignalLayer"],
         _ => [],
     };
 
     public static bool IsPlanarLineKind(SymbolKind kind) =>
-        kind is SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Cpwgclin || IsStripline(kind);
+        kind is SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Cpwgclin or SymbolKind.Cpwclin || IsStripline(kind);
 
     /// <summary>The lines between two planes.</summary>
     public static bool IsStripline(SymbolKind kind) =>
@@ -88,7 +88,7 @@ public static class PlanarLineSubstrateInjection
             return new Binding(Board(s), said, null);
         }
 
-        if (kind == SymbolKind.Cpw)
+        if (kind is SymbolKind.Cpw or SymbolKind.Cpwclin)
         {
             var (s, failure, warnings) = SubstrateResolver.ResolveOpenCoplanar(technology, signalLayer);
             return s is null ? new Binding([], [failure?.Reason ?? "no substrate resolved"], null) : new Binding(Board(s), warnings, null);

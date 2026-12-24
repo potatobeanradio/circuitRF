@@ -1,4 +1,5 @@
 using System.Globalization;
+using CircuitRF.Core.Devices;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em.LineSolver;
@@ -90,6 +91,10 @@ public sealed partial class LineCalcField : ObservableObject
             _setting = false;
         }
     }
+
+    /// <summary>Fills the box with <paramref name="value"/> as it opens with one: exactly that until it is typed over, whatever the text
+    /// rounds to.</summary>
+    public void Restore(double value) => (Value, _held) = (value, value);
 
     /// <summary>The number, the unit and the value behind them of <paramref name="other"/>, which names the same quantity.</summary>
     public void TakeFrom(LineCalcField other)
@@ -213,8 +218,11 @@ public sealed partial class LineCalcViewModel : ObservableObject
     /// <param name="technology">The board and the length unit to open on; null for the window's own board.</param>
     /// <param name="length">The unit lengths open in when no technology says; null for mm.</param>
     /// <param name="frequency">The unit the frequency opens in; null for GHz.</param>
-    public LineCalcViewModel(Technology? technology = null, LayoutUnit? length = null, string? frequency = null)
+    /// <param name="instance">The placed part to open on; null for a window of its own.</param>
+    public LineCalcViewModel(Technology? technology = null, LayoutUnit? length = null, string? frequency = null, LineCalcInstance? instance = null)
     {
+        (_instance, _reading) = (instance, instance?.Loaded);
+        OpenMaterials(technology);
         var details = LineBoardDetails.Bare;
         if (SubstrateResolver.ResolveElectrical(technology, PCellLayerSelection.Default).Substrate is { } s)
         {
@@ -225,18 +233,20 @@ public sealed partial class LineCalcViewModel : ObservableObject
             };
             details = _technologyDetails = LineBoardDetails.Of(technology, s.SignalConductorName, s.RoughnessRmsMeters);
         }
+        if (_reading is { } placed) details = placed.Details;
         string name = (technology?.DefaultDisplayUnit ?? length) is { } unit ? LayoutUnits.Suffix(unit) : "";
         _lengthUnit = _shownUnit = _openLengthsIn = LengthUnits.FirstOrDefault(u => u.Name == name) ?? LengthUnits[0];
         _frequencyUnit = LineCalcField.Frequencies.FirstOrDefault(u => u.Name == frequency) ?? LineCalcField.Frequencies[0];
-        _method = _methodChosen = Methods[0];
+        _method = _methodChosen = Methods[_reading is { FieldSolved: false } r && ComponentTypeRegistry.HasFieldSwitch(LineCalcParts.Symbols[r.Part]) ? 1 : 0];
         _roughnessModel = RoughnessModels[0];
         Details = OpenDetails(details);
         _showDetails = !details.IsBare;
         _coverChoices = OpenCovers;
         _cover = OpenCovers.First(c => c.Cover == details.Cover);
         InitializeStudies();
-        _element = Elements[0];
+        _element = _reading is { } on ? LineCalcElements.Of(on.Part) : Elements[0];
         OnElementChanged(_element);
+        if (instance is not null) Follow(instance);
     }
 
     /// <summary>The box <paramref name="key"/> of the part on screen.</summary>
@@ -249,17 +259,22 @@ public sealed partial class LineCalcViewModel : ObservableObject
 
     partial void OnElementChanged(LineCalcElement value)
     {
+        var before = Physical;
+        bool reread = _instance is not null && _reading?.Part != value.Part && before.Count > 0;
+        if (reread) ReadInstanceAs(value);
         if (!_boxes.TryGetValue(value.Part, out var boxes))
             _boxes[value.Part] = boxes = ([.. value.Physical.Select(New)], [.. value.Electrical.Select(New)]);
+        if (reread) CarryOver(before, boxes.Physical, value);
         Physical = boxes.Physical;
         Electrical = boxes.Electrical;
         Board = [.. value.Substrate.Select(b =>
         {
             // The same quantity can be named for the part (H between a stripline's planes): the box follows, its number stays
-            if (_substrate.TryGetValue(b.Key, out var held) && held.Box == b) return held;
+            string kept = SubstrateKey(value, b.Key);
+            if (_substrate.TryGetValue(kept, out var held) && held.Box == b) return held;
             var box = New(b);
             if (held is not null) box.TakeFrom(held);
-            return _substrate[b.Key] = box;
+            return _substrate[kept] = box;
         })];
         AdjustChoices = [.. value.Adjustable.Select(key => new LineDimensionChoice(key, value.AdjustLabel(key)))];
         Adjust = AdjustChoices.FirstOrDefault();
@@ -271,15 +286,22 @@ public sealed partial class LineCalcViewModel : ObservableObject
         _settingMethod = false;
         (_field, _formula, Section, FieldMap) = (null, null, null, null);
         OfferDetails();
+        if (reread) ShowBoardDetails();
         ReadLengthUnit();
+        OnPropertyChanged(nameof(ShowMaterials));
         ElementHasStudies();
         Refresh();
+        if (reread && _reading is null) (IsError, Status) = (true, _notThisPart);
 
         LineCalcField New(LineCalcBox box) => new(box, Start(value, box), box.Quantity switch
         {
-            LineCalcQuantity.Length => _openLengthsIn, LineCalcQuantity.Frequency => _frequencyUnit, _ => null,
+            LineCalcQuantity.Length => StatedUnit(value, box) ?? _openLengthsIn, LineCalcQuantity.Frequency => _frequencyUnit, _ => null,
         }, Edited, UnitChosen);
     }
+
+    /// <summary>The lines on a board share one; a cable's dielectric and metal are its own.</summary>
+    private static string SubstrateKey(LineCalcElement element, string box) =>
+        element.Part == LineCalcPart.Coaxial && box != "F" ? "cable " + box : box;
 
     private LineCalcMethod _methodChosen;
     private bool _settingMethod;
@@ -297,6 +319,18 @@ public sealed partial class LineCalcViewModel : ObservableObject
     /// proportion to the technology's substrate, as three digits in the unit shown.</summary>
     private double Start(LineCalcElement element, LineCalcBox box)
     {
+        if (_reading is { } placed && placed.Part == element.Part && placed[box.Key] is { } stated) return stated;
+        if (box.Quantity == LineCalcQuantity.Frequency && _instance?.FrequencyHz is { } at) return at;
+        // A cable is on no board
+        if (element.Part == LineCalcPart.Coaxial)
+            switch (box.Key)
+            {
+                case "W": return CoaxialLineModel.DefaultInnerMeters;
+                case "D": return CoaxialLineModel.DefaultOuterMeters;
+                case "Er": return CoaxialLineModel.DefaultEpsR;
+                case "TanD": return CoaxialLineModel.DefaultTanD;
+                case "Sigma": return box.Default;
+            }
         if (element.Substrate.Contains(box) && _technology.TryGetValue(box.Key, out double board)) return board;
         if (box.Quantity != LineCalcQuantity.Length) return box.Default;
         double value = box.Default;
@@ -339,6 +373,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
         if (!Shown.Concat(Details).Contains(box)) return;   // being filled, not typed
         if (Electrical.Contains(box))
             foreach (var (key, value) in Element.Restate(Given(), box.Key)) this[key].Value = value;
+        TypedOver(box);
         Refresh();
     }
 
@@ -479,8 +514,9 @@ public sealed partial class LineCalcViewModel : ObservableObject
 
     private static CrossSectionFieldMap Map(LineCrossSection drawn, double f, CancellationToken ct)
     {
-        LineCrossSectionRenderer.ComputeWorldBounds(drawn.Problem, out double x0, out double x1, out double y0, out double y1);
-        return CrossSectionBemSolver.ComputeFieldMap(drawn.Problem, f, x0, x1, y0, y1, 240, 120, ct: ct);
+        LineCrossSectionRenderer.ComputeWorldBounds(drawn, out double x0, out double x1, out double y0, out double y1);
+        var (nx, ny) = drawn.Bore is null ? (240, 120) : (200, 200);
+        return CrossSectionBemSolver.ComputeFieldMap(drawn.Problem, f, x0, x1, y0, y1, nx, ny, ct: ct);
     }
 
     /// <summary>Shows <paramref name="answer"/>. <paramref name="then"/> is null for the answer that is only there to compare with.</summary>

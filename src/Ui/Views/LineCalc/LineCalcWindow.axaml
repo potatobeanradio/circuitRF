@@ -9,7 +9,7 @@
         xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         x:Class="CircuitRF.Ui.Views.LineCalc.LineCalcWindow"
         x:DataType="lc:LineCalcViewModel"
-        Title="Line Calculator"
+        Title="{Binding Title}"
         Width="1220" Height="740"
         MinWidth="1140" MinHeight="700"
         CanResize="True">
@@ -140,8 +140,23 @@
         <StackPanel Grid.Column="1" Spacing="8">
             <Border Classes="pane">
                 <StackPanel>
-                    <TextBlock Classes="panelhdr" Text="Substrate and frequency"/>
+                    <Panel>
+                        <TextBlock Classes="panelhdr" Text="Substrate and frequency"/>
+                        <Button Name="ResetBoardButton" Classes="small" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,0,0" Padding="8,2"
+                                Content="Reset" Command="{Binding ResetBoardCommand}" IsVisible="{Binding IsInstance}"
+                                ToolTip.Tip="Puts the schematic's own board back in these boxes"/>
+                    </Panel>
                     <ItemsControl Name="SubstrateBoxes" ItemsSource="{Binding Board}" ItemTemplate="{StaticResource Box}"/>
+                    <StackPanel Name="MaterialBoxes" IsVisible="{Binding ShowMaterials}">
+                        <Grid ColumnDefinitions="*,176" ColumnSpacing="6" Margin="0,2">
+                            <TextBlock Classes="lbl" Text="Dielectric"/>
+                            <ComboBox Grid.Column="1" Name="DielectricBox" ItemsSource="{Binding Dielectrics}" SelectedItem="{Binding CableDielectric}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,176" ColumnSpacing="6" Margin="0,2">
+                            <TextBlock Classes="lbl" Text="Conductor"/>
+                            <ComboBox Grid.Column="1" Name="ConductorBox" ItemsSource="{Binding Conductors}" SelectedItem="{Binding CableConductor}"/>
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -258,9 +273,9 @@
 
         <Grid Grid.Column="1" VerticalAlignment="Bottom" ColumnDefinitions="Auto,8,Auto,8,*">
             <Button Name="PlaceButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding PlaceCommand}" IsEnabled="{Binding CanPlace}" Content="Place Component"
+                    Command="{Binding PlaceCommand}" IsEnabled="{Binding CanPlace}" Content="{Binding PlaceText}" MinWidth="115"
                     ToolTip.ShowOnDisabled="True"
-                    ToolTip.Tip="Places this component, with these dimensions, in the active schematic. It simulates by its formula and can be tuned."/>
+                    ToolTip.Tip="{Binding PlaceTip}"/>
             <Button Grid.Column="2" Name="PlaceSnpButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                     Click="OnPlaceSnp" IsEnabled="{Binding CanPlaceSnp}" Content="Place as SnP…"
                     ToolTip.ShowOnDisabled="True"

@@ -171,6 +171,7 @@ string? dxfMappingDialog = null;     // brief DFR38-1: the Layer Mapping dialog 
 string? dxfMappingTech = null, dxfMappingMap = null;
 bool gltfExportDialog = false;                                   // File > Export > glTF
 string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File > Export > Hertzon Project
+string? lineCalcInstance = null; bool lineCalcUpdate = false;   // the calculator on a placed part, file.csch#TL1, and its Update button pressed
 string? lineCalc = null, lineCalcSet = null; bool lineCalcSynthesize = false;   // Tools > Line Calculator, by LineCalcPart
 string? lineCalcCover = null, lineCalcCurve = null; bool lineCalcField = false, lineCalcDb = false;   // what is above the line, the curve of the second tab, the field drawn
 string? lineCalcCopy = null; // writes what Copy and Export... make of the drawing and the plot, and Copy Window of the window, at this stem
@@ -373,6 +374,8 @@ for (int i = 0; i < args.Length; i++)
         case "--dxf-mapping-map" when i + 1 < args.Length: dxfMappingMap = args[++i]; break;
         case "--unsaved-setup-dialog": unsavedSetupDialog = true; break;
         case "--line-calc" when i + 1 < args.Length: lineCalc = args[++i]; break;
+        case "--line-calc-instance" when i + 1 < args.Length: lineCalcInstance = args[++i]; break;
+        case "--line-calc-update": lineCalcUpdate = true; break;
         case "--line-calc-set" when i + 1 < args.Length: lineCalcSet = args[++i]; break;
         case "--line-calc-cover" when i + 1 < args.Length: lineCalcCover = args[++i]; break;
         case "--line-calc-curve" when i + 1 < args.Length: lineCalcCurve = args[++i]; break;
@@ -976,7 +979,7 @@ if (netsPanel is not null && output is not null)
     return ShowSeededNetsPanel(netsPanel, output, sizeGiven ? width : 320, sizeGiven ? height : 460);
 }
 bool vendorMode = placeInstance3d is not null || projectTree is not null || palette is not null || schematic is not null || archive is not null || manageLibraries is not null || addVendorLibrary is not null || exportToLibrary is not null || importSchematic is not null || gdsfactory is not null || csym is not null || repointQuestion is not null;
-if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && lineCalc is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
+if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && (lineCalc ?? lineCalcInstance) is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
 {
     Console.Error.WriteLine("usage: UiSnapshot <file.cdd> -o <out.png> [--view canvas|inspector|display|display-properties] [--plot n] [--size WxH] "
                           + "[--results <dir>] [--click x,y] [--drag x0,y0:x1,y1] [--key <Key>] [--shot <png>] ...\n"
@@ -1808,12 +1811,21 @@ else if (filterForm is not null)
     designer.RefreshPlacement();
     Console.WriteLine(designer.Status);
 }
-else if (lineCalc is not null)
+else if (lineCalc is not null || lineCalcInstance is not null)
 {
     // --line-calc Coplanar --line-calc-set "Z0=900" --line-calc-synthesize
+    CircuitRF.Ui.LineCalc.LineCalcInstance? placedLine = null;
+    if (lineCalcInstance?.Split('#') is [var csch, var line])
+    {
+        var placedOn = new SchematicViewModel(SchematicPersistence.LoadFromFile(csch).model);
+        placedOn.EditModel.SchematicDirectory = Path.GetDirectoryName(Path.GetFullPath(csch));
+        (placedLine, var refusal) = CircuitRF.Ui.LineCalc.LineCalcInstance.Of(placedOn, placedOn.EditModel.Components.Single(c => c.InstanceName == line));
+        if (placedLine is null) throw new InvalidOperationException(refusal);
+        lineCalcTech ??= SchematicTechnology.PathOf(placedOn.EditModel);
+    }
     var calc = new CircuitRF.Ui.LineCalc.LineCalcViewModel(
-        lineCalcTech is null ? null : CircuitRF.Design.Layout.TechPersistence.LoadFromFile(lineCalcTech), lineCalcUnits is null ? null : Enum.Parse<CircuitRF.Design.Layout.LayoutUnit>(lineCalcUnits, true));
-    calc.Element = calc.Elements.Single(e => e.Part.ToString().Equals(lineCalc, StringComparison.OrdinalIgnoreCase));
+        lineCalcTech is null ? null : CircuitRF.Design.Layout.TechPersistence.LoadFromFile(lineCalcTech), lineCalcUnits is null ? null : Enum.Parse<CircuitRF.Design.Layout.LayoutUnit>(lineCalcUnits, true), instance: placedLine);
+    if (lineCalc is not null) calc.Element = calc.Elements.Single(e => e.Part.ToString().Equals(lineCalc, StringComparison.OrdinalIgnoreCase));
     foreach (var item in (lineCalcSet ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
     {
         var kv = item.Split('=', 2);
@@ -1833,6 +1845,8 @@ else if (lineCalc is not null)
     calc.Tab = previewTab;
     if (lineCalcCurve is not null) calc.Curve = lineCalcCurve;
     while (!calc.Settled.IsCompleted || !calc.Studied.IsCompleted) { Pump(); Thread.Sleep(10); }
+    if (lineCalcUpdate) calc.PlaceCommand.Execute(null);
+    if (placedLine is not null) Console.WriteLine($"{calc.Title} | {calc.PlaceText} | {calc.Status}");
     Pump();
     if (lineCalcCopy is not null)
     {

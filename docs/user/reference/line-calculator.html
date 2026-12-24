@@ -48,6 +48,8 @@
 <li><a href="#details">Board details</a></li>
 <li><a href="#studies">Over frequency, and tolerance</a></li>
 <li><a href="#out">Into a schematic or a file</a></li>
+<li><a href="#edit">Editing a line already placed</a></li>
+<li><a href="#files">Files and pictures</a></li>
 <li><a href="#parts">What it calculates</a></li>
 <li><a href="#limits">Limits</a></li>
 </ol>
@@ -562,6 +564,8 @@ technology it opens on 1.6 mm FR-4, in the <a href="settings.html">length unit c
 opens in the unit chosen there. Changing a box here changes nothing in the technology.</p>
 <p><strong>Length units</strong> puts every length in one unit. Each box also keeps a unit of its own; when they differ, Length units
 reads <em>Mixed</em>. A unit changes how a number reads, never the line.</p>
+<p>A coaxial line has no board. <strong>Dielectric</strong> and <strong>Conductor</strong> beside its boxes offer the technology's materials by name, and a placed
+COAX keeps the name.</p>
 <h2 id="details">Board details</h2>
 <p><strong>Board details</strong> holds what a real board has and the formulas leave out. Only the field solver reads it. It opens filled in when
 the technology has a dielectric over the metal or a roughness.</p>
@@ -638,20 +642,30 @@ spreads towards its neighbours. A pair is shown in its odd mode.</p>
 </tbody>
 </table>
 <p>A component placed from the field solver has <strong>Field solver</strong> ticked, with the etch and the opening from this window; its solder mask and roughness
-come from the schematic's technology. A curve, a taper, a stacked pair and the other parts without that box place with their formula.
+come from the schematic's technology. A curve, a taper and the other parts without that box place with their formula.
 A component's εr and tan δ hold at 1 GHz, and this window's at its Frequency box: on FR-4 at 2.4 GHz that is about 0.5 % of Z0. See
 <a href="components.html#field-solve">Solving a line with its solder mask, etch and cut-outs</a>.</p>
-<p><a id="place-3d"></a><strong>Place in 3D</strong> draws the line in the 3D view in front: metal, planes, dielectrics and solder mask as solids in one group at the origin, as
-long as <strong>L</strong>, with a lumped port at each end. Every element with a field solver has it, and COAX, which gets coaxial ports. Materials the technology already has
+<p><a id="place-3d"></a><strong>Place in 3D</strong> draws the line in the 3D view in front: metal, planes, dielectrics and solder mask as solids in one group, as
+long as <strong>L</strong>, with a lumped port at each end. It follows the pointer until you click where it goes. Esc leaves it at the origin. Every element with a field solver has it, and COAX, which gets coaxial ports. Materials the technology already has
 are used; the Paste dialog offers to create the others.</p>
 <ul>
 <li>The grounds are joined by a wall along each side, where a board has a row of vias. The two answers then describe one line.</li>
 <li>A line with copper beside it gets that copper round its ends too, and each port lies across the end gap.</li>
 <li>A strip much narrower than it is long needs a finer mesh than a setup starts with: allow a few adaptive passes, or place a shorter
 length. A coarse mesh reads the impedance low.</li>
-<li>A pair stacked on an open board (MBCLIN) comes without ports: draw them where its feeds are.</li>
+<li>A pair stacked on an open board (MBCLIN) gets a wall past each end, joined to the plane. Each strip's port lies flat between the strip's end and that wall.</li>
 </ul>
 <p>In a pair, one line runs from port 1 to port 2 and the other from port 3 to port 4.</p>
+<h2 id="edit">Editing a line already placed</h2>
+<p>Right-click a line in a schematic and choose <strong>Open in Line Calculator…</strong>. The window opens on that line's dimensions and board, with
+its name in the title. Change what you like, then press <strong>Update TL1</strong>. Only what you changed is written, as one undo step.</p>
+<ul>
+<li><strong>The board stays the schematic's.</strong> You can try another εr or height here, but <strong>Update</strong> refuses while the board differs, and says which boxes.
+<strong>Reset</strong> puts them back. A COAX states its own dielectric and metal, so those are written.</li>
+<li><strong>A dimension set by a variable</strong> keeps its variable. If you change it here, Update refuses and names the variable to change.</li>
+<li><strong>Another element</strong> works within its kind, as <a href="components.html#swap-line-type">Swap Line Type</a> does: MLIN to CPWG, or MCLIN to SCLIN.</li>
+</ul>
+<h2 id="files">Files and pictures</h2>
 <ul>
 <li><strong>Export S-parameters…</strong> writes a Touchstone file of the line at its length, field solver and board details included.</li>
 <li><strong>Copy</strong> and <strong>Export…</strong>, on a right-click of the drawing or the plot, make a picture of it, with or without the electric field.
@@ -680,7 +694,7 @@ PDF or PNG. A vector picture draws the electric field in as many colours as <str
 <td>Yes</td>
 </tr>
 <tr>
-<td>Coupled lines (MCLIN, SCLIN, GSCLIN, CPWGCLIN, MBCLIN, BCLIN)</td>
+<td>Coupled lines (MCLIN, SCLIN, GSCLIN, CPWGCLIN, CPWCLIN, MBCLIN, BCLIN)</td>
 <td>Width, gap or offset, and length</td>
 <td>Yes</td>
 </tr>
@@ -690,9 +704,9 @@ PDF or PNG. A vector picture draws the electric field in as many colours as <str
 <td></td>
 </tr>
 <tr>
-<td>Coaxial (COAX)</td>
+<td>Coaxial (COAX), with its pin centred or not</td>
 <td>Inner or outer diameter, and length</td>
-<td></td>
+<td>Yes</td>
 </tr>
 <tr>
 <td>Curved line (MCURVE)</td>
@@ -721,7 +735,7 @@ PDF or PNG. A vector picture draws the electric field in as many colours as <str
 <ul>
 <li>An answer outside a model's range is refused, and the message says what the line can reach.</li>
 <li>The field solver is quasi-static. The status line says when the board is thick enough against the wavelength for that to matter.</li>
-<li>A pair stacked on an open board has two unlike strips. Its Ze and Zo are the average pair's, as MBCLIN's are.</li>
+<li>A pair stacked on an open board has two unlike strips. Its Ze and Zo are the average pair's; its S-parameters keep the two apart.</li>
 <li>The calculation is for a uniform line. For copper you have drawn, use the <a href="layout-editor.html#impedance-analysis">Impedance panel</a> or an
 <a href="em-setup.html">EM setup</a>.</li>
 </ul>

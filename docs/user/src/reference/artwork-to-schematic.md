@@ -38,7 +38,7 @@ native circuitRF components:
 - every two-terminal part as an **R**, **L**, **C**, or an S-parameter file where the workspace has one for its
   part number;
 - every trace as **MLIN** (with **MBEND**, **MTEE**, **MCROSS** and **MTAPER** where the copper has them),
-  **CPWG**, **SLIN**, or **TLIN** where no circuit model fits &mdash; each bound to the layout's own technology;
+  **CPWG**, **CPW**, **SLIN**, **GSLIN**, or **TLIN** where no circuit model fits &mdash; each bound to the layout's own technology;
 - the vias that matter as **VIA** and **VIAGND**, and ground stitching dropped;
 - a port wherever a line leaves the circuit, and an S-parameter analysis ready to run.
 
@@ -220,10 +220,11 @@ the dialog and from the command line alike. They are kept with your own settings
 | A trace on microstrip | `MLIN` |
 | &hellip; its corners, tees, crossings and linear width ramps | `MBEND` (with the nearest miter), `MTEE`, `MCROSS`, `MTAPER` |
 | A trace with ground close on both sides | `CPWG` &mdash; see [the coplanar choice](#coplanar) |
-| A trace between two planes | `SLIN`, its heights from the stackup |
+| A trace with ground close on both sides and no plane under it | `CPW` |
+| A trace between two planes | `SLIN`, its heights from the stackup; `GSLIN` with ground close on both sides |
 | Any other cross-section | `TLIN` in its physical form, with Z0 and εeff from the cross-section solve; the report says why |
 | A tee or crossing of `CPWG` lines, or of `CPWG` and `MLIN` | `MTEE` or `MCROSS` with the lines' widths &mdash; the nearest model, since there is no coplanar tee; the report says so |
-| A corner on a `CPWG`, `SLIN` or `TLIN`, or a junction on an `SLIN` or `TLIN` | No discontinuity model: a corner is centre-line length, a junction a plain node |
+| A corner on any line but an `MLIN`, or a junction on an `SLIN`, `GSLIN`, `CPW` or `TLIN` | No discontinuity model: a corner is centre-line length, a junction a plain node |
 | A junction of more than four lines | A plain node |
 | A short piece between two lines | Merged into its neighbours; no line is ever dropped for being short |
 | A two-pad part across a gap in a line | `R`, `L`, `C` or a two-port `SnP`, in series |

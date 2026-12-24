@@ -91,7 +91,7 @@ internal static class LineBoards
     /// <summary>A 30 × 10 mm four-layer board: the Plane and Bottom planes tied by vias, and a 150 µm line on
     /// the inner layer edge to edge at y = 5 mm — with inner-layer ground <paramref name="sideGapUm"/> either
     /// side of it when given, tied down by vias.</summary>
-    public static LayoutView InnerLine(double? sideGapUm = null)
+    public static LayoutView InnerLine(double? sideGapUm = null, double? otherGapUm = null)
     {
         const double w = 150;
         var view = new LayoutView();
@@ -101,7 +101,7 @@ internal static class LineBoards
         if (sideGapUm is { } g)
         {
             view.Shapes.Add(Rect(Inner, 0, 0, 30_000, 5_000 - w / 2 - g));
-            view.Shapes.Add(Rect(Inner, 0, 5_000 + w / 2 + g, 30_000, 10_000));
+            view.Shapes.Add(Rect(Inner, 0, 5_000 + w / 2 + (otherGapUm ?? g), 30_000, 10_000));
         }
         foreach (double y in new double[] { 1_000, 9_000 })
             for (int i = 0; i < 6; i++)
@@ -136,7 +136,7 @@ internal static class LineBoards
 
     /// <summary>The line elements (MLIN, CPWG, SLIN, TLIN) of <paramref name="result"/>.</summary>
     public static IEnumerable<LineElement> Lines(RecognitionResult result) =>
-        result.Lines.Elements.Where(e => e.Type is LineElementType.MLIN or LineElementType.CPWG or LineElementType.SLIN or LineElementType.TLIN);
+        result.Lines.Elements.Where(e => e.Type is LineElementType.MLIN or LineElementType.CPWG or LineElementType.SLIN or LineElementType.TLIN or LineElementType.GSLIN or LineElementType.CPW);
 
     /// <summary>What a node is, by its name.</summary>
     public static LineNode? NodeOf(RecognitionResult result, string node) => result.Lines.Node(node);

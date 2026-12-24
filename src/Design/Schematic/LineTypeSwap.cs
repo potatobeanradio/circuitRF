@@ -75,7 +75,7 @@ public static class LineTypeSwap
 
     /// <summary>The pairs side by side, in menu order.</summary>
     public static readonly IReadOnlyList<SymbolKind> PairKinds =
-        [SymbolKind.MCLine, SymbolKind.Cpwgclin, SymbolKind.Sclin, SymbolKind.Gsclin];
+        [SymbolKind.MCLine, SymbolKind.Cpwgclin, SymbolKind.Cpwclin, SymbolKind.Sclin, SymbolKind.Gsclin];
 
     /// <summary>The types a <paramref name="kind"/> swaps among, itself included; empty when it is none.</summary>
     public static IReadOnlyList<SymbolKind> KindsFor(SymbolKind kind) =>
@@ -86,7 +86,7 @@ public static class LineTypeSwap
 
     /// <summary>A line with ground copper beside it, which needs a gap to it.</summary>
     public static bool TakesGap(SymbolKind kind) =>
-        kind is SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Gslin or SymbolKind.Cpwgclin or SymbolKind.Gsclin;
+        kind is SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Gslin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gsclin;
 
     /// <summary>A component the command is offered on: a built-in line or pair, not a cell instance.</summary>
     public static bool IsSwappable(EditableComponent? component) => component is { CellRef: null } && KindsFor(component.Symbol).Count > 0;
@@ -103,6 +103,7 @@ public static class LineTypeSwap
         SymbolKind.Tline => "Ideal Line (TLIN)",
         SymbolKind.MCLine   => "Microstrip (MCLIN)",
         SymbolKind.Cpwgclin => "Grounded Coplanar (CPWGCLIN)",
+        SymbolKind.Cpwclin  => "Coplanar, No Plane (CPWCLIN)",
         SymbolKind.Sclin    => "Stripline (SCLIN)",
         SymbolKind.Gsclin   => "Stripline, Coplanar Grounds (GSCLIN)",
         _ => ComponentTypeRegistry.DisplayName(kind),
@@ -120,9 +121,9 @@ public static class LineTypeSwap
 
     /// <summary>A cable states its own dielectric and metal, under names a board's substrate has too. Set aside under a prefix, so
     /// neither is ever read as the other's.</summary>
-    private static readonly string[] CoaxOwn = ["Di", "Do", "Er", "TanD", "Sigma", "Roughness"];
+    private static readonly string[] CoaxOwn = ["Di", "Do", "Er", "TanD", "Sigma", "Roughness", "Offset", .. CoaxMaterials.Rows];
 
-    private static string Key(SymbolKind kind, string name) => kind == SymbolKind.Coax && CoaxOwn.Contains(name) ? "COAX@" + name : name;
+    private static string Key(SymbolKind kind, string name) => kind == SymbolKind.Coax && CoaxOwn.Contains(name) ? CoaxMaterials.RememberedAs(name) : name;
 
     /// <summary>The field solver's switch and its etch, which every physical type has.</summary>
     private static readonly string[] FieldRows = [CircuitRF.Core.Devices.LineFields.Parameter, CircuitRF.Core.Devices.LineFields.EtchParameter];
@@ -353,6 +354,22 @@ public static class LineTypeSwap
         EditableParameter? Kept(DefaultParam t) => left.Remove(Key(SymbolKind.Coax, t.Name), out var kept) ? Restored(t.Name, kept, t.Dimension) : null;
         var rows = template.Where(t => t.Name is not ("L" or "Do")).ToDictionary(t => t.Name, t => Kept(t) ?? FromTemplate(t, t.Expression, t.Unit));
 
+        // A cable of a named material states no numbers for it; what was typed before the name stays set aside
+        foreach (string row in new[] { CoaxMaterials.Dielectric, CoaxMaterials.Conductor })
+            if (rows[row].Expression.Trim().Length > 0)
+                foreach (string n in CoaxMaterials.Replaces(row))
+                {
+                    if (comp.SwapRemembered.TryGetValue(Key(SymbolKind.Coax, n), out var typed)) left[Key(SymbolKind.Coax, n)] = typed;
+                    rows.Remove(n);
+                }
+        double? Er()
+        {
+            if (rows.TryGetValue("Er", out var stated)) return Si(stated);
+            var probe = new EditableComponent { Symbol = SymbolKind.Coax };
+            probe.Parameters.AddRange(rows.Values);
+            return CoaxMaterials.InNumbers(probe, ctx.Technology, null).Component is { } n ? Si(Find(n.Parameters, "Er")) : null;
+        }
+
         var outer = template.First(t => t.Name == "Do");
         var doRow = Kept(outer);
         bool sized = doRow is null;
@@ -360,7 +377,7 @@ public static class LineTypeSwap
         {
             if (Impedance(comp, ctx) is not { } z || !(z > 0))
                 return new Built(null, $"'{name}': its Z0 is not a plain number, so no cable can be sized for it. Enter numbers in its dimensions.");
-            if (Si(rows["Di"]) is not { } di || Si(rows["Er"]) is not { } er)
+            if (Si(rows["Di"]) is not { } di || Er() is not { } er)
                 return new Built(null, $"'{name}': the cable's Di or Er is an expression, so its Do cannot be sized.");
             double d = di * Math.Exp(2 * Math.PI * z * Math.Sqrt(er) / PlanarLineLoss.Eta0);
             doRow = FromTemplate(outer, Fmt(d / Scale(rows["Di"].Unit)), rows["Di"].Unit);
@@ -368,10 +385,10 @@ public static class LineTypeSwap
         }
         rows["Do"] = doRow;
 
-        var (lRow, why) = LengthRow(comp, ctx, left, template.First(t => t.Name == "L"), lengthUnit, _ => Si(rows["Er"]));
+        var (lRow, why) = LengthRow(comp, ctx, left, template.First(t => t.Name == "L"), lengthUnit, _ => Er());
         if (lRow is null) return new Built(null, why);
         rows["L"] = lRow;
-        var ordered = template.Select(t => rows[t.Name]).ToList();
+        var ordered = template.Where(t => rows.ContainsKey(t.Name)).Select(t => rows[t.Name]).ToList();
         if (left.Remove(Key(SymbolKind.Coax, "Roughness"), out var rough)) ordered.Add(Restored("Roughness", rough, UnitDimension.Length));
         return new Built(ordered, null, Synthesised: sized);
     }
@@ -562,6 +579,9 @@ public static class LineTypeSwap
             return (null, $"'{comp.InstanceName}' is not a microstrip, coplanar, stripline or coaxial line.");
         if (comp.Symbol == SymbolKind.Coax)
         {
+            var (numbers, refused) = CoaxMaterials.InNumbers(comp, tech, null);
+            if (numbers is null) return (null, $"'{comp.InstanceName}': {refused}.");
+            src = numbers.Parameters;
             if (src.FirstOrDefault(p => CoaxOwn.Contains(p.Name) && Si(p) is null) is { } text)
                 return (null, $"'{comp.InstanceName}': {text.Name} is not a plain number. Enter a number in {text.Name}.");
             var cable = src.Where(p => CoaxOwn.Contains(p.Name)).Select(p => new ParameterAssignment(p.Name, Si(p)!.Value.ToString("R", CultureInfo.InvariantCulture)));

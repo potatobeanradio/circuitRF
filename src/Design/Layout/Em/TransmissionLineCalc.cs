@@ -29,8 +29,9 @@ public enum LineDimension { Width, Gap, OuterDiameter }
 /// <param name="H">Substrate height; for a stripline, the distance between its planes, the strip centred.</param>
 /// <param name="T">Conductor thickness.</param>
 /// <param name="Below">A stripline's height over its lower plane when it is not centred.</param>
+/// <param name="Offset">How far a coaxial line's pin is off centre.</param>
 public sealed record TransmissionLineSpec(
-    TransmissionLineKind Kind, double W, double G, double D, double H, double T, double Er, double TanD, double Sigma, double? Below = null);
+    TransmissionLineKind Kind, double W, double G, double D, double H, double T, double Er, double TanD, double Sigma, double? Below = null, double Offset = 0);
 
 /// <summary>What <see cref="TransmissionLineCalc.Analyze"/> found at one frequency.</summary>
 public sealed record TransmissionLineResult(double Z0, double Eeff, double LossDbPerM, double FreqHz, IReadOnlyList<string> Warnings)
@@ -74,7 +75,7 @@ public static class TransmissionLineCalc
         switch (s.Kind)
         {
             case TransmissionLineKind.Coaxial:
-                return Result(new CoaxialLineModel(s.W, s.D, 0, s.Er, s.Sigma, s.TanD, "line calculator"), freqHz);
+                return Result(new CoaxialLineModel(s.W, s.D, 0, s.Er, s.Sigma, s.TanD, "line calculator", offsetMeters: s.Offset), freqHz);
             case TransmissionLineKind.Coplanar:
                 return Result(new UngroundedCoplanarLineModel(s.W, s.G, 0, s.H, s.T, s.Er, s.Sigma, s.TanD, "line calculator"), freqHz);
             default:
@@ -102,8 +103,11 @@ public static class TransmissionLineCalc
 
         if (s.Kind == TransmissionLineKind.Coaxial)
         {
-            double ratio = Math.Exp(2 * Math.PI * z0 * Math.Sqrt(s.Er) / PlanarLineLoss.Eta0);
-            var coax = adjust == LineDimension.Width ? s with { W = s.D / ratio } : s with { D = s.W * ratio };
+            // (a² + b² − c²) / 2ab = cosh(2πZ0√εr/η) solved for either diameter
+            double u = Math.Cosh(2 * Math.PI * z0 * Math.Sqrt(s.Er) / PlanarLineLoss.Eta0), c = 2 * s.Offset;
+            var coax = adjust == LineDimension.Width
+                ? s with { W = (s.D * s.D - c * c) / (s.D * u + Math.Sqrt(s.D * s.D * (u * u - 1) + c * c)) }
+                : s with { D = s.W * u + Math.Sqrt(s.W * s.W * (u * u - 1) + c * c) };
             Check(coax, freqHz);
             return coax;
         }
@@ -180,6 +184,8 @@ public static class TransmissionLineCalc
         {
             Positive(s.D, "The outer diameter");
             if (s.W >= s.D) throw Refuse("coaxial-inside-out", "The inner diameter must be smaller than the outer diameter.");
+            if (!(s.Offset >= 0)) throw Refuse("negative", "{name} cannot be negative.", ("name", "Pin offset"));
+            if (2 * s.Offset >= s.D - s.W) throw Refuse("coaxial-pin-touches", "The pin touches the outer conductor. Pin offset must be smaller.");
             return;
         }
         Positive(s.H, "H");

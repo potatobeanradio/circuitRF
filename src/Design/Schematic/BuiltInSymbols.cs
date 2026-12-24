@@ -120,6 +120,7 @@ public static class BuiltInSymbols
     private static readonly Symbol _gsclin        = BuildSidePair(SymbolKind.Gsclin);
     private static readonly Symbol _gslin         = BuildGslin();
     private static readonly Symbol _cpwgclin      = BuildSidePair(SymbolKind.Cpwgclin);
+    private static readonly Symbol _cpwclin       = BuildSidePair(SymbolKind.Cpwclin);
     private static readonly Symbol _mbend         = BuildMBend();
     private static readonly Symbol _mcurve        = BuildMCurve();
     private static readonly Symbol _mmiter        = BuildMMiter();
@@ -308,6 +309,7 @@ public static class BuiltInSymbols
             case SymbolKind.Gslin:      return _gslin;
             case SymbolKind.Gsclin:     return _gsclin;
             case SymbolKind.Cpwgclin:   return _cpwgclin;
+            case SymbolKind.Cpwclin:    return _cpwclin;
             case SymbolKind.MBend:      return _mbend;
             case SymbolKind.MCurve:     return _mcurve;
             case SymbolKind.MMiter:     return _mmiter;
@@ -2837,7 +2839,7 @@ public static class BuiltInSymbols
         L( -90,  40,  90,  40),
     ], SymbolKind.Coax);
 
-    // SCLIN, CPWGCLIN and GSCLIN — MCLIN's two strips, with SLIN's planes, CPWG's coplanar grounds or both beside them.
+    // SCLIN, CPWGCLIN, CPWCLIN and GSCLIN — MCLIN's two strips, with SLIN's planes, CPWG's or CPW's coplanar grounds or the first two beside them.
     private static Symbol BuildSidePair(SymbolKind kind) => Sym([
         PLine(-200, -100, -140, -100, -140, -19, -100, -19),
         PLine( 200, -100,  140, -100,  140, -19,  100, -19),
@@ -2849,6 +2851,7 @@ public static class BuiltInSymbols
         {
             SymbolKind.Sclin  => new SymbolPrimitive[] { L(-120, -58, 120, -58), L(-120, 58, 120, 58) },
             SymbolKind.Gsclin => [RRect(0, -52, 200, 16, 4), RRect(0, 52, 200, 16, 4), L(-120, -76, 120, -76), L(-120, 76, 120, 76)],
+            SymbolKind.Cpwclin => [PLine(-100, -74, -100, -50, 100, -50, 100, -74), PLine(-100, 74, -100, 50, 100, 50, 100, 74)],
             _                 => [RRect(0, -58, 200, 20, 4), RRect(0, 58, 200, 20, 4)],
         },
         Txt("1", -170, -125, fontSize: MixerPortFontSize),

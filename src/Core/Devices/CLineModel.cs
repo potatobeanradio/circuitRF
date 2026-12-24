@@ -1,4 +1,6 @@
 using System.Numerics;
+using NumFlat;
+using RfCore;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Diagnostics;
 
@@ -139,6 +141,24 @@ public sealed class CLineModel : ComponentModel, IDcShortedTerminals, ICoupledPa
         var (od, oo) = Modal(zOdd, gammaLengthOdd);
         Complex sd = (ed + od) / 2.0, so = (eo + oo) / 2.0, md = (ed - od) / 2.0, mo = (eo - oo) / 2.0;
         return (new[,] { { sd, md }, { md, sd } }, new[,] { { so, mo }, { mo, so } });
+    }
+
+    /// <summary>Those two blocks for strips that need not be alike, from the modes they have together.</summary>
+    internal static (Complex[,] Self, Complex[,] Cross) GeneralBlocks(Mat<double> ti, IReadOnlyList<double> currentScale,
+        IReadOnlyList<Complex> zc, IReadOnlyList<Complex> gammaLength)
+    {
+        int n = zc.Count;
+        var (self, cross) = (new Complex[n], new Complex[n]);
+        for (int m = 0; m < n; m++) (self[m], cross[m]) = Modal(zc[m], gammaLength[m]);
+        return (ToArray(MulticonductorLine.Block(ti, currentScale, self)), ToArray(MulticonductorLine.Block(ti, currentScale, cross)));
+
+        Complex[,] ToArray(Mat<Complex> x)
+        {
+            var a = new Complex[n, n];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++) a[i, j] = x[i, j];
+            return a;
+        }
     }
 
     /// <summary>One mode's 2-port admittance (diagonal, off-diagonal) for a line of impedance

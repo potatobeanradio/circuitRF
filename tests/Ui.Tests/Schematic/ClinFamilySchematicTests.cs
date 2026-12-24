@@ -18,7 +18,7 @@ public sealed class ClinFamilySchematicTests : IDisposable
     public ClinFamilySchematicTests() => Directory.CreateDirectory(_root);
     public void Dispose() { try { Directory.Delete(_root, true); } catch { /* best effort */ } }
 
-    public static TheoryData<SymbolKind> Kinds => new() { SymbolKind.MCLine, SymbolKind.BCLine, SymbolKind.MBCLine, SymbolKind.Sclin, SymbolKind.Cpwgclin };
+    public static TheoryData<SymbolKind> Kinds => new() { SymbolKind.MCLine, SymbolKind.BCLine, SymbolKind.MBCLine, SymbolKind.Sclin, SymbolKind.Cpwgclin, SymbolKind.Cpwclin };
 
     [Theory]
     [MemberData(nameof(Kinds))]
@@ -35,6 +35,7 @@ public sealed class ClinFamilySchematicTests : IDisposable
     [InlineData("MBCLIN", "MBCL", SymbolKind.MBCLine, ComponentCategory.Microstrip)]
     [InlineData("SCLIN", "SCL", SymbolKind.Sclin, ComponentCategory.TransmissionLine)]
     [InlineData("CPWGCLIN", "CPCL", SymbolKind.Cpwgclin, ComponentCategory.TransmissionLine)]
+    [InlineData("CPWCLIN", "CPC", SymbolKind.Cpwclin, ComponentCategory.TransmissionLine)]
     public void Registry_NamesTheEngineComponent_AndParsesItsCodes(string engine, string prefix, SymbolKind kind,
                                                                    ComponentCategory category)
     {

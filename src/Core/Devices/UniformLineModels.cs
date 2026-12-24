@@ -134,17 +134,22 @@ public sealed class CoaxialLineModel : UniformLineModel
     /// <summary>A 3 mm semi-rigid line in PTFE, 50 Ω: what an instance that states nothing is.</summary>
     public const double DefaultInnerMeters = 0.91e-3, DefaultOuterMeters = 3.05e-3, DefaultEpsR = 2.1, DefaultTanD = 3e-4;
 
-    private readonly double _di, _do, _er, _sigma, _tanD, _roughness;
+    private readonly double _di, _do, _er, _sigma, _tanD, _roughness, _offset;
 
     public CoaxialLineModel(double innerMeters, double outerMeters, double lMeters, double epsR, double sigmaSPerM, double tanD,
-        string instancePath, double roughnessMeters = 0.0) : base(TypeName, lMeters, instancePath)
+        string instancePath, double roughnessMeters = 0.0, double offsetMeters = 0.0) : base(TypeName, lMeters, instancePath)
     {
+        _offset = Math.Abs(offsetMeters);
         _di = innerMeters; _do = outerMeters; _er = epsR; _sigma = sigmaSPerM; _tanD = tanD; _roughness = roughnessMeters;
         NeedPositive("Di", _di);
         NeedDielectric(_er);
         if (!(_do > _di))
             throw new ArgumentException(Diagnostic.Create("device.coax.inside-out", DiagnosticSeverity.Error,
                 "COAX: the outer diameter Do={do} m must be larger than the inner diameter Di={di} m.", ("do", _do), ("di", _di)).Render());
+        if (!(_offset < (_do - _di) / 2))
+            throw new ArgumentException(Diagnostic.Create("device.coax.pin-touches", DiagnosticSeverity.Error,
+                "COAX: with its pin {offset} m off centre the inner conductor touches the outer one. Offset must be below {most} m.",
+                ("offset", _offset), ("most", (_do - _di) / 2)).Render());
     }
 
     /// <summary>The TE₁₁ mode's cutoff, to a few percent: one wavelength round the mean circumference.</summary>
@@ -155,15 +160,20 @@ public sealed class CoaxialLineModel : UniformLineModel
         if (freqHz > CutoffHz)
             Reporter.ReportOnce("COAX:te11", $"above about {CutoffHz / 1e9:G3} GHz this coaxial line also carries the TE11 mode; " +
                                              "the model is its TEM mode alone.");
-        return At(freqHz, _di, _do, _er, _sigma, _tanD, _roughness);
+        return At(freqHz, _di, _do, _er, _sigma, _tanD, _roughness, _offset);
     }
 
-    public static MicrostripLineParameters At(double freqHz, double di, double @do, double er, double sigma, double tanD, double roughness = 0)
+    /// <summary>The TEM mode of a pin <paramref name="offset"/> off the axis: two circles map to two concentric ones, so Z0 is exact, and
+    /// the conductor loss is the inductance's change as each wall recedes by the skin depth.</summary>
+    public static MicrostripLineParameters At(double freqHz, double di, double @do, double er, double sigma, double tanD, double roughness = 0, double offset = 0)
     {
-        double z0 = PlanarLineLoss.Eta0 / (2 * Math.PI) * Math.Log(@do / di) / Math.Sqrt(er);
+        double a = di / 2, b = @do / 2, u = (a * a + b * b - offset * offset) / (2 * a * b);
+        double z0 = PlanarLineLoss.Eta0 / (2 * Math.PI) * (offset == 0 ? Math.Log(@do / di) : Math.Acosh(u)) / Math.Sqrt(er);
+        double walls = offset == 0 ? 1 / di + 1 / @do
+            : ((b * b - a * a + offset * offset) / (2 * a * b * b) + (b * b - a * a - offset * offset) / (2 * a * a * b)) / (2 * Math.Sqrt(u * u - 1));
         if (!(freqHz > 0)) return new MicrostripLineParameters(z0, er, z0, er, 0, 0, 0);
         double conductor = sigma > 0 && !double.IsPositiveInfinity(sigma)
-            ? MicrostripLoss.SurfaceResistance(freqHz, sigma) * (1 / di + 1 / @do) / (2 * Math.PI * z0)
+            ? MicrostripLoss.SurfaceResistance(freqHz, sigma) * walls / (2 * Math.PI * z0)
               * MicrostripLoss.RoughnessFactor(roughness, MicrostripLoss.SkinDepth(freqHz, sigma))
             : 0;
         double beta = 2 * Math.PI * freqHz / MicrostripLoss.SpeedOfLight * Math.Sqrt(er);

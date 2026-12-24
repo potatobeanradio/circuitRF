@@ -314,7 +314,7 @@ public static class RecognitionEmit
             if (e.Type is not LineElementType.TLIN)
             {
                 AddLayer(p, "SignalLayer", e.SignalLayer);
-                if (e.Type is not LineElementType.SLIN) AddLayer(p, "GroundReference", e.GroundReference);
+                if (e.Type is not (LineElementType.SLIN or LineElementType.GSLIN or LineElementType.CPW)) AddLayer(p, "GroundReference", e.GroundReference);
             }
             if (e.Z0 is { } z0) p.Measured["Z0"] = z0;
             if (e.Eeff is { } eeff) p.Measured["Eeff"] = eeff;
@@ -522,8 +522,8 @@ public static class RecognitionEmit
         LineElementType.MTEE => "TEE",
         LineElementType.MCROSS => "X",
         LineElementType.MTAPER => "TP",
-        LineElementType.CPWG => "CP",
-        LineElementType.SLIN => "SL",
+        LineElementType.CPWG or LineElementType.CPW => "CP",
+        LineElementType.SLIN or LineElementType.GSLIN => "SL",
         _ => "TF",
     };
 

@@ -934,7 +934,30 @@ public sealed partial class ParameterRowViewModel : ObservableObject
         if (expr.Length == 0 && !IsLayerChoiceParam && _blankChoiceLabel is null
             && !ComponentTypeRegistry.HasEmptyDefault(_ownerSymbol, _param.Name)) return;
         if (TryRetuneLineFrequency(expr, _param.Unit)) return;
+        if (IsCoaxMaterial)
+        {
+            _schematicVm.Execute(new SwapLineTypeCommand(_schematicVm.EditModel, [(_ownerComp!, CoaxMaterials.Choose(_ownerComp!, _param.Name, expr))],
+                $"Set {_ownerComp!.InstanceName}'s {_param.Name}"));
+            return;
+        }
         _schematicVm.Execute(new EditParameterCommand(_schematicVm.EditModel, _param, expr, _param.Unit));
+    }
+
+    /// <summary>A COAX's material row, which stands for others.</summary>
+    private bool IsCoaxMaterial => _ownerSymbol == SymbolKind.Coax && _ownerComp is not null && CoaxMaterials.IsMaterialRow(_param.Name);
+
+    /// <summary>The materials the row can name, and the values of the one it does.</summary>
+    internal void OfferCoaxMaterials()
+    {
+        if (!IsCoaxMaterial) return;
+        var (materials, refusal) = CoaxMaterials.From(SchematicTechnology.Of(_schematicVm.EditModel),
+            WBondPlacement.ResolveMaterialLibrary(_ownerComp!, _schematicVm.EditModel.SchematicDirectory));
+        var usable = CoaxMaterials.Usable(_param.Name, materials);
+        SetRuntimeChoices([.. usable.Select(m => m.Name)], "Typed");
+        string named = _param.Expression.Trim().Trim('"');
+        ValuePreview = named.Length == 0 ? "" : refusal is null && usable.FirstOrDefault(m => m.Name.Equals(named, StringComparison.OrdinalIgnoreCase)) is { } m
+            ? _param.Name == CoaxMaterials.Dielectric ? string.Create(CultureInfo.InvariantCulture, $"εr {m.Epsr:G4}") : string.Create(CultureInfo.InvariantCulture, $"{m.Sigma20 / 1e6:G3} MS/m")
+            : "not found";
     }
 
     /// <summary>
@@ -1049,6 +1072,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
     /// </summary>
     private void RecomputePreview()
     {
+        if (IsCoaxMaterial) { OfferCoaxMaterials(); return; }
         ValuePreview = ComputePreview(StagedExpression);
     }
 

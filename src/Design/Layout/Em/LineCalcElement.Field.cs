@@ -30,6 +30,8 @@ public enum LineDetailUse
     OtherAbove = 4,
     /// <summary>An opening in the plane under the line.</summary>
     Cutout = 8,
+    /// <summary>Round metal: no etch.</summary>
+    Round = 16,
 }
 
 public abstract partial class LineCalcElement
@@ -106,11 +108,13 @@ public abstract partial class LineCalcElement
     protected LineCalcAnswer FieldOf(LineCalcValues v, LineBoardDetails d, CancellationToken ct)
     {
         double f = v.Positive("F");
-        var problem = SectionCore(v, d).Problem;
+        var section = SectionCore(v, d);
+        var problem = section.Problem;
         var point = CrossSectionBemSolver.Solve(problem, [f], ct: ct).Points[0];
         List<string> warnings = [];
         // Between two planes in one dielectric the wave is TEM at any frequency
-        if (problem.TopGround is null)
+        if (section.Bore is not null) warnings.AddRange(AnalyzeCore(v).Warnings);
+        else if (problem.TopGround is null)
         {
             var reporter = new MicrostripValidityReporter("Field solver");
             BroadsideCoupledPair.ReportQuasiStatic("Field solver", problem.Slabs[^1].YBottom - problem.Slabs[0].YBottom, v.Er(), f, reporter);

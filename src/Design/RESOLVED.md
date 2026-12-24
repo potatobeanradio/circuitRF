@@ -1,5 +1,26 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Editing a placed line, coax and the last line types (2026-12-23)
+
+`docs/briefs/brief-line-calc-instances-and-coax.md`. What was not obvious:
+
+- **`LineInstance` compares with what the window opened on, not with zero.** Only a box that changed is written, so an Update with no change
+  leaves the document as it was, and a row holding a variable survives. `LineCalcParts` is the one table of part and symbol, read both ways.
+- **A material's name never reaches a run.** `CoaxMaterials.Build` turns it into numbers on extraction, and for a hand-written `.cnl` when
+  that is read. A name found nowhere is refused, never a default εr.
+- **The two halves of a coax shell must not share a face**: the boundary-element solve then returned NaN as a result. There is a slit of
+  0.002 rad between them, and a NaN is a refusal for every section now.
+- **A stacked section lists its upper strip first**, as BCLIN's and MBCLIN's pins do. Anything that wants the strip next to the plane has to
+  look for the lowest one: `C3dLines` took the first and drew ports a run refuses, while the document's own checks said nothing.
+  `C3dLinesTests` resolves every port for that reason.
+- **Two strips stacked on an open board have their ports on a wall past each end**, flat across the gap to it, since the lower strip hides the plane
+  from the upper one. Against the cross-section at 1 GHz, 8 mm long: |ΔS| 0.025, VSWR 1.005 (upper) and 1.010 (lower) after three adaptive
+  passes. The unrefined mesh gives 0.038 and up to 1.08, and reads C high.
+- **A `Cutout` is drawn in the pour, not in the line's cell**, so the cell's hash does not hold it. A plane the designer drew is left alone, and
+  the message names the line. The planar EM warns for a line over an opening it cannot see.
+- **The heat path over an opening** is the same section with a board of εr 10⁴ (`LineFieldSource.Conduction`). At εr 100 the field in the air still
+  adds 0.5 %. The closed form of `TraceTemperature`, used where the plane is whole, is itself 2 to 8 % above the exact thin strip.
+
 ## The layer a stripline is drawn on (2026-12-23)
 
 `SLIN` and `SCLIN` cells take the conductor their model takes, through `SubstrateResolver.OnStripline`: the topmost one with a plane on

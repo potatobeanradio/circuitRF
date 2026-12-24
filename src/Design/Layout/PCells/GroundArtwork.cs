@@ -347,6 +347,8 @@ public static class GroundArtwork
         var pours = GroundPourPlanner.Plan(view, technology, layoutBaseDir, after, instances, regions,
                                            marginHeights: marginHeights, snapshots: snapshots);
         var planned = new HashSet<string>(pours.Pours.Select(p => p.Ground.Name), StringComparer.Ordinal);
+        foreach (var (line, plane) in pours.NotCut)
+            notes.Add($"{line} runs over an opening that is not in '{plane.Name}', which carries copper you drew. Cut it there.");
         foreach (var pour in pours.Pours)
         {
             if (pour.Replaces is { Count: > 0 } old && SameShapes(old, pour.Shapes)) continue;   // unchanged

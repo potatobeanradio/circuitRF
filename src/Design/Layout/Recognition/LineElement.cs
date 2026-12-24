@@ -9,7 +9,7 @@
 namespace CircuitRF.Design.Layout.Recognition;
 
 /// <summary>The components line recognition writes.</summary>
-public enum LineElementType { MLIN, MBEND, MTEE, MCROSS, MTAPER, CPWG, SLIN, TLIN }
+public enum LineElementType { MLIN, MBEND, MTEE, MCROSS, MTAPER, CPWG, SLIN, TLIN, GSLIN, CPW }
 
 /// <summary>What a node is attached to.</summary>
 public enum LineNodeKind

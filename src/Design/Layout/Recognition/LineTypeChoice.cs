@@ -7,9 +7,9 @@
 // gap factor apply without touching the review:
 //
 //   reference below, nothing above   microstrip family   → MLIN, or CPWG where both gaps read coplanar
-//   a reference both sides           stripline           → SLIN, or TLIN where a side gap reads coplanar
+//   a reference both sides           stripline           → SLIN, GSLIN where both side gaps read coplanar, TLIN where one does
 //   a reference above only           → TLIN ("reference above")
-//   no reference                     → TLIN ("no ground plane")
+//   no reference                     → CPW where there is a gap both sides, else TLIN ("no ground plane")
 //
 // and then asks the stackup whether the component can be bound at all: a line the injection cannot give a
 // substrate is a TLIN that says why, never a component that would simulate on a fallback board.
@@ -32,8 +32,8 @@ public enum CoplanarReading
     Gcpw,
 }
 
-/// <summary>The four line components recognition writes.</summary>
-public enum LineKind { Mlin, Cpwg, Slin, Tlin }
+/// <summary>The line components recognition writes.</summary>
+public enum LineKind { Mlin, Cpwg, Slin, Tlin, Gslin, Cpw }
 
 /// <summary>One cut's reading: its line kind, and for a TLIN why.</summary>
 /// <param name="Kind">The component.</param>
@@ -50,7 +50,7 @@ public static class LineTypeChoice
     /// <summary>The fallback reason of a coplanar line whose two gaps differ by more than <see cref="MaxGapRatio"/>.</summary>
     public const string AsymmetricReason = "its two coplanar gaps differ by more than 1.5×";
 
-    /// <summary>A CPWG's two gaps may differ by this factor; more and the line is a TLIN (D13).</summary>
+    /// <summary>A coplanar line's two gaps may differ by this factor; more and the line is a TLIN (D13).</summary>
     public const double MaxGapRatio = 1.5;
 
     /// <summary>
@@ -68,8 +68,9 @@ public static class LineTypeChoice
 
         return (below, above) switch
         {
-            (true, true) => left || right
-                ? (LineKind.Tlin, "stripline with coplanar ground")
+            (true, true) => left && right ? (LineKind.Gslin, "stripline with coplanar ground")
+                : left || right
+                ? (LineKind.Tlin, "stripline with coplanar ground on one side")
                 : (LineKind.Slin, "stripline"),
             (true, false) => options.Coplanar switch
             {
@@ -79,13 +80,12 @@ public static class LineTypeChoice
                 _ => (LineKind.Mlin, left || right ? "microstrip with coplanar ground on one side" : "microstrip"),
             },
             (false, true) => (LineKind.Tlin, left || right ? "grounded coplanar waveguide (reference above)" : "microstrip (reference above)"),
-            _ => (LineKind.Tlin, "coplanar waveguide (no ground plane)"),
+            _ => (bothGaps ? LineKind.Cpw : LineKind.Tlin, "coplanar waveguide (no ground plane)"),
         };
     }
 
     /// <summary>
-    /// One cut's reading, the stackup asked: an MLIN or CPWG the stackup cannot give a substrate between the
-    /// trace's layer and its measured reference, or a SLIN it cannot give two planes, is a TLIN naming why.
+    /// One cut's reading, the stackup asked: a line the stackup cannot give a substrate is a TLIN naming why.
     /// </summary>
     public static LineReading Of(TraceStation station, RecognitionOptions options, LineBinder binder)
     {
@@ -104,6 +104,8 @@ public static class LineTypeChoice
         LineKind.Mlin => "MLIN",
         LineKind.Cpwg => "CPWG",
         LineKind.Slin => "SLIN",
+        LineKind.Gslin => "GSLIN",
+        LineKind.Cpw => "CPW",
         _ => "TLIN",
     };
 }
@@ -142,7 +144,8 @@ public sealed class LineBinder
         if (_answers.TryGetValue(key, out var known)) return known;
         string? why = kind switch
         {
-            LineKind.Slin => SubstrateResolver.ResolveStripline(_tech, SignalConductor).Failure?.Reason,
+            LineKind.Cpw => SubstrateResolver.ResolveOpenCoplanar(_tech, SignalConductor).Failure?.Reason,
+            LineKind.Slin or LineKind.Gslin => SubstrateResolver.ResolveStripline(_tech, SignalConductor).Failure?.Reason,
             LineKind.Mlin or LineKind.Cpwg => SubstrateResolver.ResolveElectrical(
                 _tech, new PCellLayerSelection(SignalConductor, GroundOverride(reference))).Failure?.Reason,
             _ => null,

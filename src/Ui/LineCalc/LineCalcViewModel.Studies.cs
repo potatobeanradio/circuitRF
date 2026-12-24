@@ -101,6 +101,7 @@ public sealed partial class LineCalcViewModel
                 "CoverEr" or "CoverTanD" => cover,
                 "LowerH" or "LowerEr" or "LowerTanD" => lower,
                 "Cutout" => Element.Details.HasFlag(LineDetailUse.Cutout),
+                "Etch" => !Element.Details.HasFlag(LineDetailUse.Round),
                 _ => true,
             };
     }
@@ -109,6 +110,14 @@ public sealed partial class LineCalcViewModel
     {
         if (!Element.HasField) return LineBoardDetails.Bare;
         Need(Details.Where(d => d.IsUsed));
+        var d = TypedDetails();
+        // The technology says what is behind the opening
+        return _reading?.Under is { } under && d.Cutout > 0 && !(d.LowerH > 0)
+            ? d with { LowerH = under.HMeters, LowerEr = under.Er, LowerTanD = under.TanD, LowerPlane = under.Plane } : d;
+    }
+
+    private LineBoardDetails TypedDetails()
+    {
         double At(string key) => Details.First(d => d.Key == key) is { IsUsed: true, Value: { } v } box
             ? v >= 0 ? v : throw TransmissionLineException.Refuse("negative", "{name} cannot be negative.", ("name", box.Label)) : 0;
         return new(Cover?.Cover ?? LineCover.Air, At("CoverH"), At("CoverEr"), At("CoverTanD"), At("LowerH"), At("LowerEr"), At("LowerTanD"),
@@ -369,31 +378,21 @@ public sealed partial class LineCalcViewModel
 
     public void Say(string message) => (IsError, Status) = (false, message);
 
-    /// <summary>The schematic's part for the line on screen, and its parameter for each box named otherwise.</summary>
-    private static readonly IReadOnlyDictionary<LineCalcPart, SymbolKind> Parts = new Dictionary<LineCalcPart, SymbolKind>
-    {
-        [LineCalcPart.Microstrip] = SymbolKind.Mlin, [LineCalcPart.CoupledMicrostrip] = SymbolKind.MCLine, [LineCalcPart.BroadsideMicrostrip] = SymbolKind.MBCLine,
-        [LineCalcPart.CoupledArray] = SymbolKind.MCLineN, [LineCalcPart.Curve] = SymbolKind.MCurve, [LineCalcPart.Taper] = SymbolKind.Mtaper,
-        [LineCalcPart.RadialStub] = SymbolKind.MRadial, [LineCalcPart.Gap] = SymbolKind.MGap, [LineCalcPart.GroundedCoplanar] = SymbolKind.Cpwg,
-        [LineCalcPart.Stripline] = SymbolKind.Slin, [LineCalcPart.OffsetStripline] = SymbolKind.Slin, [LineCalcPart.BroadsideStripline] = SymbolKind.BCLine,
-        [LineCalcPart.Coplanar] = SymbolKind.Cpw, [LineCalcPart.Coaxial] = SymbolKind.Coax, [LineCalcPart.CoupledStripline] = SymbolKind.Sclin,
-        [LineCalcPart.GroundedStripline] = SymbolKind.Gslin, [LineCalcPart.CoupledGroundedStripline] = SymbolKind.Gsclin,
-        [LineCalcPart.CoupledGroundedCoplanar] = SymbolKind.Cpwgclin,
-    };
+    public bool CanPlace => LineCalcParts.Symbols.ContainsKey(Element.Part);
 
-    public bool CanPlace => Parts.ContainsKey(Element.Part);
-
-    /// <summary>Puts the part on the pointer of the schematic, with these dimensions. The board is the schematic's.</summary>
+    /// <summary>Puts the part on the pointer of the schematic, with these dimensions. The board is the schematic's. In a window opened
+    /// on a placed part, writes that part instead.</summary>
     [RelayCommand]
     private void Place()
     {
-        try { Need(Physical); } catch (TransmissionLineException e) { Refused(e); return; }
+        if (IsInstance) { UpdateInstance(); return; }
+        try { Need(Element.Part == LineCalcPart.Coaxial ? Physical.Concat(Board) : Physical); } catch (TransmissionLineException e) { Refused(e); return; }
         if (PartToPlace() is not { } part) return;
         if (SchematicTarget?.Invoke() is not { } schematic) { Say("Open a schematic to place the part in."); return; }
         var fragment = new SchematicEditModel { GridSize = 100.0 };
-        fragment.Components.Add(part);
+        fragment.Components.Add(NameMaterials(part, SchematicTechnology.Of(schematic.EditModel)));
         if (!schematic.ArmFragmentPlacement(fragment)) return;
-        Say(Board.All(b => b.Box.Quantity == LineCalcQuantity.Frequency || !_technology.TryGetValue(b.Key, out double t) || Math.Abs(b.Value!.Value - t) <= 1e-6 * t) && _technology.Count > 0
+        Say(part.Symbol == SymbolKind.Coax || Board.All(b => b.Box.Quantity == LineCalcQuantity.Frequency || !_technology.TryGetValue(b.Key, out double t) || Math.Abs(b.Value!.Value - t) <= 1e-6 * t) && _technology.Count > 0
                 && (!PlacesFieldSolved(part.Symbol) || IsTechnologyBoard(ReadDetails()))
             ? "Click on the schematic to place the part."
             : "Click on the schematic to place the part. It simulates on the schematic's own board, not the one typed here.");
@@ -418,7 +417,7 @@ public sealed partial class LineCalcViewModel
     public Func<ThreeD.C3dEditorViewModel?>? ThreeDTarget { get; init; }
 
     /// <summary>A line of one cross-section from end to end.</summary>
-    public bool CanPlace3D => Element.HasField || Element.Part == LineCalcPart.Coaxial;
+    public bool CanPlace3D => Element.HasField;
 
     /// <summary>Puts the line in the 3D view as solids with ports (<see cref="C3dLines"/>), through its Paste.</summary>
     [RelayCommand]
@@ -429,8 +428,8 @@ public sealed partial class LineCalcViewModel
             Need([.. Physical, .. Board]);
             if (ThreeDTarget?.Invoke() is not { } view) { Say("Open a 3D view to place the line in."); return; }
             var (copy, note) = SolidLine(view.Elaboration?.Technology);
-            if (view.Paste(C3dFragment.Serialize(copy)) is { } refusal) { Say(refusal); return; }
-            Say(note ?? "Placed at the 3D view's origin.");
+            if (view.PasteToPlace(C3dFragment.Serialize(copy)) is { } refusal) { Say(refusal); return; }
+            Say(string.Join(" ", new[] { "Click in the 3D view to place the line. Esc leaves it at the origin.", note }.OfType<string>()));
         }
         catch (TransmissionLineException e) { Refused(e); }
     }
@@ -440,8 +439,12 @@ public sealed partial class LineCalcViewModel
         var v = Given();
         double length = v.Positive("L");
         string name = Element.Part.ToString();
-        return Element.HasField ? C3dLines.Planar(Element.Section(v, ReadDetails()), length, name, technology)
-            : (C3dLines.Coaxial(v.Positive("W"), v.Positive("D"), length, v["Er"], v["TanD"], v["Sigma"], name, technology), null);
+        if (Element.Part != LineCalcPart.Coaxial) return (C3dLines.Planar(Element.Section(v, ReadDetails()), length, name, technology), null);
+        double offset = v.NotNegative("Offset");
+        Element.Section(v, LineBoardDetails.Bare);   // refuses a pin that does not fit
+        return (C3dLines.Coaxial(v.Positive("W"), v.Positive("D"), length, v["Er"], v["TanD"], v["Sigma"], name, technology, offset,
+            Material(CoaxMaterials.Dielectric), Material(CoaxMaterials.Conductor)),
+            offset > 0 ? "Placed without ports: a coaxial port needs a centred pin." : null);
     }
 
     /// <summary>Puts an SnP that reads <paramref name="path"/>, which <see cref="Export"/> wrote, on the pointer of <paramref name="schematic"/>.</summary>
@@ -472,12 +475,13 @@ public sealed partial class LineCalcViewModel
 
     internal EditableComponent? PartToPlace()
     {
-        if (!Parts.TryGetValue(Element.Part, out var kind)) return null;
+        if (!LineCalcParts.Symbols.TryGetValue(Element.Part, out var kind)) return null;
         var part = new EditableComponent { Symbol = kind, InstanceName = ComponentTypeRegistry.InstancePrefix(kind) + "1" };
         foreach (var d in ComponentTypeRegistry.DefaultParameters(kind, 0))
         {
             var row = new EditableParameter { Name = d.Name, Expression = d.Expression, Unit = d.Unit, ShowOnSchematic = d.ShowOnSchematic, Dimension = d.Dimension };
-            if (Physical.FirstOrDefault(b => b.Key == (d.Name switch { "Radius" => "R", "Di" => "W", "Do" => "D", _ => d.Name })) is { Value: { } value } box)
+            // A cable's dielectric and metal are its own
+            if ((kind == SymbolKind.Coax ? Physical.Concat(Board) : Physical).FirstOrDefault(b => b.Key == LineCalcParts.Box(d.Name)) is { Value: { } value } box)
             {
                 // cm and in are not units of the schematic's lengths
                 var unit = box.Box.Quantity != LineCalcQuantity.Length || box.Unit.Name is "mm" or "µm" or "mil" ? box.Unit : LineCalcField.Lengths[0];
@@ -486,6 +490,11 @@ public sealed partial class LineCalcViewModel
             }
             part.Parameters.Add(row);
         }
+        if (kind == SymbolKind.Coax && RoughnessModel == RoughnessModels[0] && Details.First(d => d.Key == "Rough").Value is > 0 and var rough)
+            part.Parameters.Add(new EditableParameter
+            {
+                Name = MicrostripSubstrateInjection.RoughnessParameter, Expression = (rough * 1e6).ToString("G6", CultureInfo.InvariantCulture), Unit = "um", Dimension = UnitDimension.Length,
+            });
         if (PlacesFieldSolved(kind))
         {
             part.Parameters.Add(new EditableParameter { Name = ComponentTypeRegistry.FieldSolveParameter, Expression = "yes" });
