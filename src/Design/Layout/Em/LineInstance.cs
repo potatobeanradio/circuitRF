@@ -203,7 +203,7 @@ public static class LineInstance
         }
         if (element.HasField && kind != SymbolKind.Coax) strange.AddRange(Differs(edit.Details, now.Details, now.Under));
         if (strange.Count > 0)
-            return (null, $"{string.Join(", ", strange)}: not this schematic's board. Press Reset, or change the technology.");
+            return (null, $"{string.Join(", ", strange)}: not this schematic's substrate. Press Reset, or change the technology.");
 
         foreach (var (key, value) in edit.Physical.Where(p => p.Key != "L" || !LineEntryConversion.IsElectrical(result.Parameters)).Select(p => (p.Key, p.Value)).Concat(ownBoard))
         {

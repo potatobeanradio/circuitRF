@@ -12,8 +12,8 @@ keywords: line calculator, field solver, microstrip, stripline, coplanar, CPW, C
 <ol>
 <li><a href="#use">Using it</a></li>
 <li><a href="#answers">Field solver or formula</a></li>
-<li><a href="#board">The board and the units</a></li>
-<li><a href="#details">Board details</a></li>
+<li><a href="#board">The substrate and the units</a></li>
+<li><a href="#details">Cross-section details</a></li>
 <li><a href="#studies">Over frequency, and tolerance</a></li>
 <li><a href="#out">Into a schematic or a file</a></li>
 <li><a href="#edit">Editing a line already placed</a></li>
@@ -50,11 +50,11 @@ Results shows two answers side by side, and **Solve with** picks the one Synthes
 | Dispersion of a microstrip | Left out | Included |
 | Speed | A moment; the old numbers are dimmed until it is done | At once, for most lines |
 
-Use the field solver to size copper for a real board. On a bare board the
+Use the field solver to size metal for a real board or chip. On a bare substrate the
 two normally agree within a few percent; a larger difference means the line is outside what the formula was made for, or the
-frequency is high enough on that board for dispersion to matter.
+frequency is high enough on that substrate for dispersion to matter.
 
-## The board and the units {#board}
+## The substrate and the units {#board}
 
 The window opens on the technology of the layout you open it from, or else the workspace's: its substrate height, metal
 thickness, εr, tan δ and conductivity, and its length unit. The starting widths are in proportion to that height. With no
@@ -64,12 +64,12 @@ opens in the unit chosen there. Changing a box here changes nothing in the techn
 **Length units** puts every length in one unit. Each box also keeps a unit of its own; when they differ, Length units
 reads *Mixed*. A unit changes how a number reads, never the line.
 
-A coaxial line has no board. **Dielectric** and **Conductor** beside its boxes offer the technology's materials by name, and a placed
+A coaxial line has no substrate. **Dielectric** and **Conductor** beside its boxes offer the technology's materials by name, and a placed
 COAX keeps the name.
 
-## Board details {#details}
+## Cross-section details {#details}
 
-**Board details** holds what a real board has and the formulas leave out. Only the field solver reads it. It opens filled in when
+**Cross-section details** holds what a real line has and the formulas leave out. Only the field solver reads it. It opens filled in when
 the technology has a dielectric over the metal or a roughness.
 
 | Box | Meaning |
@@ -81,14 +81,15 @@ the technology has a dielectric over the metal or a roughness.
 | Roughness | RMS height, or peak to valley (Rz) for the snowball model |
 
 A stripline has another dielectric above it instead of a coat. While any of these is set, the formula's column is headed
-*Formula, bare board*.
+*Formula, bare line*.
 
 ## Over frequency, and tolerance {#studies}
 
-**Over frequency** plots impedance, loss, effective εr or S-parameters between two frequencies. The formula is dashed where the
+**Over frequency** plots impedance, loss, effective εr or S-parameters between two frequencies. Each curve has its own colour. The formula is dashed where the
 component has one. εr and tan δ are taken as given at the Frequency box, and change slowly with frequency from there.
+From can be 0. Impedance and effective εr then start at the next step, because a line with loss has no impedance at 0 Hz.
 
-**Tolerance** shows what the board shop's tolerances do to the impedance: one at a time, then together. *RSS* is the likely spread;
+**Tolerance** shows what manufacturing tolerances do to the impedance: one at a time, then together. *RSS* is the likely spread;
 *Worst case* has every tolerance at its limit at once. A wider strip takes its extra width from the gaps beside it.
 
 **Electric field** over the drawing shows where the field is strongest. **dB** colours it from 0 to −40 dB, which shows how far it
@@ -101,7 +102,7 @@ spreads towards its neighbours. A pair is shown in its odd mode.
 | | Place Component | Place as SnP… |
 |---|---|---|
 | What it places | The component, with these dimensions | An SnP that reads a Touchstone file, saved where you choose |
-| Simulates by | What **Solve with** says, on the schematic's own board | The field solver, board details included |
+| Simulates by | What **Solve with** says, on the schematic's own substrate | The field solver, cross-section details included |
 | Changing a dimension | Tune or edit it in the schematic | Change it here and place it again |
 | Frequencies | Any | From and To on the **Over frequency** tab. Include the harmonics a harmonic balance run needs. |
 
@@ -114,27 +115,28 @@ A component's εr and tan δ hold at 1 GHz, and this window's at its Frequency b
 long as **L**, with a lumped port at each end. It follows the pointer until you click where it goes. Esc leaves it at the origin. Every element with a field solver has it, and COAX, which gets coaxial ports. Materials the technology already has
 are used; the Paste dialog offers to create the others.
 
-- The grounds are joined by a wall along each side, where a board has a row of vias. The two answers then describe one line.
+- The grounds are joined by a wall along each side, where a real one has a row of vias. The two answers then describe one line.
 - A line with copper beside it gets that copper round its ends too, and each port lies across the end gap.
 - A strip much narrower than it is long needs a finer mesh than a setup starts with: allow a few adaptive passes, or place a shorter
   length. A coarse mesh reads the impedance low.
-- A pair stacked on an open board (MBCLIN) gets a wall past each end, joined to the plane. Each strip's port lies flat between the strip's end and that wall.
+- A pair stacked on an open substrate (MBCLIN) gets a wall past each end, joined to the plane. Each strip's port lies flat between the strip's end and that wall.
 
 In a pair, one line runs from port 1 to port 2 and the other from port 3 to port 4.
 
 ## Editing a line already placed {#edit}
 
-Right-click a line in a schematic and choose **Open in Line Calculator…**. The window opens on that line's dimensions and board, with
+Right-click a line in a schematic and choose **Open in Line Calculator…**. The window opens on that line's dimensions and substrate, with
 its name in the title. Change what you like, then press **Update TL1**. Only what you changed is written, as one undo step.
 
-- **The board stays the schematic's.** You can try another εr or height here, but **Update** refuses while the board differs, and says which boxes.
+- **The substrate stays the schematic's.** You can try another εr or height here, but **Update** refuses while the substrate differs, and says which boxes.
   **Reset** puts them back. A COAX states its own dielectric and metal, so those are written.
 - **A dimension set by a variable** keeps its variable. If you change it here, Update refuses and names the variable to change.
 - **Another element** works within its kind, as [Swap Line Type](components.html#swap-line-type) does: MLIN to CPWG, or MCLIN to SCLIN.
 
 ## Files and pictures {#files}
 
-- **Export S-parameters…** writes a Touchstone file of the line at its length, field solver and board details included.
+- **Export S-parameters…** writes a Touchstone file of the line at its length, field solver and cross-section details included. It
+  starts at 0 Hz, so a DC or harmonic balance run can use it. So does the file of **Place as SnP…**.
 - **Copy** and **Export…**, on a right-click of the drawing or the plot, make a picture of it, with or without the electric field.
   Copy uses the **Format** and **Text** chosen in [Settings ▸ Copy / Image Export](settings.html#window-capture); Export… writes SVG,
   PDF or PNG. A vector picture draws the electric field in as many colours as **Field bands** says there.
@@ -159,7 +161,7 @@ The formula is the named component's own model.
 ## Limits {#limits}
 
 - An answer outside a model's range is refused, and the message says what the line can reach.
-- The field solver is quasi-static. The status line says when the board is thick enough against the wavelength for that to matter.
-- A pair stacked on an open board has two unlike strips. Its Ze and Zo are the average pair's; its S-parameters keep the two apart.
+- The field solver is quasi-static. The status line says when the substrate is thick enough against the wavelength for that to matter.
+- A pair stacked on an open substrate has two unlike strips. Its Ze and Zo are the average pair's; its S-parameters keep the two apart.
 - The calculation is for a uniform line. For copper you have drawn, use the [Impedance panel](layout-editor.html#impedance-analysis) or an
   [EM setup](em-setup.html).

@@ -18,6 +18,7 @@ namespace CircuitRF.Ui.Views.LineCalc;
 public partial class LineCalcWindow : Window, ICrfMenuWindow
 {
     private bool _plotWired;
+    private Window? _opener;
 
     public LineCalcWindow()
     {
@@ -43,6 +44,7 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
         {
             DataContext = new LineCalcViewModel(technology, length, frequency) { SchematicTarget = schematic, ThreeDTarget = threeD },
             WindowStartupLocation = WindowStartupLocation.Manual,
+            _opener = owner,
         };
         if (owner is not null)
             window.Position = MatchWindowPlacement.Cascade(owner.Position, owner.RenderScaling, owner.Screens?.ScreenFromWindow(owner)?.WorkingArea);
@@ -66,6 +68,7 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
             DataContext = new LineCalcViewModel(SchematicTechnology.Of(instance.Schematic.EditModel), PreferredUnits.Length, PreferredUnits.Frequency, instance)
                 { SchematicTarget = () => instance.Schematic, ThreeDTarget = threeD },
             WindowStartupLocation = WindowStartupLocation.Manual,
+            _opener = owner,
         };
         OnInstances[instance.Part] = window;
         window.Closed += (_, _) => OnInstances.Remove(instance.Part);
@@ -131,6 +134,7 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
     {
         if (picture is null || Shown is not { } vm) return;
         if (await PictureCopy.ExportAsync(this, picture, $"{vm.Element.Part} {what}") is { Length: > 0 } said) vm.Say(said);
+        ComeBack();
     }
 
     private void OnExportTouchstone(object? sender, RoutedEventArgs e) => Export(touchstone: true);
@@ -139,7 +143,18 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
     private async void Export(bool touchstone)
     {
         if (await Save(touchstone, null) is { } path) Shown?.Say($"Wrote {Path.GetFileName(path)}.");
+        ComeBack();
     }
+
+    /// <summary>In front again after a save panel. This window has no owner, so closing the panel can bring the workspace's forward.</summary>
+    private void ComeBack()
+    {
+        if (!IsVisible) return;
+        Activate();
+        NewWindowFront.Keep(this, _opener);
+    }
+
+    private void OnClose(object? sender, RoutedEventArgs e) => Close();
 
     private async void OnPlaceSnp(object? sender, RoutedEventArgs e)
     {

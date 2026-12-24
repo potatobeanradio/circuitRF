@@ -135,8 +135,8 @@ public class CanvasContextMenuPopOutTests
 
         // Owner, 2026-09-05: the menu's Push In pointed RIGHT while the toolbar button for the same
         // command pointed DOWN. Down is in, up is out, on every surface.
-        Assert.Equal("ArrowDown", IconOf(items.Single(i => (string?)i.Attribute("Header") == "Push In")));
-        Assert.Equal("ArrowUp",   IconOf(items.Single(i => (string?)i.Attribute("Header") == "Pop Out")));
+        Assert.Equal("ArrowDownBold", IconOf(items.Single(i => (string?)i.Attribute("Header") == "Push In")));
+        Assert.Equal("ArrowUpBold",   IconOf(items.Single(i => (string?)i.Attribute("Header") == "Pop Out")));
 
         string? ToolbarIcon(string name) => XDocument.Parse(SchematicXaml())
             .Descendants()
@@ -144,8 +144,8 @@ public class CanvasContextMenuPopOutTests
                          && (string?)e.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) == name)
             .Elements().FirstOrDefault(c => c.Name.LocalName == "MaterialIcon")?.Attribute("Kind")?.Value;
 
-        Assert.Equal("ArrowDown", ToolbarIcon("PushInBtn"));
-        Assert.Equal("ArrowUp",   ToolbarIcon("PopOutBtn"));
+        Assert.Equal("ArrowDownBold", ToolbarIcon("PushInBtn"));
+        Assert.Equal("ArrowUpBold",   ToolbarIcon("PopOutBtn"));
     }
 
     // ── Layout ────────────────────────────────────────────────────────────────

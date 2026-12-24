@@ -1198,7 +1198,7 @@ public static class FigureCatalog
             "The LC Filter Designer's toolbar, opened on a placed Filter: Design; Apply to Filter, Place "
           + "filter, Place component and Replace this Filter."),
 
-        new("line-calculator", DocFilterFixtures.LineCalculator, 1220, 740, WindowFrame.Titled("Line Calculator"),
+        new("line-calculator", DocFilterFixtures.LineCalculator, 1260, 740, WindowFrame.Titled("Line Calculator"),
             "The Line Calculator on a pair of coupled microstrip lines, after Synthesize for 50 ohm and 10 dB: the "
           + "width, gap and length it found, and what those dimensions give."),
 

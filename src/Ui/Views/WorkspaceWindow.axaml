@@ -1994,12 +1994,12 @@
                 <MenuItem Header="Push _Into Cell"
                           Command="{Binding HierarchyPushInCommand}"
                           InputGesture="Ctrl+OemCloseBrackets">
-                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrowRight" Width="16" Height="16"/></MenuItem.Icon>
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrowDownBold" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="Pop _Out"
                           Command="{Binding HierarchyPopOutCommand}"
                           InputGesture="Ctrl+OemOpenBrackets">
-                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrowLeft" Width="16" Height="16"/></MenuItem.Icon>
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrowUpBold" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="Open Cell in _New Tab"
                           Command="{Binding HierarchyOpenInNewTabCommand}">

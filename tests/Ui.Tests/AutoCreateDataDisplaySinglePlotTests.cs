@@ -183,6 +183,7 @@ public sealed class AutoCreateDataDisplaySinglePlotTests : IDisposable
         var traces = plot.Inspector.Traces.Select(t => t.Trace).ToList();
         Assert.Equal(2, traces.Count);
         (int I, int J) Pins(CircuitRF.Render.DataDisplay.Trace t) => (t.Slice!.Single(a => a.AxisName == "i").Index, t.Slice!.Single(a => a.AxisName == "j").Index);
+        Assert.NotEqual(traces[0].Properties.LineColorIndex, traces[1].Properties.LineColorIndex);
         Assert.Equal((0, 0), Pins(traces[0]));
         Assert.Equal((1, 0), Pins(traces[1]));
         Assert.Equal(traces[0].Transform, traces[1].Transform);
@@ -190,6 +191,25 @@ public sealed class AutoCreateDataDisplaySinglePlotTests : IDisposable
         Assert.True(traces[1].Points.Count > 0);
         // A second call adds nothing: only a lone seeded S(1,1) takes it.
         Assert.False(plot.Inspector.AddSeedTransmissionTrace());
+    }
+
+    // A result that is itself a network, as a field solver's is, takes the other way to the same two curves.
+    [Fact]
+    public void ANetworkResult_AutoCreate_ShowsS11AndS21_InTwoColours()
+    {
+        var dir  = MakeTempDir();
+        var path = Path.Combine(dir, "Solved.s2p");
+        File.WriteAllText(path, "# GHz S RI R 50\n1 0.1 0 0.9 0 0.9 0 0.1 0\n2 0.2 0 0.8 0 0.8 0 0.2 0\n");
+
+        var newVm = new DataDisplayDocumentViewModel();
+        newVm.Window.DataSourceLibrary.ResultsRootProvider = () => dir;
+        Assert.True(SeedDefaultPlot(newVm, path));
+
+        var traces = Assert.Single(newVm.Window.DataDisplay!.Plots).Inspector.Traces.Select(t => t.Trace).ToList();
+        Assert.Equal([(0, 0), (1, 0)], traces.Select(t => (t.Row, t.Col)));
+        Assert.All(traces, t => Assert.False(t.IsCubeBound));
+        Assert.NotEqual(traces[0].Properties.LineColorIndex, traces[1].Properties.LineColorIndex);
+        Assert.NotEqual(traces[0].Properties.MarkerColorIndex, traces[1].Properties.MarkerColorIndex);
     }
 
     // Regression: the toolbar source-picker combo (bound TwoWay to SelectedDataSourceItem, which

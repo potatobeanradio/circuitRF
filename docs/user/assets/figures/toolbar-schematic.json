@@ -242,7 +242,7 @@
       "Slot": 26,
       "Id": "PushInBtn",
       "Tooltip": "Push Into Cell  (Ctrl\u002B])",
-      "Icon": "ArrowDownward",
+      "Icon": "ArrowBottomBold",
       "Command": null,
       "Kind": "button"
     },
@@ -251,7 +251,7 @@
       "Slot": 27,
       "Id": "PopOutBtn",
       "Tooltip": "Pop Out  (Ctrl\u002B[)",
-      "Icon": "ArrowTop",
+      "Icon": "ArrowTopBold",
       "Command": null,
       "Kind": "button"
     },

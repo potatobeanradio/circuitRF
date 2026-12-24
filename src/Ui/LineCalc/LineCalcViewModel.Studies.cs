@@ -198,7 +198,7 @@ public sealed partial class LineCalcViewModel
     public PlotContainerViewModel PlotContainer { get; private set; } = null!;
     public Plot Plot => PlotContainer.PlotVM.Plot;
 
-    private sealed record SweepShown(bool Pair, double[] F, LineFieldSweepResult Field, IReadOnlyDictionary<string, double[]>? Formula);
+    private sealed record SweepShown(bool Pair, bool FromDc, double[] F, LineFieldSweepResult Field, IReadOnlyDictionary<string, double[]>? Formula);
     private SweepShown? _sweep;
 
     partial void OnCurveChanged(string value) => Draw();
@@ -207,6 +207,7 @@ public sealed partial class LineCalcViewModel
     {
         if (!Element.HasField) { ClearStudies(); return; }
         var (element, given, details, f) = (Element, Given(), ReadDetails(), Frequencies());
+        bool fromDc = StartFrequency.Value == 0;
         var shown = await Task.Run(() =>
         {
             var field = element.Sweep(given, details, f, 50, ct);
@@ -216,7 +217,7 @@ public sealed partial class LineCalcViewModel
                 var at = f.Select(x => element.Analyze(new(given.Keys.ToDictionary(k => k, k => k == "F" ? x : given[k]))).Readings.ToDictionary(r => r.Label, r => r.Value)).ToList();
                 formula = at[0].Keys.ToDictionary(k => k, k => at.Select(a => a[k]).ToArray());
             }
-            return new SweepShown(element.Electrical.Any(b => b.Key == "Zd"), f, field, formula);
+            return new SweepShown(element.Electrical.Any(b => b.Key == "Zd"), fromDc, f, field, formula);
         }, ct);
         ct.ThrowIfCancellationRequested();
         _sweep = shown;
@@ -226,12 +227,14 @@ public sealed partial class LineCalcViewModel
 
     private double _sweepLength;
 
+    /// <summary>The frequencies solved. A sweep from zero is solved from its next step: at 0 Hz only the loss and the S-parameters have a
+    /// value (<see cref="LineFieldSweepResult.DcS"/>), and the impedance and εeff have no limit.</summary>
     private double[] Frequencies()
     {
         Need([StartFrequency, StopFrequency]);
         double a = StartFrequency.Value!.Value, b = StopFrequency.Value!.Value;
-        if (!(a > 0 && b > a)) throw TransmissionLineException.Refuse("frequency-range", "The sweep runs from a frequency above zero to a higher one.");
-        return [.. Enumerable.Range(0, 101).Select(i => a + (b - a) * i / 100)];
+        if (!(a >= 0 && b > a)) throw TransmissionLineException.Refuse("frequency-range", "The sweep runs from zero or more to a higher frequency.");
+        return [.. Enumerable.Range(0, 101).Select(i => a + (b - a) * i / 100).Where(f => f > 0)];
     }
 
     private void Draw()
@@ -240,36 +243,49 @@ public sealed partial class LineCalcViewModel
         Plot.Traces.Clear();
         double[] Of(Func<LineFieldPoint, double> value) => [.. s.Field.Points.Select(value)];
         double[]? Formula(string label, double per = 1) => s.Formula?.GetValueOrDefault(label)?.Select(x => x / per).ToArray();
-        void Add(string label, double[]? y, int color, bool formula = false) { if (y is not null) AddCurve(s.F, y, formula ? label + ", formula" : label, color, formula); }
+        void Add(string label, double[]? y, bool formula = false) { if (y is not null) AddCurve(s.F, y, formula ? label + ", formula" : label, formula); }
+        // A curve with a value at 0 Hz, first when the sweep starts there
+        void AddFromDc(string label, double atDc, double[]? y, bool formula = false)
+        {
+            if (y is null) return;
+            if (s.FromDc) AddCurve([0, .. s.F], [atDc, .. y], formula ? label + ", formula" : label, formula);
+            else Add(label, y, formula);
+        }
 
         switch (Curve)
         {
             case "Impedance" when s.Pair:
-                Add("Ze", Of(p => p.ZEven), 0); Add("Ze", Formula("Ze"), 0, true);
-                Add("Zo", Of(p => p.ZOdd), 1); Add("Zo", Formula("Zo"), 1, true);
+                Add("Ze", Of(p => p.ZEven)); Add("Ze", Formula("Ze"), true);
+                Add("Zo", Of(p => p.ZOdd)); Add("Zo", Formula("Zo"), true);
                 break;
             case "Impedance":
-                Add("Z0", Of(p => p.ZMag), 0); Add("Z0", Formula("Z0"), 0, true);
+                Add("Z0", Of(p => p.ZMag)); Add("Z0", Formula("Z0"), true);
                 break;
             case "Loss" when s.Pair:
-                Add("Even mode", Of(p => p.AlphaEvenDbPerM), 0); Add("Even mode", Formula("Loss, even mode", _sweepLength), 0, true);
-                Add("Odd mode", Of(p => p.AlphaTotalDbPerM), 1); Add("Odd mode", Formula("Loss, odd mode", _sweepLength), 1, true);
+                AddFromDc("Even mode", 0, Of(p => p.AlphaEvenDbPerM)); AddFromDc("Even mode", 0, Formula("Loss, even mode", _sweepLength), true);
+                AddFromDc("Odd mode", 0, Of(p => p.AlphaTotalDbPerM)); AddFromDc("Odd mode", 0, Formula("Loss, odd mode", _sweepLength), true);
                 break;
             case "Loss":
-                Add("Total", Of(p => p.AlphaTotalDbPerM), 0); Add("Total", Formula("Loss over the length", _sweepLength), 0, true);
-                Add("Metal", Of(p => p.AlphaConductorDbPerM), 1); Add("Dielectric", Of(p => p.AlphaDielectricDbPerM), 2);
+                AddFromDc("Total", 0, Of(p => p.AlphaTotalDbPerM)); AddFromDc("Total", 0, Formula("Loss over the length", _sweepLength), true);
+                AddFromDc("Metal", 0, Of(p => p.AlphaConductorDbPerM)); AddFromDc("Dielectric", 0, Of(p => p.AlphaDielectricDbPerM));
                 break;
             case "Effective εr" when s.Pair:
-                Add("Even mode", Of(p => p.EeffEven), 0); Add("Even mode", Formula("Effective εr, even mode"), 0, true);
-                Add("Odd mode", Of(p => p.EeffOdd), 1); Add("Odd mode", Formula("Effective εr, odd mode"), 1, true);
+                Add("Even mode", Of(p => p.EeffEven)); Add("Even mode", Formula("Effective εr, even mode"), true);
+                Add("Odd mode", Of(p => p.EeffOdd)); Add("Odd mode", Formula("Effective εr, odd mode"), true);
                 break;
             case "Effective εr":
-                Add("εeff", Of(p => p.Eeff), 0); Add("εeff", Formula("Effective εr"), 0, true);
+                Add("εeff", Of(p => p.Eeff)); Add("εeff", Formula("Effective εr"), true);
                 break;
             default:
                 static double Db(System.Numerics.Complex x) => 20 * Math.Log10(Math.Max(x.Magnitude, 1e-9));
-                if (s.Pair) { Add("Sdd21", Of(p => Db(p.Sdd21)), 0); Add("Sdd11", Of(p => Db(p.Sdd11)), 1); Add("Scc21", Of(p => Db(p.Scc21)), 2); }
-                else { Add("S21", Of(p => Db(p.S21)), 0); Add("S11", Of(p => Db(p.S11)), 1); }
+                if (s.Pair)
+                {
+                    var dc = RFNetwork.SingleEndedToMixedMode(s.Field.DcS);
+                    AddFromDc("Sdd21", Db(dc.Sdd[1, 0]), Of(p => Db(p.Sdd21)));
+                    AddFromDc("Sdd11", Db(dc.Sdd[0, 0]), Of(p => Db(p.Sdd11)));
+                    AddFromDc("Scc21", Db(dc.Scc[1, 0]), Of(p => Db(p.Scc21)));
+                }
+                else { AddFromDc("S21", Db(s.Field.DcS[1, 0]), Of(p => Db(p.S21))); AddFromDc("S11", Db(s.Field.DcS[0, 0]), Of(p => Db(p.S11))); }
                 break;
         }
         Plot.CustomTitleOn = true;
@@ -288,9 +304,10 @@ public sealed partial class LineCalcViewModel
         PlotContainer.RequestPlotRedraw();
     }
 
-    private void AddCurve(double[] f, double[] y, string label, int color, bool dashed)
+    /// <summary>Each curve in the next colour, a formula's too: dashes alone are easy to miss where two curves lie close.</summary>
+    private void AddCurve(double[] f, double[] y, string label, bool dashed)
     {
-        int index = TraceProperties.LineColorOrder[color % TraceProperties.LineColorOrder.Length];
+        int index = TraceProperties.LineColorOrder[Plot.Traces.Count % TraceProperties.LineColorOrder.Length];
         var trace = new Trace(new SNP([1e9], 1), MatrixType.S, 0, 0, DependentVarFormat.Real, secondaryAxis: false,
             new TraceProperties { LineColorIndex = index, MarkerColorIndex = index, FillColorIndex = index, LineType = dashed ? LineType.Dashed : LineType.Solid, Custom = false })
             { Label = label, CubeName = label, Expression = label, QuantityName = label };
@@ -333,7 +350,7 @@ public sealed partial class LineCalcViewModel
 
     public int PortCount => Element.Electrical.Any(b => b.Key == "Zd") ? 4 : 2;
 
-    /// <summary>The line as a Touchstone file, or its R, L, G, C and loss as CSV, over the frequencies of the second tab. Null, and the
+    /// <summary>The line as a Touchstone file, from 0 Hz, or its R, L, G, C and loss as CSV, over the frequencies of the second tab. Null, and the
     /// status line says why, for boxes that hold no line.</summary>
     public async Task<string?> Export(bool touchstone)
     {
@@ -344,7 +361,7 @@ public sealed partial class LineCalcViewModel
             var sweep = await Task.Run(() => element.Sweep(given, details, f, 50));
             if (!touchstone) return Csv(sweep);
             using var text = new StringWriter(CultureInfo.InvariantCulture);
-            TouchstoneIO.Write(sweep.SingleEndedSnp, text);
+            TouchstoneIO.Write(sweep.SnpFromDc(), text);
             return text.ToString();
         }
         catch (TransmissionLineException e) { Refused(e); return null; }
@@ -395,7 +412,7 @@ public sealed partial class LineCalcViewModel
         Say(part.Symbol == SymbolKind.Coax || Board.All(b => b.Box.Quantity == LineCalcQuantity.Frequency || !_technology.TryGetValue(b.Key, out double t) || Math.Abs(b.Value!.Value - t) <= 1e-6 * t) && _technology.Count > 0
                 && (!PlacesFieldSolved(part.Symbol) || IsTechnologyBoard(ReadDetails()))
             ? "Click on the schematic to place the part."
-            : "Click on the schematic to place the part. It simulates on the schematic's own board, not the one typed here.");
+            : "Click on the schematic to place the part. It simulates on the schematic's own substrate, not the one typed here.");
     }
 
     /// <summary>The part simulates by the field solver, as the window does.</summary>
@@ -453,7 +470,7 @@ public sealed partial class LineCalcViewModel
         var fragment = new SchematicEditModel { GridSize = 100.0 };
         fragment.Components.Add(SnpToPlace(SnpPathPolicy.ToStored(path, schematic.WorkspaceRoot, schematic.EditModel.SchematicDirectory)));
         if (!schematic.ArmFragmentPlacement(fragment)) return;
-        Say($"Click on the schematic to place the SnP. It covers {StartFrequency.Text} to {StopFrequency.Text} {StopFrequency.Unit.Name}.");
+        Say($"Click on the schematic to place the SnP. It covers 0 Hz{(StartFrequency.Value > 0 ? $" and {StartFrequency.Text}" : "")} to {StopFrequency.Text} {StopFrequency.Unit.Name}.");
     }
 
     internal EditableComponent SnpToPlace(string file)

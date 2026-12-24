@@ -305,7 +305,7 @@ public class TransmissionLineCalcTests
         Assert.EndsWith(" Ω", vm.Results.Single(r => r.Label == "Z0").Field);
 
         vm.Cover = vm.CoverChoices.Single(c => c.Cover == LineCover.SolderMask);
-        Assert.Equal("Formula, bare board", vm.FormulaHeader);
+        Assert.Equal("Formula, bare line", vm.FormulaHeader);
         await vm.AnalyzeCommand.ExecuteAsync(null);
         double field = vm["Z0"].Value!.Value;
         vm.Method = vm.Methods.Single(m => !m.Field);
@@ -341,11 +341,36 @@ public class TransmissionLineCalcTests
 
         vm.StopFrequency.Text = "1";
         var s4p = RfCore.TouchstoneIO.Read(new StringReader((await vm.Export(touchstone: true))!), 4);
-        Assert.True(s4p[0][1, 0].Magnitude > 0.9 && s4p[0][3, 2].Magnitude > 0.9 && s4p[0][2, 0].Magnitude < 0.3);   // one line is ports 1 and 2, the other 3 and 4
+        Assert.Equal((0, 102), (s4p.Frequencies[0], s4p.FrequencyCount));
+        // At 0 Hz: the strip's own resistance, and up to half as much again for the ground's return
+        double r = vm["L"].Value!.Value / (vm["Sigma"].Value!.Value * vm["W"].Value!.Value * vm["T"].Value!.Value);
+        Assert.InRange(s4p[0][0, 0].Real, 0.99 * r / 100, 1.5 * r / 100);
+        Assert.Equal(1, (s4p[0][0, 0] + s4p[0][1, 0]).Real, 9);
+        Assert.True(s4p[0][2, 0].Magnitude < 1e-3);
+        Assert.True(s4p[1][1, 0].Magnitude > 0.9 && s4p[1][3, 2].Magnitude > 0.9 && s4p[1][2, 0].Magnitude < 0.3);   // one line is ports 1 and 2, the other 3 and 4
         var block = vm.SnpToPlace("Pair.s4p");
         string Of(string name) => block.Parameters.Single(p => p.Name == name).Expression;
         Assert.Equal(("Pair.s4p", "4", "DualRow"), (Of("File"), Of("NumPorts"), Of("PinConfig")));
         Assert.Equal(102, (await vm.Export(touchstone: false))!.TrimEnd().Split('\n').Length);
+    }
+
+    /// <summary>A sweep may start at 0 Hz: loss and S-parameters begin there, impedance and εeff, which have no limit there, at the next step.</summary>
+    [Theory]
+    [InlineData(LineCalcPart.Microstrip)]
+    [InlineData(LineCalcPart.CoupledMicrostrip)]
+    public async Task ASweepFromZero_DrawsEveryCurve(LineCalcPart part)
+    {
+        var vm = new LineCalcViewModel { Element = LineCalcElements.Of(part), Tab = 1 };
+        vm.StartFrequency.Text = "0";
+        await vm.Studied;
+        foreach (string curve in LineCalcViewModel.Curves)
+        {
+            vm.Curve = curve;
+            Assert.NotEmpty(vm.Plot.Traces);
+            Assert.All(vm.Plot.Traces, t => Assert.Equal(curve is "Loss" or "S-parameters" ? 0 : 0.1e9, t.CubeXValues![0]));
+        }
+        var file = RfCore.TouchstoneIO.Read(new StringReader((await vm.Export(touchstone: true))!), vm.PortCount);
+        Assert.Equal([0, 0.1e9], file.Frequencies.Take(2));
     }
 
     /// <summary>A coax has an exact answer with its pin anywhere, so the field is held to that: Z0 within 0.3 %, and the metal's loss.</summary>

@@ -101,7 +101,7 @@ public sealed class LineInstanceTests : IDisposable
         calc["W"].Text = "20";
         calc.PlaceCommand.Execute(null);
         Assert.True(calc.IsError);
-        Assert.StartsWith("εr: not this schematic's board", calc.Status);
+        Assert.StartsWith("εr: not this schematic's substrate", calc.Status);
         Assert.Equal(before, Doc(sch));
 
         calc.ResetBoardCommand.Execute(null);

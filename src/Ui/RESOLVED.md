@@ -1,10 +1,21 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A field solver's result opened on S11 and S21 in one colour (2026-12-23)
+
+`AddSeedTransmissionTrace` has two ways to S21. For a cube it copied S11 and stepped the colour; for a result that is itself a network, as an EM or
+3D run's is, it made a new trace with the default colour, red. Both step it now. `new Trace(snp, …)` without properties is always the first colour.
+
 ## A placed line opened in the Line Calculator, and a 3D part on the pointer (2026-12-23)
 
 - `LineCalcViewModel.Instance.cs` holds the link to the part; what is read and written is `LineInstance`'s in `src/Design`. One window per
   instance, and Update is one `SwapLineTypeCommand`, so Undo needs nothing of its own.
 - **Reset takes the space of nothing**: its place is kept whether or not a line is being edited, so no control moves.
+- **A save panel closed over an unowned window can leave the workspace in front of it** (macOS). The window activates itself after an export and
+  `NewWindowFront.Keep` undoes one activation of the workspace within its two seconds. Place as SnP does not: the schematic is where it goes next.
+- **The exported Touchstone file starts at 0 Hz** (`LineFieldSweepResult.SnpFromDc`). The sweep itself refuses 0 Hz, where Zc is infinite, so the
+  point comes from the solve's low-frequency resistance in series. Adding 0 or 1 Hz to the sweep would instead spread its εr(f) points over nine decades.
+- **From = 0 on the Over frequency tab** solves from the next step and puts the 0 Hz point on the loss (0) and S-parameter (`DcS`) curves only.
+  Zc and εeff grow without limit towards 0 Hz: a microstrip's Zc is about 15 kΩ at 1 Hz, which would flatten the curve.
 - **Place in 3D starts a Move after the scene has adopted the paste**, not at the paste: before that there is nothing to draw on the pointer. A paste
   already carried by the pointer has no base point, so the Move tool's first step is skipped (`MoveTool.Places`).
 
@@ -19,7 +30,9 @@ names and the component's parameters carry the same letters, so what is typed, d
   next. A window test that reads the field column awaits `Settled`, and one that reads a tab's awaits `Studied`.
 - The board details are the last thing in their column and start closed, so opening them moves nothing.
 - Copy and Export… on the drawing and the plot go through `PictureCopy`: Copy Window's recording, formats and clipboard without its
-  frame. On screen the field is a bitmap of pixels; a vector copy, Copy Window included, draws it as nested shapes in the number of
+  frame. The field is 0 inside metal, and a grid cell on a metal's edge blended that 0 with the field beside it: a green to purple patch
+  outside the strip, where the field is strongest. `CrossSectionFieldMap.InMetal` marks those points and the renderer passes over them.
+  On screen the field is a bitmap of pixels; a vector copy, Copy Window included, draws it as nested shapes in the number of
   bands Settings asks for. A control learns that a window is being recorded, and how, from `WindowCapture.Recording`.
 - **Place Component** puts the component down with these dimensions, a line that can be tuned and drawn; the status line says so when the
   schematic's board is not the one typed. **Place as SnP…** puts down the

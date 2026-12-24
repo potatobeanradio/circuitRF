@@ -29,6 +29,36 @@ public class LineCrossSectionRendererTests
         }
     }
 
+    /// <summary>The 0 inside a metal is not drawn beside it: a field equal everywhere outside the metal looks like one equal everywhere.</summary>
+    [Theory]
+    [InlineData(LineCalcPart.Stripline)]
+    [InlineData(LineCalcPart.CoupledGroundedCoplanar)]
+    [InlineData(LineCalcPart.Coaxial)]
+    public void TheFieldMeetsTheMetal_WithNoWeakerColourBetween(LineCalcPart part)
+    {
+        var e = LineCalcElements.Of(part);
+        var section = e.Section(new(e.Physical.Concat(e.Substrate).ToDictionary(b => b.Key, b => b.Default)), LineBoardDetails.Bare);
+        LineCrossSectionRenderer.ComputeWorldBounds(section, out double x0, out double x1, out double y0, out double y1);
+        var solved = CrossSectionBemSolver.ComputeFieldMap(section.Problem, 1e9, x0, x1, y0, y1, 97, 61);
+        Assert.Contains(true, solved.InMetal);
+        var outside = solved with { EScale = 1, EMagnitude = [.. solved.InMetal.Select(m => m ? 0.0 : 1)] };
+        var everywhere = outside with { EMagnitude = [.. solved.InMetal.Select(_ => 1.0)] };
+
+        foreach (int? bands in new int?[] { null, 16 })
+            Assert.Equal(0, Pixels(everywhere, bands).Zip(Pixels(outside, bands)).Count(p => Apart(p.First, p.Second) > 3));   // rounding, under a metal's soft edge
+
+        static int Apart(SKColor a, SKColor b) =>
+            Math.Max(Math.Abs(a.Red - b.Red), Math.Max(Math.Abs(a.Green - b.Green), Math.Abs(a.Blue - b.Blue)));
+
+        SKColor[] Pixels(CrossSectionFieldMap field, int? bands)
+        {
+            using var bitmap = new SKBitmap(1200, 700);
+            using (var canvas = new SKCanvas(bitmap))
+                LineCrossSectionRenderer.Draw(canvas, new SKRect(0, 0, 1200, 700), section, new(Field: field, FieldBands: bands));
+            return bitmap.Pixels;
+        }
+    }
+
     /// <summary>A vector copy holds no pixels, field shown or not, and draws the field in as many colours as the settings' bands; a
     /// bitmap copy is a bitmap alone.</summary>
     [Fact]

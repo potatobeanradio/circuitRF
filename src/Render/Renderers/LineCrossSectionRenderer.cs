@@ -216,11 +216,28 @@ public static class LineCrossSectionRenderer
 
     private const double DbShown = 40;
 
-    /// <summary>Where a field strength lies on the colour scale, 0 to 1.</summary>
-    private static double Level(CrossSectionFieldMap field, int at, bool inDb)
+    /// <summary>Where each point's field strength lies on the colour scale, 0 to 1.</summary>
+    private static double[] Levels(CrossSectionFieldMap field, bool inDb) => Array.ConvertAll(field.EMagnitude, m =>
     {
-        double e = Math.Min(field.EMagnitude[at] / field.EScale, 1);
+        double e = Math.Min(m / field.EScale, 1);
         return inDb ? Math.Max(0, 1 + 20 * Math.Log10(Math.Max(e, 1e-12)) / DbShown) : e;
+    });
+
+    /// <summary>The level at one corner of a cell of the grid, the corner <paramref name="toCol"/> and <paramref name="toRow"/> (±1) from its others.
+    /// A corner in metal, in a cell that is not all metal, takes the corner beside it: the field meets the metal at its strongest, and
+    /// the 0 inside would put every weaker colour between the two.</summary>
+    private static double Corner(CrossSectionFieldMap field, double[] levels, int col, int row, int toCol, int toRow)
+    {
+        int nx = field.Nx, at = row * nx + col;
+        if (!field.InMetal[at]) return levels[at];
+        int across = at + toCol, along = at + toRow * nx, over = along + toCol;
+        return (field.InMetal[across], field.InMetal[along]) switch
+        {
+            (false, false) => 0.5 * (levels[across] + levels[along]),
+            (false, true) => levels[across],
+            (true, false) => levels[along],
+            _ => field.InMetal[over] ? levels[at] : levels[over],
+        };
     }
 
     private static void DrawField(
@@ -233,17 +250,28 @@ public static class LineCrossSectionRenderer
 
         // Drawn on every frame, so the colours come from a table and are written as one block of pixels
         var colours = Enumerable.Range(0, 256).Select(i => SKPMColor.PreMultiply(FieldColor(i / 255.0, pal))).ToArray();
-        using var bmp = new SKBitmap(nx, ny, SKImageInfo.PlatformColorType, SKAlphaType.Premul);
+        var levels = Levels(field, inDb);
+        // Four pixels a point, one in each cell it is a corner of: at a metal's edge those differ
+        using var bmp = new SKBitmap(2 * nx, 2 * ny, SKImageInfo.PlatformColorType, SKAlphaType.Premul);
         var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, SKPMColor>(bmp.GetPixelSpan());
-        for (int row = 0; row < ny; row++)
-        for (int col = 0; col < nx; col++)
-            pixels[(ny - 1 - row) * nx + col] = colours[(int)Math.Round(255 * Level(field, row * nx + col, inDb))];
+        for (int row = 0; row < 2 * ny; row++)
+        for (int col = 0; col < 2 * nx; col++)
+        {
+            int c = col / 2, r = row / 2, toCol = col % 2 == 0 ? -1 : 1, toRow = row % 2 == 0 ? -1 : 1;
+            bool inside = c + toCol >= 0 && c + toCol < nx && r + toRow >= 0 && r + toRow < ny;
+            double level = inside ? Corner(field, levels, c, r, toCol, toRow) : levels[r * nx + c];
+            pixels[(2 * ny - 1 - row) * 2 * nx + col] = colours[(int)Math.Round(255 * level)];
+        }
 
         var dst = new SKRect(
             toX(field.XMin - 0.5 * dx), toY(field.YMax + 0.5 * dy),
             toX(field.XMax + 0.5 * dx), toY(field.YMin - 0.5 * dy));
         using var paint = new SKPaint { IsAntialias = false };
+        // The outer pixels reach half a cell past the picture's edge, where no metal is drawn over them
+        canvas.Save();
+        canvas.ClipRect(new SKRect(toX(field.XMin), toY(field.YMax), toX(field.XMax), toY(field.YMin)));
         canvas.DrawBitmap(bmp, dst, paint);
+        canvas.Restore();
     }
 
     /// <summary>
@@ -260,8 +288,7 @@ public static class LineCrossSectionRenderer
         const double unit = 1000;   // the unions' whole numbers, per point
         var x = Enumerable.Range(0, nx).Select(i => unit * toX(field.XMin + (field.XMax - field.XMin) * i / (nx - 1))).ToArray();
         var y = Enumerable.Range(0, ny).Select(i => unit * toY(field.YMin + (field.YMax - field.YMin) * i / (ny - 1))).ToArray();
-        var levels = Enumerable.Range(0, nx * ny).Select(i => Level(field, i, inDb)).ToArray();
-        double At(int col, int row) => levels[row * nx + col];
+        var levels = Levels(field, inDb);
 
         using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = OnPaper(FieldColor(0.5 / count, pal), pal) };
         canvas.DrawRect(new SKRect((float)(x[0] / unit), (float)(y[^1] / unit), (float)(x[^1] / unit), (float)(y[0] / unit)), paint);
@@ -275,7 +302,8 @@ public static class LineCrossSectionRenderer
                 for (int col = 0; col + 1 <= nx; col++)
                 {
                     bool last = col + 1 == nx;
-                    double a = last ? 0 : At(col, row), b = last ? 0 : At(col + 1, row), c = last ? 0 : At(col + 1, row + 1), d = last ? 0 : At(col, row + 1);
+                    double a = last ? 0 : Corner(field, levels, col, row, 1, 1), b = last ? 0 : Corner(field, levels, col + 1, row, -1, 1),
+                        c = last ? 0 : Corner(field, levels, col + 1, row + 1, -1, -1), d = last ? 0 : Corner(field, levels, col, row + 1, 1, -1);
                     bool all = !last && a >= level && b >= level && c >= level && d >= level;
                     if (all) { if (run < 0) run = col; continue; }
                     if (run >= 0)

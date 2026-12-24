@@ -10,8 +10,8 @@
         x:Class="CircuitRF.Ui.Views.LineCalc.LineCalcWindow"
         x:DataType="lc:LineCalcViewModel"
         Title="{Binding Title}"
-        Width="1220" Height="740"
-        MinWidth="1140" MinHeight="700"
+        Width="1260" Height="740"
+        MinWidth="1180" MinHeight="700"
         CanResize="True">
 
     <Window.Styles>
@@ -79,7 +79,7 @@
         </DataTemplate>
     </Window.Resources>
 
-    <Grid ColumnDefinitions="350,330,*" ColumnSpacing="8" Margin="8">
+    <Grid ColumnDefinitions="350,370,*" ColumnSpacing="8" Margin="8">
 
         <StackPanel Spacing="8">
             <Grid ColumnDefinitions="78,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4" Margin="10,2">
@@ -144,7 +144,7 @@
                         <TextBlock Classes="panelhdr" Text="Substrate and frequency"/>
                         <Button Name="ResetBoardButton" Classes="small" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,0,0" Padding="8,2"
                                 Content="Reset" Command="{Binding ResetBoardCommand}" IsVisible="{Binding IsInstance}"
-                                ToolTip.Tip="Puts the schematic's own board back in these boxes"/>
+                                ToolTip.Tip="Puts the schematic's own substrate back in these boxes"/>
                     </Panel>
                     <ItemsControl Name="SubstrateBoxes" ItemsSource="{Binding Board}" ItemTemplate="{StaticResource Box}"/>
                     <StackPanel Name="MaterialBoxes" IsVisible="{Binding ShowMaterials}">
@@ -163,7 +163,7 @@
             <!-- Last in its column, so opening it moves nothing -->
             <Expander Name="DetailsBox" HorizontalAlignment="Stretch" IsEnabled="{Binding HasSection}"
                       IsExpanded="{Binding ShowDetails}" ToolTip.Tip="What the formula leaves out: solder mask, a second layer, etch and roughness">
-                <Expander.Header><TextBlock FontWeight="SemiBold" Text="Board details"/></Expander.Header>
+                <Expander.Header><TextBlock FontWeight="SemiBold" Text="Cross-section details"/></Expander.Header>
                 <StackPanel>
                     <Grid ColumnDefinitions="*,176" ColumnSpacing="6" Margin="0,2">
                         <TextBlock Classes="lbl" Text="Above the line"/>
@@ -271,19 +271,20 @@
             </Border>
         </Grid>
 
-        <Grid Grid.Column="1" VerticalAlignment="Bottom" ColumnDefinitions="Auto,8,Auto,8,*">
+        <Grid Grid.Column="1" VerticalAlignment="Bottom" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
             <Button Name="PlaceButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                     Command="{Binding PlaceCommand}" IsEnabled="{Binding CanPlace}" Content="{Binding PlaceText}" MinWidth="115"
                     ToolTip.ShowOnDisabled="True"
                     ToolTip.Tip="{Binding PlaceTip}"/>
-            <Button Grid.Column="2" Name="PlaceSnpButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+            <Button Grid.Column="1" Name="PlaceSnpButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                     Click="OnPlaceSnp" IsEnabled="{Binding CanPlaceSnp}" Content="Place as SnP…"
                     ToolTip.ShowOnDisabled="True"
-                    ToolTip.Tip="Saves the field solver's S-parameters, board details included, and places an SnP that reads them in the active schematic."/>
-            <Button Grid.Column="4" Name="Place3DButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    ToolTip.Tip="Saves the field solver's S-parameters, cross-section details included, and places an SnP that reads them in the active schematic."/>
+            <Button Grid.Column="2" Name="Place3DButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                     Command="{Binding Place3DCommand}" IsEnabled="{Binding CanPlace3D}" Content="Place in 3D"
                     ToolTip.ShowOnDisabled="True"
                     ToolTip.Tip="Draws this line in the active 3D view: metal, planes, dielectrics and ports."/>
+            <Button Grid.Column="3" Name="CloseButton" Click="OnClose" Content="Close"/>
         </Grid>
     </Grid>
 </Window>

@@ -1603,7 +1603,7 @@ public partial class PlotInspectorViewModel : ViewModelBase
             if (first.Data is not { IsEmpty: false } snp || snp.Ports < 2
                 || first.Row != 0 || first.Col != 0)
                 return false;
-            s21 = new Trace(snp, MatrixType.S, 1, 0, first.YAxis);
+            s21 = new Trace(snp, MatrixType.S, 1, 0, first.YAxis, properties: new TraceProperties(first.Properties, 1));
             s21.SourceRef = first.SourceRef;
             s21.SourcePath = first.SourcePath;
         }

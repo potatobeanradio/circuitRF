@@ -406,7 +406,7 @@ run reaches 1 MHz."* It is a warning in the Messages pane (on stderr from the co
 still completes. A DC operating point never warns.
 
 **Changing a placed model.** A library part is somebody else's design, so it cannot be pushed into:
-Push In is not on its menu, toolbar button 18 is greyed and <kbd>⌘]</kbd> / <kbd>Ctrl</kbd>+<kbd>]</kbd>
+Push In is not on its menu, its toolbar button is greyed and <kbd>⌘]</kbd> / <kbd>Ctrl</kbd>+<kbd>]</kbd>
 only says why. Two commands on its right-click menu change it instead:
 
 - **Edit Vendor Model…** opens the model's own schematic in a tab of its own. The first save of a model

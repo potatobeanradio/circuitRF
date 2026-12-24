@@ -1829,7 +1829,7 @@ else if (lineCalc is not null || lineCalcInstance is not null)
     foreach (var item in (lineCalcSet ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
     {
         var kv = item.Split('=', 2);
-        calc[kv[0]].Text = kv[1];
+        (kv[0] == "Start" ? calc.StartFrequency : kv[0] == "Stop" ? calc.StopFrequency : calc[kv[0]]).Text = kv[1];
     }
     if (lineCalcCover is not null) calc.Cover = calc.CoverChoices.First(c => c.Cover.ToString().Equals(lineCalcCover, StringComparison.OrdinalIgnoreCase));
     host = new CircuitRF.Ui.Views.LineCalc.LineCalcWindow { DataContext = calc };

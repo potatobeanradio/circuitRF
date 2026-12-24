@@ -100,7 +100,19 @@ public sealed record LineFieldSweepResult(
     double                        AsymmetryResidual,
     int                           BemSegmentCount,
     int                           BemMatrixFills,
-    IReadOnlyList<string>         Notes);
+    IReadOnlyList<string>         Notes)
+{
+    /// <summary>The line's S-parameters at 0 Hz: each strip's resistance in series, the ground's return included, and no shunt.</summary>
+    public required Mat<Complex> DcS { get; init; }
+
+    /// <summary><see cref="SingleEndedSnp"/> with a first point at 0 Hz, for a file a DC or a harmonic balance run reads.</summary>
+    public SNP SnpFromDc()
+    {
+        int n = Points.Count;
+        return new SNP([0, .. Points.Select(p => p.FreqHz)], [DcS, .. Enumerable.Range(0, n).Select(i => SingleEndedSnp[i])],
+            MatrixType.S, MatrixFormat.RI, SingleEndedSnp.Z0);
+    }
+}
 
 /// <summary>
 /// High-accuracy 2D BEM cross-section field solver extending circuitRF's Kernel A formulation with:
@@ -182,11 +194,12 @@ public sealed record CrossSectionStaticResult(
 /// The electrostatic potential and |E| on a regular grid, from
 /// <see cref="CrossSectionBemSolver.ComputeFieldMap"/>. <see cref="EScale"/> is the 98.5th percentile
 /// of |E|, so a colour map from 0 to it shows the field rather than the one grid point that landed on
-/// a segment.
+/// a segment. <see cref="InMetal"/> marks the points in or on a conductor or beyond a plane, where the 0 is the metal's and says nothing
+/// of the field beside it.
 /// </summary>
 public sealed record CrossSectionFieldMap(
     double XMin, double XMax, double YMin, double YMax, int Nx, int Ny,
-    double[] Potential, double[] EMagnitude, double EScale,
+    double[] Potential, double[] EMagnitude, bool[] InMetal, double EScale,
     double PotentialMax, double PotentialMin, string Excitation);
 
 /// <summary>One mode of a cross-section at one frequency, from <see cref="CrossSectionBemSolver.ModesAt"/>.</summary>
@@ -518,7 +531,26 @@ public static class CrossSectionBemSolver
         return new LineFieldSweepResult(
             points, seSnp, mmSnp, ds, fields.PreviewSegments,
             fields.StaticZ0, fields.StaticZDiff, fields.StaticZOdd, fields.StaticZEven, fields.StaticEeff,
-            fields.AsymmetryResidual, fields.BemSegmentCount, fields.BemMatrixFills, fields.Notes);
+            fields.AsymmetryResidual, fields.BemSegmentCount, fields.BemMatrixFills, fields.Notes)
+            { DcS = DcS(fields, lengthMeters, referenceZ0) };
+    }
+
+    /// <summary>S at 0 Hz from the resistance the solve settles to at low frequency: S11 = R (R + 2 Z0)⁻¹ and S21 = 2 Z0 (R + 2 Z0)⁻¹.</summary>
+    private static Mat<Complex> DcS(CrossSectionFields fields, double lengthMeters, double z0)
+    {
+        int n = fields.Problem.SignalConductors.Count;
+        var sum = Scale(SeriesAt(fields, 2 * Math.PI).R, lengthMeters);   // 1 Hz: far below any skin effect
+        for (int i = 0; i < n; i++) sum[i, i] += 2 * z0;
+        var inverse = MulticonductorLine.Invert(sum);
+        var s = new Mat<Complex>(2 * n, 2 * n);
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                double through = 2 * z0 * inverse[i, j], back = (i == j ? 1 : 0) - through;
+                s[2 * i, 2 * j] = s[2 * i + 1, 2 * j + 1] = back;
+                s[2 * i, 2 * j + 1] = s[2 * i + 1, 2 * j] = through;
+            }
+        return s;
     }
 
     /// <summary>[R] and [L] per metre at ω, the metal's internal impedance included, and the skin depth.</summary>
@@ -704,6 +736,14 @@ public static class CrossSectionBemSolver
 
         var pot = new double[nx * ny];
         var emag = new double[nx * ny];
+        var inMetal = new bool[nx * ny];
+        var metals = problem.SignalConductors.Concat(problem.GroundConductors)
+            .Select(c => (c.Outline, Box: Polygon2D.Bounds(c.Outline))).ToArray();
+        double onEdge = 1e-6 * Math.Min(xMax - xMin, yMax - yMin) / Math.Max(nx, ny);
+        bool Metal(EmPoint p) => metals.Any(c =>
+            p.X >= c.Box.Item1 - onEdge && p.X <= c.Box.Item3 + onEdge && p.Y >= c.Box.Item2 - onEdge && p.Y <= c.Box.Item4 + onEdge
+            && (PointInPolygon(c.Outline, p)
+                || Enumerable.Range(0, c.Outline.Count).Any(i => DistanceToSegment(p, c.Outline[i], c.Outline[(i + 1) % c.Outline.Count]) <= onEdge)));
         Parallel.For(0, ny, new ParallelOptions { CancellationToken = ct }, row =>
         {
             double y = ny == 1 ? yMin : yMin + (yMax - yMin) * row / (ny - 1);
@@ -738,6 +778,7 @@ public static class CrossSectionBemSolver
                 }
                 int k = row * nx + col;
                 pot[k] = phi;
+                inMetal[k] = outside || Metal(p);
                 double e = Math.Sqrt(ex * ex + ey * ey);
                 emag[k] = double.IsFinite(e) ? e : 0.0;
             }
@@ -749,7 +790,7 @@ public static class CrossSectionBemSolver
         double eScale = sorted.Length == 0 ? 1.0 : Math.Max(sorted[(int)Math.Floor(0.985 * (sorted.Length - 1))], 1e-30);
 
         string excitation = m >= 2 ? "odd mode, +1 V / −1 V" : "1 V on the signal";
-        return new CrossSectionFieldMap(xMin, xMax, yMin, yMax, nx, ny, pot, emag, eScale, volts.Max(), volts.Min(), excitation);
+        return new CrossSectionFieldMap(xMin, xMax, yMin, yMax, nx, ny, pot, emag, inMetal, eScale, volts.Max(), volts.Min(), excitation);
     }
 
     private static bool IsDispersive(CrossSectionProblem problem) =>
@@ -1145,6 +1186,13 @@ public static class CrossSectionBemSolver
             if ((pt - closest).Norm <= tol) return true;
         }
         return false;
+    }
+
+    private static double DistanceToSegment(EmPoint p, EmPoint a, EmPoint b)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y, l2 = dx * dx + dy * dy;
+        double t = l2 > 0 ? Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / l2, 0, 1) : 0;
+        return Math.Sqrt(Math.Pow(p.X - a.X - t * dx, 2) + Math.Pow(p.Y - a.Y - t * dy, 2));
     }
 
     private static bool PointInPolygon(IReadOnlyList<EmPoint> poly, EmPoint p)

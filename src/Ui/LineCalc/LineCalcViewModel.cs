@@ -453,7 +453,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
         {
             Need([.. Physical, .. Board]);
             (given, details) = (Given(), ReadDetails());
-            FormulaHeader = details.IsBare ? "Formula" : "Formula, bare board";
+            FormulaHeader = details.IsBare ? "Formula" : "Formula, bare line";
             Section = Element.HasField ? Element.Section(given, details) : null;
             if (!Element.FieldSolved)
             {

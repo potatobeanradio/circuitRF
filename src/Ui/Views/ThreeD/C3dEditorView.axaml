@@ -116,11 +116,12 @@
                      layout editor); Pop Out once pushed in. -->
                 <Button IsVisible="{Binding ViewModel.IsEditable}" IsEnabled="{Binding ViewModel.CanPushIn}" Click="OnPushInClick"
                         ToolTip.Tip="Push Into Cell: edit the selected instance's cell — a 3D view here; a layout in the layout editor  (Ctrl+])">
-                    <mi:MaterialIcon Kind="ArrowDown" Width="16" Height="16"/>
+                    <!-- One pixel down: level with the Pop Out arrow -->
+                    <mi:MaterialIcon Kind="ArrowDownBold" Width="16" Height="16" RenderTransform="translate(0px,1px)"/>
                 </Button>
                 <Button IsVisible="{Binding ViewModel.IsEditable}" IsEnabled="{Binding ViewModel.CanPopOut}" Click="OnPopOutClick"
                         ToolTip.Tip="Pop Out: back to the parent  (Ctrl+[)">
-                    <mi:MaterialIcon Kind="ArrowUp" Width="16" Height="16"/>
+                    <mi:MaterialIcon Kind="ArrowUpBold" Width="16" Height="16"/>
                 </Button>
 
                 <Border Width="1" Margin="2,3" Background="{DynamicResource SystemControlForegroundBaseLowBrush}"/>
