@@ -47,7 +47,8 @@ public sealed record LineTypeSwapResult
 }
 
 /// <summary>
-/// Swap Line Type (brief-artsch-11, overview D19): MLIN ↔ CPWG ↔ SLIN ↔ TLIN in place. Instance name, position,
+/// Swap Line Type (brief-artsch-11, overview D19): one line type for another in place, among <see cref="LineKinds"/> or, for a
+/// pair side by side, among <see cref="PairKinds"/>. Instance name, position,
 /// wiring, flags and the artwork provenance are carried; W and L are held; Z0 follows from the new model. ONE
 /// function, framework-free, so the GUI's context menu, the parameter editor's type combo and any later batch use
 /// all swap the same way.
@@ -58,6 +59,9 @@ public sealed record LineTypeSwapResult
 /// TLIN's Z at F by the model the line calculator elaborates). Substrate values are never copied — each type takes
 /// its own from the technology — so a stated per-instance override is carried only where the target has it.</para>
 ///
+/// <para><b>COAX shares no dimension with a line on a board</b>, so a swap to it or from it holds the impedance instead: the
+/// outer diameter, or the width, is the one that gives the line's own Z0.</para>
+///
 /// <para><b>Nothing is lost</b> (R-as11-3): a row the target lacks is set aside whole unless swapping straight
 /// back would derive the very same text anyway — which is what makes a swap and its inverse the identity
 /// without piling up memory a swap back would never use. Decided by running that inverse swap, not by a second
@@ -65,13 +69,27 @@ public sealed record LineTypeSwapResult
 /// </summary>
 public static class LineTypeSwap
 {
-    /// <summary>The four line types, in menu order.</summary>
-    public static readonly IReadOnlyList<SymbolKind> LineKinds = [SymbolKind.Mlin, SymbolKind.Cpwg, SymbolKind.Slin, SymbolKind.Tline];
+    /// <summary>The single lines, in menu order.</summary>
+    public static readonly IReadOnlyList<SymbolKind> LineKinds =
+        [SymbolKind.Mlin, SymbolKind.Cpwg, SymbolKind.Cpw, SymbolKind.Slin, SymbolKind.Gslin, SymbolKind.Coax, SymbolKind.Tline];
 
-    public static bool IsLineKind(SymbolKind kind) => kind is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Tline;
+    /// <summary>The pairs side by side, in menu order.</summary>
+    public static readonly IReadOnlyList<SymbolKind> PairKinds =
+        [SymbolKind.MCLine, SymbolKind.Cpwgclin, SymbolKind.Sclin, SymbolKind.Gsclin];
 
-    /// <summary>A component the command is offered on: a built-in line, not a cell instance.</summary>
-    public static bool IsSwappable(EditableComponent? component) => component is { CellRef: null } && IsLineKind(component.Symbol);
+    /// <summary>The types a <paramref name="kind"/> swaps among, itself included; empty when it is none.</summary>
+    public static IReadOnlyList<SymbolKind> KindsFor(SymbolKind kind) =>
+        LineKinds.Contains(kind) ? LineKinds : PairKinds.Contains(kind) ? PairKinds : [];
+
+    /// <summary>A single line.</summary>
+    public static bool IsLineKind(SymbolKind kind) => LineKinds.Contains(kind);
+
+    /// <summary>A line with ground copper beside it, which needs a gap to it.</summary>
+    public static bool TakesGap(SymbolKind kind) =>
+        kind is SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Gslin or SymbolKind.Cpwgclin or SymbolKind.Gsclin;
+
+    /// <summary>A component the command is offered on: a built-in line or pair, not a cell instance.</summary>
+    public static bool IsSwappable(EditableComponent? component) => component is { CellRef: null } && KindsFor(component.Symbol).Count > 0;
 
     /// <summary>The menu row and type-combo text for a line type.</summary>
     public static string MenuName(SymbolKind kind) => kind switch
@@ -79,7 +97,14 @@ public static class LineTypeSwap
         SymbolKind.Mlin  => "Microstrip (MLIN)",
         SymbolKind.Cpwg  => "Grounded Coplanar (CPWG)",
         SymbolKind.Slin  => "Stripline (SLIN)",
+        SymbolKind.Cpw   => "Coplanar, No Plane (CPW)",
+        SymbolKind.Gslin => "Stripline, Coplanar Grounds (GSLIN)",
+        SymbolKind.Coax  => "Coaxial (COAX)",
         SymbolKind.Tline => "Ideal Line (TLIN)",
+        SymbolKind.MCLine   => "Microstrip (MCLIN)",
+        SymbolKind.Cpwgclin => "Grounded Coplanar (CPWGCLIN)",
+        SymbolKind.Sclin    => "Stripline (SCLIN)",
+        SymbolKind.Gsclin   => "Stripline, Coplanar Grounds (GSCLIN)",
         _ => ComponentTypeRegistry.DisplayName(kind),
     };
 
@@ -91,7 +116,13 @@ public static class LineTypeSwap
     /// <summary>The geometry a TLIN's remembered values belong to: the line's W/L/G rows when they were set
     /// aside. A '@' is never in a parameter name, so these cannot collide with one.</summary>
     private const string TlinGeometryPrefix = "TLIN@";
-    private static readonly string[] TlinGeometry = ["W", "L", "G"];
+    private static readonly string[] TlinGeometry = ["W", "L", "G", "Di", "Do"];
+
+    /// <summary>A cable states its own dielectric and metal, under names a board's substrate has too. Set aside under a prefix, so
+    /// neither is ever read as the other's.</summary>
+    private static readonly string[] CoaxOwn = ["Di", "Do", "Er", "TanD", "Sigma", "Roughness"];
+
+    private static string Key(SymbolKind kind, string name) => kind == SymbolKind.Coax && CoaxOwn.Contains(name) ? "COAX@" + name : name;
 
     /// <summary>The field solver's switch and its etch, which every physical type has.</summary>
     private static readonly string[] FieldRows = [CircuitRF.Core.Devices.LineFields.Parameter, CircuitRF.Core.Devices.LineFields.EtchParameter];
@@ -99,14 +130,16 @@ public static class LineTypeSwap
     /// <summary>Per-instance substrate overrides each physical type has (the injection's own names).</summary>
     private static IReadOnlyList<string> SubstrateNames(SymbolKind kind) => kind switch
     {
-        SymbolKind.Mlin => ["H", "T", "Er", "Sigma", "TanD", "Roughness", "Kth", .. FieldRows],
-        SymbolKind.Cpwg => [.. PlanarLineSubstrateInjection.InjectedNames(SymbolKind.Cpwg), "Roughness", .. FieldRows],
-        SymbolKind.Slin => [.. PlanarLineSubstrateInjection.InjectedNames(SymbolKind.Slin), "Roughness", .. FieldRows],
+        SymbolKind.Mlin or SymbolKind.MCLine => ["H", "T", "Er", "Sigma", "TanD", "Roughness", "Kth", .. FieldRows, .. CutoutRows],
+        _ when PlanarLineSubstrateInjection.IsPlanarLineKind(kind) =>
+            [.. PlanarLineSubstrateInjection.InjectedNames(kind), "Roughness", .. FieldRows, .. LineFieldInjection.HasCutout(kind) ? CutoutRows : []],
         _ => [],
     };
 
+    private static readonly string[] CutoutRows = [CircuitRF.Core.Devices.LineFields.CutoutParameter, .. CircuitRF.Core.Devices.LineFields.UnderCutoutParameters];
+
     private static readonly HashSet<string> AllSubstrateNames =
-        new(new[] { SymbolKind.Mlin, SymbolKind.Cpwg, SymbolKind.Slin }.SelectMany(SubstrateNames), StringComparer.Ordinal);
+        new(LineKinds.Concat(PairKinds).SelectMany(SubstrateNames), StringComparer.Ordinal);
 
     /// <summary>The highest frequency the schematic's S-parameter analyses sweep, or 0 when there is none (or
     /// none that evaluates without the design's variables) — F for a swap, and the impedance readout's F.</summary>
@@ -138,9 +171,9 @@ public static class LineTypeSwap
         string name = comp.InstanceName;
         SymbolKind from = comp.Symbol;
         if (!IsSwappable(comp))
-            return Refused($"'{name}' is not a line. Swap Line Type takes MLIN, CPWG, SLIN and TLIN.");
-        if (!IsLineKind(to))
-            return Refused($"{ComponentTypeRegistry.DisplayName(to)} is not a line type. A line swaps to MLIN, CPWG, SLIN or TLIN.");
+            return Refused($"'{name}' is not a line. Swap Line Type takes {Names([.. LineKinds, .. PairKinds])}.");
+        if (!KindsFor(from).Contains(to))
+            return Refused($"'{name}' cannot become {ComponentTypeRegistry.DisplayName(to)}. It swaps to {Names([.. KindsFor(from).Where(k => k != from)])}.");
         if (from == to)
             return Refused($"'{name}' is already {ComponentTypeRegistry.DisplayName(to)}.");
 
@@ -152,6 +185,7 @@ public static class LineTypeSwap
 
         var built = to == SymbolKind.Tline
             ? TlinRows(comp, ctx, left, notes)
+            : to == SymbolKind.Coax ? CoaxRows(comp, ctx, left, lengthUnit, notes)
             : PhysicalRows(comp, to, ctx, left, lengthUnit, notes);
         if (built.Refusal is not null)
             return new LineTypeSwapResult { Refusal = built.Refusal, NeedsGap = built.NeedsGap };
@@ -160,10 +194,11 @@ public static class LineTypeSwap
         // The rows the target has that the source stated beyond its own geometry: a substrate override the
         // target also takes, and anything artwork-only (a footprint), which no line type owns.
         var targetSubstrate = SubstrateNames(to);
+        bool Has(string source) => rows.Any(r => Key(to, r.Name) == Key(from, source));
         foreach (var p in comp.Parameters)
         {
-            if (rows.Any(r => r.Name == p.Name)) continue;
-            if (ArtworkParameters.IsArtworkOnly(p.Name) || targetSubstrate.Contains(p.Name)) rows.Add(p.Clone());
+            if (Has(p.Name)) continue;
+            if (ArtworkParameters.IsArtworkOnly(p.Name) || targetSubstrate.Contains(Key(from, p.Name))) rows.Add(p.Clone());
         }
         foreach (var n in targetSubstrate)
             if (!rows.Any(r => r.Name == n) && left.Remove(n, out var kept))
@@ -186,7 +221,7 @@ public static class LineTypeSwap
         // R-as11-3: set aside what the target has no row for — unless the swap straight back derives the same
         // text, in which case remembering it would only be memory nothing reads.
         var dropped = comp.Parameters
-            .Where(p => p.Expression.Trim().Length > 0 && !rows.Any(r => r.Name == p.Name))
+            .Where(p => p.Expression.Trim().Length > 0 && !Has(p.Name))
             .ToList();
         if (dropped.Count > 0)
         {
@@ -195,7 +230,7 @@ public static class LineTypeSwap
             {
                 var again = back?.Parameters.FirstOrDefault(r => r.Name == p.Name);
                 if (again is not null && again.Expression == p.Expression && again.Unit == p.Unit) continue;
-                result.SwapRemembered[p.Name] = new RememberedParameter(p.Expression, p.Unit, p.ShowOnSchematic);
+                result.SwapRemembered[Key(from, p.Name)] = new RememberedParameter(p.Expression, p.Unit, p.ShowOnSchematic);
             }
             // A TLIN's Z and εeff are for the line it was: tie them to the geometry they now sit beside, so a swap
             // back after the width is edited computes rather than restoring a stale impedance.
@@ -204,7 +239,7 @@ public static class LineTypeSwap
                     if (Find(result.Parameters, g) is { } r)
                         result.SwapRemembered[TlinGeometryPrefix + g] = new RememberedParameter(r.Expression, r.Unit);
 
-            var setAside = dropped.Where(p => AllSubstrateNames.Contains(p.Name)).Select(p => p.Name).ToList();
+            var setAside = dropped.Where(p => AllSubstrateNames.Contains(Key(from, p.Name))).Select(p => p.Name).ToList();
             if (setAside.Count > 0)
                 notes.Add($"'{name}' stated {string.Join(", ", setAside)}, which {ComponentTypeRegistry.DisplayName(to)} does not take; "
                         + "set aside, and restored on a swap back.");
@@ -215,7 +250,10 @@ public static class LineTypeSwap
 
     private sealed record Built(List<EditableParameter>? Rows, string? Refusal, bool NeedsGap = false, bool Synthesised = false);
 
-    // ── MLIN / CPWG / SLIN ──────────────────────────────────────────────────────────────────────────────
+    private static string Names(IReadOnlyList<SymbolKind> kinds) =>
+        string.Join(", ", kinds.SkipLast(1).Select(k => ComponentTypeRegistry.DisplayName(k))) + " or " + ComponentTypeRegistry.DisplayName(kinds[^1]);
+
+    // ── the lines on a board ──────────────────────────────────────────────────────────────────────────────
 
     private static Built PhysicalRows(EditableComponent comp, SymbolKind to, LineTypeSwapContext ctx,
         SortedDictionary<string, RememberedParameter> left, string lengthUnit, List<string> notes)
@@ -230,15 +268,15 @@ public static class LineTypeSwap
 
         string? Layer(string n) => Find(rows, n)?.Expression is { Length: > 0 } s ? s.Trim('"') : null;
 
-        // A SLIN the stackup cannot give two planes is the injection's own refusal, and nothing changes.
-        if (to == SymbolKind.Slin && ctx.Technology is not null
-            && PlanarLineSubstrateInjection.Build(ctx.Technology, SymbolKind.Slin, Layer("SignalLayer"), null).Refusal is { } slinRefusal)
+        // A stripline the stackup cannot give two planes is the injection's own refusal, and nothing changes.
+        if (PlanarLineSubstrateInjection.IsStripline(to) && ctx.Technology is not null
+            && PlanarLineSubstrateInjection.Build(ctx.Technology, to, Layer("SignalLayer"), null).Refusal is { } slinRefusal)
             return new Built(null, $"'{name}' cannot be a stripline: {slinRefusal}.");
 
         // G first: a synthesised width needs it.
         double? gM = null;
         EditableParameter? gRow = null;
-        if (to == SymbolKind.Cpwg)
+        if (TakesGap(to))
         {
             var t = template.First(p => p.Name == "G");
             gRow = Carried(src, left, t);
@@ -247,11 +285,12 @@ public static class LineTypeSwap
             if (gRow is null && ctx.GapMeters is { } asked && asked > 0)
                 gRow = FromTemplate(t, Fmt(asked / Scale(lengthUnit)), lengthUnit);
             if (gRow is null)
-                return new Built(null, $"'{name}' has no measured or earlier gap, and a CPWG needs one: state G.", NeedsGap: true);
+                return new Built(null, $"'{name}' has no measured or earlier gap, and {ComponentTypeRegistry.DisplayName(to)} needs one: state G.", NeedsGap: true);
             gM = Si(gRow);
         }
 
-        var stated = StatedSubstrate(src, to);
+        // A cable's own Er, TanD and Sigma are not the board's
+        var stated = comp.Symbol == SymbolKind.Coax ? [] : StatedSubstrate(src, to);
         LineCalcModel? ModelAt(double wM) =>
             LineModel(to, wM, gM, Layer("SignalLayer"), Layer("GroundReference"), stated, ctx.Technology, ctx.FrequencyHz).Model;
 
@@ -263,9 +302,9 @@ public static class LineTypeSwap
         bool synthesised = false;
         if (wRow is null)
         {
-            if (to == SymbolKind.Cpwg && gM is null)
+            if (TakesGap(to) && gM is null)
                 return new Built(null, $"'{name}': G is an expression, so no width can be synthesised for it. Enter a number in G.");
-            if (Si(Find(src, "Z")) is not { } z || !(z > 0))
+            if (Impedance(comp, ctx) is not { } z || !(z > 0))
                 return new Built(null, $"'{name}' has no W to keep and its Z is not a plain number, so no width can be synthesised. State Z as a number.");
             if (ModelAt(1e-3) is not { } probe)
                 return new Built(null, $"'{name}': the {ComponentTypeRegistry.DisplayName(to)} model could not be built on this technology.");
@@ -282,39 +321,11 @@ public static class LineTypeSwap
             notes.Add($"'{name}': W was synthesised for Z = {Fmt(z)} Ω{(ctx.FrequencyHz > 0 ? " at " + Ghz(ctx.FrequencyHz) : " (static)")}.");
         }
 
-        // L: held; else the TLIN's E converted at its F with its εeff (the new model's at W when it has none).
-        var lTemplate = template.First(p => p.Name == "L");
-        var lRow = Carried(src, left, lTemplate);
-        if (lRow is null)
-        {
-            if (Si(Find(src, "E")) is not { } eRad)
-                return new Built(null, $"'{name}' has neither L nor a numeric E, so its length is unknown. State L or E as a number.");
-            double fHz = Si(Find(src, "F")) ?? 1e9;
-            double? eeff = left.TryGetValue("Eeff", out var re) && NumericText.TryParseDouble(re.Expression, out double rv) ? rv
-                         : comp.ArtworkMeasured.TryGetValue("Eeff", out double me) ? me : null;
-            if (comp.Symbol != SymbolKind.Tline)
-            {
-                // A planar line stating its length electrically: the length is ITS OWN line's at F, held as every
-                // other swap between planar lines holds L — not the new line's, which would hold the angle instead.
-                string? SrcLayer(string n) => Find(src, n)?.Expression is { Length: > 0 } s ? s.Trim('"') : null;
-                double? gSrc = comp.Symbol == SymbolKind.Cpwg ? Si(Find(src, "G")) : null;
-                if (Si(Find(src, "W")) is not { } wSrc || (comp.Symbol == SymbolKind.Cpwg && gSrc is null)
-                    || LineModel(comp.Symbol, wSrc, gSrc, SrcLayer("SignalLayer"), comp.Symbol == SymbolKind.Slin ? null : SrcLayer("GroundReference"),
-                                 StatedSubstrate(src, comp.Symbol), ctx.Technology, fHz).Model is not { } own)
-                    return new Built(null, $"'{name}': its width is not a plain number, so E cannot be converted to a length. Enter a number in W.");
-                eeff = own.Line.Eeff;
-            }
-            if (eeff is null)
-            {
-                if (Si(wRow) is not { } wM || LineModel(to, wM, gM, Layer("SignalLayer"), Layer("GroundReference"), stated, ctx.Technology, fHz).Model is not { } at)
-                    return new Built(null, $"'{name}': W is an expression, so E cannot be converted to a length. Enter a number in W.");
-                eeff = at.Line.Eeff;
-            }
-            double lM = eRad * MicrostripLoss.SpeedOfLight / (2 * Math.PI * fHz * Math.Sqrt(eeff.Value));
-            lRow = FromTemplate(lTemplate, Fmt(lM / Scale(lengthUnit)), lengthUnit);
-        }
+        var (lRow, why) = LengthRow(comp, ctx, left, template.First(p => p.Name == "L"), lengthUnit, f =>
+            Si(wRow) is { } wM ? LineModel(to, wM, gM, Layer("SignalLayer"), Layer("GroundReference"), stated, ctx.Technology, f).Model?.Line.Eeff : null);
+        if (lRow is null) return new Built(null, why);
 
-        // The registry's order: W, (G), L, then the layer choices.
+        // The registry's order: W, (S), (G), L, then the layer choices.
         var ordered = new List<EditableParameter>();
         foreach (var t in template)
             ordered.Add(t.Name switch
@@ -322,9 +333,82 @@ public static class LineTypeSwap
                 "W" => wRow,
                 "G" => gRow!,
                 "L" => lRow,
+                "S" => Carried(src, left, t) ?? FromTemplate(t, t.Expression, t.Unit),
                 _ => rows.First(r => r.Name == t.Name),
             });
         return new Built(ordered, null, Synthesised: synthesised);
+    }
+
+    /// <summary>The impedance a line on a board and a cable, or an ideal line, have in common: the source's Z, or its model's Z0.</summary>
+    private static double? Impedance(EditableComponent comp, LineTypeSwapContext ctx) =>
+        comp.Symbol == SymbolKind.Tline ? Si(Find(comp.Parameters, "Z")) : ModelOf(comp, ctx.Technology, ctx.FrequencyHz).Model?.Line.Z0;
+
+    // ── COAX ──────────────────────────────────────────────────────────────────────────────────────────
+
+    private static Built CoaxRows(EditableComponent comp, LineTypeSwapContext ctx, SortedDictionary<string, RememberedParameter> left,
+        string lengthUnit, List<string> notes)
+    {
+        string name = comp.InstanceName;
+        var template = ComponentTypeRegistry.DefaultParameters(SymbolKind.Coax, 2);
+        EditableParameter? Kept(DefaultParam t) => left.Remove(Key(SymbolKind.Coax, t.Name), out var kept) ? Restored(t.Name, kept, t.Dimension) : null;
+        var rows = template.Where(t => t.Name is not ("L" or "Do")).ToDictionary(t => t.Name, t => Kept(t) ?? FromTemplate(t, t.Expression, t.Unit));
+
+        var outer = template.First(t => t.Name == "Do");
+        var doRow = Kept(outer);
+        bool sized = doRow is null;
+        if (doRow is null)
+        {
+            if (Impedance(comp, ctx) is not { } z || !(z > 0))
+                return new Built(null, $"'{name}': its Z0 is not a plain number, so no cable can be sized for it. Enter numbers in its dimensions.");
+            if (Si(rows["Di"]) is not { } di || Si(rows["Er"]) is not { } er)
+                return new Built(null, $"'{name}': the cable's Di or Er is an expression, so its Do cannot be sized.");
+            double d = di * Math.Exp(2 * Math.PI * z * Math.Sqrt(er) / PlanarLineLoss.Eta0);
+            doRow = FromTemplate(outer, Fmt(d / Scale(rows["Di"].Unit)), rows["Di"].Unit);
+            notes.Add($"'{name}': Do was sized for Z = {Fmt(z)} Ω.");
+        }
+        rows["Do"] = doRow;
+
+        var (lRow, why) = LengthRow(comp, ctx, left, template.First(t => t.Name == "L"), lengthUnit, _ => Si(rows["Er"]));
+        if (lRow is null) return new Built(null, why);
+        rows["L"] = lRow;
+        var ordered = template.Select(t => rows[t.Name]).ToList();
+        if (left.Remove(Key(SymbolKind.Coax, "Roughness"), out var rough)) ordered.Add(Restored("Roughness", rough, UnitDimension.Length));
+        return new Built(ordered, null, Synthesised: sized);
+    }
+
+    /// <summary>L: held; else the source's E converted at its F, with its own εeff or, when it has none, the new line's
+    /// (<paramref name="eeffOfNew"/> of the frequency).</summary>
+    private static (EditableParameter? Row, string? Refusal) LengthRow(EditableComponent comp, LineTypeSwapContext ctx,
+        SortedDictionary<string, RememberedParameter> left, DefaultParam lTemplate, string lengthUnit, Func<double, double?> eeffOfNew)
+    {
+        string name = comp.InstanceName;
+        var src = comp.Parameters;
+        var lRow = Carried(src, left, lTemplate);
+        if (lRow is null)
+        {
+            if (Si(Find(src, "E")) is not { } eRad)
+                return (null, $"'{name}' has neither L nor a numeric E, so its length is unknown. State L or E as a number.");
+            double fHz = Si(Find(src, "F")) ?? 1e9;
+            double? eeff = left.TryGetValue("Eeff", out var re) && NumericText.TryParseDouble(re.Expression, out double rv) ? rv
+                         : comp.ArtworkMeasured.TryGetValue("Eeff", out double me) ? me : null;
+            if (comp.Symbol != SymbolKind.Tline)
+            {
+                // A planar line stating its length electrically: the length is ITS OWN line's at F, held as every
+                // other swap between planar lines holds L — not the new line's, which would hold the angle instead.
+                if (ModelOf(comp, ctx.Technology, fHz) is not { Model: { } own })
+                    return (null, $"'{name}': its width is not a plain number, so E cannot be converted to a length. Enter a number in W.");
+                eeff = own.Line.Eeff;
+            }
+            if (eeff is null)
+            {
+                if (eeffOfNew(fHz) is not { } own)
+                    return (null, $"'{name}': W is an expression, so E cannot be converted to a length. Enter a number in W.");
+                eeff = own;
+            }
+            double lM = eRad * MicrostripLoss.SpeedOfLight / (2 * Math.PI * fHz * Math.Sqrt(eeff.Value));
+            lRow = FromTemplate(lTemplate, Fmt(lM / Scale(lengthUnit)), lengthUnit);
+        }
+        return (lRow, null);
     }
 
     // ── TLIN ──────────────────────────────────────────────────────────────────────────────────────────
@@ -343,12 +427,6 @@ public static class LineTypeSwap
     {
         string name = comp.InstanceName;
         var src = comp.Parameters;
-        SymbolKind from = comp.Symbol;
-        if (Si(Find(src, "W")) is not { } wM)
-            return new Built(null, $"'{name}': W is not a plain number, so its Z cannot be computed. Enter a number in W.");
-        double? gM = null;
-        if (from == SymbolKind.Cpwg && (gM = Si(Find(src, "G"))) is null)
-            return new Built(null, $"'{name}': G is not a plain number, so its Z cannot be computed. Enter a number in G.");
         var lSource = Find(src, "L");
         var eSource = lSource is null ? Find(src, "E") : null;
         if (lSource is null && eSource is null)
@@ -368,11 +446,8 @@ public static class LineTypeSwap
             notes.Add($"'{name}': nothing states a frequency, so E is the line's electrical length at 1 GHz.");
         }
 
-        string? Layer(string n) => Find(src, n)?.Expression is { Length: > 0 } s ? s.Trim('"') : null;
-        var (model, why) = LineModel(from, wM, gM, Layer("SignalLayer"), from == SymbolKind.Cpwg || from == SymbolKind.Mlin ? Layer("GroundReference") : null,
-                                     StatedSubstrate(src, from), ctx.Technology, f);
-        if (model is null)
-            return new Built(null, $"'{name}': {why}");
+        var (model, why) = ModelOf(comp, ctx.Technology, f);
+        if (model is null) return new Built(null, why);
         var p = model.Line;
 
         List<EditableParameter> PhysicalForm()
@@ -463,7 +538,7 @@ public static class LineTypeSwap
     private static (LineCalcModel? Model, string? Refusal) LineModel(SymbolKind kind, double wM, double? gM,
         string? signalLayer, string? groundReference, IReadOnlyList<ParameterAssignment> stated, Technology? tech, double freqHz)
     {
-        if (kind == SymbolKind.Slin && tech is not null
+        if (PlanarLineSubstrateInjection.IsStripline(kind) && tech is not null
             && PlanarLineSubstrateInjection.Build(tech, kind, signalLayer, null).Refusal is { } refusal)
             return (null, refusal);
         var substrate = new List<ParameterAssignment>(stated);
@@ -475,7 +550,7 @@ public static class LineTypeSwap
     }
 
     /// <summary>
-    /// A placed MLIN, CPWG or SLIN as the model a run elaborates — its own W (and G), layer choices and stated
+    /// A placed single line, TLIN aside, as the model a run elaborates — its own dimensions, layer choices and stated
     /// overrides on <paramref name="tech"/> — asked for its line parameters at <paramref name="freqHz"/>; null with
     /// the reason when W or G is not a plain number or the substrate refuses.
     /// </summary>
@@ -483,22 +558,29 @@ public static class LineTypeSwap
     {
         ArgumentNullException.ThrowIfNull(comp);
         var src = comp.Parameters;
-        if (comp.Symbol is not (SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw))
-            return (null, $"'{comp.InstanceName}' is not a microstrip, coplanar or stripline line.");
+        if (comp.Symbol == SymbolKind.Tline || !IsLineKind(comp.Symbol))
+            return (null, $"'{comp.InstanceName}' is not a microstrip, coplanar, stripline or coaxial line.");
+        if (comp.Symbol == SymbolKind.Coax)
+        {
+            if (src.FirstOrDefault(p => CoaxOwn.Contains(p.Name) && Si(p) is null) is { } text)
+                return (null, $"'{comp.InstanceName}': {text.Name} is not a plain number. Enter a number in {text.Name}.");
+            var cable = src.Where(p => CoaxOwn.Contains(p.Name)).Select(p => new ParameterAssignment(p.Name, Si(p)!.Value.ToString("R", CultureInfo.InvariantCulture)));
+            return LineCalculator.ModelAt(ComponentTypeRegistry.EngineReference(SymbolKind.Coax), Si(Find(src, "Di")) ?? 0, [.. cable, new("L", "1e-3")], freqHz);
+        }
         if (Si(Find(src, "W")) is not { } wM)
             return (null, $"'{comp.InstanceName}': W is not a plain number. Enter a number in W.");
         double? gM = null;
-        if (comp.Symbol is SymbolKind.Cpwg or SymbolKind.Cpw && (gM = Si(Find(src, "G"))) is null)
+        if (TakesGap(comp.Symbol) && (gM = Si(Find(src, "G"))) is null)
             return (null, $"'{comp.InstanceName}': G is not a plain number. Enter a number in G.");
         string? Layer(string n) => Find(src, n)?.Expression is { Length: > 0 } s ? s.Trim('"') : null;
-        return LineModel(comp.Symbol, wM, gM, Layer("SignalLayer"), comp.Symbol is SymbolKind.Slin or SymbolKind.Cpw ? null : Layer("GroundReference"),
+        return LineModel(comp.Symbol, wM, gM, Layer("SignalLayer"), Layer("GroundReference"),
                          StatedSubstrate(src, comp.Symbol), tech, freqHz);
     }
 
     private static IReadOnlyList<ParameterAssignment> InjectedSubstrate(SymbolKind kind, string? signalLayer, string? groundReference, Technology? tech)
         => kind == SymbolKind.Mlin
             ? MicrostripSubstrateInjection.BuildOverrides(tech, out _, signalLayer, groundReference)
-            : PlanarLineSubstrateInjection.Build(tech, kind, signalLayer, kind == SymbolKind.Cpwg ? groundReference : null).Overrides;
+            : PlanarLineSubstrateInjection.Build(tech, kind, signalLayer, PlanarLineSubstrateInjection.TakesGroundReference(kind) ? groundReference : null).Overrides;
 
     /// <summary>The instance's own numeric substrate overrides the <paramref name="kind"/> model takes, in SI.</summary>
     private static IReadOnlyList<ParameterAssignment> StatedSubstrate(IReadOnlyList<EditableParameter> ps, SymbolKind kind)
@@ -510,13 +592,13 @@ public static class LineTypeSwap
     // ── R-as11-4: discontinuities stay what they are ──────────────────────────────────────────────────
 
     /// <summary>
-    /// One note per MBEND, MTEE, MCROSS or MTAPER sharing a net with a line swapped to anything but MLIN:
+    /// One note per MBEND, MTEE, MCROSS or MTAPER sharing a net with a line swapped to anything but a microstrip:
     /// those have no CPWG/SLIN/TLIN counterpart (D18) and stay as they are. Empty when the extraction fails —
     /// a note is not worth refusing a swap over.
     /// </summary>
     public static IReadOnlyList<string> DiscontinuityNotes(SchematicEditModel model, IEnumerable<string> swappedInstanceNames, SymbolKind toType)
     {
-        if (toType == SymbolKind.Mlin) return [];
+        if (toType is SymbolKind.Mlin or SymbolKind.MCLine) return [];
         TestBench tb;
         try { tb = NetExtractor.Extract(model).TestBench; }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException or IOException)
@@ -560,7 +642,7 @@ public static class LineTypeSwap
     private static EditableParameter Row(string name, string expr, string unit, UnitDimension dim, bool show)
         => new() { Name = name, Expression = expr, Unit = unit, ShowOnSchematic = show, Dimension = dim };
 
-    private static bool IsLengthName(string n) => n is "H" or "H1" or "H2" or "T" or "Roughness" or "Etch";
+    private static bool IsLengthName(string n) => n is "H" or "H1" or "H2" or "T" or "Roughness" or "Etch" or "Cutout" or "CutoutH";
 
     /// <summary>The mean of the measured side gaps, metres — either alone when only one was measured.</summary>
     private static double? MeasuredGap(EditableComponent comp)

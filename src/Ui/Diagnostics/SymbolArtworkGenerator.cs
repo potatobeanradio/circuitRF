@@ -133,6 +133,8 @@ public static class SymbolArtworkGenerator
         (SymbolKind.Cpw,             "cpw",               2),
         (SymbolKind.Coax,            "coax",              2),
         (SymbolKind.Sclin,           "sclin",             4),
+        (SymbolKind.Gslin,           "gslin",             2),
+        (SymbolKind.Gsclin,          "gsclin",            4),
         (SymbolKind.Cpwgclin,        "cpwgclin",          4),
         (SymbolKind.MBend,           "mbend",             2),
         (SymbolKind.MCurve,          "mcurve",            2),

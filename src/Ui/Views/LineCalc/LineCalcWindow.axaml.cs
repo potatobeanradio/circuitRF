@@ -33,13 +33,14 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
     /// <param name="technology">The board and the length unit to open on, or null.</param>
     /// <param name="length">The unit lengths open in without one; null for the window's own.</param>
     /// <param name="frequency">The unit the frequency opens in; null for the window's own.</param>
-    /// <param name="schematic">Where the Place buttons put the line, asked when it is pressed.</param>
+    /// <param name="schematic">Where Place Component and Place as SnP put the line, asked when one is pressed.</param>
+    /// <param name="threeD">Where Place in 3D puts it, asked the same way.</param>
     public static LineCalcWindow ShowStandalone(Window? owner, Technology? technology = null, LayoutUnit? length = null, string? frequency = null,
-        Func<SchematicViewModel?>? schematic = null)
+        Func<SchematicViewModel?>? schematic = null, Func<CircuitRF.Ui.ThreeD.C3dEditorViewModel?>? threeD = null)
     {
         var window = new LineCalcWindow
         {
-            DataContext = new LineCalcViewModel(technology, length, frequency) { SchematicTarget = schematic },
+            DataContext = new LineCalcViewModel(technology, length, frequency) { SchematicTarget = schematic, ThreeDTarget = threeD },
             WindowStartupLocation = WindowStartupLocation.Manual,
         };
         if (owner is not null)

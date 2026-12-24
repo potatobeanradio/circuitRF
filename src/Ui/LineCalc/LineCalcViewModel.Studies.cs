@@ -4,9 +4,11 @@
 using System.Globalization;
 using System.Text;
 using CircuitRF.Core.Devices;
+using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em.LineSolver;
 using CircuitRF.Design.Schematic;
+using CircuitRF.Design.ThreeD;
 using CircuitRF.Engine.Mom.LineSolver;
 using CircuitRF.Render;
 using CircuitRF.Render.DataDisplay;
@@ -74,6 +76,7 @@ public sealed partial class LineCalcViewModel
             Box("CoverTanD", "tan δ", LineCalcQuantity.Number, d.CoverTanD),
             Box("LowerH", "H2, lower layer", LineCalcQuantity.Length, d.LowerH), Box("LowerEr", "H2 εr", LineCalcQuantity.Number, d.LowerEr),
             Box("LowerTanD", "H2 tan δ", LineCalcQuantity.Number, d.LowerTanD),
+            Box("Cutout", "Opening in the plane", LineCalcQuantity.Length, d.Cutout),
             Box("Etch", "Top narrower by", LineCalcQuantity.Length, d.Etch),
             Box("Rough", "Roughness", LineCalcQuantity.Length, d.Roughness, LineCalcField.Micrometres),
         ];
@@ -97,6 +100,7 @@ public sealed partial class LineCalcViewModel
                 "CoverH" => cover && Element.Details.HasFlag(LineDetailUse.Cover),
                 "CoverEr" or "CoverTanD" => cover,
                 "LowerH" or "LowerEr" or "LowerTanD" => lower,
+                "Cutout" => Element.Details.HasFlag(LineDetailUse.Cutout),
                 _ => true,
             };
     }
@@ -108,7 +112,7 @@ public sealed partial class LineCalcViewModel
         double At(string key) => Details.First(d => d.Key == key) is { IsUsed: true, Value: { } v } box
             ? v >= 0 ? v : throw TransmissionLineException.Refuse("negative", "{name} cannot be negative.", ("name", box.Label)) : 0;
         return new(Cover?.Cover ?? LineCover.Air, At("CoverH"), At("CoverEr"), At("CoverTanD"), At("LowerH"), At("LowerEr"), At("LowerTanD"),
-            At("Etch"), RoughnessModel.Model, At("Rough"));
+            At("Cutout"), Etch: At("Etch"), RoughnessModel: RoughnessModel.Model, Roughness: At("Rough"));
     }
 
     // ── the tabs ────────────────────────────────────────────────────────────────────────────────
@@ -138,6 +142,7 @@ public sealed partial class LineCalcViewModel
         if (!HasSection) Tab = ResultsTab;   // the other tabs are for a line with a cross-section
         OnPropertyChanged(nameof(CanPlace));
         OnPropertyChanged(nameof(CanPlaceSnp));
+        OnPropertyChanged(nameof(CanPlace3D));
     }
 
     private CancellationTokenSource? _studying;
@@ -372,6 +377,7 @@ public sealed partial class LineCalcViewModel
         [LineCalcPart.RadialStub] = SymbolKind.MRadial, [LineCalcPart.Gap] = SymbolKind.MGap, [LineCalcPart.GroundedCoplanar] = SymbolKind.Cpwg,
         [LineCalcPart.Stripline] = SymbolKind.Slin, [LineCalcPart.OffsetStripline] = SymbolKind.Slin, [LineCalcPart.BroadsideStripline] = SymbolKind.BCLine,
         [LineCalcPart.Coplanar] = SymbolKind.Cpw, [LineCalcPart.Coaxial] = SymbolKind.Coax, [LineCalcPart.CoupledStripline] = SymbolKind.Sclin,
+        [LineCalcPart.GroundedStripline] = SymbolKind.Gslin, [LineCalcPart.CoupledGroundedStripline] = SymbolKind.Gsclin,
         [LineCalcPart.CoupledGroundedCoplanar] = SymbolKind.Cpwgclin,
     };
 
@@ -403,10 +409,40 @@ public sealed partial class LineCalcViewModel
         var t = _technologyDetails;
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Abs(b);
         return d.Cover == t.Cover && (d.Cover == LineCover.Air || Same(d.CoverH, t.CoverH) && Same(d.CoverEr, t.CoverEr) && Same(d.CoverTanD, t.CoverTanD))
-            && Same(d.Roughness, t.Roughness) && (d.Roughness == 0 || d.RoughnessModel == t.RoughnessModel) && !(d.LowerH > 0);
+            && Same(d.Roughness, t.Roughness) && (d.Roughness == 0 || d.RoughnessModel == t.RoughnessModel) && !(d.LowerH > 0) && !(d.Cutout > 0);
     }
 
     public bool CanPlaceSnp => Element.HasField;
+
+    /// <summary>The 3D view Place in 3D goes to, asked when it is pressed.</summary>
+    public Func<ThreeD.C3dEditorViewModel?>? ThreeDTarget { get; init; }
+
+    /// <summary>A line of one cross-section from end to end.</summary>
+    public bool CanPlace3D => Element.HasField || Element.Part == LineCalcPart.Coaxial;
+
+    /// <summary>Puts the line in the 3D view as solids with ports (<see cref="C3dLines"/>), through its Paste.</summary>
+    [RelayCommand]
+    private void Place3D()
+    {
+        try
+        {
+            Need([.. Physical, .. Board]);
+            if (ThreeDTarget?.Invoke() is not { } view) { Say("Open a 3D view to place the line in."); return; }
+            var (copy, note) = SolidLine(view.Elaboration?.Technology);
+            if (view.Paste(C3dFragment.Serialize(copy)) is { } refusal) { Say(refusal); return; }
+            Say(note ?? "Placed at the 3D view's origin.");
+        }
+        catch (TransmissionLineException e) { Refused(e); }
+    }
+
+    internal (C3dFragment.Payload Copy, string? Note) SolidLine(Technology? technology)
+    {
+        var v = Given();
+        double length = v.Positive("L");
+        string name = Element.Part.ToString();
+        return Element.HasField ? C3dLines.Planar(Element.Section(v, ReadDetails()), length, name, technology)
+            : (C3dLines.Coaxial(v.Positive("W"), v.Positive("D"), length, v["Er"], v["TanD"], v["Sigma"], name, technology), null);
+    }
 
     /// <summary>Puts an SnP that reads <paramref name="path"/>, which <see cref="Export"/> wrote, on the pointer of <paramref name="schematic"/>.</summary>
     public void PlaceSnp(SchematicViewModel schematic, string path)
@@ -453,13 +489,17 @@ public sealed partial class LineCalcViewModel
         if (PlacesFieldSolved(kind))
         {
             part.Parameters.Add(new EditableParameter { Name = ComponentTypeRegistry.FieldSolveParameter, Expression = "yes" });
-            var etch = Details.First(d => d.Key == "Etch");
-            var unit = etch.Unit.Name is "mm" or "µm" or "mil" ? etch.Unit : LineCalcField.Lengths[0];
-            part.Parameters.Add(new EditableParameter
+            foreach (var (key, name) in new[] { ("Etch", LineFields.EtchParameter), ("Cutout", LineFields.CutoutParameter) })
             {
-                Name = LineFields.EtchParameter, Dimension = UnitDimension.Length, Unit = unit.Name,
-                Expression = ((etch.Value ?? 0) / unit.Scale).ToString("G6", CultureInfo.InvariantCulture),
-            });
+                var box = Details.First(d => d.Key == key);
+                if (!box.IsUsed) continue;
+                var unit = box.Unit.Name is "mm" or "µm" or "mil" ? box.Unit : LineCalcField.Lengths[0];
+                part.Parameters.Add(new EditableParameter
+                {
+                    Name = name, Dimension = UnitDimension.Length, Unit = unit.Name,
+                    Expression = ((box.Value ?? 0) / unit.Scale).ToString("G6", CultureInfo.InvariantCulture),
+                });
+            }
         }
         return part;
     }

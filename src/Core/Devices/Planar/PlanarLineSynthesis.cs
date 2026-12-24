@@ -72,4 +72,9 @@ public static class PlanarLineSynthesis
     public static double SlinWidth(double targetZ0, double h1, double h2, double t, double er, MicrostripValidityReporter reporter)
         => SynthesizeWidth(w => Stripline.Z0Air(w, h1, h2, t) / Math.Sqrt(er), targetZ0, Math.Min(h1, h2),
                            Stripline.ModelName, reporter);
+
+    /// <summary>The GSLIN width for a Z₀, the gap held.</summary>
+    public static double GslinWidth(double targetZ0, double g, double h1, double h2, double t, double er, MicrostripValidityReporter reporter)
+        => SynthesizeWidth(w => ShieldedCoplanar.Z0Air(w, g, h1, h2, t) / Math.Sqrt(er), targetZ0, Math.Min(h1, h2),
+                           GroundedStriplineModel.TypeName, reporter);
 }

@@ -67,7 +67,9 @@ public class TransmissionLineCalcTests
             foreach (var adjust in TransmissionLineCalc.Adjustable(kind))
                 foreach (double z0 in new[] { 45.0, 50.0, 70.0 })
                 {
-                    var found = TransmissionLineCalc.Synthesize(Fr4(kind), F, z0, adjust);
+                    // Between two planes the gap alone reaches these only beside a narrow strip
+                    var line = kind == TransmissionLineKind.GroundedStripline ? Fr4(kind, 0.15e-3) : Fr4(kind);
+                    var found = TransmissionLineCalc.Synthesize(line, F, z0, adjust);
                     Assert.Equal(z0, TransmissionLineCalc.Analyze(found, F).Z0, 1e-6);
                 }
     }

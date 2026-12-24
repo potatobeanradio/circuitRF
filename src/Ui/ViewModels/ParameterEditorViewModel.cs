@@ -246,7 +246,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     /// (<see cref="ComponentTypeRegistry.HasFieldSwitch"/>).</summary>
     public bool ShowFieldSolveRow => IsNotEmptyState && _target is not null && ComponentTypeRegistry.HasFieldSwitch(_target.Symbol);
 
-    /// <summary>Ticked: <c>FieldSolve=yes</c>, and an <c>Etch</c> row to fill in. Unticked, the default: the part's formula, with neither.</summary>
+    /// <summary>Ticked: <c>FieldSolve=yes</c>, and <c>Etch</c> and <c>Cutout</c> rows to fill in. Unticked, the default: the part's formula, with none of them.</summary>
     [ObservableProperty] private bool _partFieldSolve;
 
     /// <summary>The row's display box: draw <c>FieldSolve = yes</c> on the symbol.</summary>
@@ -260,15 +260,17 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         if (_isRefreshing || _target is null || _schematicVm is null) return;
         var updated = _target.Parameters.Select(p => p.Clone())
                              .Where(p => !p.Name.Equals(ComponentTypeRegistry.FieldSolveParameter, StringComparison.OrdinalIgnoreCase)
-                                         && (PartFieldSolve || p.Name != LineFields.EtchParameter)).ToList();
+                                         && (PartFieldSolve || p.Name is not (LineFields.EtchParameter or LineFields.CutoutParameter))).ToList();
         if (PartFieldSolve || ShowFieldSolveLabel)
             updated.Add(new EditableParameter { Name = ComponentTypeRegistry.FieldSolveParameter, Expression = PartFieldSolve ? "yes" : "no", ShowOnSchematic = ShowFieldSolveLabel });
-        if (PartFieldSolve && updated.All(p => p.Name != LineFields.EtchParameter))
-            updated.Add(new EditableParameter
-            {
-                Name = LineFields.EtchParameter, Expression = "0", Dimension = UnitDimension.Length,
-                Unit = updated.FirstOrDefault(p => p.Name == "W")?.Unit is { Length: > 0 } u ? u : "mm",
-            });
+        if (PartFieldSolve)
+            foreach (string name in LineFieldInjection.HasCutout(_target.Symbol) ? [LineFields.EtchParameter, LineFields.CutoutParameter] : new[] { LineFields.EtchParameter })
+                if (updated.All(p => p.Name != name))
+                    updated.Add(new EditableParameter
+                    {
+                        Name = name, Expression = "0", Dimension = UnitDimension.Length,
+                        Unit = updated.FirstOrDefault(p => p.Name == "W")?.Unit is { Length: > 0 } u ? u : "mm",
+                    });
         _schematicVm.Execute(new SetParametersCommand(_schematicVm.EditModel, _target, updated));
     }
 

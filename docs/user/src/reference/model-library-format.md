@@ -705,7 +705,7 @@ header says it is for a different one.
 ### Parts that use the technology {#converted}
 
 A model never carries a technology. MLIN and every other part that takes its substrate from one — the
-microstrip family and the GSG pad, CPWG, SLIN, CPW, SCLIN and CPWGCLIN, the broadside pairs, VIA and VIAGND, the MMIC passives and the
+microstrip family and the GSG pad, CPWG, SLIN, GSLIN, CPW, SCLIN, GSCLIN and CPWGCLIN, the broadside pairs, VIA and VIAGND, the MMIC passives and the
 test pad — would otherwise run on whatever substrate the design placing the model has. So Export samples each
 such part on the technology Simulate would use for the source schematic (its own, else the workspace's), with
 the circuit model a run uses: the part on its own, with a 50 Ω port from each terminal to ground. Its

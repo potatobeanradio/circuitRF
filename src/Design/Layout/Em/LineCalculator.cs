@@ -14,7 +14,7 @@
 //    the closed forms called again here: that would be a second evaluation that agrees today and drifts
 //    tomorrow. WHICH line is the request's and the stackup's (brief-artsch-1 R-as1-5): a gap is a CPWG, a
 //    layer with a plane on each side is a SLIN, anything else an MLIN; a gap between two planes is a
-//    stripline with coplanar ground, which no component models.
+//    GSLIN.
 //  - THE CROSS-SECTION is TraceImpedanceAnalysis.Analyze — what `circuitrf impedance` runs — on a
 //    layout built in memory: one straight line of the width on the layer (and, for a coplanar line,
 //    ground copper either side at the gap), selected by a pick so the ground strips are copper and
@@ -23,8 +23,8 @@
 // ── SYNTHESIS ───────────────────────────────────────────────────────────────────────────────────
 //
 // Each column solves for its own width, because the disagreement IS the answer:
-//  - the model by HammerstadJensen.SynthesizeWidth for an MLIN and PlanarLineSynthesis for a CPWG or
-//    SLIN — bisection on the static closed form the model calls (the parameter editor's Z0 field and
+//  - the model by HammerstadJensen.SynthesizeWidth for an MLIN and PlanarLineSynthesis for a CPWG, SLIN
+//    or GSLIN — bisection on the static closed form the model calls (the parameter editor's Z0 field and
 //    placement defaults call the same functions, so none of them disagree about the width a Z0 needs);
 //  - the cross-section by a bracketed root on the cross-section solve itself: bracket from the model's
 //    width (or the substrate height), then false position on ln W with the Illinois step, to ONE DBU —
@@ -62,7 +62,7 @@ public sealed record LineCalcRequest(
 
 /// <summary>The circuit model's answer at one width: an elaborated line's
 /// <see cref="MicrostripLineParameters"/>, with what its validity reporter said.</summary>
-/// <param name="Component">"MLIN", "CPWG" or "SLIN".</param>
+/// <param name="Component">"MLIN", "CPWG", "SLIN" or "GSLIN".</param>
 public sealed record LineCalcModel(
     double WidthM,
     MicrostripLineParameters Line,
@@ -114,11 +114,10 @@ public sealed record LineCalcResult
     public ResolvedSubstrate? Substrate { get; init; }
     public string? SubstrateRefusal { get; init; }
 
-    /// <summary>The planes and dielectric a SLIN model is given; <see cref="Substrate"/> is then null.</summary>
+    /// <summary>The planes and dielectric a SLIN or GSLIN model is given; <see cref="Substrate"/> is then null.</summary>
     public ResolvedStripline? Stripline { get; init; }
 
-    /// <summary>Which component the model column is — "MLIN", "CPWG" or "SLIN" — or null when none
-    /// models this line (a gap between two planes).</summary>
+    /// <summary>Which component the model column is: "MLIN", "CPWG", "SLIN" or "GSLIN". Null on a refusal.</summary>
     public string? ModelComponent { get; init; }
 
     public double? GapM { get; init; }
@@ -197,25 +196,20 @@ public static class LineCalculator
         // the component this line is.
         var (substrate, failure, _) = SubstrateResolver.ResolveElectrical(tech, new PCellLayerSelection(layer.Conductor.Name, null));
         var stripline = SubstrateResolver.ResolveStripline(tech, layer.Conductor.Name).Stripline;
-        string? component = (request.GapM is not null, stripline is not null) switch
+        string component = (request.GapM is not null, stripline is not null) switch
         {
             (false, false) => "MLIN",
             (true,  false) => "CPWG",
             (false, true)  => "SLIN",
-            _              => null,
+            _              => GroundedStriplineModel.TypeName,
         };
-        var (overrides, substrateWarning) = component is null
-            ? ([], null)
-            : SubstrateOverrides(tech, component, layer.Conductor.Name);
+        var (overrides, substrateWarning) = SubstrateOverrides(tech, component, layer.Conductor.Name);
         var warnings = new List<string>();
         if (substrateWarning is not null && overrides.Count > 0) warnings.Add(substrateWarning);
 
-        string? noModel = component is null
-            ? "no circuit component models a coplanar line between two planes (a stripline with coplanar ground), " +
-              "so the cross-section is the only answer"
-            : overrides.Count == 0
-                ? $"the circuit model has no substrate here: {failure?.Reason ?? substrateWarning ?? "the technology resolves none"}"
-                : null;
+        string? noModel = overrides.Count == 0
+            ? $"the circuit model has no substrate here: {failure?.Reason ?? substrateWarning ?? "the technology resolves none"}"
+            : null;
 
         long? gapDbu = request.GapM is { } gm ? Math.Max(1, (long)Math.Round(gm / metresPerDbu)) : null;
 
@@ -223,7 +217,7 @@ public static class LineCalculator
         // undrawn ground-designated layer as an implied plane only BELOW a trace; above, it needs copper,
         // so with nothing drawn a stripline reads as the microstrip under its lower plane (51 Ω read as
         // 67 Ω). An imported board draws its planes, so this is the board the review would see there.
-        IReadOnlyList<LayerKey> planes = stripline is null || component != "SLIN" ? [] :
+        IReadOnlyList<LayerKey> planes = stripline is null ? [] :
             [.. new[] { stripline.PlaneAboveName, stripline.PlaneBelowName }
                 .Select(n => tech.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor && l.Name == n))
                 .Where(l => l.DrawingLayers.Count > 0).Select(l => l.DrawingLayers[0])];
@@ -237,7 +231,7 @@ public static class LineCalculator
             LineCalcModel? model = null;
             string? modelRefusal = noModel;
             if (noModel is null)
-                (model, modelRefusal) = ModelAt(component!, wDbu * metresPerDbu, request.GapM, overrides, request.FreqHz);
+                (model, modelRefusal) = ModelAt(component, wDbu * metresPerDbu, request.GapM, overrides, request.FreqHz);
             var xs = CrossSectionAt(tech, layer, wDbu, gapDbu, request.FreqHz, dbuPerMicron, control, planes);
             rows.Add(new LineCalcRow(null, model, modelRefusal, xs, null, 1));
         }
@@ -258,12 +252,14 @@ public static class LineCalculator
                                   Parse(overrides, "H"), Parse(overrides, "T"), Parse(overrides, "Er"), reporter),
                     "SLIN" => PlanarLineSynthesis.SlinWidth(z,
                                   Parse(overrides, "H1"), Parse(overrides, "H2"), Parse(overrides, "T"), Parse(overrides, "Er"), reporter),
+                    GroundedStriplineModel.TypeName => PlanarLineSynthesis.GslinWidth(z, request.GapM!.Value,
+                                  Parse(overrides, "H1"), Parse(overrides, "H2"), Parse(overrides, "T"), Parse(overrides, "Er"), reporter),
                     _      => HammerstadJensen.SynthesizeWidth(z,
                                   Parse(overrides, "H"), Parse(overrides, "T"), Parse(overrides, "Er"), reporter),
                 };
                 var refusal = reporter.Drain();
                 if (refusal.Count > 0) modelRefusal = string.Join(" ", refusal.Select(m => m.Message));
-                else (model, modelRefusal) = ModelAt(component!, wModel, request.GapM, overrides, request.FreqHz);
+                else (model, modelRefusal) = ModelAt(component, wModel, request.GapM, overrides, request.FreqHz);
             }
 
             var (xs, solves) = SynthesizeCrossSection(tech, layer, z, model?.WidthM ?? hGuess, gapDbu,
@@ -285,9 +281,9 @@ public static class LineCalculator
             LayerName = layer.LayerName,
             ConductorName = layer.Conductor.Name,
             Substrate = overrides.Count > 0 && component is "MLIN" or "CPWG" ? substrate : null,
-            Stripline = overrides.Count > 0 && component == "SLIN" ? stripline : null,
+            Stripline = overrides.Count > 0 ? stripline : null,
             ModelComponent = component,
-            SubstrateRefusal = overrides.Count > 0 || component is null ? null : substrateWarning ?? failure?.Reason,
+            SubstrateRefusal = overrides.Count > 0 ? null : substrateWarning ?? failure?.Reason,
             GapM = gapDbu is { } gd ? gd * metresPerDbu : null,
             FreqHz = request.FreqHz,
             DbuPerMicron = dbuPerMicron,
@@ -304,7 +300,12 @@ public static class LineCalculator
     {
         if (component == "MLIN")
             return (MicrostripSubstrateInjection.BuildOverrides(tech, out var warning, conductor), warning);
-        var binding = PlanarLineSubstrateInjection.Build(tech, component == "CPWG" ? SymbolKind.Cpwg : SymbolKind.Slin, conductor, null);
+        var kind = component switch
+        {
+            "CPWG" => SymbolKind.Cpwg, UngroundedCoplanarLineModel.TypeName => SymbolKind.Cpw,
+            GroundedStriplineModel.TypeName => SymbolKind.Gslin, _ => SymbolKind.Slin,
+        };
+        var binding = PlanarLineSubstrateInjection.Build(tech, kind, conductor, null);
         return (binding.Overrides, binding.Refusal ?? (binding.Warnings.Count > 0 ? string.Join(" ", binding.Warnings) : null));
     }
 
@@ -323,14 +324,14 @@ public static class LineCalculator
             return (null, [], $"'{layer}' is not a copper layer of technology '{tech.Name}'. Its copper layers are: " +
                               string.Join(", ", CopperLayerNames(tech)) + ".");
         if (!(widthM > 0 && double.IsFinite(widthM))) return (null, [], "The width must be a positive length.");
-        if (component == "CPWG" && !(gapM is { } g && g > 0 && double.IsFinite(g))) return (null, [], "The coplanar gap must be a positive length.");
+        if (NeedsGap(component) && !(gapM is { } g && g > 0 && double.IsFinite(g))) return (null, [], "The coplanar gap must be a positive length.");
         if (freqsHz.Any(f => !(f >= 0 && double.IsFinite(f)))) return (null, [], "Every frequency must be a number of hertz, 0 or more.");
 
         var (overrides, warning) = SubstrateOverrides(tech, component, resolved.Conductor.Name);
         if (overrides.Count == 0)
             return (null, [], $"{component} has no substrate on {resolved.LayerName}: {warning ?? "the technology resolves none"}");
 
-        var (line, refusal) = ElaborateLine(component, widthM, gapM, overrides);
+        var (line, refusal) = ElaborateLine(component, Dimensions(component, widthM, gapM, overrides));
         if (line is null) return (null, [], refusal);
         using (line.Value.Netlist)
         {
@@ -342,6 +343,8 @@ public static class LineCalculator
         }
     }
 
+    private static bool NeedsGap(string component) => component is "CPWG" or UngroundedCoplanarLineModel.TypeName or GroundedStriplineModel.TypeName;
+
     private static double Parse(IReadOnlyList<ParameterAssignment> overrides, string name) =>
         double.Parse(overrides.Single(o => o.Name == name).Expression, CultureInfo.InvariantCulture);
 
@@ -349,8 +352,13 @@ public static class LineCalculator
     /// substrate, ELABORATED — the model a run stamps, asked for its line parameters.</summary>
     internal static (LineCalcModel? Model, string? Refusal) ModelAt(
         string component, double wM, double? gapM, IReadOnlyList<ParameterAssignment> substrate, double? freqHz)
+        => ModelAt(component, wM, Dimensions(component, wM, gapM, substrate), freqHz);
+
+    /// <summary>The same for a line stated by its own parameters, <paramref name="wM"/> being the width to report.</summary>
+    internal static (LineCalcModel? Model, string? Refusal) ModelAt(
+        string component, double wM, IReadOnlyList<ParameterAssignment> parameters, double? freqHz)
     {
-        var (elaborated, refusal) = ElaborateLine(component, wM, gapM, substrate);
+        var (elaborated, refusal) = ElaborateLine(component, parameters);
         if (elaborated is not { } e) return (null, refusal);
         using (e.Netlist)
         {
@@ -361,20 +369,25 @@ public static class LineCalculator
         }
     }
 
-    /// <summary>A one-instance test bench of <paramref name="component"/> on <paramref name="substrate"/>, ELABORATED —
-    /// the model a run stamps. The caller disposes the netlist.</summary>
-    private static ((ElaboratedNetlist Netlist, IPlanarLineModel Model)? Line, string? Refusal) ElaborateLine(
-        string component, double wM, double? gapM, IReadOnlyList<ParameterAssignment> substrate)
+    private static IReadOnlyList<ParameterAssignment> Dimensions(string component, double wM, double? gapM, IReadOnlyList<ParameterAssignment> substrate)
     {
-        var tb = new TestBench("line");
         var parameters = new List<ParameterAssignment>
         {
             new("W", wM.ToString("R", CultureInfo.InvariantCulture)),
             new("L", "1e-3"),
         };
-        if (component is "CPWG" or "CPW") parameters.Add(new("G", gapM!.Value.ToString("R", CultureInfo.InvariantCulture)));
+        if (NeedsGap(component)) parameters.Add(new("G", gapM!.Value.ToString("R", CultureInfo.InvariantCulture)));
         parameters.AddRange(substrate);
-        tb.Instances.Add(new Instance("TL1", component, ["a", "b"], parameters));
+        return parameters;
+    }
+
+    /// <summary>A one-instance test bench of <paramref name="component"/>, ELABORATED: the model a run stamps. The caller
+    /// disposes the netlist.</summary>
+    private static ((ElaboratedNetlist Netlist, IPlanarLineModel Model)? Line, string? Refusal) ElaborateLine(
+        string component, IReadOnlyList<ParameterAssignment> parameters)
+    {
+        var tb = new TestBench("line");
+        tb.Instances.Add(new Instance("TL1", component, ["a", "b"], [.. parameters]));
         ElaboratedNetlist? netlist = null;
         try
         {

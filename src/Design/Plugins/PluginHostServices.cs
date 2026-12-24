@@ -335,11 +335,10 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             "microstrip" => "MLIN",
             "stripline"  => "SLIN",
             "cpwg"       => "CPWG",
+            "cpw"        => "CPW",
             _            => null,
         };
-        if (Text(call, "line") == "cpw")
-            return Error("circuitRF has no coplanar line without a ground plane below it; cpwg is the coplanar line it models.");
-        if (component is null) return Error("lineModel names its line as microstrip, stripline or cpwg.");
+        if (component is null) return Error("lineModel names its line as microstrip, stripline, cpwg or cpw.");
         if (SubstrateText(call["substrate"]) is not { } text) return Error("lineModel names its substrate, as \"conductor : technology\" or the substrate a parameter delivered.");
         if (Number(call, "width") is not { } width) return Error("lineModel names its width in metres.");
         double? gap = Number(call, "gap");

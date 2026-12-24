@@ -7,24 +7,26 @@ using CircuitRF.Diagnostics;
 namespace CircuitRF.Core.Devices;
 
 /// <summary>
-/// SCLIN and CPWGCLIN — two like strips side by side, 4-port, ground-referenced, in CLIN's port order: 1 = line A near end,
+/// SCLIN, CPWGCLIN and GSCLIN — two like strips side by side, 4-port, ground-referenced, in CLIN's port order: 1 = line A near end,
 /// 2 = line A far end, 3 = line B near end (beside 1), 4 = line B far end.
 ///
 /// <para><b>SCLIN</b> is the pair between two planes in one dielectric, centred or not. <b>CPWGCLIN</b> is the pair on a
-/// grounded substrate with ground copper on both sides.</para>
+/// grounded substrate with ground copper on both sides. <b>GSCLIN</b> is SCLIN with that copper.</para>
 ///
 /// <para>Physics in <see cref="SideCoupledPair"/>: circuitRF's 2D field solver on the cross-section, once per geometry, at
 /// the first stamp. Each mode is a line of its own Z and εeff, static at every frequency. Conductor loss is integrated over
 /// the solved charge, on the strips, the planes and the side grounds; dielectric loss is MLIN's filling-factor form, exact
-/// for SCLIN. Past a cross-section of a tenth of a wavelength the instance says so.</para>
+/// for SCLIN and GSCLIN. Past a cross-section of a tenth of a wavelength the instance says so.</para>
 ///
 /// <para>Parameters (SI): <c>W</c>, <c>S</c>, <c>L</c>, <c>T</c>, <c>Er</c>, <c>Sigma</c>, <c>TanD</c>, optional
 /// <c>Roughness</c>; SCLIN's <c>H1</c> (the plane above) and <c>H2</c> (the plane below) as SLIN's; CPWGCLIN's <c>H</c> and
-/// <c>G</c> as CPWG's.</para>
+/// <c>G</c> as CPWG's; GSCLIN's <c>H1</c>, <c>H2</c> and <c>G</c>.</para>
 /// </summary>
 public sealed class SideCoupledLineModel : ComponentModel, IReportsWarnings, IDcShortedTerminals, ICoupledPair
 {
-    public const string StriplineTypeName = "SCLIN", CoplanarTypeName = "CPWGCLIN";
+    public const string StriplineTypeName = "SCLIN", CoplanarTypeName = "CPWGCLIN", GroundedStriplineTypeName = "GSCLIN";
+
+    public static bool IsType(string typeName) => typeName is StriplineTypeName or CoplanarTypeName or GroundedStriplineTypeName;
 
     /// <summary>Lossless at DC: each strip a short end to end (1-2, 3-4).</summary>
     public IReadOnlyList<(int A, int B)> DcShortedTerminals { get; } = [(0, 1), (2, 3)];
@@ -45,11 +47,11 @@ public sealed class SideCoupledLineModel : ComponentModel, IReportsWarnings, IDc
 
     public IReadOnlyList<(string Key, string Message)> DrainWarnings() => _reporter.Drain();
 
-    /// <param name="geometry">With a plane above it is an SCLIN; with a gap to side grounds, a CPWGCLIN.</param>
+    /// <param name="geometry">With a plane above it is an SCLIN; with a gap to side grounds, a CPWGCLIN; with both, a GSCLIN.</param>
     public SideCoupledLineModel(SideCoupledGeometry geometry, double l, double sigmaSPerM, double tanD, string instancePath,
         double roughnessMeters = 0.0)
     {
-        _type = geometry.G is null ? StriplineTypeName : CoplanarTypeName;
+        _type = geometry.G is null ? StriplineTypeName : geometry.Above is null ? CoplanarTypeName : GroundedStriplineTypeName;
         if (Refusal(_type, geometry, l) is { } why) throw new ArgumentException(why.Render());
         Geometry = geometry;
         _l = l; _sigma = sigmaSPerM; _tanD = tanD; _rough = roughnessMeters;
@@ -61,7 +63,7 @@ public sealed class SideCoupledLineModel : ComponentModel, IReportsWarnings, IDc
     private static Diagnostic? Refusal(string part, SideCoupledGeometry g, double l)
     {
         (string Name, double Value)[] positive =
-            [("W", g.W), ("S", g.S), (g.G is null ? "H2" : "H", g.H), ("H1", g.Above ?? 1.0), ("G", g.G ?? 1.0)];
+            [("W", g.W), ("S", g.S), (g.Above is null ? "H" : "H2", g.H), ("H1", g.Above ?? 1.0), ("G", g.G ?? 1.0)];
         foreach (var (name, value) in positive)
             if (!(value > 0.0))
                 return Diagnostic.Create("side-coupled.not-positive", DiagnosticSeverity.Error,

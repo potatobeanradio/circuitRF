@@ -38,11 +38,15 @@ public sealed class FieldSolvedLineTests : IDisposable
     [InlineData(LineCalcPart.Coplanar)]
     [InlineData(LineCalcPart.Stripline)]
     [InlineData(LineCalcPart.CoupledStripline)]
+    [InlineData(LineCalcPart.GroundedStripline)]
+    [InlineData(LineCalcPart.CoupledGroundedStripline)]
     public void APlacedPart_HasTheCalculatorsSParameters(LineCalcPart which)
     {
         var e = LineCalcElements.Of(which);
         var vm = new LineCalcViewModel { Element = e };
         vm.Details.Single(d => d.Key == "Etch").Text = "0.02";
+        var cut = vm.Details.Single(d => d.Key == "Cutout");
+        if (cut.IsUsed) cut.Text = "2";
         vm["F"].Text = "1";   // where a placed part's εr and tan δ hold
         var part = vm.PartToPlace()!;
         Assert.Contains(part.Parameters, p => p is { Name: LineFields.Parameter, Expression: "yes" });
@@ -61,7 +65,7 @@ public sealed class FieldSolvedLineTests : IDisposable
             })
             .Select(b => FormattableString.Invariant($"{b.Item1}={b.Item2:R}")));
         string rows = string.Join(" ", part.Parameters.Where(p => p.Expression.Length > 0).Select(p => $"{p.Name}={p.Expression}{(p.Unit is { Length: > 0 } u ? " " + u.Replace("µ", "u") : "")}"));
-        int ports = part.Symbol is SymbolKind.MCLine or SymbolKind.Sclin or SymbolKind.Cpwgclin ? 4 : 2;
+        int ports = vm.PortCount;
         var text = $"{ComponentTypeRegistry.EngineReference(part.Symbol)}:X {string.Join(" ", Enumerable.Range(1, ports).Select(i => "n" + i))} {rows} {board}"
                  + (open ? " MaskH=25e-6 MaskEr=3.4 MaskTanD=0.02\n" : "\n")
                  + string.Concat(Enumerable.Range(1, ports).Select(i => $"Port:P{i} n{i} 0 Num={i} Z=50 Ohm\n"));
@@ -72,7 +76,7 @@ public sealed class FieldSolvedLineTests : IDisposable
         var s = SParameterEngine.Run(nl, f)["S"];
 
         var v = new LineCalcValues(e.Physical.Concat(e.Substrate).ToDictionary(b => b.Key, b => vm[b.Key].Value ?? b.Default));
-        var details = LineBoardDetails.Bare with { Etch = 20e-6, Cover = open ? LineCover.SolderMask : LineCover.Air };
+        var details = LineBoardDetails.Bare with { Etch = 20e-6, Cutout = cut.IsUsed ? 2e-3 : 0, Cover = open ? LineCover.SolderMask : LineCover.Air };
         var expected = e.Sweep(v, details, f, 50).SingleEndedSnp;
         for (int k = 0; k < f.Length; k++)
             for (int i = 0; i < ports; i++)
@@ -128,6 +132,20 @@ public sealed class FieldSolvedLineTests : IDisposable
         Assert.Superset(new HashSet<string> { "FieldSolve", "MaskH", "MaskEr", "MaskTanD" }, drawn["M2"].ToHashSet());
     }
 
+    /// <summary>A line over an opening finds the next plane down in its technology, with the board between them.</summary>
+    [Fact]
+    public void ALineOverACutout_TakesThePlaneUnderIt_FromItsTechnology()
+    {
+        var tech = PlanarLineInjectionTests.FourLayer();
+        Dictionary<string, double> Rows(bool cut) => LineFieldInjection.Build(tech, SymbolKind.Mlin, "Top", null, n => cut && n == LineFields.CutoutParameter)
+            .ToDictionary(o => o.Name, o => double.Parse(o.Expression, CultureInfo.InvariantCulture));
+        Assert.Empty(Rows(false));
+        var under = Rows(true);
+        Assert.Equal(400e-6, under["CutoutH"], 1e-9);   // Prepreg and Core2, as far as Gnd4
+        Assert.Equal((150 * 4.2 + 250 * 3.5) / 400, under["CutoutEr"], 1e-9);
+        Assert.Equal(1, under["CutoutPlane"]);
+    }
+
     [Fact]
     public void ARunSolvesOneGeometryOnce_AndTransientRefusesAPairByName()
     {
@@ -164,7 +182,7 @@ public sealed class FieldSolvedLineTests : IDisposable
         Assert.False(editor.PartFieldSolve);
 
         editor.PartFieldSolve = true;
-        Assert.Equal(["W", "L", "FieldSolve", "Etch"], comp.Parameters.Select(p => p.Name));
+        Assert.Equal(["W", "L", "FieldSolve", "Etch", "Cutout"], comp.Parameters.Select(p => p.Name));
         await editor.FieldImpedance;
         Assert.InRange(double.Parse(editor.MlinZ0Text, CultureInfo.InvariantCulture) / double.Parse(formula, CultureInfo.InvariantCulture), 0.97, 1.03);
         Assert.NotEqual(eeff, editor.MlinEeffText);

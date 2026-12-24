@@ -11097,7 +11097,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private void NewLineCalc() => Views.LineCalc.LineCalcWindow.ShowStandalone(
         ResolveOwner(null),
         (ResolveActiveDocumentForCommands() as LayoutDocument)?.ActiveViewModel?.Technology ?? ResolveTechFor(techRef: null, clayPath: null).Tech,
-        PreferredUnits.Length, PreferredUnits.Frequency, () => _lastActiveSchematicDoc?.ActiveViewModel);
+        PreferredUnits.Length, PreferredUnits.Frequency, () => _lastActiveSchematicDoc?.ActiveViewModel,
+        () => (_factory.DocumentDock?.ActiveDockable as ThreeD.C3dEditorDocument)?.ViewModel);
 
     /// <summary>
     /// Tools ▸ Signal Designer: the Designer on no MOD_Source, to design a signal — or read an I/Q file — preview it and

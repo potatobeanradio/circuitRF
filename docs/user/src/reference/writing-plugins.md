@@ -528,7 +528,7 @@ Results land in your staging folder, never in the workspace.
 
 | `call` | Arguments | Returns |
 |---|---|---|
-| `lineModel` | `line`: `microstrip`, `stripline` or `cpwg`; `substrate`: the object a `substrate` parameter delivered, or `"conductor : technology path"`; `width` (m); `gap` (m, for `cpwg`); `freq`: Hz, a number or an array | `{z0: [...], eeff: [...], alphaDbPerM: [...], messages}`, real numbers, one entry per frequency — circuitRF's own model of that line. `messages` is `[{severity, text}]`, as in a reply: pass them on |
+| `lineModel` | `line`: `microstrip`, `stripline`, `cpwg` or `cpw`; `substrate`: the object a `substrate` parameter delivered, or `"conductor : technology path"`; `width` (m); `gap` (m, for `cpwg` and `cpw`); `freq`: Hz, a number or an array | `{z0: [...], eeff: [...], alphaDbPerM: [...], messages}`, real numbers, one entry per frequency — circuitRF's own model of that line. `messages` is `[{severity, text}]`, as in a reply: pass them on |
 | `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis name (optional when the file has one) | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain S-parameter run>, cubes: [names], messages}` |
 | `resolve` | `what`: `technology`, `substrate`, `cell` or `reference`; `name` (a technology path; a substrate as `"conductor : technology path"`, the path absolute or relative to the workspace; a cell folder); for a reference, `ref` and `from` | `{resolved}`: the same object a parameter of that kind delivers. A `technology` with no `name` is the workspace's default |
 | `evaluate` | `expr`; optional `unit` (a base unit); optional `path` (a document whose variables are in scope) | `{value, unit}` |
@@ -536,7 +536,7 @@ Results land in your staging folder, never in the workspace.
 | `requirements` | `action`: `check` or `upgrade`; `package`: one your `requirements.txt` names | `{installed, newest, newer}`, or `{declined: true}`. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused |
 
 - `line`, not `type`: every message's `type` is the message's own.
-- `cpw` is refused: circuitRF's coplanar line is `cpwg`, with a ground plane below.
+- `cpwg` has a ground plane below and `cpw` has none.
 - **`simulate` refuses EM, loadpull and pursuit**: a plugin update must not start a run measured in minutes. It is given
   nine tenths of its request's deadline; a slow sweep belongs behind a button.
 - Try one without a plugin: `circuitRF plugin host call.json` answers it from the command line.

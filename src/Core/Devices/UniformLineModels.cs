@@ -90,6 +90,38 @@ public sealed class UngroundedCoplanarLineModel : UniformLineModel
 }
 
 /// <summary>
+/// GSLIN — a stripline with ground copper a gap <c>G</c> away on each side of it, on its own layer. Parameters (SI): <c>W</c>,
+/// <c>G</c>, <c>L</c>, <c>H1</c> to the plane above, <c>H2</c> to the plane below, <c>T</c>, <c>Er</c>, <c>TanD</c>,
+/// <c>Sigma</c>, optional <c>Roughness</c>, the substrate injected as SLIN's is. The physics is <see cref="ShieldedCoplanar"/>'s.
+///
+/// <para>The side grounds and the two planes are one conductor: vias along the grounds are what makes them so.</para>
+/// </summary>
+public sealed class GroundedStriplineModel : UniformLineModel
+{
+    public const string TypeName = "GSLIN";
+
+    private readonly double _w, _g, _h1, _h2, _t, _er, _sigma, _tanD, _roughness;
+
+    public GroundedStriplineModel(double wMeters, double gMeters, double lMeters, double h1Meters, double h2Meters, double tMeters,
+        double epsR, double sigmaSPerM, double tanD, string instancePath, double roughnessMeters = 0.0)
+        : base(TypeName, lMeters, instancePath)
+    {
+        (_w, _g, _h1, _h2, _t) = (wMeters, gMeters, h1Meters, h2Meters, tMeters);
+        (_er, _sigma, _tanD, _roughness) = (epsR, sigmaSPerM, tanD, roughnessMeters);
+        NeedPositive("W", _w); NeedPositive("G", _g); NeedPositive("H1", _h1); NeedPositive("H2", _h2);
+        NeedDielectric(_er);
+    }
+
+    public override MicrostripLineParameters LineParameters(double freqHz)
+    {
+        Reporter.CheckRange(TypeName, "T/G", _t / _g, ShieldedCoplanar.TOverGRange.Min, ShieldedCoplanar.TOverGRange.Max);
+        Reporter.CheckRange(TypeName, "max(H1,H2)/min(H1,H2)", Math.Max(_h1, _h2) / Math.Min(_h1, _h2),
+            Stripline.OffsetRatioRange.Min, Stripline.OffsetRatioRange.Max);
+        return ShieldedCoplanar.At(freqHz, _w, _g, _h1, _h2, _t, _er, _sigma, _tanD, _roughness);
+    }
+}
+
+/// <summary>
 /// COAX — a coaxial line, exact TEM: Z₀ = (η₀/2π)·ln(Do/Di)/√εr at every frequency, conductor loss from both conductors'
 /// skin resistance, dielectric loss π·√εr·tanδ/λ₀. Parameters (SI): <c>Di</c> the inner conductor's diameter, <c>Do</c> the
 /// outer conductor's inside diameter, <c>L</c>, <c>Er</c>, <c>TanD</c>, <c>Sigma</c> (both conductors), optional

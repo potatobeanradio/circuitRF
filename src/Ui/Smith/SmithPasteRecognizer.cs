@@ -133,7 +133,7 @@ public static class SmithPasteRecognizer
                 return SmithPasteResult.No(
                     $"{Named(c)} is a {ComponentTypeRegistry.DisplayName(c.Symbol)}, which the "
                   + "Smith Chart cannot represent. Its vocabulary is R, L, C, SRLC, PRLC, Z1P, S1P, "
-                  + "S2P, TLIN, MLIN, CPWG, SLIN (each pasted as a TLIN) and the two stubs — plus grounds, "
+                  + "S2P, TLIN, MLIN, CPWG, CPW, SLIN, GSLIN, COAX (each pasted as a TLIN) and the two stubs — plus grounds, "
                   + "ports and DC voltage sources (pasted as shorts).");
 
             candidates.Add(c);

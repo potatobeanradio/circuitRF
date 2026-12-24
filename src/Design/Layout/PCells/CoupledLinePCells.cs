@@ -24,6 +24,7 @@ public static class CoupledLinePCells
     public const string BcLinId = "BCLIN";
     public const string ScLinId = "SCLIN";
     public const string CpwgcLinId = "CPWGCLIN";
+    public const string GscLinId = "GSCLIN";
     public const string MbcLinId = "MBCLIN";
 
     private static readonly LayerKey FallbackA = new(1, 0), FallbackB = new(2, 0);
@@ -44,7 +45,16 @@ public static class CoupledLinePCells
     public static PCellResult GenerateCpwgclin(IReadOnlyDictionary<string, PCellValue> parameters, Technology? technology,
                                                PCellLayerSelection layerSelection)
     {
-        var layer = SubstrateResolver.ResolveSignalLayerKey(technology, layerSelection, out _);
+        return WithGrounds(parameters, SubstrateResolver.ResolveSignalLayerKey(technology, layerSelection, out _));
+    }
+
+    /// <summary><see cref="GenerateCpwgclin"/>'s metal on SCLIN's conductor.</summary>
+    public static PCellResult GenerateGsclin(IReadOnlyDictionary<string, PCellValue> parameters, Technology? technology,
+                                             PCellLayerSelection layerSelection) =>
+        WithGrounds(parameters, SubstrateResolver.ResolveSignalLayerKey(technology, SubstrateResolver.OnStripline(technology, layerSelection), out _));
+
+    private static PCellResult WithGrounds(IReadOnlyDictionary<string, PCellValue> parameters, LayerKey layer)
+    {
         var pair = Side(parameters, layer);
         long Dbu(string key, double fallback = 0.0) => PCellUnits.MetresToDbu(parameters.Real(key, fallback), LayoutUnits.DefaultDbuPerMicron);
         long l = Dbu("L"), g = Dbu("G"), wg = Dbu("Wg", parameters.Real("W", 0.0));

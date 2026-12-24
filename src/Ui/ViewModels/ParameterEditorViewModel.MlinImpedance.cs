@@ -37,9 +37,9 @@ public partial class ParameterEditorViewModel
     /// <summary>True for an MLIN.</summary>
     public bool IsMlinTarget => _target?.Symbol == SymbolKind.Mlin;
 
-    /// <summary>True for the lines the Z0 field applies to — MLIN, CPWG, SLIN and CPW (brief-artsch-1
+    /// <summary>True for the lines the Z0 field applies to — MLIN, CPWG, SLIN, GSLIN and CPW (brief-artsch-1
     /// R-as1-8). Drives the field's visibility.</summary>
-    public bool IsLineImpedanceTarget => _target?.Symbol is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw;
+    public bool IsLineImpedanceTarget => _target?.Symbol is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw or SymbolKind.Gslin;
 
     private string _mlinZ0Text = "";
 
@@ -116,7 +116,7 @@ public partial class ParameterEditorViewModel
             return;
         }
 
-        if (_target?.Symbol is SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw)
+        if (_target?.Symbol is SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw or SymbolKind.Gslin)
         {
             if (!TryReadMlinWidth(out double w, out var row))
                 note = row is null
@@ -199,7 +199,7 @@ public partial class ParameterEditorViewModel
             return;
         }
 
-        if (_target.Symbol is SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw)
+        if (_target.Symbol is SymbolKind.Cpwg or SymbolKind.Slin or SymbolKind.Cpw or SymbolKind.Gslin)
         {
             CommitPlanarLineZ0(target, wCur, row);
             return;
@@ -250,7 +250,7 @@ public partial class ParameterEditorViewModel
     // (AS-11) shows at once what the new type makes of the same geometry. Typing a Z0 synthesises W at
     // that same frequency, against the same model, so what is written is what the field then shows.
 
-    /// <summary>The CPWG, SLIN or CPW this instance elaborates to, at width <paramref name="w"/>; null when its
+    /// <summary>The CPWG, SLIN, GSLIN or CPW this instance elaborates to, at width <paramref name="w"/>; null when its
     /// G is not a plain number.</summary>
     private IPlanarLineModel? PlanarLineAt(double w)
     {
@@ -265,15 +265,17 @@ public partial class ParameterEditorViewModel
         double er = Get("Er", ComponentModelFactory.DefaultSubstrateEpsR);
         double sigma = Get("Sigma", ComponentModelFactory.DefaultSubstrateSigmaSPerM);
         double tanD = Get("TanD", ComponentModelFactory.DefaultSubstrateTanD);
+        double half = ComponentModelFactory.DefaultSubstrateHMeters / 2;
         if (_target.Symbol == SymbolKind.Slin)
         {
-            double half = ComponentModelFactory.DefaultSubstrateHMeters / 2;
             return new StriplineModel(w, 1e-3, Get("H1", half), Get("H2", half), t, er, sigma, tanD, _target.InstanceName);
         }
 
         var gRow = _target.Parameters.FirstOrDefault(p => p.Name == "G");
         if (gRow is null || !NumericText.TryParseDouble(gRow.Expression, out double gRaw)) return null;
         double g = gRaw * (Units.Scale(UnitNormalizer.ToEngineUnit(gRow.Unit)) ?? 1.0);
+        if (_target.Symbol == SymbolKind.Gslin)
+            return new GroundedStriplineModel(w, g, 1e-3, Get("H1", half), Get("H2", half), t, er, sigma, tanD, _target.InstanceName);
         if (_target.Symbol == SymbolKind.Cpw)
             return new UngroundedCoplanarLineModel(w, g, 1e-3, Get("H", ComponentModelFactory.DefaultSubstrateHMeters), t, er, sigma, tanD,
                                                    _target.InstanceName);

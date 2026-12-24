@@ -41,6 +41,7 @@ internal static class LineFieldSource
         var details = LineBoardDetails.Bare with { Etch = g.Etch, Roughness = g.RoughnessMeters };
         if (g.MaskH > 0) details = details with { Cover = LineCover.SolderMask, CoverH = g.MaskH, CoverEr = g.MaskEr, CoverTanD = g.MaskTanD };
         else if (g.CoverH > 0) details = details with { Cover = LineCover.Dielectric, CoverH = g.CoverH, CoverEr = g.CoverEr, CoverTanD = g.CoverTanD };
+        if (g.Cutout > 0) details = details with { Cutout = g.Cutout, LowerH = g.CutoutH, LowerEr = g.CutoutEr, LowerTanD = g.CutoutTanD, LowerPlane = g.CutoutPlane };
         // Between two planes there is no surface to coat
         if (g.Above is not null) details = details with { Cover = LineCover.Air };
         return LineCrossSection.Planar(new(g.H, g.T, g.EpsR, g.TanD, g.SigmaSPerM, CausalLoss.DielectricReferenceHz), details,

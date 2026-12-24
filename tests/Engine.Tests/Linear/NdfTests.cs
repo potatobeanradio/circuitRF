@@ -925,6 +925,14 @@ public sealed class NdfTests(ITestOutputHelper output)
         // loss, passive for exactly MLIN's reason.
         ["CoplanarLineModel"]     = Activity.Passive,
         ["StriplineModel"]        = Activity.Passive,
+        // CPW, GSLIN and COAX through the same uniform-line stamp; SCLIN, CPWGCLIN and GSCLIN through CLIN's. A line solved by the
+        // field solver is either of those with the solve's own Z0 and loss, which a passive cross-section makes.
+        ["UngroundedCoplanarLineModel"] = Activity.Passive,
+        ["GroundedStriplineModel"]      = Activity.Passive,
+        ["CoaxialLineModel"]            = Activity.Passive,
+        ["SideCoupledLineModel"]        = Activity.Passive,
+        ["FieldSolvedLineModel"]        = Activity.Passive,
+        ["FieldSolvedPairModel"]        = Activity.Passive,
         ["MicrostripBendModel"]   = Activity.Passive,
         // MCURVE is an MLIN over an effective length and stamps through one, so it is passive for
         // exactly MLIN's reason — "the microstrips" row of stability-wsprobe.md §11.3.

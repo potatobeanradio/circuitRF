@@ -829,6 +829,12 @@ public enum SymbolKind
     /// <summary>Two strips side by side between coplanar grounds, over a plane (engine "CPWGCLIN"): CLIN's four pins,
     /// W/S/G/L.</summary>
     Cpwgclin,
+    /// <summary>Stripline with coplanar grounds on its own layer (engine "GSLIN"): 2-port, W/G/L. This and the next are appended
+    /// so no existing kind's ordinal moves.</summary>
+    Gslin,
+    /// <summary>Two strips side by side between two planes and coplanar grounds (engine "GSCLIN"): CLIN's four pins,
+    /// W/S/G/L.</summary>
+    Gsclin,
 }
 
 public enum PortConnectionState { Unconnected, Connected }

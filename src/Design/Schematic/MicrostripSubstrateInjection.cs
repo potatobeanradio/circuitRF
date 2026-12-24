@@ -474,9 +474,10 @@ public static class MicrostripSubstrateInjection
             if (kind == SymbolKind.Cpw && gM is { } gap && SubstrateResolver.ResolveOpenCoplanar(technology, null).Substrate is { } board)
                 w50Mm = PlanarLineSynthesis.CpwWidth(50.0, gap, board.HeightMeters, board.ThicknessMeters,
                                                      board.RelativePermittivity, quietLine) * 1000.0;
-            if (kind is SymbolKind.Slin or SymbolKind.Sclin && SubstrateResolver.ResolveStripline(technology, null).Stripline is { } sl)
-                w50Mm = PlanarLineSynthesis.SlinWidth(50.0, sl.H1Meters, sl.H2Meters, sl.ThicknessMeters,
-                                                      sl.RelativePermittivity, quietLine) * 1000.0;
+            if (PlanarLineSubstrateInjection.IsStripline(kind) && SubstrateResolver.ResolveStripline(technology, null).Stripline is { } sl)
+                w50Mm = (gM is { } side
+                    ? PlanarLineSynthesis.GslinWidth(50.0, side, sl.H1Meters, sl.H2Meters, sl.ThicknessMeters, sl.RelativePermittivity, quietLine)
+                    : PlanarLineSynthesis.SlinWidth(50.0, sl.H1Meters, sl.H2Meters, sl.ThicknessMeters, sl.RelativePermittivity, quietLine)) * 1000.0;
             substrate = null;   // the microstrip synthesis below is not this line's
         }
         if (substrate is not null)
@@ -501,7 +502,7 @@ public static class MicrostripSubstrateInjection
                 bool narrowEnd = kind == SymbolKind.Mtaper && p.Name == "W2";
                 value = ConvertMmTo(targetUnit, narrowEnd ? w100Mm!.Value : w50Mm.Value);
             }
-            else if ((kind is SymbolKind.MCLine or SymbolKind.MCLineN or SymbolKind.Sclin or SymbolKind.Cpwgclin && p.Name == "S"
+            else if ((kind is SymbolKind.MCLine or SymbolKind.MCLineN or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Gsclin && p.Name == "S"
                       || kind == SymbolKind.Mcla && p.Name is "S" or "Wf" or "G") && w50Mm is not null)
             {
                 // The gap starts at the strip's own width (S = W) on THIS technology: a loose, ordinary

@@ -1429,7 +1429,7 @@ public static partial class SchematicLayoutPlanner
 
     /// <summary>The lines whose cell starts at pin 1 on the origin and runs along +X to pin 2.</summary>
     private static bool IsStraightLine(SymbolKind kind) =>
-        kind is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Slin or SymbolKind.Mtaper;
+        kind is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Cpw or SymbolKind.Slin or SymbolKind.Gslin or SymbolKind.Mtaper;
 
     /// <summary>A VIAGND added this run, and the pad it grounds: the first other part's drawn pin on the VIAGND's own
     /// net whose placement (added this run or already there) and pad resolve. A VIAGND whose net reaches no such pad
@@ -1977,7 +1977,7 @@ public static partial class SchematicLayoutPlanner
             // (designer report, 2026-10-20: a quarter-wave stub came out 252 mm).
             if (comp.Parameters.FirstOrDefault(p => p.Name == "E") is { } eRow && IsAngle(eRow.Unit, eRow.Dimension))
                 si["E"] *= Math.PI / 180.0;
-            if (LineEntryConversion.LengthMeters(comp.Symbol, si, signalOverride, groundOverride, technology) is { } lengthM)
+            if (LineEntryConversion.LengthMeters(comp.Symbol, si, signalOverride, groundOverride, technology, comp.Parameters) is { } lengthM)
                 resolved["L"] = lengthM;
             resolved.Remove("E");
             resolved.Remove("F");

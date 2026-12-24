@@ -117,6 +117,8 @@ public static class BuiltInSymbols
     private static readonly Symbol _cpw           = BuildCpw();
     private static readonly Symbol _coax          = BuildCoax();
     private static readonly Symbol _sclin         = BuildSidePair(SymbolKind.Sclin);
+    private static readonly Symbol _gsclin        = BuildSidePair(SymbolKind.Gsclin);
+    private static readonly Symbol _gslin         = BuildGslin();
     private static readonly Symbol _cpwgclin      = BuildSidePair(SymbolKind.Cpwgclin);
     private static readonly Symbol _mbend         = BuildMBend();
     private static readonly Symbol _mcurve        = BuildMCurve();
@@ -303,6 +305,8 @@ public static class BuiltInSymbols
             case SymbolKind.Cpw:        return _cpw;
             case SymbolKind.Coax:       return _coax;
             case SymbolKind.Sclin:      return _sclin;
+            case SymbolKind.Gslin:      return _gslin;
+            case SymbolKind.Gsclin:     return _gsclin;
             case SymbolKind.Cpwgclin:   return _cpwgclin;
             case SymbolKind.MBend:      return _mbend;
             case SymbolKind.MCurve:     return _mcurve;
@@ -2804,6 +2808,15 @@ public static class BuiltInSymbols
         L(-120,  52, 120,  52),        // plane below
     ], SymbolKind.Slin);
 
+    // GSLIN — CPWG's strip and grounds between SLIN's planes.
+    private static Symbol BuildGslin() => Sym([
+        L(-200,   0,  -90,   0),
+        L(  90,   0,  200,   0),
+        RRect(0, 0, 180, 36, 10),
+        RRect(0, -41, 180, 18, 4), RRect(0, 41, 180, 18, 4),
+        L(-120, -66, 120, -66), L(-120, 66, 120, 66),
+    ], SymbolKind.Gslin);
+
     // CPW — CPWG's strip and grounds, the grounds open at the outside: no plane closes them.
     private static Symbol BuildCpw() => Sym([
         L(-200,   0,  -90,   0),
@@ -2824,7 +2837,7 @@ public static class BuiltInSymbols
         L( -90,  40,  90,  40),
     ], SymbolKind.Coax);
 
-    // SCLIN and CPWGCLIN — MCLIN's two strips, with SLIN's planes or CPWG's coplanar grounds beside them.
+    // SCLIN, CPWGCLIN and GSCLIN — MCLIN's two strips, with SLIN's planes, CPWG's coplanar grounds or both beside them.
     private static Symbol BuildSidePair(SymbolKind kind) => Sym([
         PLine(-200, -100, -140, -100, -140, -19, -100, -19),
         PLine( 200, -100,  140, -100,  140, -19,  100, -19),
@@ -2832,9 +2845,12 @@ public static class BuiltInSymbols
         PLine( 200,  100,  140,  100,  140,  19,  100,  19),
         RRect(0, -19, 200, 26, 8),
         RRect(0,  19, 200, 26, 8),
-        .. kind == SymbolKind.Sclin
-            ? new SymbolPrimitive[] { L(-120, -58, 120, -58), L(-120, 58, 120, 58) }
-            : [RRect(0, -58, 200, 20, 4), RRect(0, 58, 200, 20, 4)],
+        .. kind switch
+        {
+            SymbolKind.Sclin  => new SymbolPrimitive[] { L(-120, -58, 120, -58), L(-120, 58, 120, 58) },
+            SymbolKind.Gsclin => [RRect(0, -52, 200, 16, 4), RRect(0, 52, 200, 16, 4), L(-120, -76, 120, -76), L(-120, 76, 120, 76)],
+            _                 => [RRect(0, -58, 200, 20, 4), RRect(0, 58, 200, 20, 4)],
+        },
         Txt("1", -170, -125, fontSize: MixerPortFontSize),
         Txt("2",  170, -125, fontSize: MixerPortFontSize),
         Txt("3", -170,  130, fontSize: MixerPortFontSize),

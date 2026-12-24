@@ -17,7 +17,7 @@ using static CircuitRF.Design.Layout.Em.TransmissionLineException;
 
 namespace CircuitRF.Design.Layout.Em;
 
-public enum TransmissionLineKind { Microstrip, Coplanar, GroundedCoplanar, Stripline, Coaxial }
+public enum TransmissionLineKind { Microstrip, Coplanar, GroundedCoplanar, Stripline, Coaxial, GroundedStripline }
 
 /// <summary>The dimension <see cref="TransmissionLineCalc.Synthesize"/> changes to reach an impedance.</summary>
 public enum LineDimension { Width, Gap, OuterDiameter }
@@ -63,7 +63,7 @@ public static class TransmissionLineCalc
     /// <summary>The dimensions synthesis may change for <paramref name="kind"/>, the usual one first.</summary>
     public static IReadOnlyList<LineDimension> Adjustable(TransmissionLineKind kind) => kind switch
     {
-        TransmissionLineKind.Coplanar or TransmissionLineKind.GroundedCoplanar => [LineDimension.Width, LineDimension.Gap],
+        TransmissionLineKind.Coplanar or TransmissionLineKind.GroundedCoplanar or TransmissionLineKind.GroundedStripline => [LineDimension.Width, LineDimension.Gap],
         TransmissionLineKind.Coaxial => [LineDimension.Width, LineDimension.OuterDiameter],
         _ => [LineDimension.Width],
     };
@@ -83,6 +83,7 @@ public static class TransmissionLineCalc
                 {
                     TransmissionLineKind.Microstrip       => "MLIN",
                     TransmissionLineKind.GroundedCoplanar => "CPWG",
+                    TransmissionLineKind.GroundedStripline => "GSLIN",
                     _                                     => "SLIN",
                 };
                 var (model, refusal) = LineCalculator.ModelAt(component, s.W, s.G, Substrate(s), freqHz);
@@ -159,7 +160,7 @@ public static class TransmissionLineCalc
     {
         static ParameterAssignment P(string name, double v) => new(name, v.ToString("R", CultureInfo.InvariantCulture));
         double below = s.Below ?? (s.H - s.T) / 2;
-        ParameterAssignment[] height = s.Kind == TransmissionLineKind.Stripline ? [P("H1", s.H - s.T - below), P("H2", below)] : [P("H", s.H)];
+        ParameterAssignment[] height = s.Kind is TransmissionLineKind.Stripline or TransmissionLineKind.GroundedStripline ? [P("H1", s.H - s.T - below), P("H2", below)] : [P("H", s.H)];
         return [.. height, P("T", s.T), P("Er", s.Er), P("Sigma", s.Sigma), P("TanD", s.TanD)];
     }
 
@@ -183,8 +184,8 @@ public static class TransmissionLineCalc
         }
         Positive(s.H, "H");
         if (!(s.T >= 0)) throw Refuse("negative", "{name} cannot be negative.", ("name", "T"));
-        if (s.Kind is TransmissionLineKind.Coplanar or TransmissionLineKind.GroundedCoplanar) Positive(s.G, "G");
-        if (s.Kind == TransmissionLineKind.Stripline && s.T >= s.H)
+        if (Adjustable(s.Kind).Contains(LineDimension.Gap)) Positive(s.G, "G");
+        if (s.Kind is TransmissionLineKind.Stripline or TransmissionLineKind.GroundedStripline && s.T >= s.H)
             throw Refuse("strip-too-thick", "T must be smaller than H, the distance between the planes.");
     }
 }

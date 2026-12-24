@@ -155,8 +155,8 @@ roughness; dielectric loss tanδ only, α_d = π·f·√εr·tanδ/c.
 - **CPWG** binds exactly as MLIN: `SignalLayer` (default the top conductor) and `GroundReference` (default
   the nearest ground-designated conductor below, else above) — `H`, `T`, `Er`, `Sigma`, `TanD`, multi-layer
   dielectric thickness-weighted as MLIN's is. `G` is the instance's own; a technology has no gap. A signal
-  layer with a plane on *both* sides warns that CPWG models only the backing plane (D13 sends that line,
-  a stripline with coplanar ground, to TLIN).
+  layer with a plane on *both* sides warns that CPWG models only the backing plane, and names GSLIN, which
+  models both. (Artwork recognition, D13, still sends that line to TLIN.)
 - **SLIN** binds the nearest ground-designated conductors **above and below** the signal layer
   (`SubstrateResolver.ResolveStripline`): `H1`, `H2` as the dielectric to each, `T`, `Sigma`, and `Er`/`TanD`
   thickness-weighted over everything between the two planes. A spread above 10 % of the weighted εr is a
@@ -179,8 +179,8 @@ roughness; dielectric loss tanδ only, α_d = π·f·√εr·tanδ/c.
 ## 5. Where it shows
 
 - **Line Calculator** (`LineCalculator`, `circuitrf impedance --tech`): the model column is MLIN, **CPWG**
-  when a gap is given, or **SLIN** when the layer has a plane on each side; a gap on such a layer is a
-  stripline with coplanar ground and only the cross-section answers. Synthesis uses the same functions as
+  when a gap is given, or, when the layer has a plane on each side, **SLIN**, or
+  **GSLIN** with a gap. Synthesis uses the same functions as
   the parameter editor. For a SLIN, the calculator draws both planes in its in-memory layout: the trace
   review takes an undrawn ground layer as an implied plane only below a trace (`src/Design/RESOLVED.md`).
 - **Parameter editor** Z0 field: CPWG and SLIN show Z₀ and ε_eff from their own model at the top frequency
@@ -195,14 +195,16 @@ a coupled pair with no plane under it; discontinuities of any family (a CPWG/SLI
 a junction a plain node — D14). No physics reference covers dispersion or loss: a
 quasi-static solve has neither, so those rest on the implementation table and the published forms.
 
-## 7. The other lines: CPW, COAX, SCLIN, CPWGCLIN
+## 7. The other lines: CPW, COAX, GSLIN, SCLIN, CPWGCLIN, GSCLIN
 
 | | Model | Checked against |
 |---|---|---|
 | `CPW` | `CoplanarWaveguide`: the conformal map on a finite board, air below; CPWG's dispersion and loss | the calculator's boundary-element solve, 3 % |
 | `COAX` | exact TEM | the closed form |
+| `GSLIN` | `ShieldedCoplanar`: the coplanar map with each plane, plus the slot walls; the stripline's when that is larger | the boundary-element solve, 4.4 % |
 | `SCLIN` | `SideCoupledPair`: one vacuum solve of `QuasiStaticSolver2D`, both modes at c/√εr | the exact thin centred pair, 1.5 % |
 | `CPWGCLIN` | `SideCoupledPair`: two solves, side grounds as strips at 0 V | the boundary-element solve, 3 % |
+| `GSCLIN` | `SCLIN`'s solve with the side grounds in it | the boundary-element solve |
 
 - The side grounds are H + W + S + G wide. Four times that moves Ze and Zo by under 0.1 %.
 - The pairs' impedances are the lossless ones. Metal only a few skin depths thick has internal inductance the boundary-element solve
@@ -211,7 +213,7 @@ quasi-static solve has neither, so those rest on the implementation table and th
 
 ## 8. `FieldSolve=yes`
 
-Any line of one strip or a pair side by side (MLIN, CPWG, CPW, SLIN, MCLIN, SCLIN, CPWGCLIN) can be stamped from the boundary-element
+Any line of one strip or a pair side by side (MLIN, CPWG, CPW, SLIN, GSLIN, MCLIN, SCLIN, CPWGCLIN, GSCLIN) can be stamped from the boundary-element
 solve instead of its formula: `FieldSolvedLineModel` and `FieldSolvedPairModel` (`src/Core/Devices/FieldSolvedLines.cs`).
 
 - **One cross-section.** `LineFieldSource` (`src/Design`) fills the seam `LineFields.Source` and builds the section with the Line
@@ -222,5 +224,6 @@ solve instead of its formula: `FieldSolvedLineModel` and `FieldSolvedPairModel` 
   which envelope and transient step as a delay.
 - **Injected only with the switch**: the coat over the conductor and its roughness (`LineFieldInjection`), for a schematic and a
   hand-written netlist alike. A netlist without the switch is unchanged.
+- **`Cutout`** opens the plane under the line; what lies below it, down to the next plane, comes from the technology. Only this solve reads it.
 - **Not in it**: dispersion of a microstrip; a second dielectric under or over the metal (the resolver averages them); BCLIN and MBCLIN,
   which are field solves of their own without coat or etch; a transient run of a pair, refused by name as the other lossy pairs are.

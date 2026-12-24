@@ -214,6 +214,7 @@ internal static partial class Impedance
         {
             "CPWG" => "grounded coplanar waveguide",
             "SLIN" => "stripline",
+            "GSLIN" => "stripline with coplanar ground",
             _      => "microstrip",
         };
         static string Row(string what, string model, string section, string diff) =>

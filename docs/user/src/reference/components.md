@@ -4,7 +4,7 @@ slug: reference/components.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Components
 lede: Every component in the standard library — its symbol, what it does, and its parameters.
-keywords: resistor, capacitor, inductor, transmission line, microstrip, MLIN, CPWG, GCPW, CPW, coplanar waveguide, COAX, coaxial, SLIN, SCLIN, CPWGCLIN, stripline, via, VIA, VIAGND, part, symbol, library, bead, ferrite, MMIC, MIMCAP, MIM capacitor, SPIRAL, spiral inductor, OSPIRAL, octagonal spiral, TFR, thin-film resistor, AIRBRIDGE, air bridge, CLIN, MCLIN, MCLINN, coupled lines, multiconductor, BCLIN, MBCLIN, MMITER, broadside, coupler, combiner, splitter, power divider, Wilkinson, MWPD, MOD_Source, modulated, LTE, NR, OFDM, pulsed CW, pCW, radar pulse, FSK, GFSK, GMSK, PN9, wireless M-Bus, DBPSK, UNB, LPWAN, CSS, chirp spread spectrum, Bluetooth LE, LoRa, LoRaWAN, Sigfox, MCRC, coupled-resonator filter, edge-coupled filter, parallel-coupled filter, hairpin filter, zig-zag filter, SIR, open-loop filter, cross-coupled filter, ring resonator filter, bandstop filter, spurline, lumped, Realization, MRPAD, attenuator, resistive pad, resistive splitter, MRADIAL, radial stub, butterfly stub, MSHAPE, drawn metal, pad, polygon, MGPD, Gysel, MBPD, Bagley, MTPD, tee divider, MBLC, branch-line, MRRC, rat-race, MCLC, directional coupler, MIDC, Lange, MCBL, balun, Marchand, MSPS, Schiffman, phase shifter, MDLY, delay line, meander, MLAD, ladder, stub filter, stepped-impedance filter, MCLA, interdigital filter, combline filter, pseudo-interdigital, sites, Place Site Parts
+keywords: resistor, capacitor, inductor, transmission line, microstrip, MLIN, CPWG, GCPW, CPW, coplanar waveguide, COAX, coaxial, SLIN, SCLIN, CPWGCLIN, GSLIN, GSCLIN, cut-out, defected ground, stripline, via, VIA, VIAGND, part, symbol, library, bead, ferrite, MMIC, MIMCAP, MIM capacitor, SPIRAL, spiral inductor, OSPIRAL, octagonal spiral, TFR, thin-film resistor, AIRBRIDGE, air bridge, CLIN, MCLIN, MCLINN, coupled lines, multiconductor, BCLIN, MBCLIN, MMITER, broadside, coupler, combiner, splitter, power divider, Wilkinson, MWPD, MOD_Source, modulated, LTE, NR, OFDM, pulsed CW, pCW, radar pulse, FSK, GFSK, GMSK, PN9, wireless M-Bus, DBPSK, UNB, LPWAN, CSS, chirp spread spectrum, Bluetooth LE, LoRa, LoRaWAN, Sigfox, MCRC, coupled-resonator filter, edge-coupled filter, parallel-coupled filter, hairpin filter, zig-zag filter, SIR, open-loop filter, cross-coupled filter, ring resonator filter, bandstop filter, spurline, lumped, Realization, MRPAD, attenuator, resistive pad, resistive splitter, MRADIAL, radial stub, butterfly stub, MSHAPE, drawn metal, pad, polygon, MGPD, Gysel, MBPD, Bagley, MTPD, tee divider, MBLC, branch-line, MRRC, rat-race, MCLC, directional coupler, MIDC, Lange, MCBL, balun, Marchand, MSPS, Schiffman, phase shifter, MDLY, delay line, meander, MLAD, ladder, stub filter, stepped-impedance filter, MCLA, interdigital filter, combline filter, pseudo-interdigital, sites, Place Site Parts
 ---
 
 Symbols are rendered from the live drawing engine, with their connection leads and their pins shown
@@ -1270,6 +1270,20 @@ Z0 typed there sets `W`. **Update Layout from Schematic** draws the strip on `Si
 
 {{table: components/Slin}}
 
+### Stripline with Coplanar Grounds (GSLIN) {#gslin}
+
+{{symbol: gslin}}
+
+An SLIN with ground copper on its own layer, a gap `G` from each edge: the usual line on the inner layer of a board whose copper is
+poured. With `G` wider than the distance to the planes it is an SLIN. The planes and the dielectric come from the technology, as an SLIN's
+do, and the parameters dialog shows the **Z0**; a Z0 typed there sets `W`. The formula is within about 5 % of the
+field solver on ordinary boards; tick [Field solver](#field-solve) for the last few per cent.
+
+The side grounds and both planes are taken as one ground. **Update Layout from Schematic** draws the strip and a ground strip on each side;
+the vias that tie them to the planes are yours to add.
+
+{{table: components/Gslin}}
+
 ### Coplanar Waveguide, No Ground Below (CPW) {#cpw}
 
 {{symbol: cpw}}
@@ -1317,9 +1331,17 @@ grounds to the plane are yours to add.
 
 {{table: components/Cpwgclin}}
 
-### Solving a line with its solder mask and etch {#field-solve}
+### Coupled Stripline with Coplanar Grounds (GSCLIN) {#gsclin}
 
-MLIN, CPWG, CPW, SLIN, MCLIN, SCLIN and CPWGCLIN each simulate by a formula, or by a 2D field solve of their cross-section. Tick
+{{symbol: gsclin}}
+
+An SCLIN with ground copper a gap `G` beyond each strip, as GSLIN has. Even and odd modes come from the 2D field solver, once per geometry.
+
+{{table: components/Gsclin}}
+
+### Solving a line with its solder mask, etch and cut-outs {#field-solve}
+
+MLIN, CPWG, CPW, SLIN, GSLIN, MCLIN, SCLIN, GSCLIN and CPWGCLIN each simulate by a formula, or by a 2D field solve of their cross-section. Tick
 **Field solver** in the parameters dialog (`FieldSolve=yes`) for the field solve. It takes in what the formulas leave out:
 
 | Parameter | Meaning | From |
@@ -1327,6 +1349,7 @@ MLIN, CPWG, CPW, SLIN, MCLIN, SCLIN and CPWGCLIN each simulate by a formula, or 
 | `MaskH`, `MaskEr`, `MaskTanD` | A solder mask, which follows the metal: thickness, εr, tan δ | The technology, when the dielectric over the line's conductor is thinner than 60 µm |
 | `CoverH`, `CoverEr`, `CoverTanD` | A flat dielectric over the metal | The technology, when it is thicker |
 | `Etch` | How much narrower the metal is at its top than at its foot, both sides together. `W` is the width at the foot. | You. The row appears with the tick. |
+| `Cutout` | The width of an [opening in the plane](#cutout) under the line, on MLIN, MCLIN, CPWG and CPWGCLIN | You, as `Etch` |
 
 State any mask or cover value on the part and it takes all of them from the part; `MaskH=0` is a bare board. `Er` and `TanD` hold at
 1 GHz, as they do for the formulas. The Z0 in the dialog is then the field solve's too, and a Z0 typed there sets `W` by it.
@@ -1334,36 +1357,53 @@ State any mask or cover value on the part and it takes all of them from the part
 - The solve is quasi-static, so a microstrip's dispersion is not in it. The run says when the board is thick enough against the
   wavelength for that to matter; use the formula there. Between two planes there is no such limit.
 - A cross-section is solved once, in a few milliseconds to half a second, and reused for every frequency and every part with the same
-  dimensions. Sweeping or tuning `W`, `S`, `G` or `Etch` solves each new value; `L` costs nothing.
+  dimensions. Sweeping or tuning `W`, `S`, `G`, `Etch` or `Cutout` solves each new value; `L` costs nothing.
 - Width steps, open ends and the drawn artwork are the same either way.
 - A transient run takes a single line, and refuses a pair, as it does with the formula.
 
 [Tools ▸ Line Calculator](line-calculator.html) is the same solver. Its **Place Component** ticks the box for you when you solve with the
 field solver.
 
+#### A line over an opening in its plane {#cutout}
+
+Opening the plane under a line raises its impedance, or lets it be wider for the same one: a wide pad or a coupler's strips over a thin
+dielectric. `Cutout` is the opening's width, centred under the line and as long as the line. The return current then runs along the
+opening's edges and on the next plane down.
+
+- What is under the plane comes from the technology: the dielectric as far as the next ground plane, or to the bottom of the board when there
+  is none. State `CutoutH`, `CutoutEr`, `CutoutTanD` and `CutoutPlane` (1 or 0) to give your own.
+- The next plane is taken to be tied to the opened one along the line. On the board, vias do that.
+- Draw the opening itself in the layout; Update Layout from Schematic draws the line only.
+- The line's temperature is not estimated over an opening.
+
 ### Swapping one line type for another {#swap-line-type}
 
-Right-click a TLIN, MLIN, CPWG or SLIN and choose **Swap Line Type** to turn it into one of the others in
-place, or choose the type from the type field at the top of its parameters dialog. With several lines
-selected, the context menu swaps all of them as one undo step; a line that cannot be swapped is named in
-**Messages** and the rest still swap.
+Right-click a line and choose **Swap Line Type**, or choose the type from the type field at the top of its parameters dialog. It
+turns into another type in place. With several lines selected, the context menu swaps all of them as one undo step; a line that
+cannot be swapped is named in **Messages** and the rest still swap.
 
-The instance name, its wiring and its position stay the same, and so do `W` and `L` &mdash; the impedance
+| | Swaps among |
+|---|---|
+| Single lines | MLIN, CPWG, CPW, SLIN, GSLIN, COAX, TLIN |
+| Pairs side by side | MCLIN, CPWGCLIN, SCLIN, GSCLIN |
+
+The instance name, its wiring and its position stay the same, and so do `W`, `S` and `L` &mdash; the impedance
 follows from the new line type, and the parameters dialog shows it.
 
-- **To CPWG**, the gap is the one measured off the artwork when the line came from
+- **To a coplanar type**, the gap is the one measured off the artwork when the line came from
   [Create Schematic from Artwork](artwork-to-schematic.html); otherwise the line's earlier `G`, if it had one;
   otherwise you are asked for it.
-- **To TLIN**, `Z` and `Eeff` are what the old line has at the top frequency of the schematic's S-parameter
-  sweep, with its loss as `Ac` and `Ad`; the TLIN is in its physical form.
+- **To TLIN**, `Z` and the angle `E` are what the old line has at the top frequency of the schematic's S-parameter
+  sweep, with its loss as `Ac` and `Ad`.
 - **From TLIN**, `W` is the line's earlier width when it had one, and otherwise the width that gives `Z` at
   that frequency (Messages says when it was worked out this way). An electrical-form TLIN's `E` becomes a
   length.
-- **To SLIN**, the signal layer needs a plane above and below it; on any other layer the swap is refused and
+- **To or from COAX**, the impedance is what stays: a cable has no width, so `Do`, or `W`, is worked out for the line's own Z0.
+- **To a stripline**, the signal layer needs a plane above and below it; on any other layer the swap is refused and
   the line is left as it was.
 
 Nothing is lost: a parameter the new type does not have (CPWG's `G`, a TLIN's `Z`, a layer choice) is kept
-with the component, so swapping straight back gives the original line exactly. Each type takes its substrate
+with the component, so swapping straight back gives the original line exactly. Each type but COAX takes its substrate
 from the technology. An MBEND, MTEE, MCROSS or MTAPER next to a swapped line stays a microstrip
 discontinuity, and Messages says so.
 

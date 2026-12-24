@@ -936,7 +936,7 @@ Results land in your staging folder, never in the workspace.</p>
 <tbody>
 <tr>
 <td><code>lineModel</code></td>
-<td><code>line</code>: <code>microstrip</code>, <code>stripline</code> or <code>cpwg</code>; <code>substrate</code>: the object a <code>substrate</code> parameter delivered, or <code>&quot;conductor : technology path&quot;</code>; <code>width</code> (m); <code>gap</code> (m, for <code>cpwg</code>); <code>freq</code>: Hz, a number or an array</td>
+<td><code>line</code>: <code>microstrip</code>, <code>stripline</code>, <code>cpwg</code> or <code>cpw</code>; <code>substrate</code>: the object a <code>substrate</code> parameter delivered, or <code>&quot;conductor : technology path&quot;</code>; <code>width</code> (m); <code>gap</code> (m, for <code>cpwg</code> and <code>cpw</code>); <code>freq</code>: Hz, a number or an array</td>
 <td><code>{z0: [...], eeff: [...], alphaDbPerM: [...], messages}</code>, real numbers, one entry per frequency — circuitRF's own model of that line. <code>messages</code> is <code>[{severity, text}]</code>, as in a reply: pass them on</td>
 </tr>
 <tr>
@@ -968,7 +968,7 @@ Results land in your staging folder, never in the workspace.</p>
 </table>
 <ul>
 <li><code>line</code>, not <code>type</code>: every message's <code>type</code> is the message's own.</li>
-<li><code>cpw</code> is refused: circuitRF's coplanar line is <code>cpwg</code>, with a ground plane below.</li>
+<li><code>cpwg</code> has a ground plane below and <code>cpw</code> has none.</li>
 <li><strong><code>simulate</code> refuses EM, loadpull and pursuit</strong>: a plugin update must not start a run measured in minutes. It is given
 nine tenths of its request's deadline; a slow sweep belongs behind a button.</li>
 <li>Try one without a plugin: <code>circuitRF plugin host call.json</code> answers it from the command line.</li>

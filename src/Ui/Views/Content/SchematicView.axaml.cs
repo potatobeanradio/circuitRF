@@ -866,12 +866,13 @@ public partial class SchematicView : UserControl
         // Swap Line Type: on a line, for every selected line when the clicked one is selected.
         var swapTargets = Vm?.LineSwapTargets(id) ?? [];
         CtxSwapLineType.IsVisible = swapTargets.Count > 0;
-        foreach (var (item, kind) in new[]
-                 {
-                     (CtxSwapToMlin, SymbolKind.Mlin), (CtxSwapToCpwg, SymbolKind.Cpwg),
-                     (CtxSwapToSlin, SymbolKind.Slin), (CtxSwapToTlin, SymbolKind.Tline),
-                 })
-            item.IsEnabled = swapTargets.Any(t => t.Symbol != kind);
+        CtxSwapLineType.Items.Clear();
+        foreach (var kind in swapTargets.Count > 0 ? LineTypeSwap.KindsFor(swapTargets[0].Symbol) : [])
+        {
+            var item = new MenuItem { Header = LineTypeSwap.MenuName(kind), Tag = kind, IsEnabled = swapTargets.Any(t => t.Symbol != kind) };
+            item.Click += OnCtxSwapLineType;
+            CtxSwapLineType.Items.Add(item);
+        }
 
         // Re-reference — only for an instance whose cell reference does not resolve, and only for a
         // reference that NAMES A FOLDER: a kit part or a wBond also reads NotFound, and pointing at a
@@ -1099,17 +1100,17 @@ public partial class SchematicView : UserControl
     }
 
     /// <summary>Context menu ▸ Swap Line Type ▸ a type (brief-artsch-11). The swap, its one undo step and its
-    /// report are the view model's; a CPWG with no gap to keep asks for one here.</summary>
+    /// report are the view model's; a coplanar line with no gap to keep asks for one here.</summary>
     private async void OnCtxSwapLineType(object? sender, RoutedEventArgs e)
     {
-        if (Vm is not { } vm || sender is not MenuItem { Tag: string tag } || !Enum.TryParse<SymbolKind>(tag, out var kind)) return;
+        if (Vm is not { } vm || sender is not MenuItem { Tag: SymbolKind kind }) return;
         var targets = vm.LineSwapTargets(SchematicCanvasCtrl.ContextMenuTargetId);
         if (targets.Count == 0) return;
         await vm.SwapLineTypeAsync(targets, kind);
         SchematicCanvasCtrl.InvalidateVisual();
     }
 
-    /// <summary>The gap for CPWG lines that have none measured or remembered, metres; null on cancel.</summary>
+    /// <summary>The gap for coplanar lines that have none measured or remembered, metres; null on cancel.</summary>
     private async Task<double?> AskCpwgGapAsync(IReadOnlyList<string> lines)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner || Vm is null) return null;

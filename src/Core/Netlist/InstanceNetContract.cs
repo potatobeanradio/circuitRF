@@ -357,8 +357,9 @@ public static class InstanceNetContract
             // A coplanar line's gap is the one dimension nothing defaults; any positive length stands in.
             case "CPWG":   p["G"] = new Expressions.Value(1e-4); break;
 
-            // The same line with no plane under it refuses a zero width too.
+            // The line with no plane under it, and the one between two, refuse a zero width too.
             case "CPW":
+            case "GSLIN":
                 p["W"] = new Expressions.Value(1e-4);
                 p["G"] = new Expressions.Value(1e-4);
                 break;

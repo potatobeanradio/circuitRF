@@ -15,17 +15,20 @@ public enum LineCover { Air, SolderMask, Dielectric }
 /// </summary>
 /// <param name="CoverH">Thickness over the metal; a solder mask is as thick beside it and between.</param>
 /// <param name="LowerH">A second dielectric between the first and the ground plane; 0 for none.</param>
+/// <param name="Cutout">The width of an opening in the plane under the line, centred on it; 0 for none. The second dielectric is then
+/// under that plane, with the next plane below it; with no second dielectric there is only air under the opening.</param>
+/// <param name="LowerPlane">A plane is under the second dielectric. Read only with a cut-out: without one, the plane under the line is it.</param>
 /// <param name="Etch">How much narrower the metal is at its top than at its foot, both sides together.</param>
 /// <param name="Roughness">RMS height, or peak to valley (Rz) for the snowball model.</param>
 public sealed record LineBoardDetails(
     LineCover Cover = LineCover.Air, double CoverH = 25e-6, double CoverEr = 3.4, double CoverTanD = 0.02,
-    double LowerH = 0, double LowerEr = 4.4, double LowerTanD = 0.02,
+    double LowerH = 0, double LowerEr = 4.4, double LowerTanD = 0.02, double Cutout = 0, bool LowerPlane = true,
     double Etch = 0, RoughnessModelKind RoughnessModel = RoughnessModelKind.HammerstadBekkadal, double Roughness = 0)
 {
     public static LineBoardDetails Bare { get; } = new();
 
     /// <summary>The board is the one the formulas describe.</summary>
-    public bool IsBare => Cover == LineCover.Air && !(LowerH > 0) && Etch == 0 && !(Roughness > 0);
+    public bool IsBare => Cover == LineCover.Air && !(LowerH > 0) && !(Cutout > 0) && Etch == 0 && !(Roughness > 0);
 
     /// <summary>What <paramref name="technology"/> has over the conductor <paramref name="signal"/>, and that conductor's roughness.
     /// A dielectric thinner than 60 µm on an open side is taken for a solder mask, which follows the metal.</summary>
@@ -75,7 +78,9 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         bool ground, double? above, (string Below, string Above) heights)
     {
         var b = new Build(s, d);
-        double lower = above is null && d.LowerH > 0 ? d.LowerH : 0, y = lower + s.H, top = y + b.T;
+        bool cut = ground && above is null && d.Cutout > 0;
+        // The cut plane is metal in the top of what is under it
+        double lower = above is null && d.LowerH > 0 ? d.LowerH + (cut ? b.T : 0) : 0, y = lower + s.H, top = y + b.T;
         var centres = gapInPair is { } gap ? new[] { -(w + gap) / 2, (w + gap) / 2 } : [0.0];
         double outer = centres[^1] + w / 2;
         foreach (double x in centres) b.Strip(x, y, w);
@@ -84,6 +89,13 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
             double pour = Math.Max(8 * (outer + g), 6 * (lower + s.H));
             b.Ground(-outer - g - pour, -outer - g, y);
             b.Ground(outer + g, outer + g + pour, y);
+        }
+
+        if (cut)
+        {
+            double edge = d.Cutout / 2, end = edge + Math.Max(8 * outer, 6 * y);
+            b.Ground(-end, -edge, lower - b.T);
+            b.Ground(edge, end, lower - b.T);
         }
 
         if (lower > 0) b.Slab(0, lower, d.LowerEr, d.LowerTanD);
@@ -100,11 +112,12 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
         b.Dim("W", DimensionSide.Below, centres[^1] - w / 2, outer, y);
         if (gapInPair is { } between) b.Dim("S", DimensionSide.Below, -between / 2, between / 2, y);
         if (gapToGround is { } side) b.Dim("G", DimensionSide.Below, outer, outer + side, y);
-        if (lower > 0) b.Dim("H2", DimensionSide.Left, 0, lower);
+        if (cut) b.Dim("Cut", DimensionSide.Above, -d.Cutout / 2, d.Cutout / 2, lower);
+        if (lower > 0) b.Dim("H2", DimensionSide.Left, 0, cut ? lower - b.T : lower);
         b.Dim(heights.Below, DimensionSide.Left, lower, y);
         b.MetalDims(outer, y);
         if (roof is { } plane) b.Dim(heights.Above, DimensionSide.Right, top, plane);
-        return b.Done(ground, roof);
+        return b.Done(ground && !(cut && (lower == 0 || !d.LowerPlane)), roof);
     }
 
     /// <summary>One strip over another. <paramref name="offset"/> is between their centres.</summary>

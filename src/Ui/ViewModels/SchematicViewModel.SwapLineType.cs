@@ -4,9 +4,9 @@ using CircuitRF.Ui.Messages;
 namespace CircuitRF.Ui.ViewModels;
 
 /// <summary>
-/// brief-artsch-11 R-as11-5: Swap Line Type ▸ MLIN / CPWG / SLIN / TLIN, from the context menu and from the
+/// brief-artsch-11 R-as11-5: Swap Line Type ▸ a line type, from the context menu and from the
 /// parameter editor's type combo. Every swap is <see cref="LineTypeSwap.Swap"/>'s; this file only gathers the
-/// targets, asks for a CPWG gap a line has no other source for, lands the swaps as ONE undo step and says what
+/// targets, asks for a coplanar gap a line has no other source for, lands the swaps as ONE undo step and says what
 /// happened — a line that refuses is listed and the rest still swap.
 /// </summary>
 public sealed partial class SchematicViewModel
@@ -15,7 +15,7 @@ public sealed partial class SchematicViewModel
     public sealed record LineSwapOutcome(IReadOnlyList<string> Swapped, IReadOnlyList<string> Refused);
 
     /// <summary>
-    /// Asks the user for a CPWG gap, in metres, for the named lines — the ones with neither a measured nor an
+    /// Asks the user for a coplanar gap, in metres, for the named lines — the ones with neither a measured nor an
     /// earlier gap. Null when cancelled, or when there is nobody to ask (a test, no window); those lines are
     /// then refused, naming G. Installed by the view.
     /// </summary>
@@ -28,16 +28,18 @@ public sealed partial class SchematicViewModel
         var clicked = clickedId is null ? null : EditModel.FindComponent(clickedId);
         if (!LineTypeSwap.IsSwappable(clicked)) return [];
         if (!Selection.Ids.Contains(clicked!.Id)) return [clicked];
-        return [.. Selection.Ids.Select(EditModel.FindComponent).OfType<EditableComponent>().Where(LineTypeSwap.IsSwappable)];
+        // A single line and a pair have no type in common, so the clicked one's own sort
+        var kinds = LineTypeSwap.KindsFor(clicked.Symbol);
+        return [.. Selection.Ids.Select(EditModel.FindComponent).OfType<EditableComponent>().Where(c => LineTypeSwap.IsSwappable(c) && kinds.Contains(c.Symbol))];
     }
 
-    /// <summary>Swaps <paramref name="targets"/> to <paramref name="toType"/>, asking for a gap first when a CPWG
+    /// <summary>Swaps <paramref name="targets"/> to <paramref name="toType"/>, asking for a gap first when the type
     /// needs one (<see cref="AskCpwgGap"/>).</summary>
     public async Task<LineSwapOutcome> SwapLineTypeAsync(IReadOnlyList<EditableComponent> targets, SymbolKind toType)
     {
         var ctx = SwapContext();
         double? gap = null;
-        if (toType == SymbolKind.Cpwg && AskCpwgGap is { } ask)
+        if (LineTypeSwap.TakesGap(toType) && AskCpwgGap is { } ask)
         {
             var needing = targets.Where(t => t.Symbol != toType && LineTypeSwap.Swap(t, toType, ctx).NeedsGap)
                                  .Select(t => t.InstanceName).ToList();

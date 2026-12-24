@@ -106,7 +106,7 @@ internal sealed class CoupledMicrostripElement() : CoupledPairElement(LineCalcPa
     public override IReadOnlyList<LineCalcBox> Physical { get; } =
         [Length("W", "W, width", 2.6e-3), Length("S", "S, gap", 0.4e-3), Length("L", "L, length", 17.5e-3)];
     public override IReadOnlyList<string> Adjustable => ["W,S", "W", "S"];
-    public override LineDetailUse Details => LineDetailUse.Cover | LineDetailUse.LowerLayer;
+    public override LineDetailUse Details => LineDetailUse.Cover | LineDetailUse.LowerLayer | LineDetailUse.Cutout;
 
     protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d) =>
         LineCrossSection.Planar(Board(v, v.Positive("H")), d, v.Positive("W"), v.Positive("S"), null, true, null, ("H", ""));
@@ -183,28 +183,37 @@ internal sealed class BroadsideElement(bool stripline) : CoupledPairElement(
     }
 }
 
-/// <summary>SCLIN and CPWGCLIN: strips side by side between two planes, or between coplanar grounds.</summary>
+/// <summary>SCLIN, CPWGCLIN and GSCLIN: strips side by side between two planes, between coplanar grounds, or both.</summary>
 internal sealed class CoupledPlanarElement(LineCalcPart part, string label) : CoupledPairElement(part, label)
 {
-    private readonly bool _coplanar = part == LineCalcPart.CoupledGroundedCoplanar;
+    private readonly bool _planes = part != LineCalcPart.CoupledGroundedCoplanar, _coplanar = part != LineCalcPart.CoupledStripline;
 
-    public override LineDetailUse Details => _coplanar ? LineDetailUse.Cover | LineDetailUse.LowerLayer : LineDetailUse.OtherAbove;
+    public override LineDetailUse Details => _planes ? LineDetailUse.OtherAbove : LineDetailUse.Cover | LineDetailUse.LowerLayer | LineDetailUse.Cutout;
     public override bool FieldSolved => true;
     public override IReadOnlyList<string> Adjustable => ["W,S", "W", "S"];
-    public override IReadOnlyList<LineCalcBox> Physical { get; } = part == LineCalcPart.CoupledGroundedCoplanar
-        ? [Length("W", "W, width", 1.5e-3), Length("S", "S, gap", 0.4e-3), Length("G", "G, gap to ground", 0.4e-3), Length("L", "L, length", 17e-3)]
-        : [Length("W", "W, width", 0.17e-3), Length("S", "S, gap", 0.1e-3), Length("L", "L, length", 15e-3)];
-    public override IReadOnlyList<LineCalcBox> Substrate => _coplanar ? MicrostripBoxes : StriplineBoxes;
+    public override IReadOnlyList<LineCalcBox> Physical { get; } = part switch
+    {
+        LineCalcPart.CoupledGroundedCoplanar =>
+            [Length("W", "W, width", 1.5e-3), Length("S", "S, gap", 0.4e-3), Length("G", "G, gap to ground", 0.4e-3), Length("L", "L, length", 17e-3)],
+        LineCalcPart.CoupledGroundedStripline =>
+            [Length("W", "W, width", 0.14e-3), Length("S", "S, gap", 0.1e-3), Length("G", "G, gap to ground", 0.15e-3), Length("L", "L, length", 15e-3)],
+        _ => [Length("W", "W, width", 0.17e-3), Length("S", "S, gap", 0.1e-3), Length("L", "L, length", 15e-3)],
+    };
+    public override IReadOnlyList<LineCalcBox> Substrate => _planes ? StriplineBoxes : MicrostripBoxes;
 
-    protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d) => _coplanar
-        ? LineCrossSection.Planar(Board(v, v.Positive("H")), d, v.Positive("W"), v.Positive("S"), v.Positive("G"), true, null, ("H", ""))
-        : LineCrossSection.Planar(Board(v, v.Positive("Hb")), d, v.Positive("W"), v.Positive("S"), null, true, v.Positive("Ha"), ("Hb", "Ha"));
+    protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d)
+    {
+        double? g = _coplanar ? v.Positive("G") : null;
+        return _planes
+            ? LineCrossSection.Planar(Board(v, v.Positive("Hb")), d, v.Positive("W"), v.Positive("S"), g, true, v.Positive("Ha"), ("Hb", "Ha"))
+            : LineCrossSection.Planar(Board(v, v.Positive("H")), d, v.Positive("W"), v.Positive("S"), g, true, null, ("H", ""));
+    }
 
     protected override LineCalcAnswer AnalyzeCore(LineCalcValues v)
     {
         double l = v.NotNegative("L"), f = v.Positive("F");
-        var geometry = new SideCoupledGeometry(v["W"], v["S"], v.NotNegative("T"), v[_coplanar ? "H" : "Hb"], v.Er(),
-            _coplanar ? null : v["Ha"], _coplanar ? v["G"] : null);
+        var geometry = new SideCoupledGeometry(v["W"], v["S"], v.NotNegative("T"), v[_planes ? "Hb" : "H"], v.Er(),
+            _planes ? v["Ha"] : null, _coplanar ? v["G"] : null);
         var model = new SideCoupledLineModel(geometry, l, v.Positive("Sigma"), v.NotNegative("TanD"), ToolName);
         var (even, odd) = model.Gamma(f);
         var m = model.Modes;

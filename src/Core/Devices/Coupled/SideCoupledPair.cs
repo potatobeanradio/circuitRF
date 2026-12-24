@@ -3,9 +3,9 @@ using System.Collections.Concurrent;
 namespace CircuitRF.Core.Devices.Coupled;
 
 /// <summary>
-/// Two like strips side by side on one layer, in metres. Either a stripline pair, with a plane <see cref="Above"/> the
-/// strips and one dielectric between the planes, or a coplanar pair on the surface of a grounded substrate, with ground
-/// copper a gap <see cref="G"/> beyond each outer edge.
+/// Two like strips side by side on one layer, in metres: a stripline pair, with a plane <see cref="Above"/> the strips and
+/// one dielectric between the planes, or a pair on the surface of a grounded substrate. Either may have ground copper a gap
+/// <see cref="G"/> beyond each outer edge.
 /// </summary>
 /// <param name="H">The lower plane to the strips' underside.</param>
 /// <param name="Above">The strips' top to the upper plane; null for none.</param>

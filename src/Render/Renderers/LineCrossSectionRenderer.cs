@@ -142,10 +142,12 @@ public static class LineCrossSectionRenderer
         xMin = metal.Min(pt => pt.X);
         xMax = metal.Max(pt => pt.X);
         yMin = prob.Slabs.Min(s => s.YBottom);
+        foreach (var g in prob.GroundConductors) yMin = Math.Min(yMin, g.Outline.Min(pt => pt.Y));
         yMax = prob.Slabs.Where(s => !double.IsInfinity(s.YTop)).Max(s => s.YTop);
         double board = yMax - yMin, margin = Math.Max(0.6 * (xMax - xMin), 0.7 * board), x0 = xMin;
         // Enough of a ground beside the line to show that it goes on
-        if (prob.GroundConductors.Count > 0) margin = Math.Max(margin, 3 * (x0 - prob.GroundConductors[0].Outline.Max(pt => pt.X)));
+        if (prob.GroundConductors.Count > 0) margin = Math.Max(margin,
+            3 * prob.GroundConductors.Where(g => g.Outline.Max(pt => pt.X) <= 0).Max(g => x0 - g.Outline.Max(pt => pt.X)));
         (xMin, xMax) = (xMin - margin, xMax + margin);
         yMax = Math.Max(yMax, metal.Max(pt => pt.Y));
         foreach (var pt in prob.DielectricPolygons.SelectMany(p => p.Outline)) yMax = Math.Max(yMax, pt.Y);

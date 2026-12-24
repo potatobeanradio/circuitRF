@@ -71,6 +71,7 @@ the technology has a dielectric over the metal or a roughness.
 |---|---|
 | Above the line | Air, a thin coat that follows the metal, or a flat dielectric. Thickness is measured over the metal. |
 | H2, lower layer | A second dielectric between the first and the ground plane. 0 for none. |
+| Opening in the plane | The width of a [cut-out](components.html#cutout) in the plane under a microstrip or a grounded coplanar line. 0 for none. With it, H2 is what lies between the opened plane and the next one down; with H2 at 0 there is nothing under the opening. |
 | Top narrower by | The etch: how much narrower the metal is at its top than at its foot, both sides together. **W** is the width at the foot. |
 | Roughness | RMS height, or peak to valley (Rz) for the snowball model |
 
@@ -90,7 +91,7 @@ spreads towards its neighbours. A pair is shown in its odd mode.
 
 ## Into a schematic or a file {#out}
 
-Two buttons place the line in the schematic last used:
+**Place Component** and **Place as SnP…** put the line in the schematic last used:
 
 | | Place Component | Place as SnP… |
 |---|---|---|
@@ -99,10 +100,20 @@ Two buttons place the line in the schematic last used:
 | Changing a dimension | Tune or edit it in the schematic | Change it here and place it again |
 | Frequencies | Any | From and To on the **Over frequency** tab. Include the harmonics a harmonic balance run needs. |
 
-A component placed from the field solver has **Field solver** ticked and the etch from this window; its solder mask and roughness
+A component placed from the field solver has **Field solver** ticked, with the etch and the opening from this window; its solder mask and roughness
 come from the schematic's technology. A curve, a taper, a stacked pair and the other parts without that box place with their formula.
 A component's εr and tan δ hold at 1 GHz, and this window's at its Frequency box: on FR-4 at 2.4 GHz that is about 0.5 % of Z0. See
-[Solving a line with its solder mask and etch](components.html#field-solve).
+[Solving a line with its solder mask, etch and cut-outs](components.html#field-solve).
+
+<a id="place-3d"></a>**Place in 3D** draws the line in the 3D view in front: metal, planes, dielectrics and solder mask as solids in one group at the origin, as
+long as **L**, with a lumped port at each end. Every element with a field solver has it, and COAX, which gets coaxial ports. Materials the technology already has
+are used; the Paste dialog offers to create the others.
+
+- The grounds are joined by a wall along each side, where a board has a row of vias. The two answers then describe one line.
+- A line with copper beside it gets that copper round its ends too, and each port lies across the end gap.
+- A strip much narrower than it is long needs a finer mesh than a setup starts with: allow a few adaptive passes, or place a shorter
+  length. A coarse mesh reads the impedance low.
+- A pair stacked on an open board (MBCLIN) comes without ports: draw them where its feeds are.
 
 In a pair, one line runs from port 1 to port 2 and the other from port 3 to port 4.
 
@@ -117,8 +128,8 @@ In a pair, one line runs from port 1 to port 2 and the other from port 3 to port
 | Element | Synthesize finds | Field solver |
 |---|---|---|
 | Microstrip (MLIN), stripline (SLIN), stripline off centre | Width and length | Yes |
-| Coplanar (CPW), grounded coplanar (CPWG) | Width or gap, and length | Yes |
-| Coupled lines (MCLIN, SCLIN, CPWGCLIN, MBCLIN, BCLIN) | Width, gap or offset, and length | Yes |
+| Coplanar (CPW), grounded coplanar (CPWG), stripline with coplanar grounds (GSLIN) | Width or gap, and length | Yes |
+| Coupled lines (MCLIN, SCLIN, GSCLIN, CPWGCLIN, MBCLIN, BCLIN) | Width, gap or offset, and length | Yes |
 | Coupled array (MCLA, MCLINN) | One width and one gap for all the strips, and length | |
 | Coaxial (COAX) | Inner or outer diameter, and length | |
 | Curved line (MCURVE) | Width, and the radius for the angle turned | |

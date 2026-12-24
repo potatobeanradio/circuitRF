@@ -2327,7 +2327,7 @@ needs, or the Z0, ε<sub>eff</sub>, loss and guided wavelength a width gives, on
 technology. Every row has <strong>two answers side by side</strong>:</p>
 <ul>
 <li><strong>circuit model</strong> — what a line of that width on that layer simulates as: an <strong>MLIN</strong>, a
-<strong>CPWG</strong> when <code>--gap</code> is given, or an <strong>SLIN</strong> when the layer has a ground plane both above and below.
+<strong>CPWG</strong> when <code>--gap</code> is given, or, when the layer has a ground plane both above and below, an <strong>SLIN</strong>, or a <strong>GSLIN</strong> with <code>--gap</code>.
 It shows the substrate the layer resolves to, the static Z0 and ε<sub>eff</sub>, and at <code>--freq</code> the
 dispersive Z0 and ε<sub>eff</sub>, the loss in dB/mm and λ<sub>g</sub>. It is the same number a run uses.</li>
 <li><strong>cross-section (impedance)</strong> — what <code>impedance</code> would report on a line drawn at that width: the
@@ -2365,7 +2365,7 @@ layout can hold. A <em>Z0 at the model's W</em> row shows what a line drawn at t
 </tr>
 <tr>
 <td><code>--gap &lt;g&gt;</code></td>
-<td>Makes the line <strong>coplanar</strong>, with ground on the same layer this far from each edge; the model is then a CPWG. On a layer with a ground plane both above and below it the line is a stripline with coplanar ground, and the cross-section is the only answer, because no circuit component models one.</td>
+<td>Makes the line <strong>coplanar</strong>, with ground on the same layer this far from each edge; the model is then a CPWG. On a layer with a ground plane both above and below it the line is a stripline with coplanar ground, and the model is a GSLIN.</td>
 </tr>
 <tr>
 <td><code>--freq &lt;freq&gt;</code></td>

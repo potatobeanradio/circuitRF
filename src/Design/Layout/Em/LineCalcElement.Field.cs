@@ -28,6 +28,8 @@ public enum LineDetailUse
     LowerLayer = 2,
     /// <summary>Another dielectric between a stripline and its upper plane.</summary>
     OtherAbove = 4,
+    /// <summary>An opening in the plane under the line.</summary>
+    Cutout = 8,
 }
 
 public abstract partial class LineCalcElement

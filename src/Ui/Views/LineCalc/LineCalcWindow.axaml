@@ -256,7 +256,7 @@
             </Border>
         </Grid>
 
-        <Grid Grid.Column="1" VerticalAlignment="Bottom" ColumnDefinitions="*,8,*">
+        <Grid Grid.Column="1" VerticalAlignment="Bottom" ColumnDefinitions="Auto,8,Auto,8,*">
             <Button Name="PlaceButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                     Command="{Binding PlaceCommand}" IsEnabled="{Binding CanPlace}" Content="Place Component"
                     ToolTip.ShowOnDisabled="True"
@@ -265,6 +265,10 @@
                     Click="OnPlaceSnp" IsEnabled="{Binding CanPlaceSnp}" Content="Place as SnP…"
                     ToolTip.ShowOnDisabled="True"
                     ToolTip.Tip="Saves the field solver's S-parameters, board details included, and places an SnP that reads them in the active schematic."/>
+            <Button Grid.Column="4" Name="Place3DButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Command="{Binding Place3DCommand}" IsEnabled="{Binding CanPlace3D}" Content="Place in 3D"
+                    ToolTip.ShowOnDisabled="True"
+                    ToolTip.Tip="Draws this line in the active 3D view: metal, planes, dielectrics and ports."/>
         </Grid>
     </Grid>
 </Window>

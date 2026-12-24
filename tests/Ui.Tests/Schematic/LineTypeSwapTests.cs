@@ -138,10 +138,35 @@ public sealed class LineTypeSwapTests : IDisposable
         Assert.Equal(before, mlin.Parameters.Select(p => (p.Name, p.Expression, p.Unit)));
     }
 
+    /// <summary>Every line and pair becomes every other of its sort and comes back as it was, a cable's own dielectric never read as
+    /// the board's. A cable and a board share no dimension, so there the impedance is what holds.</summary>
+    [Fact]
+    public void EveryKind_SwapsToEveryOtherOfItsSort_AndBack()
+    {
+        var ctx = new LineTypeSwapContext(null, F, GapMeters: 0.4e-3);
+        foreach (var kinds in new[] { LineTypeSwap.LineKinds, LineTypeSwap.PairKinds })
+            foreach (var from in kinds)
+                foreach (var to in kinds.Where(k => k != from))
+                {
+                    var line = Line(from);
+                    var there = LineTypeSwap.Swap(line, to, ctx);
+                    Assert.True(there.Ok, $"{from} to {to}: {there.Refusal}");
+                    if (from == SymbolKind.Coax || to == SymbolKind.Coax)
+                        Assert.True(Math.Abs(Z(there.Component!) / Z(line) - 1) < 1e-4, $"{from} to {to}: {Z(line)} became {Z(there.Component!)}");
+                    var back = LineTypeSwap.Swap(there.Component!, from, ctx);
+                    Assert.True(back.Ok, $"{to} back to {from}: {back.Refusal}");
+                    Assert.Equal(line.Parameters.Select(p => (p.Name, p.Expression, p.Unit)), back.Component!.Parameters.Select(p => (p.Name, p.Expression, p.Unit)));
+                }
+        Assert.Contains("MCLIN", LineTypeSwap.Swap(Line(SymbolKind.Sclin), SymbolKind.Slin, ctx).Refusal);
+
+        static double Z(EditableComponent c) => c.Symbol == SymbolKind.Tline ? Value(c, "Z") : LineTypeSwap.ModelOf(c, null, F).Model!.Line.Z0;
+    }
+
     [Theory]
     [InlineData(SymbolKind.Cpwg)]
     [InlineData(SymbolKind.Slin)]
     [InlineData(SymbolKind.Tline)]
+    [InlineData(SymbolKind.Coax)]
     public void Swap_KeepsNameAndNets_TheNetlistDiffersOnlyInThatInstancesLine(SymbolKind to)
     {
         Directory.CreateDirectory(_root);

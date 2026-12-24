@@ -722,7 +722,7 @@ process** through `src/Cli/PluginVerbs.cs`, with the isolation `serve` gives a t
 - **`line`, not `type`**: every message's `type` names the message, so a host message cannot carry a second one
   (`package` names its type as `name` for the same reason).
 - **A number is any JSON number**: an in-process call holding an integer (`count: 12`) reads as 12, never as absent.
-- **`cpw` is refused**: circuitRF models no coplanar line without a ground plane below it; `cpwg` is its coplanar line.
+- **`cpwg` has a ground plane below and `cpw` has none**: the CPWG and CPW components.
 - **`simulate` refuses EM** (`model=em` anywhere in the chain, a `.cem` or a `.c3d`) with "EM runs are placed and run by
   the user", **and loadpull and pursuit** for the same reason: a plugin update must not start a run measured in minutes.
   `sparam` and `dc` take no analysis name, so the analysis must be the file's first of its kind; stage another in a file

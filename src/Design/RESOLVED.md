@@ -35772,3 +35772,22 @@ key left it out, and results already solved were not found. `LayoutFlatten.Files
 them), so `FilesHeld` lists the held ones, for the key alone.
 
 Gate: `Em3dPackageExampleTests.Gate1_CheckIsClean_BeforeAnyCellIsGenerated`.
+
+## Lines over a cut-out, more line types to swap, and a line placed in 3D (2026-12-23)
+
+- **A cut-out is a cross-section, not a correction.** `LineCrossSection.Planar` draws the opened plane as two ground strips in the top of what is under it, so H2 is measured
+  from the opened plane's far face to the next plane. Against a finite-difference solve of the same sections Z0 is within 0.7 to 1.7 %, and its two limits are the plane
+  at H and the plane at H + T + H2. No formula covers it, so `Cutout` without `FieldSolve=yes` is refused rather than ignored.
+- What is under the plane comes from the technology (`LineFieldInjection.UnderPlane`), and only when the line states a cut-out. The trace temperature is left out there: its
+  heat path is the plane that was cut away.
+- **Swap Line Type has two sorts**, single lines and pairs side by side, and a swap stays in its sort. COAX shares no dimension with a board line, so the impedance holds instead.
+  Its `Er`, `TanD` and `Sigma` have a substrate's names, so they are remembered as `COAX@Er` and are not passed to the width synthesis: read as the board's, a 50 Ω cable came
+  out as a 36 Ω MLIN.
+- A line stated electrically with `FieldSolve=yes` is drawn at the field solve's length: `LineEntryConversion.LengthMeters` reads the instance's field rows.
+- **Place in 3D is a paste** (`C3dLines`, `C3dFragment`): material matching, renaming and the one undo step are the paste's. In a 2-D solve every ground is at 0 V; in 3D they are
+  separate metal, so walls join them at both sides. The copper beside a line wraps its ends, because a port to one side alone drives the two sides unequally. A ground with
+  an opening is one sheet with a hole: made of four pieces, the port's edge touched two conductors and was refused.
+- Solved in 3D, a microstrip over a cut-out reads 53.3 Ω against the calculator's 55.4 Ω (VSWR 1.04), port ends included. A GSLIN 0.12 mm wide and 4 mm long reads 43.1 Ω on the
+  first mesh and 46.9 Ω after three passes, against 49.3 Ω (VSWR 1.05). At 17 mm long the first mesh reads 34 Ω, so a narrow line needs the passes.
+
+Gates: `C3dLinesTests`, `LineTypeSwapTests.EveryKind_SwapsToEveryOtherOfItsSort_AndBack`, `FieldSolvedLineTests`.

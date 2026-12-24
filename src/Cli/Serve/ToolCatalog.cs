@@ -1935,11 +1935,11 @@ internal static class ToolCatalog
           + "reason and does not count against its trace or the exit code. To accept one headlessly, add it to "
           + "the .clay's ImpedanceAcceptances (reference topic layout); there is no accept argument. "
           + "LINE CALCULATOR: with tech (and no path) nothing is drawn or read: give layers (one copper layer) and "
-          + "width and/or z0, and each row reports the circuit model's answer (an elaborated MLIN, CPWG or SLIN: "
+          + "width and/or z0, and each row reports the circuit model's answer (an elaborated MLIN, CPWG, SLIN or GSLIN: "
           + "static and dispersive Z0, eeff, loss, guided wavelength) beside the quasi-static cross-section's (what "
           + "this tool reports on a line drawn at that width), with the difference. z0 synthesises a width in each "
           + "column. The model is MLIN, or CPWG when gap is given, or SLIN when the layer has a ground plane on "
-          + "both sides; gap on such a layer is a stripline with coplanar ground, which only the cross-section answers.",
+          + "both sides, or GSLIN when that has a gap too.",
             null, null,
             [
                 new("", [ "impedance" ],

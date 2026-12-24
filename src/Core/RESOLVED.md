@@ -6022,3 +6022,11 @@ independent calculation to 1e-15 (VSWR 1.000), and a transformer, a tone's phase
   one shared hidden layer repeats every hidden unit once per parameter, and evaluated them all. Not shared: `Log`, `Sqrt` and `Throw`, which can raise an
   error that belongs to their own place in the expression, and `ConstOfValue`. `CompiledSddExpr.EvalDualInto` rents a long register file from the array
   pool in place of the stack. Values and derivatives are bit-identical to before (`SddCompiledBitIdenticalTests`, the repeated-term case).
+
+## GSLIN and GSCLIN: striplines with copper beside them (2026-12-23)
+
+- `ShieldedCoplanar` takes each half's capacitance from the conductor-backed coplanar map with its plane on that side, adds the slot walls, and uses the plain stripline's when that is
+  larger, which is the limit with the copper far away. Against the field solve it is within 3 % for T/G up to 0.2, and 4.4 % at worst up to 0.35 (W/H 0.4 to 2.5, G/H 0.25
+  to 7.5, H2/H1 up to 2). The pair has no formula: it is SCLIN's solve with the grounds in it.
+- `NdfTests`' activity table names every component model. It had no rows for the uniform-line, side-coupled and field-solved models, so that test failed; they are passive, through
+  TLIN's and CLIN's stamps.

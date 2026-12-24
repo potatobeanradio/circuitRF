@@ -20,6 +20,7 @@ public enum LineCalcPart
 {
     Microstrip, Curve, Taper, RadialStub, Gap, CoupledMicrostrip, BroadsideMicrostrip, CoupledArray,
     Coplanar, GroundedCoplanar, CoupledGroundedCoplanar, Stripline, OffsetStripline, CoupledStripline, BroadsideStripline, Coaxial,
+    GroundedStripline, CoupledGroundedStripline,
 }
 
 /// <summary>What a number is, which decides the units it can be shown in.</summary>
@@ -153,6 +154,8 @@ public static class LineCalcElements
         new SingleLineElement(LineCalcPart.OffsetStripline, "Stripline, off centre (SLIN)", TransmissionLineKind.Stripline, offset: true),
         new CoupledPlanarElement(LineCalcPart.CoupledStripline, "Coupled stripline (SCLIN)"),
         new BroadsideElement(stripline: true),
+        new SingleLineElement(LineCalcPart.GroundedStripline, "Stripline, coplanar grounds (GSLIN)", TransmissionLineKind.GroundedStripline, offset: true),
+        new CoupledPlanarElement(LineCalcPart.CoupledGroundedStripline, "Coupled stripline, coplanar grounds (GSCLIN)"),
         new SingleLineElement(LineCalcPart.Coaxial, "Coaxial (COAX)", TransmissionLineKind.Coaxial),
     ];
 
@@ -163,13 +166,15 @@ public static class LineCalcElements
 internal sealed class SingleLineElement(LineCalcPart part, string label, TransmissionLineKind kind, bool offset = false) : LineCalcElement(part, label)
 {
     private readonly bool _coax = kind == TransmissionLineKind.Coaxial;
-    private readonly bool _coplanar = kind is TransmissionLineKind.Coplanar or TransmissionLineKind.GroundedCoplanar;
+    private readonly bool _coplanar = kind is TransmissionLineKind.Coplanar or TransmissionLineKind.GroundedCoplanar or TransmissionLineKind.GroundedStripline;
+    private readonly bool _planes = kind is TransmissionLineKind.Stripline or TransmissionLineKind.GroundedStripline;
 
     public override IReadOnlyList<LineCalcBox> Physical { get; } = kind switch
     {
         TransmissionLineKind.Coaxial => [Length("W", "Inner diameter", 3e-3), Length("D", "Outer diameter", 10e-3), Length("L", "L, length", 17e-3)],
         TransmissionLineKind.Coplanar or TransmissionLineKind.GroundedCoplanar =>
             [Length("W", "W, width", 3e-3), Length("G", "G, gap", 0.4e-3), Length("L", "L, length", 17e-3)],
+        TransmissionLineKind.GroundedStripline => [Length("W", "W, width", 0.12e-3), Length("G", "G, gap", 0.15e-3), Length("L", "L, length", 17e-3)],
         _ => [Length("W", "W, width", kind == TransmissionLineKind.Stripline ? offset ? 0.14e-3 : 0.6e-3 : 3e-3), Length("L", "L, length", 17e-3)],
     };
 
@@ -178,7 +183,7 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
     public override IReadOnlyList<LineCalcBox> Substrate { get; } = kind switch
     {
         TransmissionLineKind.Coaxial => [Frequency, Er, TanD, Sigma],
-        TransmissionLineKind.Stripline when offset => StriplineBoxes,
+        TransmissionLineKind.Stripline or TransmissionLineKind.GroundedStripline when offset => StriplineBoxes,
         TransmissionLineKind.Stripline => [Frequency, Er, TanD, Height with { Label = "H, between planes" }, Thickness, Sigma],
         _ => MicrostripBoxes,
     };
@@ -201,16 +206,17 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
         ], r.Warnings);
 
     public override bool HasField => !_coax;
-    public override LineDetailUse Details => kind == TransmissionLineKind.Stripline ? LineDetailUse.OtherAbove : LineDetailUse.Cover | LineDetailUse.LowerLayer;
+    public override LineDetailUse Details => _planes ? LineDetailUse.OtherAbove
+        : LineDetailUse.Cover | LineDetailUse.LowerLayer | (kind == TransmissionLineKind.Coplanar ? 0 : LineDetailUse.Cutout);
 
     protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d)
     {
         double w = v.Positive("W");
         double? g = _coplanar ? v.Positive("G") : null;
-        if (kind != TransmissionLineKind.Stripline)
+        if (!_planes)
             return LineCrossSection.Planar(Board(v, v.Positive("H")), d, w, null, g, kind != TransmissionLineKind.Coplanar, null, ("H", ""));
         if (offset)
-            return LineCrossSection.Planar(Board(v, v.Positive("Hb")), d, w, null, null, true, v.Positive("Ha"), ("Hb", "Ha"));
+            return LineCrossSection.Planar(Board(v, v.Positive("Hb")), d, w, null, g, true, v.Positive("Ha"), ("Hb", "Ha"));
         double half = (v.Positive("H") - v.NotNegative("T")) / 2;
         if (!(half > 0)) throw Refuse("strip-too-thick", "T must be smaller than H, the distance between the planes.");
         return LineCrossSection.Planar(Board(v, half), d, w, null, null, true, half, ("H below", "H above"));

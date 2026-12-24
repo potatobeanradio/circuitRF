@@ -17,10 +17,15 @@ namespace CircuitRF.Core.Devices;
 /// <param name="MaskH">A coat that follows the metal (solder mask); 0 for none.</param>
 /// <param name="CoverH">A flat dielectric over the metal; 0 for none. A mask is used before it.</param>
 /// <param name="Etch">How much narrower the metal is at its top than at its foot, both sides together.</param>
+/// <param name="Cutout">The width of an opening in the plane under the line, centred on it; 0 for none, and the next four are
+/// then 0 too.</param>
+/// <param name="CutoutH">The dielectric under that plane; 0 for air alone.</param>
+/// <param name="CutoutPlane">A plane under that dielectric.</param>
 public sealed record LineFieldGeometry(
     double W, double? S, double? G, double H, double? Above, bool Plane,
     double T, double EpsR, double TanD, double SigmaSPerM, double RoughnessMeters,
-    double MaskH, double MaskEr, double MaskTanD, double CoverH, double CoverEr, double CoverTanD, double Etch);
+    double MaskH, double MaskEr, double MaskTanD, double CoverH, double CoverEr, double CoverTanD, double Etch,
+    double Cutout = 0, double CutoutH = 0, double CutoutEr = 1, double CutoutTanD = 0, bool CutoutPlane = false);
 
 /// <summary>One mode of a solved line at one frequency.</summary>
 /// <param name="Z0">√(L/C), Ω: real and nearly flat over frequency, where <paramref name="Zc"/> turns complex as R
@@ -49,8 +54,19 @@ public static class LineFields
     /// <summary>What lies over the metal, which a formula has no place for.</summary>
     public static readonly IReadOnlyList<string> CoatParameters = ["MaskH", "MaskEr", "MaskTanD", "CoverH", "CoverEr", "CoverTanD"];
 
+    /// <summary>The width of an opening in the plane under a line.</summary>
+    public const string CutoutParameter = "Cutout";
+
+    /// <summary>What is under the plane that is cut, which a technology supplies: a dielectric, and whether a plane is under it.</summary>
+    public static readonly IReadOnlyList<string> UnderCutoutParameters = ["CutoutH", "CutoutEr", "CutoutTanD", "CutoutPlane"];
+
+    /// <summary>The parts over one plane, which can be cut.</summary>
+    public static bool HasCutout(string componentType) =>
+        componentType.ToUpperInvariant() is "MLIN" or "MCLIN" or "CPWG" or SideCoupledLineModel.CoplanarTypeName;
+
     private static readonly HashSet<string> Parts = new(StringComparer.OrdinalIgnoreCase)
-        { "MLIN", "MCLIN", "CPWG", "SLIN", UngroundedCoplanarLineModel.TypeName, SideCoupledLineModel.StriplineTypeName, SideCoupledLineModel.CoplanarTypeName };
+        { "MLIN", "MCLIN", "CPWG", "SLIN", UngroundedCoplanarLineModel.TypeName, SideCoupledLineModel.StriplineTypeName, SideCoupledLineModel.CoplanarTypeName,
+          GroundedStriplineModel.TypeName, SideCoupledLineModel.GroundedStriplineTypeName };
 
     /// <summary>The parts that can be solved: those with one cross-section of one strip or a pair side by side.</summary>
     public static bool Applies(string componentType) => Parts.Contains(componentType);
@@ -62,7 +78,7 @@ public static class LineFields
 }
 
 /// <summary>
-/// MLIN, CPWG, CPW or SLIN with <c>FieldSolve=yes</c>: the cross-section solved as a field once, then read at each frequency.
+/// MLIN, CPWG, CPW, SLIN or GSLIN with <c>FieldSolve=yes</c>: the cross-section solved as a field once, then read at each frequency.
 /// It stamps the line's complex impedance; <see cref="LineAt"/> gives the real √(L/C), which is what a run that steps the
 /// line as a delay can use. Quasi-static, so a microstrip's dispersion is not in it.
 /// </summary>
@@ -126,7 +142,7 @@ public sealed class FieldSolvedLineModel : ComponentModel, IPlanarLineModel, IDc
     }
 }
 
-/// <summary>MCLIN, SCLIN or CPWGCLIN with <c>FieldSolve=yes</c>, on <see cref="FieldSolvedLineModel"/>'s terms: the pair's even and
+/// <summary>MCLIN, SCLIN, CPWGCLIN or GSCLIN with <c>FieldSolve=yes</c>, on <see cref="FieldSolvedLineModel"/>'s terms: the pair's even and
 /// odd modes, in CLIN's pin order.</summary>
 public sealed class FieldSolvedPairModel : ComponentModel, IReportsWarnings, IDcShortedTerminals, ICoupledPair, ICoupledTraceHeated
 {
@@ -196,9 +212,10 @@ internal static class FieldSolvedLines
     {
         foreach (var (name, value) in new[] { ("W", g.W), ("S", g.S ?? 1), ("G", g.G ?? 1), (g.Above is null ? "H" : "H2", g.H), ("H1", g.Above ?? 1), ("Sigma", g.SigmaSPerM) })
             if (!(value > 0)) throw new ArgumentException(FormattableString.Invariant($"{part}: {name}={value} must be positive."));
-        foreach (var (name, value) in new[] { ("T", g.T), ("TanD", g.TanD), ("Roughness", g.RoughnessMeters), ("MaskH", g.MaskH), ("CoverH", g.CoverH) })
+        foreach (var (name, value) in new[] { ("T", g.T), ("TanD", g.TanD), ("Roughness", g.RoughnessMeters), ("MaskH", g.MaskH), ("CoverH", g.CoverH),
+                     ("Cutout", g.Cutout), ("CutoutH", g.CutoutH), ("CutoutTanD", g.CutoutTanD) })
             if (!(value >= 0)) throw new ArgumentException(FormattableString.Invariant($"{part}: {name}={value} must not be negative."));
-        foreach (var (name, value) in new[] { ("Er", g.EpsR), ("MaskEr", g.MaskEr), ("CoverEr", g.CoverEr) })
+        foreach (var (name, value) in new[] { ("Er", g.EpsR), ("MaskEr", g.MaskEr), ("CoverEr", g.CoverEr), ("CutoutEr", g.CutoutEr) })
             if (!(value >= 1)) throw new ArgumentException(FormattableString.Invariant($"{part}: {name}={value} is below 1."));
         if (!(g.Etch >= 0) || g.Etch > 0.9 * g.W)
             throw new ArgumentException(FormattableString.Invariant($"{part}: Etch={g.Etch} m must be from 0 to 0.9 of W ({g.W} m)."));
@@ -207,6 +224,6 @@ internal static class FieldSolvedLines
     /// <summary>Between two planes in one dielectric the wave is TEM at any frequency; on an open board it is not.</summary>
     public static void ReportRange(string part, LineFieldGeometry g, double freqHz, MicrostripValidityReporter reporter)
     {
-        if (g.Above is null) BroadsideCoupledPair.ReportQuasiStatic(part, g.H, g.EpsR, freqHz, reporter);
+        if (g.Above is null) BroadsideCoupledPair.ReportQuasiStatic(part, g.H + g.CutoutH, g.EpsR, freqHz, reporter);
     }
 }

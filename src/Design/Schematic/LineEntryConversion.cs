@@ -22,7 +22,7 @@ namespace CircuitRF.Design.Schematic;
 public static class LineEntryConversion
 {
     /// <summary>The line types the switch is for.</summary>
-    public static bool Applies(SymbolKind kind) => kind is SymbolKind.Mlin or SymbolKind.Cpwg or SymbolKind.Slin;
+    public static bool Applies(SymbolKind kind) => LineTypeSwap.IsLineKind(kind) && kind != SymbolKind.Tline;
 
     /// <summary>True when the line states E (at F) and no L.</summary>
     public static bool IsElectrical(IEnumerable<EditableParameter> parameters)
@@ -103,7 +103,7 @@ public static class LineEntryConversion
                 return (null, LineTypeSwap.ModelOf(component, tech, f).Refusal ?? $"'{name}' could not be modelled.");
 
             double lM = PlanarLineAngle.LengthMeters(at.Line.Eeff, eRad, f);
-            string unit = result.FirstOrDefault(p => p.Name == "W")?.Unit is { Length: > 0 } wu ? wu : MicrostripSubstrateInjection.LengthUnitFor(tech);
+            string unit = result.FirstOrDefault(p => p.Name is "W" or "Di")?.Unit is { Length: > 0 } wu ? wu : MicrostripSubstrateInjection.LengthUnitFor(tech);
             int i = result.IndexOf(eRow);
             result.RemoveAll(p => p.Name is "E" or "F");
             result.Insert(Math.Min(i, result.Count), Row("L", Fmt(lM / (Units.Scale(UnitNormalizer.ToEngineUnit(unit)) ?? 1e-3)), unit, UnitDimension.Length, true));
@@ -160,10 +160,10 @@ public static class LineEntryConversion
     /// <summary>
     /// The physical length, in metres, of a line whose RESOLVED parameters (SI; E in radians, F in Hz) state it
     /// electrically, on <paramref name="tech"/> with the instance's layer choices — the length Schematic → Layout
-    /// draws. Null when the parameters state L (read it), or no E, or the model cannot be built.
+    /// draws. <paramref name="own"/>: the instance's rows, of which the field solver's are read. Null when the parameters state L (read it), or no E, or the model cannot be built.
     /// </summary>
     public static double? LengthMeters(SymbolKind kind, IReadOnlyDictionary<string, double> resolved,
-        string? signalLayer, string? groundReference, Technology? tech)
+        string? signalLayer, string? groundReference, Technology? tech, IEnumerable<EditableParameter>? own = null)
     {
         ArgumentNullException.ThrowIfNull(resolved);
         if (!Applies(kind) || resolved.ContainsKey("L") || !resolved.TryGetValue("E", out double eRad)
@@ -175,6 +175,8 @@ public static class LineEntryConversion
             probe.Parameters.Add(Row("G", gM.ToString("R", CultureInfo.InvariantCulture), "", UnitDimension.Length, true));
         if (signalLayer is { Length: > 0 }) probe.Parameters.Add(Row("SignalLayer", signalLayer, "", UnitDimension.None, false));
         if (groundReference is { Length: > 0 }) probe.Parameters.Add(Row("GroundReference", groundReference, "", UnitDimension.None, false));
+        foreach (var row in own ?? [])
+            if (LineFieldInjection.IsFieldParameter(kind, row.Name)) probe.Parameters.Add(row.Clone());
         return LineTypeSwap.ModelOf(probe, tech, f).Model is { } at ? PlanarLineAngle.LengthMeters(at.Line.Eeff, eRad, f) : null;
     }
 

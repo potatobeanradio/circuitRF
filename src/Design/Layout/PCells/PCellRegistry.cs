@@ -59,8 +59,10 @@ public static class PCellRegistry
             { "SLIN",   (p, t, l) => MlinPCell.Generate(p, t, SubstrateResolver.OnStripline(t, l)) },
             // With no plane under it the line's own copper is the same.
             { "CPW",    CpwgPCell.Generate   },
+            { "GSLIN",  (p, t, l) => CpwgPCell.Generate(p, t, SubstrateResolver.OnStripline(t, l)) },
             { CoupledLinePCells.ScLinId,   CoupledLinePCells.GenerateSclin },
             { CoupledLinePCells.CpwgcLinId, CoupledLinePCells.GenerateCpwgclin },
+            { CoupledLinePCells.GscLinId,  CoupledLinePCells.GenerateGsclin },
             { ViaPCell.GeneratorId,       ViaPCell.Generate       },
             { ViaPCell.GroundGeneratorId, ViaPCell.GenerateGround },
             // A test-point pad, through a via or fed from a side (brief-dfr26-7).

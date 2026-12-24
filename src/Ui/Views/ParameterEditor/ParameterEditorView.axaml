@@ -52,7 +52,7 @@
                  replaced, so the selection never arrives before its items. -->
             <ComboBox Grid.Column="0"
                       IsVisible="{Binding IsLineSwapTarget}"
-                      ItemsSource="{x:Static vm:ParameterEditorViewModel.LineTypeOptions}"
+                      ItemsSource="{Binding LineTypeOptions}"
                       SelectedIndex="{Binding LineTypeIndex}"
                       FontSize="12"
                       VerticalAlignment="Center"
@@ -149,7 +149,7 @@
                     Padding="6,2"
                     ToolTip.Tip="Switch between length (L) and 3dB-cutoff-frequency (F3db) entry — converts the current design to the equivalent value, it does not reset it"
                     Command="{Binding ToggleMklopfLengthEntryCommand}"/>
-            <!-- Line entry-mode switch (TLIN, MLIN, CPWG, SLIN): Electrical (E at F) <-> Physical (L), converted at F -->
+            <!-- Line entry-mode switch (every single line): Electrical (E at F) <-> Physical (L), converted at F -->
             <Button Content="{Binding TlinEntryToggleLabel}"
                     IsVisible="{Binding IsLineEntryTarget}"
                     FontSize="10"
