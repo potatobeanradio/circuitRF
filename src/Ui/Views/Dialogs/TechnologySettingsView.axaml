@@ -36,7 +36,7 @@
                     BorderThickness="1"
                     CornerRadius="4"
                     ClipToBounds="True">
-                <ListBox Name="TechList"
+                <ListBox Name="TechList" Classes="banded"
                          SelectionMode="Single"
                          SelectionChanged="OnSelectionChanged"
                          ContextRequested="OnTechListContextRequested"

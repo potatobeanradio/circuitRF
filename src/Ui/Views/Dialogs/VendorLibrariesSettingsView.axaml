@@ -33,7 +33,7 @@
                     <TextBlock Name="EmptyText" FontSize="11" Opacity="0.6" Margin="10" TextWrapping="Wrap"
                                IsVisible="False"
                                Text="No vendor libraries yet. Add a folder of SPICE models, or add a library to a workspace, and it is listed here."/>
-                    <ListBox Name="LibList"
+                    <ListBox Name="LibList" Classes="banded"
                              SelectionMode="Single"
                              SelectionChanged="OnSelectionChanged"
                              ContextRequested="OnLibListContextRequested"

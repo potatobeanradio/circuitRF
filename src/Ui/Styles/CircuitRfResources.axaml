@@ -190,6 +190,8 @@
                 <SolidColorBrush x:Key="CrfCardBrush"              Color="#FCFCFC"/>
                 <!-- A dialog's side list (Settings' topics): a shade off the page, darker here and lighter in the dark theme. -->
                 <SolidColorBrush x:Key="CrfSidebarBrush"           Color="#E8E8E8"/>
+                <!-- Every other row of a list with the "banded" class (CircuitRfStyles.axaml): the same small step in both themes. -->
+                <SolidColorBrush x:Key="CrfBandedRowBrush"         Color="#12808080"/>
                 <SolidColorBrush x:Key="ExpanderHeaderBackground"  Color="#FCFCFC"/>
                 <SolidColorBrush x:Key="SolveBadgeBrush"           Color="#1F5FAD"/>
                 <SolidColorBrush x:Key="SolveBadgeFadedBrush"      Color="#6F8DB3"/>
@@ -200,6 +202,7 @@
                 <SolidColorBrush x:Key="CrfDataDisplayCanvasBrush" Color="#171717"/>
                 <SolidColorBrush x:Key="CrfCardBrush"              Color="{DynamicResource SystemChromeMediumLowColor}"/>
                 <SolidColorBrush x:Key="CrfSidebarBrush"           Color="#212121"/>
+                <SolidColorBrush x:Key="CrfBandedRowBrush"         Color="#0BFFFFFF"/>
                 <SolidColorBrush x:Key="ExpanderHeaderBackground"  Color="{DynamicResource SystemChromeMediumLowColor}"/>
                 <SolidColorBrush x:Key="SolveBadgeBrush"           Color="#7DB7F5"/>
                 <SolidColorBrush x:Key="SolveBadgeFadedBrush"      Color="#6684A6"/>

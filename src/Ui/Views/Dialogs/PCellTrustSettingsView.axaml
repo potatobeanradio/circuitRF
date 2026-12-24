@@ -52,7 +52,7 @@
              would push the workers, updates and compiler sections out of reach. About six rows show. -->
         <ScrollViewer Name="KitScroller" MaxHeight="320" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto">
-        <ItemsControl Name="KitRows" Margin="0,0,0,-1">
+        <ItemsControl Name="KitRows" Classes="banded" Margin="0,0,0,-1">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="dlg:PCellTrustRow">
               <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource CrfTileBorderBrush}"

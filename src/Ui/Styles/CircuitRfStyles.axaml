@@ -648,4 +648,13 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
+        <!-- "banded": every other row very slightly darker (lighter in dark). On the row itself, so the hover and selection
+             fills, which the theme puts on the row's presenter, still cover it. -->
+        <Style Selector="ListBox.banded > ListBoxItem:nth-child(even)">
+            <Setter Property="Background" Value="{DynamicResource CrfBandedRowBrush}"/>
+        </Style>
+        <Style Selector="ItemsControl.banded > ContentPresenter:nth-child(even)">
+            <Setter Property="Background" Value="{DynamicResource CrfBandedRowBrush}"/>
+        </Style>
+
 </Styles>

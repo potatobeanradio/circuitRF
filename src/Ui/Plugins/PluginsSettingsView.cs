@@ -68,7 +68,7 @@ public sealed class PluginsSettingsView : UserControl
         var pasteInstall = Btn("Install…", "Install the plugin at this link: pick its version, then it is downloaded and installed.", async () => await InstallFromLinkAsync(_paste.Text));
         _paste.KeyDown += async (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; await InstallFromLinkAsync(_paste.Text); } };
 
-        _installed = new ListBox { Height = 168, FontSize = 12, SelectionMode = SelectionMode.Single, Padding = new Thickness(0) };
+        _installed = new ListBox { Classes = { "banded" }, Height = 168, FontSize = 12, SelectionMode = SelectionMode.Single, Padding = new Thickness(0) };
         // Items take the list's width: a long note wraps rather than widening its row past the column headers.
         ScrollViewer.SetHorizontalScrollBarVisibility(_installed, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
         _installed.SelectionChanged += (_, _) => Enable();
@@ -77,7 +77,7 @@ public sealed class PluginsSettingsView : UserControl
         _uninstall  = Btn("Uninstall", "Remove the plugin, its permission and what was remembered for it. A linked folder is unlinked and kept.", UninstallAsync);
         _openFolder = Btn("Open Folder", "Show the plugin's folder.", () => { if (Selected is { } r) FileReveal.Reveal(r.Entry.Directory); return Task.CompletedTask; });
 
-        _available = new ListBox { Height = 120, FontSize = 12, SelectionMode = SelectionMode.Single, Padding = new Thickness(0) };
+        _available = new ListBox { Classes = { "banded" }, Height = 120, FontSize = 12, SelectionMode = SelectionMode.Single, Padding = new Thickness(0) };
         ScrollViewer.SetHorizontalScrollBarVisibility(_available, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
         _available.SelectionChanged += (_, _) => Enable();
         _installListed = Btn("Install", "Download this plugin from its release, check it against the list, and install it.", InstallListedAsync);
