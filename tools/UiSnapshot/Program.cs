@@ -221,6 +221,7 @@ string? image = null, imageTech = null;
 bool digitise = false, makeSchematic = false, stripGeometry = false;
 string? imageScalePoints = null;
 int cmcMarkers = 0;
+bool kitMissing = false;               // with --settings-technology: the kit's folder has since gone
 string? settingsTechKit = null;
 string? palette = null, paletteCategory = null, paletteSearch = null, schematic = null, select = null;
 double inspectorWidth = 360;   // --inspector-width: the Parameter Editor column beside --schematic
@@ -269,6 +270,7 @@ bool wbondWire = false;   // --wbond-wire: the wBond wire panel on one wire bond
 bool wbondWireMulti = false;   // --wbond-wire-multi: the same panel on two selected wires, one of them locked
 string? c3dLook = null;   // --c3d-look <file.c3d>: that view's Look panel (the realistic view's Show rows, lighting, fields)
 bool hznLook = false;   // --hzn-look: the opened design's Look panel instead of the editor (what a .hzn design opens showing)
+bool treeNewest = false;             // the tree's newest-first order
 string? treeMenu = null, hznOpen = null, hznDesign = null, hznSaveDialog = null;   // HZN-5: --hzn-save-dialog changed|refused
 CircuitRF.Ui.ViewModels.Dock.ProjectTreeTool? projectTreeTool = null;
 string? gdsfactory = null, gdsfactoryPython = null, gdsfactoryKit = null, gdsfactoryCell = null, gdsfactoryWorkspace = null;
@@ -400,6 +402,7 @@ for (int i = 0; i < args.Length; i++)
         // brief-em3d-145: with CRF_STATE_DIR on a scratch folder, adds this host, sends 3D EM to it, presses Test and waits for the answers.
         case "--settings-host" when i + 1 < args.Length: settingsHost = args[++i]; break;
         case "--settings-solvers": settingsSolvers = true; break;
+        case "--kit-missing": kitMissing = true; break;
         case "--settings-technology" when i + 1 < args.Length: settingsTechKit = Path.GetFullPath(args[++i]); break;
         case "--analysis-dialog" when i + 1 < args.Length: analysisDialog = Path.GetFullPath(args[++i]); break;
         case "--em-solves-dialog" when i + 1 < args.Length: emSolvesDialog = Path.GetFullPath(args[++i]); break;
@@ -499,6 +502,7 @@ for (int i = 0; i < args.Length; i++)
         case "--reveal" when i + 1 < args.Length: revealPath = Path.GetFullPath(args[++i]); break;
         case "--filter-open": filterOpen = true; break;
         case "--tree-expand" when i + 1 < args.Length: treeExpand.Add(args[++i]); break;
+        case "--tree-newest": treeNewest = true; break;
         case "--tree-menu" when i + 1 < args.Length: treeMenu = args[++i]; break;
         case "--hzn-open" when i + 1 < args.Length: hznOpen = Path.GetFullPath(args[++i]); break;
         case "--hzn-design" when i + 1 < args.Length: hznDesign = args[++i]; break;
@@ -943,6 +947,12 @@ if (settingsTechKit is not null && output is not null)
     void SettleTech() { for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); techWindow.UpdateLayout(); } }
     SettleTech();
     techView.AddKit(settingsTechKit);
+    if (kitMissing)
+    {
+        foreach (string link in Directory.GetFiles(CircuitRF.Design.Layout.TechnologyCatalog.UserDirectory, "*.ckit"))
+            File.WriteAllText(link, "{\"ProcessKit\": \"/kits/moved/kit\"}");
+        techView.Load();
+    }
     SettleTech();
     techWindow.CaptureRenderedFrame()!.Save(output);
     Console.WriteLine($"wrote {output}");
@@ -2559,6 +2569,7 @@ Window VendorView()
         var tree = projectTreeTool = new CircuitRF.Ui.ViewModels.Dock.ProjectTreeTool();
         if (treeMenu is not null) tree.SetActions(new WorkspaceViewModel());   // HZN-3: a menu's items answer as the workspace's actions do
         tree.SetWorkspace(projectTree);
+        tree.FilterState.NewestFirst = treeNewest;
         return new Window { Width = sizeGiven ? width : 320, Height = sizeGiven ? height : 360,
                             Content = new CircuitRF.Ui.Views.ProjectTree.ProjectTreeView { DataContext = tree } };
     }

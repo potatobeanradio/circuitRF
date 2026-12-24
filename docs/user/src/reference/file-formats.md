@@ -513,6 +513,9 @@ Membership is **filesystem-is-truth** — the Project Tree discovers cells by sc
 `.clib` stays lightweight (no cell index). The standard component libraries ship in this shape.
 *File → Add Library* points the workspace at an external library folder.
 
+The clock button at the top of the tree lists the most recently modified first, inside each folder too. A cell
+goes by its newest view, and saving a file moves its cell up. Press the button again for the order by name.
+
 ### Workspace = the project that references the above
 
 A workspace is a **folder** (its name = the folder name) containing a `.cws` file. Membership is

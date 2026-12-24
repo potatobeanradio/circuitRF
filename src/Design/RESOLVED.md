@@ -33997,7 +33997,8 @@ bridges as asked; an odd N drawn one more and said; a source grounded in the cel
 - **Settings ▸ Technology ▸ Add Process Kit…** writes `<id>.ckit` (`{"ProcessKit": "<dir>"}`) in the user technology
   folder; `TechnologyCatalog.All` lists it as `TechnologyOrigin.ProcessKit` with `KitDir`, so New Workspace offers it and
   `WorkspaceCreate` (and `new workspace --tech <id>`) turn the choice into the kit reference, never a copy. Removing it
-  deletes the link only. A link whose folder is gone or no longer a kit is reported by `KitLinkProblems`, not listed.
+  deletes the link only. A link whose folder is gone or no longer a kit is reported by `KitLinkProblems`; Settings
+  lists it so it can be removed, nothing else does.
 - **A kit's palette is tiles, a vendor library's is rows.** The tile draws the part's own symbol from its folder, or the
   built-in glyph its `part.cpart` names; the row list hid both, which is why a kit looked empty of symbols.
 - **A diode had no glyph to name**, so the exported diode drew as a box. `D` is now a glyph (anode first) on Export to

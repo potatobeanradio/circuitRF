@@ -276,7 +276,8 @@ To offer a kit for every new workspace, add it under Settings ▸ Technology ▸
 by its name, as "Process kit: <name>" in New Workspace's Technology list, and `new workspace --tech <name>`
 takes it. It can be the default. Settings keeps only a link to the folder, a `<name>.ckit` file in its
 technologies folder, so removing the kit there deletes the link and nothing else. A kit whose folder has
-moved is not offered, and Settings says so.
+moved or been deleted is not offered. Settings still lists it, with a red icon: right-click it to open the
+nearest folder that is still there, or remove it.
 
 In the Library palette, the kit's devices are tiles, each drawing its symbol. That is the glyph its
 `part.cpart` names (`FET`, `R`, `C`, `L` or `D` for a diode, anode first), or else its own `symbol/`.

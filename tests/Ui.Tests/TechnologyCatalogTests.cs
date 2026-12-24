@@ -313,5 +313,13 @@ public sealed class TechnologyCatalogTests : IDisposable
         vm.OfferKitForNewWorkspaces(kit.KitDir);
         vm.OfferKitForNewWorkspaces(kit.KitDir + Path.DirectorySeparatorChar);
         Assert.Equal("KitA", Assert.Single(TechnologyCatalog.All, e => e.IsProcessKit).Id);
+
+        // Its folder deleted, it is not offered, but still says where it was and can be removed
+        Directory.Delete(kit.KitDir, true);
+        Assert.DoesNotContain(TechnologyCatalog.All, e => e.IsProcessKit);
+        var gone = Assert.Single(TechnologyCatalog.KitLinkProblems());
+        Assert.Equal(("KitA", kit.KitDir), (gone.Id, gone.KitDir));
+        Assert.Null(TechnologyCatalog.Uninstall(gone.Id));
+        Assert.Empty(TechnologyCatalog.KitLinkProblems());
     }
 }

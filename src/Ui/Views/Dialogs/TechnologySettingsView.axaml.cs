@@ -23,12 +23,17 @@ public sealed class TechnologyRowModel
     public required TechnologyCatalogEntry Entry { get; init; }
     public required bool                   IsDefault { get; init; }
 
+    /// <summary>Why a process kit cannot be used — its folder moved or deleted — or null. Such a row is only here to be removed or
+    /// looked for: nothing offers it.</summary>
+    public string? Problem { get; init; }
+    public bool IsMissing => Problem is not null;
+
     public string Id   => Entry.Id;
     public string Name => Entry.Name;
 
     /// <summary>Where it came from, then its id — the id second because the NAME is what a user picks
     /// by and the id is what they need only when something refers to it.</summary>
-    public string Subtitle => (Entry.IsProcessKit ? "Process kit" : Entry.IsUserInstalled ? "Installed" : "Shipped") + "  ·  " + Entry.Id;
+    public string Subtitle => (IsMissing ? "Process kit unavailable" : Entry.IsProcessKit ? "Process kit" : Entry.IsUserInstalled ? "Installed" : "Shipped") + "  ·  " + Entry.Id;
 
     public bool IsUserInstalled => Entry.IsUserInstalled;
 
@@ -56,7 +61,22 @@ public partial class TechnologySettingsView : UserControl
     public TechnologySettingsView()
     {
         InitializeComponent();
-        Loaded += (_, _) => Load();
+        Loaded += (_, _) =>
+        {
+            Load();
+            if (TopLevel.GetTopLevel(this) is not Window window) return;
+            window.Activated += OnWindowActivated;
+            Unloaded += Leave;
+
+            void Leave(object? s, RoutedEventArgs e) { window.Activated -= OnWindowActivated; Unloaded -= Leave; }
+        };
+    }
+
+    /// <summary>Back from the file manager, where a missing kit may have been put back or a listed one deleted.</summary>
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        var shown = (TechList.ItemsSource as IEnumerable<TechnologyRowModel>)?.Where(r => r.IsMissing).Select(r => r.Id) ?? [];
+        if (!shown.SequenceEqual(TechnologyCatalog.KitLinkProblems().Select(b => b.Id))) Load();
     }
 
     /// <summary>
@@ -77,6 +97,13 @@ public partial class TechnologySettingsView : UserControl
                 Entry     = e,
                 IsDefault = string.Equals(e.Id, defaultId, StringComparison.OrdinalIgnoreCase),
             })
+            // A kit whose folder has gone: listed so it can be found or removed, though nothing offers it.
+            .Concat(TechnologyCatalog.KitLinkProblems().Select(b => new TechnologyRowModel
+            {
+                Entry     = new TechnologyCatalogEntry(b.Id, b.Id, TechnologyOrigin.ProcessKit, ResourceName: null, b.LinkPath) { KitDir = b.KitDir },
+                IsDefault = false,
+                Problem   = b.KitDir is { } was && !Directory.Exists(was) ? "The kit's folder is not there." : b.Problem,
+            }))
             .ToList();
 
         TechList.ItemsSource = rows;
@@ -86,12 +113,6 @@ public partial class TechnologySettingsView : UserControl
             ?? rows.FirstOrDefault();
 
         ShowDetail();
-
-        // A kit link whose folder has gone is not offered; said here, where it can be removed.
-        var broken = TechnologyCatalog.KitLinkProblems();
-        if (broken.Count > 0)
-            Status(string.Join("  ", broken.Select(b => $"The process kit '{b.Id}' is not offered: {b.Problem}. "
-                                                       + $"Delete {Path.GetFileName(b.LinkPath)} from the folder, or add the kit again.")));
     }
 
     // ── The right-hand pane ──────────────────────────────────────────────────
@@ -103,7 +124,7 @@ public partial class TechnologySettingsView : UserControl
         var row = TechList.SelectedItem as TechnologyRowModel;
 
         RemoveButton.IsEnabled  = row is { IsUserInstalled: true };
-        DefaultButton.IsEnabled = row is { IsDefault: false };
+        DefaultButton.IsEnabled = row is { IsDefault: false, IsMissing: false };
 
         if (row is null)
         {
@@ -121,6 +142,15 @@ public partial class TechnologySettingsView : UserControl
             : row.Entry.IsUserInstalled
             ? row.Entry.FilePath ?? TechnologyCatalog.UserDirectory
             : "Shipped with circuitRF";
+
+        if (row.Problem is { } problem)
+        {
+            DetailSource.Text = row.Entry.KitDir is { } was ? $"Process kit at {was}" : row.Entry.FilePath;
+            DetailLayers.Text = DetailStackup.Text = DetailThickness.Text =
+                DetailRules.Text = DetailUnits.Text = "—";
+            Notice($"{problem} Put it right, add the kit from another folder, or remove it.");
+            return;
+        }
 
         // A user file can be deleted or corrupted between the listing and this read, so the summary
         // is the one place the tab has to survive not being able to read what it just listed.
@@ -197,8 +227,8 @@ public partial class TechnologySettingsView : UserControl
 
         var items = new List<Control>
         {
-            MenuItem("Set as Default", MaterialIconKind.StarOutline, !row.IsDefault, () => OnSetDefaultClick(null, new RoutedEventArgs())),
-            MenuItem("Create New Workspace…", MaterialIconKind.FolderPlus, true, () => CreateWorkspaceOn(row)),
+            MenuItem("Set as Default", MaterialIconKind.StarOutline, row is { IsDefault: false, IsMissing: false }, () => OnSetDefaultClick(null, new RoutedEventArgs())),
+            MenuItem("Create New Workspace…", MaterialIconKind.FolderPlus, !row.IsMissing, () => CreateWorkspaceOn(row)),
             MenuItem(FileReveal.Label, MaterialIconKind.FolderSearchOutline, FolderOf(row) is not null, () => RevealRow(row)),
             new Separator(),
             // "_" marks a menu's access key and is swallowed; "__" is a literal one.
@@ -224,16 +254,22 @@ public partial class TechnologySettingsView : UserControl
     }
 
     /// <summary>Where a technology is on disk: a process kit's folder, or the .ctech file of one you added (shown
-    /// selected in its folder). Null for one circuitRF ships, which is built in and has no folder.</summary>
+    /// selected in its folder). A missing kit's is where it was. Null for one circuitRF ships, which is built in and has no folder.</summary>
     private static string? FolderOf(TechnologyRowModel row)
-        => row.Entry.IsProcessKit ? row.Entry.KitDir
+        => row.Entry.IsProcessKit ? row.Entry.KitDir ?? row.Entry.FilePath
          : row.Entry.IsUserInstalled ? row.Entry.FilePath
          : null;
 
     private void RevealRow(TechnologyRowModel row)
     {
         if (FolderOf(row) is not { } path) return;
-        if (!File.Exists(path) && !Directory.Exists(path)) { Status($"{path} is not there any more."); return; }
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            // The nearest folder still there is where to start looking for it.
+            string? near = FileReveal.NearestExistingDirectory(path);
+            Status(near is null ? $"{path} is not there any more." : $"{path} is not there any more. Opened {near}.");
+            path = near;
+        }
         FileReveal.Reveal(path, ex => Status(ex.Message));
     }
 
@@ -326,7 +362,8 @@ public partial class TechnologySettingsView : UserControl
         {
             if (TechnologyCatalog.Uninstall(row.Id) is { } kitRefusal) { Status(kitRefusal); return; }
             Load();
-            Status($"New workspaces no longer offer the process kit {row.Id}. The kit and the workspaces on it are unchanged.");
+            Status(row.IsMissing ? $"Removed the process kit {row.Id} from this list."
+                : $"New workspaces no longer offer the process kit {row.Id}. The kit and the workspaces on it are unchanged.");
             return;
         }
 

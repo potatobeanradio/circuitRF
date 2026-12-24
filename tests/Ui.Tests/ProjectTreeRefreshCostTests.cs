@@ -130,6 +130,57 @@ public class ProjectTreeRefreshCostTests : IDisposable
         Assert.Same(tool.TopLevelItems!.Single(), tool.SelectedItem);
     }
 
+    /// <summary>Newest first goes by a cell's newest view, wherever the cell is, not by what a run left in it; a refresh re-orders the same rows
+    /// and keeps the selection; and the button pressed again puts the names back in order.</summary>
+    [Fact]
+    public void NewestFirst_OrdersCellsByTheirNewestView_AndBackByName()
+    {
+        void Write(string file, int hour)
+        {
+            string path = Path.Combine(_root, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{}");
+            File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, hour, 0, 0, DateTimeKind.Utc));
+        }
+        foreach (string cell in new[] { "Amp", "Bias", "Lib/Inner", "Lib/Other" }) Cell(cell);
+        Write("Amp/schematic/Amp.csch", 1); Write("Amp/layout/Amp.clay", 5); Write("Amp/run.log", 20);
+        Write("Bias/schematic/Bias.csch", 9);
+        Write("Lib/Inner/schematic/Inner.csch", 2); Write("Lib/Other/schematic/Other.csch", 7);
+        Write("notes.cdd", 3);
+
+        var tool = OpenTool();
+        string[] Names() => [.. tool.TopLevelItems!.Select(n => n.Name)];
+        string[] byName = Names();
+        tool.ToggleNewestFirstCommand.Execute(null);
+        Assert.Equal(["Bias", "Lib", "Amp", "notes.cdd"], Names());
+        Assert.Equal(["Other", "Inner"], tool.TopLevelItems![1].FilteredChildren.Select(n => n.Name));
+
+        var amp = tool.TopLevelItems!.Single(n => n.Name == "Amp");
+        tool.SelectedNodes.Add(amp);
+        Write("Amp/schematic/Amp.csch", 12);
+        tool.Refresh();
+        Assert.Equal(["Amp", "Bias", "Lib", "notes.cdd"], Names());
+        Assert.Same(amp, tool.TopLevelItems![0]);
+        Assert.Equal([amp], tool.SelectedNodes);
+
+        tool.ToggleNewestFirstCommand.Execute(null);
+        Assert.Equal(byName, Names());
+    }
+
+    /// <summary>What a zip made on macOS leaves beside its folders is not shown, at the top or in a folder.</summary>
+    [Fact]
+    public void MacArchiveLeftovers_AreNotInTheTree()
+    {
+        Cell("kits/Amp");
+        foreach (string dir in new[] { "__MACOSX/Amp", "kits/__MACOSX/Amp" })
+        {
+            Directory.CreateDirectory(Path.Combine(_root, dir));
+            File.WriteAllText(Path.Combine(_root, dir, "._Amp.csch"), "");
+        }
+        var kits = Assert.Single(OpenTool().TopLevelItems!);
+        Assert.Equal(["Amp"], kits.FilteredChildren.Select(n => n.Name));
+    }
+
     // A rename is the case a shape-only signature would miss.
     [Fact]
     public void ARenameOnDisk_CountsAsAChange()

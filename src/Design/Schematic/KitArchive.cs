@@ -32,7 +32,7 @@ public static class KitArchive
     public const string KitsFolderName = Workspace.WorkspaceFolders.Kits;
 
     /// <summary>The folder of resource forks macOS adds to an archive it makes, beside what was archived.</summary>
-    public const string MacResourceFolder = "__MACOSX";
+    public const string MacResourceFolder = Workspace.ReservedFolders.MacResources;
 
     /// <summary>True when <paramref name="path"/> is an archive rather than a kit folder.</summary>
     public static bool IsArchive(string? path)

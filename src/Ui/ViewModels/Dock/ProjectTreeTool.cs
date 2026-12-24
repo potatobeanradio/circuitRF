@@ -284,6 +284,80 @@ public partial class ProjectTreeTool : Tool, IActivatableTool
         // "ProjectTree" — it is the dock persistence key, not a label.
         Title = "Workspace";   // static — never updated per workspace
         _activationFocus.Follow(this);
+        FilterState.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProjectTreeFilterState.NewestFirst)) Reorder(); };
+    }
+
+    // ── Order: by name, or newest first ───────────────────────────────────────
+
+    [RelayCommand]
+    private void ToggleNewestFirst() => FilterState.NewestFirst = !FilterState.NewestFirst;
+
+    /// <summary>Puts the rows in the chosen order, keeping the selection, which a moved row would lose.</summary>
+    private void Reorder()
+    {
+        if (_workspaceModel is not { } model || RootItems.Count == 0) return;
+        FilterState.ModifiedTimes = TimesOf(model.RootNode);
+        RowsInOrder();
+        Watch();
+    }
+
+    private void RowsInOrder()
+    {
+        var selected = SelectedNodes.ToList();
+        RootItems[0].ApplyFilter();
+        foreach (var node in selected)
+            if (!SelectedNodes.Contains(node)) SelectedNodes.Add(node);
+    }
+
+    private IReadOnlyDictionary<string, DateTime> TimesOf(ProjectTreeNode root)
+        => FilterState.NewestFirst ? ProjectTreeTimes.Read(root) : new Dictionary<string, DateTime>();
+
+    // While the order is newest first, a file written in the workspace re-orders it. Watched on disk because a document is saved by a dozen
+    // different writers and windows; only while that order is on, because by name nothing depends on it.
+    private FileSystemWatcher? _watcher;
+    private bool _reorderQueued;
+    private DateTime _reordered;
+
+    private void Watch()
+    {
+        _watcher?.Dispose();
+        _watcher = null;
+        if (!FilterState.NewestFirst || _workspaceModel is not { } model) return;
+        try
+        {
+            var watcher = new FileSystemWatcher(model.WorkspaceRootDir)
+                { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
+            watcher.Changed += OnWritten;
+            watcher.Created += OnWritten;
+            watcher.Renamed += OnWritten;   // how an atomic save ends
+            watcher.EnableRaisingEvents = true;
+            _watcher = watcher;
+        }
+        // Not every folder can be watched, a share's for one. A save the tree hears of itself, and a return to the window, still re-order it.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or PlatformNotSupportedException) { }
+
+        void OnWritten(object sender, FileSystemEventArgs e)
+        {
+            // The workspace's own bookkeeping (.cws, .ccell, .git) is no edit
+            if (Path.GetRelativePath(model.WorkspaceRootDir, e.FullPath).Split(Path.DirectorySeparatorChar).Any(part => part.StartsWith('.') && part != "..")) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(QueueReorder);
+        }
+    }
+
+    /// <summary>Re-reads the times shortly, once for however many files are written together, and at most every two seconds through a run.</summary>
+    private async void QueueReorder()
+    {
+        if (_reorderQueued || !FilterState.NewestFirst) return;
+        _reorderQueued = true;
+        try
+        {
+            do await Task.Delay(DateTime.UtcNow - _reordered < TimeSpan.FromSeconds(2) ? 2000 : 250);
+            while (_scanInFlight);
+        }
+        finally { _reorderQueued = false; }
+        if (!FilterState.NewestFirst) return;
+        _reordered = DateTime.UtcNow;
+        await RefreshAsync();
     }
 
     // ── Actions wiring ────────────────────────────────────────────────────────
@@ -469,9 +543,11 @@ public partial class ProjectTreeTool : Tool, IActivatableTool
     /// </summary>
     public void SetWorkspace(string rootDir)
     {
+        if (_workspaceModel?.WorkspaceRootDir != rootDir) FilterState.NewestFirst = false;   // each workspace opens by name
         _workspaceModel = new WorkspaceModel(rootDir);
         var name = Path.GetFileName(rootDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         WorkspaceName = name;   // header shows the workspace name; Title stays "Project"
+        FilterState.ModifiedTimes = TimesOf(_workspaceModel.RootNode);
         RebuildVmTree(expandedPaths: []);
         _renderedSignature = SignatureOf(_workspaceModel.RootNode);
         OnPropertyChanged(nameof(HasWorkspace));
@@ -481,6 +557,8 @@ public partial class ProjectTreeTool : Tool, IActivatableTool
     public void ClearWorkspace()
     {
         _workspaceModel = null;
+        FilterState.NewestFirst = false;
+        Watch();
         _renderedSignature = 0;
         WorkspaceName = "No workspace open";
         TopLevelItems = null;
@@ -508,7 +586,8 @@ public partial class ProjectTreeTool : Tool, IActivatableTool
     public void Refresh()
     {
         if (_workspaceModel is null) return;
-        ApplyScan(_workspaceModel.ScanDetached());
+        var scanned = _workspaceModel.ScanDetached();
+        ApplyScan(scanned, TimesOf(scanned));
     }
 
     /// <summary>
@@ -531,13 +610,17 @@ public partial class ProjectTreeTool : Tool, IActivatableTool
         _scanInFlight = true;
         try
         {
-            var scanned = await Task.Run(model.ScanDetachedReusingReferenced).ConfigureAwait(true);
+            var (scanned, times) = await Task.Run(() =>
+            {
+                var root = model.ScanDetachedReusingReferenced();
+                return (root, TimesOf(root));
+            }).ConfigureAwait(true);
 
             // The workspace can be closed or swapped while a scan is in flight; a result for a folder
             // nobody is looking at any more must not be installed over the one that is.
             if (!ReferenceEquals(_workspaceModel, model)) return;
 
-            ApplyScan(scanned);
+            ApplyScan(scanned, times);
         }
         catch (Exception)
         {
@@ -588,9 +671,10 @@ public partial class ProjectTreeTool : Tool, IActivatableTool
     /// a rebuild replaces every node VM, so the selected one is no longer in the tree and the choice
     /// is dropped. Skipping keeps it.</para>
     /// </summary>
-    private void ApplyScan(ProjectTreeNode scanned)
+    private void ApplyScan(ProjectTreeNode scanned, IReadOnlyDictionary<string, DateTime> times)
     {
         if (_workspaceModel is null) return;
+        FilterState.ModifiedTimes = times;
 
         ulong signature = SignatureOf(scanned);
         if (signature == _renderedSignature && RootItems.Count > 0)
@@ -598,6 +682,7 @@ public partial class ProjectTreeTool : Tool, IActivatableTool
             // Adopt the fresh nodes anyway so later reads see current objects; nothing rendered
             // differs, so nothing is rebuilt and nothing flashes.
             _workspaceModel.Adopt(scanned);
+            if (FilterState.NewestFirst) RowsInOrder();   // the same rows, but one may be newer now
             return;
         }
 
@@ -662,8 +747,9 @@ public partial class ProjectTreeTool : Tool, IActivatableTool
     {
         if (RootItems.Count == 0) return;
         var node = FindNodeByPath(RootItems[0], cellAbsDir);
-        if (node is { Kind: NodeKind.Cell })
-            node.IsDirty = isDirty;
+        if (node is not { Kind: NodeKind.Cell }) return;
+        if (node.IsDirty && !isDirty) QueueReorder();
+        node.IsDirty = isDirty;
     }
 
     /// <summary>
@@ -699,8 +785,9 @@ public partial class ProjectTreeTool : Tool, IActivatableTool
     {
         if (RootItems.Count == 0 || string.IsNullOrEmpty(fileAbsPath)) return;
         var node = FindNodeByPath(RootItems[0], Path.GetFullPath(fileAbsPath));
-        if (node is not null && IsDirtyableFile(node.Kind))
-            node.IsDirty = isDirty;
+        if (node is null || !IsDirtyableFile(node.Kind)) return;
+        if (node.IsDirty && !isDirty) QueueReorder();
+        node.IsDirty = isDirty;
     }
 
     // ── brief-em3d-98 R-em3d98-5 item 3 — the "solved" glyphs on .c3d rows ─────────────────────

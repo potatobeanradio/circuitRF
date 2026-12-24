@@ -2388,11 +2388,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
         if (_subscribedFilterState is not null && _filterStateHandler is not null)
             _subscribedFilterState.PropertyChanged -= _filterStateHandler;
+        // The tree that was replaced watches the workspace while its order is newest first
+        if (_subscribedFilterState is not null) _subscribedFilterState.NewestFirst = false;
 
         _subscribedFilterState = newFs;
         if (newFs is not null)
         {
-            _filterStateHandler ??= (_, _) => ScheduleCwsSave();
+            // The tree's order is this session's only, and no reason to write the workspace
+            _filterStateHandler ??= (_, e) => { if (e.PropertyName != nameof(ProjectTreeFilterState.NewestFirst)) ScheduleCwsSave(); };
             newFs.PropertyChanged += _filterStateHandler;
         }
     }

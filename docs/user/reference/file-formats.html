@@ -862,6 +862,8 @@ unset.</p>
 <p>Membership is <strong>filesystem-is-truth</strong> — the Project Tree discovers cells by scanning, so the
 <code>.clib</code> stays lightweight (no cell index). The standard component libraries ship in this shape.
 <em>File → Add Library</em> points the workspace at an external library folder.</p>
+<p>The clock button at the top of the tree lists the most recently modified first, inside each folder too. A cell
+goes by its newest view, and saving a file moves its cell up. Press the button again for the order by name.</p>
 <h3 id="workspace-the-project-that-references-the-above">Workspace = the project that references the above</h3>
 <p>A workspace is a <strong>folder</strong> (its name = the folder name) containing a <code>.cws</code> file. Membership is
 the filesystem; the <code>.cws</code> records configuration only: referenced libraries, &quot;Known Files&quot;

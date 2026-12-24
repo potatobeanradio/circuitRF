@@ -47,12 +47,12 @@
 
     <Grid RowDefinitions="Auto,*">
 
-        <!-- Toolbar: title + refresh + new cell + new folder + filter + search.
+        <!-- Toolbar: title + refresh + new cell + new folder + order + filter + search.
              The search FIELD lives in column 0, taking the workspace name's place while a search is
              open (owner, 2026-08-25) — so the toolbar stays one row, every button stays where it was,
              and the field gets the whole width without overlaying anything it would then have to
              hit-test around. Closing the search puts the name back. -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" Margin="4,4,4,2">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto" Margin="4,4,4,2">
 
             <!-- Workspace name — right-click to reveal (Item 3) -->
             <TextBlock Grid.Column="0"
@@ -125,10 +125,31 @@
                                  Foreground="{DynamicResource SystemBaseMediumColor}"/>
             </Button>
 
+            <!-- Order: by name, or the most recently modified first. Lit while it is on. -->
+            <Button Grid.Column="4"
+                    Command="{Binding ToggleNewestFirstCommand}"
+                    IsVisible="{Binding HasWorkspace}"
+                    Padding="3,2" Background="Transparent" BorderThickness="0" Margin="0,0,2,0">
+                <ToolTip.Tip>
+                    <Panel>
+                        <TextBlock Text="Sort by last modified" IsVisible="{Binding !FilterState.NewestFirst}"/>
+                        <TextBlock Text="Sort by name" IsVisible="{Binding FilterState.NewestFirst}"/>
+                    </Panel>
+                </ToolTip.Tip>
+                <Panel>
+                    <mi:MaterialIcon Kind="SortClockDescendingOutline" Width="14" Height="14"
+                                     IsVisible="{Binding !FilterState.NewestFirst}"
+                                     Foreground="{DynamicResource SystemBaseMediumColor}"/>
+                    <mi:MaterialIcon Kind="SortClockDescendingOutline" Width="14" Height="14"
+                                     IsVisible="{Binding FilterState.NewestFirst}"
+                                     Foreground="{DynamicResource SystemAccentColor}"/>
+                </Panel>
+            </Button>
+
             <!-- Search toggle — the magnifier is the affordance, and the field only exists while it
                  is on. A always-present field would spend the whole session eating the width the
                  workspace name needs, for a control most sessions never touch. -->
-            <Button Grid.Column="5"
+            <Button Grid.Column="6"
                     Command="{Binding ToggleSearchCommand}"
                     ToolTip.Tip="Search by name"
                     IsVisible="{Binding HasWorkspace}"
@@ -138,7 +159,7 @@
             </Button>
 
             <!-- Filter toggle (Layer 3 — category-toggle filter §3.3) -->
-            <Button Grid.Column="4"
+            <Button Grid.Column="5"
                     ToolTip.Tip="Filter categories"
                     Padding="3,2" Background="Transparent" BorderThickness="0">
                 <mi:MaterialIcon Kind="Filter" Width="14" Height="14"

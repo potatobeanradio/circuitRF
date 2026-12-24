@@ -900,7 +900,8 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
                 if (e.PropertyName is nameof(ProjectTreeFilterState.HasSearchQuery)
                                    or nameof(ProjectTreeFilterState.IsSearching)
                                    or nameof(ProjectTreeFilterState.SearchTerm)
-                                   or nameof(ProjectTreeFilterState.AllOn)) return;
+                                   or nameof(ProjectTreeFilterState.AllOn)
+                                   or nameof(ProjectTreeFilterState.NewestFirst)) return;
                 // SetAll assigns ten categories and then raises CategoriesChanged once — one pass,
                 // not ten.
                 if (_filter.IsBatching) return;
@@ -1174,8 +1175,8 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
     /// its (zero) children could not possibly have changed. Measured: ~16,882 notifications per
     /// keystroke, against a few dozen that describe a real change.</para>
     ///
-    /// <para>Both lists are subsequences of <see cref="Children"/> in the same order, which is what
-    /// makes the walk below a single pass rather than a general diff.</para>
+    /// <para>By name, both lists are subsequences of <see cref="Children"/> in the same order, and the walk below is one
+    /// pass of removals and insertions. Newest first, a row that is there but later on is moved.</para>
     /// </summary>
     private bool SyncFilteredChildren()
     {
@@ -1183,6 +1184,7 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
         foreach (var child in Children)
             if (child.IsVisibleUnderFilter())
                 _desired.Add(child);
+        SortNewestFirst();
 
         // The overwhelmingly common case on a keystroke: this node's visible set is exactly what it
         // already was. Say nothing at all.
@@ -1195,18 +1197,19 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
         }
 
         int at = 0;
+        var wanted = new HashSet<ProjectTreeNodeViewModel>(_desired);
         foreach (var want in _desired)
         {
+            // Filtered out: remove exactly those, rather than removing `want` too and adding it straight back.
+            while (at < FilteredChildren.Count && !wanted.Contains(FilteredChildren[at])) FilteredChildren.RemoveAt(at);
             if (at < FilteredChildren.Count && ReferenceEquals(FilteredChildren[at], want)) { at++; continue; }
 
-            // Still present further along? Then everything between was filtered out — remove exactly
-            // those, rather than removing `want` too and adding it straight back.
             int found = -1;
             for (int i = at + 1; i < FilteredChildren.Count; i++)
                 if (ReferenceEquals(FilteredChildren[i], want)) { found = i; break; }
 
             if (found >= 0)
-                for (int i = found - 1; i >= at; i--) FilteredChildren.RemoveAt(i);
+                FilteredChildren.Move(found, at);    // the order changed
             else
                 FilteredChildren.Insert(at, want);   // newly visible
 
@@ -1215,6 +1218,19 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
 
         while (FilteredChildren.Count > at) FilteredChildren.RemoveAt(FilteredChildren.Count - 1);
         return true;
+    }
+
+    /// <summary>
+    /// The rows of the workspace, or of a folder in it, newest first when that is the order. A cell's own rows keep theirs: its views are
+    /// always listed the same way. A row with no time (a reference) stays behind those that have one, in its usual order.
+    /// </summary>
+    private void SortNewestFirst()
+    {
+        if (!_filter.NewestFirst || Kind is not (NodeKind.Workspace or NodeKind.UserFolder) || _desired.Count < 2) return;
+        DateTime TimeOf(ProjectTreeNodeViewModel row) => _filter.ModifiedTimes.TryGetValue(row.AbsolutePath, out var at) ? at : DateTime.MinValue;
+        var sorted = _desired.OrderByDescending(TimeOf).ToList();   // stable, so equal times stay by name
+        _desired.Clear();
+        _desired.AddRange(sorted);
     }
 
     /// <summary>Which referenced branch a node belongs to, if any — the filter toggle that owns it.</summary>

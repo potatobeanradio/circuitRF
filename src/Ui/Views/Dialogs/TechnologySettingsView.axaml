@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mi="using:Material.Icons.Avalonia"
              xmlns:dialogs="clr-namespace:CircuitRF.Ui.Views.Dialogs"
              x:Class="CircuitRF.Ui.Views.Dialogs.TechnologySettingsView">
 
@@ -42,7 +43,7 @@
                          Padding="2">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="dialogs:TechnologyRowModel">
-                            <Grid ColumnDefinitions="*,Auto" Margin="2,3">
+                            <Grid ColumnDefinitions="*,Auto" Margin="2,3" ToolTip.Tip="{Binding Problem}">
                                 <StackPanel Grid.Column="0" Spacing="1">
                                     <TextBlock Text="{Binding Name}" FontSize="12"
                                                TextTrimming="CharacterEllipsis"/>
@@ -54,6 +55,10 @@
                                      state this list opens in — so the one marker the list carries was
                                      invisible exactly when it was being looked at. A border and the
                                      inherited foreground read on both. -->
+                                <mi:MaterialIcon Grid.Column="1" Kind="AlertCircle" Width="16" Height="16"
+                                                 Margin="6,0,2,0" VerticalAlignment="Center"
+                                                 Foreground="{DynamicResource CrfWarningBrush}"
+                                                 IsVisible="{Binding IsMissing}"/>
                                 <Border Grid.Column="1"
                                         IsVisible="{Binding IsDefault}"
                                         VerticalAlignment="Center"

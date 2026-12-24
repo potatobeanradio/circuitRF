@@ -1,5 +1,15 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## The workspace tree by last modified (2026-12-23)
+
+`docs/design/workspace-and-project-tree.md` §3.3b.
+
+- **`ProjectTreeNode.IsDirectory` is true only for a Known File that is a folder.** An ordinary folder or cell says false.
+- **The times are not in the tree's signature.** They would make every save rebuild every row and drop the selection. `ApplyScan` hands over the new
+  times and the same rows are moved.
+- **A document has a dozen writers**, so a save is seen by watching the folder while the order is on. Writes together count once, and through a run
+  the tree is read again at most every two seconds. Names that start with a dot are skipped: the workspace writes `.cwsuser` on its own.
+
 ## A field solver's result opened on S11 and S21 in one colour (2026-12-23)
 
 `AddSeedTransmissionTrace` has two ways to S21. For a cube it copied S11 and stepped the colour; for a result that is itself a network, as an EM or

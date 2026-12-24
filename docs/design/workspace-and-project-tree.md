@@ -329,6 +329,12 @@ Workspace File-System (arbitrary folders/files under the workspace)**.
 - "Only Cells" = Cells on, rest off. "Cells + Libraries" = those two on. "Only TestBench" = Cells filtered to
   `IsTestBench`. "All" = everything on. The owner's enumerated cases are all expressible as category subsets.
 
+#### 3.3b Order: by name, or newest first
+A button beside the category filter switches the workspace's own rows between by name and by last modified, the newest first, inside every
+folder too. A folder goes by its newest file and a cell by its newest view or document; a file a run left in a cell does not count, and a
+cell's own rows keep their order. References and Known Files keep their place after the rest. The order is the window's only: it is not
+saved, and a workspace opens by name. While it is on, and only then, a `FileSystemWatcher` re-orders the tree as files are written.
+
 #### 3.3a Name search *(added 2026-08-25)*
 A **free-text name search**, the direct answer to "I can't find my own cells among fifty imported footprints",
 and one that does not depend on how the workspace happens to be organised.

@@ -387,7 +387,8 @@ the table.</p>
 by its name, as &quot;Process kit: <name>&quot; in New Workspace's Technology list, and <code>new workspace --tech &lt;name&gt;</code>
 takes it. It can be the default. Settings keeps only a link to the folder, a <code>&lt;name&gt;.ckit</code> file in its
 technologies folder, so removing the kit there deletes the link and nothing else. A kit whose folder has
-moved is not offered, and Settings says so.</p>
+moved or been deleted is not offered. Settings still lists it, with a red icon: right-click it to open the
+nearest folder that is still there, or remove it.</p>
 <p>In the Library palette, the kit's devices are tiles, each drawing its symbol. That is the glyph its
 <code>part.cpart</code> names (<code>FET</code>, <code>R</code>, <code>C</code>, <code>L</code> or <code>D</code> for a diode, anode first), or else its own <code>symbol/</code>.</p>
 <p>A kit can also offer the foundry's compiled model of a device as a <a href="#native">native part</a>.</p>

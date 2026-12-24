@@ -28,6 +28,9 @@ public static class ReservedFolders
     /// <summary>The workspace's own history.</summary>
     public const string Git = ".git";
 
+    /// <summary>What a zip made on macOS holds beside its own folders: Finder's copies of file attributes, no file anyone made.</summary>
+    public const string MacResources = "__MACOSX";
+
     /// <summary>True for a directory nothing walking a workspace for DESIGN content should descend
     /// into. Takes a path or a bare name; only the last segment is looked at.</summary>
     public static bool IsReserved(string dir)
@@ -36,7 +39,8 @@ public static class ReservedFolders
             dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
         return string.Equals(name, GeneratedCells, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, Git,            StringComparison.OrdinalIgnoreCase);
+            || string.Equals(name, Git,            StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, MacResources,   StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>True when <paramref name="absolutePath"/> sits UNDER a generated-cells folder at any

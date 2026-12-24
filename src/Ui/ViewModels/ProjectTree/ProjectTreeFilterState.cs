@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace CircuitRF.Ui.ViewModels.ProjectTree;
@@ -40,6 +42,13 @@ public partial class ProjectTreeFilterState : ObservableObject
     /// <para>Empty/whitespace means "no text filter" — NOT "match nothing".</para>
     /// </summary>
     [ObservableProperty] private string _searchQuery = "";
+
+    /// <summary>The tree's order: the most recently modified first, or by name. <c>ProjectTreeTool</c> reads the times and applies a
+    /// change of it, so the node VMs leave its notification alone. Not saved: a workspace opens by name.</summary>
+    [ObservableProperty] private bool _newestFirst;
+
+    /// <summary>When each row was last modified, by path (<see cref="Schematic.ProjectTreeTimes"/>). Empty while the order is by name.</summary>
+    public IReadOnlyDictionary<string, DateTime> ModifiedTimes { get; set; } = new Dictionary<string, DateTime>();
 
     partial void OnSearchQueryChanged(string value)
     {

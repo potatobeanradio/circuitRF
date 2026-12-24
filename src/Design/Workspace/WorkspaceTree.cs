@@ -36,7 +36,7 @@ public static class WorkspaceTree
     private static readonly string[] SkippedDirectories =
     [
         RepositoryFolderName,
-        "__MACOSX", ".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems",
+        ReservedFolders.MacResources, ".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems",
     ];
 
     /// <summary>

@@ -457,13 +457,14 @@ public static class TechnologyCatalog
     }
 
     /// <summary>Each process-kit link in <see cref="UserDirectory"/> that is not offered, and why — a kit folder that was
-    /// moved, deleted or is on a drive not mounted. What the Settings tab reports, since <see cref="All"/> skips them.</summary>
-    public static IReadOnlyList<(string Id, string LinkPath, string Problem)> KitLinkProblems()
+    /// moved, deleted or is on a drive not mounted. The Settings tab lists them so they can be removed, since
+    /// <see cref="All"/> skips them. <c>KitDir</c> is where the kit was, or null when the link itself cannot be read.</summary>
+    public static IReadOnlyList<(string Id, string LinkPath, string? KitDir, string Problem)> KitLinkProblems()
     {
-        var list = new List<(string, string, string)>();
+        var list = new List<(string, string, string?, string)>();
         foreach (var path in UserFiles(KitLinkExtension))
-            if (ReadKitLink(path, out string? why) is null)
-                list.Add((Path.GetFileNameWithoutExtension(path), path, why ?? "it could not be read"));
+            if (ReadKitLink(path, out string? why, out string? dir) is null)
+                list.Add((Path.GetFileNameWithoutExtension(path), path, dir, why ?? "It could not be read."));
         return list;
     }
 
@@ -536,9 +537,11 @@ public static class TechnologyCatalog
         }
     }
 
-    private static TechnologyCatalogEntry? ReadKitLink(string path, out string? problem)
+    private static TechnologyCatalogEntry? ReadKitLink(string path, out string? problem) => ReadKitLink(path, out problem, out _);
+
+    private static TechnologyCatalogEntry? ReadKitLink(string path, out string? problem, out string? kitDir)
     {
-        problem = null;
+        problem = kitDir = null;
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
@@ -549,6 +552,7 @@ public static class TechnologyCatalog
                 problem = $"'{Path.GetFileName(path)}' names no process kit folder";
                 return null;
             }
+            kitDir = dir;
             if (ProcessKits.ProcessKits.Problem(dir) is { } why) { problem = why; return null; }
             string ctech = ProcessKits.ProcessKits.TechnologyPath(dir)!;
             var tech = TechPersistence.Deserialize(File.ReadAllText(ctech));
