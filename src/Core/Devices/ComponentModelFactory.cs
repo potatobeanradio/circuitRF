@@ -2857,7 +2857,7 @@ public static class ComponentModelFactory
         double t = Real("T", DefaultBroadsideTMeters), ta = Real("Ta", t), tb = Real("Tb", t);
         double hs = Real("Hs", planes ? DefaultBroadsideHsMeters : DefaultMicrostripBroadsideHsMeters);
         double hb = Real("Hb", planes ? DefaultBroadsideHbMeters : DefaultMicrostripBroadsideHbMeters);
-        double ha = Real("Ha", planes ? DefaultBroadsideHaMeters : double.NaN), hd = Real("Hd", hb + tb + hs);
+        double ha = Real("Ha", planes ? DefaultBroadsideHaMeters : double.NaN), hd = Real("Hd", BroadsideGeometry.Surface(hb, tb, hs));
         if ((planes ? StriplineBroadsideCoupledModel.Refusal(w, o, l, hs, ha, hb, ta, tb, er)
                 : MicrostripBroadsideCoupledModel.Refusal(w, o, l, hb, hs, ta, tb, hd, er)) is { } why)
             throw new ParameterRefusalException(why.Render());
@@ -2865,7 +2865,7 @@ public static class ComponentModelFactory
 
         double maskH = Real("MaskH", 0), coverH = Real("CoverH", 0), coverEr = Real("CoverEr", 3.4), coverTanD = Real("CoverTanD", 0.02);
         // Hd says there is dielectric over the upper strip too; a technology says which, as the cover
-        if (!planes && maskH == 0 && coverH == 0 && hd > hb + tb + hs + ta) (coverH, coverEr, coverTanD) = (hd - (hb + tb + hs + ta), er, tanD);
+        if (!planes && maskH == 0 && coverH == 0 && hd - BroadsideGeometry.Surface(hb, tb, hs) - ta is > 0 and var over) (coverH, coverEr, coverTanD) = (over, er, tanD);
         return new(typeName, new LineFieldGeometry(w, null, null, hb, planes ? ha : null, true, ta, er, tanD, Real("Sigma", DefaultSubstrateSigmaSPerM), Real("Roughness", 0),
             maskH, Real("MaskEr", 3.4), Real("MaskTanD", 0.02), coverH, coverEr, coverTanD, Real(LineFields.EtchParameter, 0),
             Stack: new(o, hs, tb)), l, MicrostripInstanceName(parameters, typeName));

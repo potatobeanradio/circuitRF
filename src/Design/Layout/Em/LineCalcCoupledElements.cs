@@ -153,6 +153,7 @@ internal sealed class BroadsideElement(bool stripline) : CoupledPairElement(
     protected override LineCalcAnswer AnalyzeCore(LineCalcValues v)
     {
         double l = v.NotNegative("L"), f = v.Positive("F"), w = v["W"], o = v["O"];
+        SectionCore(v, LineBoardDetails.Bare);   // refuses strips in each other or in a plane, by the names of the boxes
         var stack = Stack(v);
         var m = BroadsideSynthesis.ModesOf(w, o, stack);
         var reporter = new MicrostripValidityReporter(ToolName);
@@ -171,13 +172,19 @@ internal sealed class BroadsideElement(bool stripline) : CoupledPairElement(
     }
 
     protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d) =>
-        LineCrossSection.Stacked(Board(v, v.Positive("Hb")), d, v.Positive("W"), v["O"], v.Positive("Hb"), v.Positive("Hs"),
+        LineCrossSection.Stacked(Board(v, v.Positive("Hb")), d, v.Positive("W"), v.NotNegative("O"), v.Positive("Hb"), v.Finite("Hs"),
             stripline ? v.Positive("Ha") : null);
+
+    /// <summary>Strips at heights that meet are side by side, which O must keep them.</summary>
+    private static bool Beside(LineCalcValues v) => BroadsideGeometry.Overlap(1, 0, v.Finite("Hs"), v.NotNegative("T"), v.NotNegative("T"));
+
+    protected override double Clearance(LineCalcValues v) => Beside(v) ? 1 : 0;
+    protected override double Most(LineCalcValues v, string key) => key == "W" && Beside(v) ? v.Positive("O") : double.PositiveInfinity;
 
     /// <summary>MBCLIN as placed by default: the upper strip on the dielectric's surface, open above.</summary>
     private BroadsideStack Stack(LineCalcValues v)
     {
-        double hs = v.Positive("Hs"), hb = v.Positive("Hb"), t = v.NotNegative("T");
+        double hs = v.Finite("Hs"), hb = v.Positive("Hb"), t = v.NotNegative("T");
         double ha = stripline ? v.Positive("Ha") : double.NaN;
         return new BroadsideStack(hs, hb, ha, stripline ? hb + t + hs + t + ha : double.NaN, t, t, v.Er(), v.Positive("Sigma"), v.NotNegative("TanD"), stripline);
     }

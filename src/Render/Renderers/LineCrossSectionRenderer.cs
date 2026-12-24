@@ -1,5 +1,6 @@
 using System.Globalization;
 using Clipper2Lib;
+using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em.LineSolver;
 using CircuitRF.Engine.Mom;
 using CircuitRF.Engine.Mom.LineSolver;
@@ -241,7 +242,7 @@ public static partial class LineCrossSectionRenderer
         double board = Board(prob), margin = Math.Max(0.6 * (xMax - xMin), 0.7 * board), x0 = xMin;
         // Enough of a ground beside the line to show that it goes on
         if (prob.GroundConductors.Count > 0) margin = Math.Max(margin,
-            3 * prob.GroundConductors.Where(g => g.Outline.Max(pt => pt.X) <= 0).Max(g => x0 - g.Outline.Max(pt => pt.X)));
+            3 * prob.GroundConductors.Max(g => x0 - g.Outline.Max(pt => pt.X)));
         (xMin, xMax) = (xMin - margin, xMax + margin);
         yMax = Math.Max(yMax, metal.Max(pt => pt.Y));
         foreach (var pt in prob.DielectricPolygons.SelectMany(p => p.Outline)) yMax = Math.Max(yMax, pt.Y);
@@ -440,7 +441,8 @@ public static partial class LineCrossSectionRenderer
         if (over is not null && section.Bore is null) (x0, x1, y0, y1) = (over.XMin, over.XMax, over.YMin, section.Problem.TopGround is null ? Math.Max(over.YMax, y1) : y1);
         var (nx, ny) = grid ?? FieldGrid(section, 0, 0);
         if (draft is { } d) (nx, ny) = section.Bore is null ? (2 * d.Rows, d.Rows) : ((int)(1.4 * d.Rows), (int)(1.4 * d.Rows));
-        return CrossSectionBemSolver.ComputeFieldMap(section.Problem, freqHz, x0, x1, y0, y1, nx, ny, draft is { FullMesh: false } ? CrossSectionBemSolver.DraftMeshSettings : null, ct: ct, magnetic: magnetic, drive: drive, potential: false);
+        var (left, right, bottom, top) = (x0, x1, y0, y1);
+        return LineCalcElement.Guard(() => CrossSectionBemSolver.ComputeFieldMap(section.Problem, freqHz, left, right, bottom, top, nx, ny, draft is { FullMesh: false } ? CrossSectionBemSolver.DraftMeshSettings : null, ct: ct, magnetic: magnetic, drive: drive, potential: false));
     }
 
     public static SKColor Paper(bool dark) => dark ? new SKColor(0x2B, 0x2B, 0x2B) : new SKColor(0xFC, 0xFC, 0xFC);

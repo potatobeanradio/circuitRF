@@ -62,9 +62,9 @@ public abstract partial class LineCalcElement
     });
 
     /// <summary>The line over frequency, S-parameters included. εr and tan δ hold at the frequency in the box.</summary>
-    public LineFieldSweepResult Sweep(LineCalcValues v, LineBoardDetails d, double[] frequencies, double referenceOhms, CancellationToken ct = default) => Guard(() =>
+    public LineFieldSweepResult Sweep(LineCalcValues v, LineBoardDetails d, double[] frequencies, double referenceOhms, CancellationToken ct = default, bool draft = false) => Guard(() =>
         CrossSectionBemSolver.Solve(SectionCore(v, d).Problem with { LengthMeters = Math.Max(v.NotNegative("L"), 1e-6), ReferenceZ0 = referenceOhms },
-            frequencies, ct: ct));
+            frequencies, draft ? CrossSectionBemSolver.DraftMeshSettings : null, ct: ct));
 
     /// <summary>The change of Z0 (a pair's differential impedance) that the rows of <see cref="ShieldRows"/> allow.</summary>
     public const double ShieldLimit = 0.01;
@@ -97,9 +97,9 @@ public abstract partial class LineCalcElement
     /// <summary>The line and a second one like it, <paramref name="centres"/> apart, over frequency: near- and far-end crosstalk as S-parameter
     /// magnitudes, a pair's differential to differential.</summary>
     public (double[] Near, double[] Far) NeighbourCrosstalk(LineCalcValues v, LineBoardDetails d, double centres, double[] frequencies, double referenceOhms,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool draft = false)
     {
-        var s = Sweep(v, d with { Neighbour = centres }, frequencies, referenceOhms, ct).SingleEndedSnp;
+        var s = Sweep(v, d with { Neighbour = centres }, frequencies, referenceOhms, ct, draft).SingleEndedSnp;
         bool pair = IsPair;
         // Ports 2i and 2i + 1 are strip i's ends; the second line's strips are the images of the first's
         double From(NumFlat.Mat<System.Numerics.Complex> m, int end) => (pair ? 0.5 * (m[4 + end, 0] - m[4 + end, 2] - m[6 + end, 0] + m[6 + end, 2]) : m[2 + end, 0]).Magnitude;
@@ -132,7 +132,7 @@ public abstract partial class LineCalcElement
             double a = Z(-1), b = Z(1);
             rows.Add(new(label, Math.Min(a, b), Math.Max(a, b)));
         }
-        if (height > 0) Row("Heights", (k, x, sign) => k is "H" or "Ha" or "Hb" or "Hs" ? x * (1 + sign * height) : x);
+        if (height > 0) Row("Heights", (k, x, sign) => k is "H" or "Ha" or "Hb" or "Hs" ? x > 0 ? x * (1 + sign * height) : x : k == "Offset" && v.Keys.Contains("H") ? x * (1 + sign * height) : x);   // under zero it is how far down one strip is beside the other
         if (er > 0) Row("εr", (k, x, sign) => k == "Er" ? Math.Max(1, x * (1 + sign * er)) : x);
         if (width > 0) Row("Width", (k, x, sign) => k switch
         {
@@ -176,12 +176,21 @@ public abstract partial class LineCalcElement
             BroadsideCoupledPair.ReportQuasiStatic("Field solver", problem.Slabs[^1].YBottom - problem.Slabs[0].YBottom, v.Er(), f, reporter);
             warnings.AddRange(reporter.Drain().Select(m => m.Message));
         }
-        return FieldAnswer(point, v, warnings);
+        var answer = FieldAnswer(point, v, warnings);
+        // The same failure, short of one the solver notices
+        return Electrical.Where(b => b.Quantity == LineCalcQuantity.Impedance).All(b => !answer.Electrical.TryGetValue(b.Key, out double z) || z > 0 && double.IsFinite(z))
+            ? answer : throw Unsolved();
     }
 
     // ── synthesis on an analysis ────────────────────────────────────────────────────────────────
 
     private const double AcceptedMiss = 1e-3;   // in ln Z: the mesh follows the dimensions, so an answer moves in small steps
+
+    /// <summary>The largest a search may make the box <paramref name="key"/>.</summary>
+    protected virtual double Most(LineCalcValues v, string key) => double.PositiveInfinity;
+
+    /// <summary>How much of W an offset must keep the strips' centres apart by: 1 when they are side by side, 0 when one is over the other.</summary>
+    protected virtual double Clearance(LineCalcValues v) => 0;
 
     /// <summary><paramref name="v"/> with the box <paramref name="key"/> found so that <paramref name="target"/> comes out as asked, and
     /// the length that gives the phase.</summary>
@@ -189,7 +198,9 @@ public abstract partial class LineCalcElement
         Func<LineCalcValues, LineCalcAnswer> analyze, IReadOnlyDictionary<string, double>? start)
     {
         double z = v.Positive(target), least = double.MaxValue, most = 0;
-        double x0 = Math.Log(start?[key] ?? Begin(v, key)), floor = x0 - Math.Log(300), ceiling = x0 + Math.Log(300);
+        double x0 = Math.Log(start?[key] ?? Begin(v, key)), limit = Math.Log(0.98 * Most(v, key));
+        x0 = Math.Min(x0, limit - 0.03);
+        double floor = x0 - Math.Log(300), ceiling = Math.Min(x0 + Math.Log(300), limit);
         double Error(double x)
         {
             double got = analyze(With(v, (key, Math.Exp(x)))).Electrical[target];
@@ -233,17 +244,20 @@ public abstract partial class LineCalcElement
         double w0 = start?[keys[0]] ?? Begin(v, keys[0]), g0 = start?[keys[1]] ?? Begin(v, keys[1]);
         // An offset passes through zero, so it is not searched by its logarithm
         bool offset = keys[1] == "O";
-        double Second(double y) => offset ? Math.Max(g0 + y * w0, 0) : g0 * Math.Exp(y);
+        // Of strips side by side it is what the offset leaves between them that is searched
+        double clear = offset ? Clearance(v) : 0;
+        if (clear > 0) g0 = Math.Max(g0 - w0, 0.05 * w0);
+        double Second(double x, double y) => offset ? clear * w0 * Math.Exp(x) + Math.Max(g0 + y * w0, 0.01 * clear * w0) : g0 * Math.Exp(y);
         (double, double) Error(double x, double y)
         {
-            var got = analyze(With(v, (keys[0], w0 * Math.Exp(x)), (keys[1], Second(y)))).Electrical;
+            var got = analyze(With(v, (keys[0], w0 * Math.Exp(x)), (keys[1], Second(x, y)))).Electrical;
             return (0.5 * Math.Log(got["Ze"] * got["Zo"] / (asked.Ze * asked.Zo)), Math.Log(got["Ze"] / got["Zo"] / (asked.Ze / asked.Zo)));
         }
         var (lnW, second, miss) = Broyden(Error, 0, 0, -4, 4);
         if (!(miss < AcceptedMiss))
             throw Refuse("pair-unreached", "No {a} and {b} give Ze = {ze} Ω and Zo = {zo} Ω here. Bring Ze and Zo closer together, or change the heights.",
                 ("a", keys[0]), ("b", keys[1]), ("ze", Digits(asked.Ze)), ("zo", Digits(asked.Zo)));
-        return Lengthen(v, analyze, (keys[0], w0 * Math.Exp(lnW)), (keys[1], Second(second)));
+        return Lengthen(v, analyze, (keys[0], w0 * Math.Exp(lnW)), (keys[1], Second(lnW, second)));
     }
 
     /// <summary>Broyden's method in two unknowns on ln √(Ze·Zo) and ln(Ze/Zo), steps halved until the error falls: an evaluation is

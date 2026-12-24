@@ -1133,12 +1133,15 @@ pins are CLIN's: 1 and 2 are strip A (the upper one), 3 and 4 strip B, with 3 be
 
 - **Geometry.** `W` is the strip width (both strips), `O` the lateral offset between their centres
   (0 puts one directly over the other) and `L` the length. The cross-section — `Hs` between the strips'
-  facing surfaces, `Ha` from strip A up to its ground, `Hb` from strip B down to its ground, the
+  facing surfaces ([zero or less](#bcline-hs) for strips beside each other), `Ha` from strip A up to its ground, `Hb` from strip B down to its ground, the
   thickness `T` and `Er` — starts **empty**, which means *from the stackup*: `LayerA` (default: the first
   signal conductor with another signal conductor directly beneath it and a ground plane above and below)
   and `LayerB` (the next conductor down) are resolved on the technology, every layer between two surfaces
   counting toward their spacing. Typing a value into one of those rows overrides the stackup for that row
   only; with no technology the run says which rows take their standalone defaults.
+- <a id="bcline-hs"></a>**Strips beside each other.** `Hs` is measured from strip B's top up to strip A's bottom. With `O` greater than `W` it can be zero or
+  negative: `Hs` = −`T` puts both strips at one height, which is [SCLIN](#sclin) with `S` = `O` − `W`, and less than that puts A lower than B. `Ha` is still
+  from A's top and `Hb` from B's bottom. Strips that would overlap are refused. The artwork is drawn on `LayerA` and `LayerB` whatever `Hs` is.
 - **Physics.** The cross-section is solved by circuitRF's own 2D quasi-static field solver (finite
   differences on a graded grid, thick strips, the two grounds), once per geometry. Both modes travel at
   c/√εr; the even- and odd-mode impedances follow from the capacitance matrix. An asymmetric stack
@@ -1500,6 +1503,9 @@ which limits the directivity. The two strips are never symmetric here (they sit 
 so the pair is always described by the symmetric average of the two, and the run says how far apart
 they are. The cross-section rows and `LayerA`/`LayerB` follow the stackup exactly as BCLIN's do, with the
 one ground plane below strip B.
+
+`Hs` can be zero or negative here [as in BCLIN](#bcline-hs), with `O` greater than `W`: at −`T` the pair is [MCLIN](#mclin) with `S` = `O` − `W`. With `Hd`
+empty, the dielectric then ends at the bottom of the higher strip.
 
 {{table: components/MBCLine}}
 

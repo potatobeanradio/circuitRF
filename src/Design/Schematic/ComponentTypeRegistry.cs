@@ -2794,7 +2794,8 @@ public static class ComponentTypeRegistry
             (SymbolKind.BCLine or SymbolKind.MBCLine, "O") => "Lateral offset between the strips' centres. 0 puts "
                                       + "one directly over the other (tightest coupling); the coupling falls as it grows.",
             (SymbolKind.BCLine or SymbolKind.MBCLine, "L") => "Length of the coupled section.",
-            (SymbolKind.BCLine or SymbolKind.MBCLine, "Hs") => "Separation between the strips' facing surfaces." + Empty,
+            (SymbolKind.BCLine or SymbolKind.MBCLine, "Hs") => "Strip B's top to strip A's bottom. Zero or less puts them side by "
+                                      + "side, level at -T, and needs O > W." + Empty,
             (SymbolKind.BCLine, "Ha") => "Strip A's top surface to the upper ground plane." + Empty,
             (SymbolKind.BCLine or SymbolKind.MBCLine, "Hb") => "Strip B's bottom surface to the lower ground plane." + Empty,
             (SymbolKind.MBCLine, "Hd") => "Dielectric thickness over the ground. Empty: strip A sits on the top "

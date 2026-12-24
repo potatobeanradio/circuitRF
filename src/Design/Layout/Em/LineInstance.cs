@@ -93,6 +93,7 @@ public static class LineInstance
         {
             "T" when BroadsideSubstrateInjection.IsBroadsideKind(kind) => board["Ta"],
             "H" when planes => board["H1"] + board["H2"] + board["T"],
+            "Offset" => 0,
             _ => board[LineCalcParts.Parameter(kind, b.Key)],
         }), DetailsOf(probe, technology, nominal, layer, null));
     }
@@ -139,6 +140,7 @@ public static class LineInstance
             {
                 "T" => t,
                 "H" when planes => Of("H1") + Of("H2") + t,
+                "Offset" when planes => Math.Abs(Of("H1") - Of("H2")) <= Same * Of("H1") ? 0 : (Of("H2") - Of("H1")) / 2,
                 _ => Of(LineCalcParts.Parameter(kind, box.Key)),
             };
 
@@ -229,7 +231,8 @@ public static class LineInstance
         var strange = new List<string>();
         var element = LineCalcElements.Of(edit.Part);
         if (edit.Part == LineCalcPart.Stripline && Read(result, model, LineCalcPart.OffsetStripline).Reading is { } halves
-            && Math.Abs(halves.Board["Ha"] - halves.Board["Hb"]) > Same * halves.Board["Ha"])
+            && Math.Abs(halves.Board["Ha"] - halves.Board["Hb"]) > Same * halves.Board["Ha"]
+            && !Near(edit.Board.GetValueOrDefault("Offset"), now.Board["Offset"]))
             return (null, $"This schematic's strip is not centred. Choose {LineCalcElements.Of(LineCalcPart.OffsetStripline).Label}.");
         var ownBoard = new List<(string Box, double Value)>();
         foreach (var box in element.Substrate.Where(b => b.Key != "F" && edit.Board.ContainsKey(b.Key)))

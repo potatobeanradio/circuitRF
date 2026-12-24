@@ -33,17 +33,21 @@ public static class BroadsideSynthesis
     public static (double W, double O, double L, BroadsideModes Modes) Synthesize(double ze, double zo, double fHz,
         BroadsideStack stack, string part)
     {
-        double z0 = Math.Sqrt(ze * zo), ratio = ze / zo, h = stack.Hb + stack.Tb + stack.Hs;
+        double z0 = Math.Sqrt(ze * zo), ratio = ze / zo, h = Math.Max(stack.Hb + stack.Tb + stack.Hs, stack.Hb);
+        // Strips at heights that meet must be clear sideways, so for them y is the gap between their edges and not O
+        bool beside = BroadsideGeometry.Overlap(1.0, 0.0, stack.Hs, stack.Ta, stack.Tb);
+        double least = beside ? h / 200.0 : 0.0;
+        double Offset(double lnW, double at) => beside ? Math.Exp(lnW) + at : at;
         int solves = 0;
         (double Mean, double Ratio) F(double lnW, double o)
         {
             solves++;
-            var m = ModesOf(Math.Exp(lnW), o, stack);
+            var m = ModesOf(Math.Exp(lnW), Offset(lnW, o), stack);
             return (Math.Log(Math.Sqrt(m.Ze * m.Zo) / z0), Math.Log(m.Ze / m.Zo / ratio));
         }
         static double Size((double Mean, double Ratio) e) => Math.Abs(e.Mean) + Math.Abs(e.Ratio);
 
-        double x = Math.Log(2.0 * h), y = Math.Exp(x) / 2.0;
+        double x = Math.Log(2.0 * h), y = Math.Exp(x) / (beside ? 8.0 : 2.0);
         var f = F(x, y);
         double a = 0, b = 0, c = 0, d = 0;   // ∂mean/∂x, ∂mean/∂y, ∂ratio/∂x, ∂ratio/∂y
         bool have = false, fresh = false;
@@ -65,7 +69,7 @@ public static class BroadsideSynthesis
             double t = 1.0, scale = Math.Exp(-2.0 * x);   // O is measured against W
             for (int tries = close ? 1 : 6; tries > 0 && !better; tries--, t /= 2)
             {
-                double nx = Math.Clamp(x + t * stepX, Math.Log(h / 50.0), Math.Log(h * 50.0)), ny = Math.Max(0.0, y + t * stepY);
+                double nx = Math.Clamp(x + t * stepX, Math.Log(h / 50.0), Math.Log(h * 50.0)), ny = Math.Max(least, y + t * stepY);
                 double ex = nx - x, ey = ny - y, norm = ex * ex + scale * ey * ey;
                 if (norm == 0) break;
                 var tried = F(nx, ny);
@@ -77,7 +81,7 @@ public static class BroadsideSynthesis
             if (fresh || close) break;
             have = false;
         }
-        if (Size(f) > Resolution && y == 0.0 && f.Ratio < 0)
+        if (Size(f) > Resolution && !beside && y == 0.0 && f.Ratio < 0)
             throw new ParameterRefusalException(Diagnostic.Create("device.coupled-line.broadside-too-tight",
                 DiagnosticSeverity.Error, "{part}: {c} dB coupling needs strips closer than this stack's {hs} µm between the two "
               + "conductors; even one over the other they reach only {cmax} dB.", ("part", part),
@@ -88,7 +92,7 @@ public static class BroadsideSynthesis
                 DiagnosticSeverity.Error, "{part}: no broadside pair on this stack has Ze = {ze} ohm and Zo = {zo} ohm.",
                 ("part", part), ("ze", Math.Round(ze, 2)), ("zo", Math.Round(zo, 2))));
 
-        double w = PassivePlan.OnGrid(Math.Exp(x)), o = PassivePlan.OnGrid(y);
+        double w = PassivePlan.OnGrid(Math.Exp(x)), o = PassivePlan.OnGrid(Offset(x, y));
         var modes = ModesOf(w, o, stack);
         double l = PassivePlan.OnGrid(PlanarLineAngle.LengthMeters(0.5 * (modes.EeffE + modes.EeffO), Math.PI / 2.0, fHz));
         return (w, o, l, modes);

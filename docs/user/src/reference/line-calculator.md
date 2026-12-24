@@ -173,15 +173,31 @@ boxes follow as you drag:
 | Drag | Changes |
 |---|---|
 | The side of a strip, or of a ground beside it | W, S or G |
-| A strip | S for a pair, O for stacked strips, and the height of the substrate under it |
+| A strip, any way | S for a pair, O for stacked strips, and the height of the substrate under it, or for a stripline the **Offset** from the middle of its planes, up or down. The other strip stays where it is |
 | The upper face of a strip | T |
-| The substrate's surface, or a plane over a stripline | The height |
+| The substrate's surface, or a plane over a stripline | The height. Stacked strips have a height handle each, which takes its strip past the other. Clear of each other sideways, they can be at one height: see [Strips beside each other](#hs) |
 | The shield, the solder mask or other cover, the lower layer, the opening in the plane | Its box under **Cross-section details** |
 | The pin of a coaxial line, any way | Offset, which is the same line whichever way the pin is off centre; its edge changes the diameter |
 | A second line beside the first | Centre to centre |
 
-With a field shown, the field and the results follow the mouse. The picture is as fine as your computer can keep up with, and letting go solves
-the line in full. Metal stops before it touches other metal. Esc while dragging puts the line back; at any other time it leaves Edit. The magnet beside the pencil rounds what you drag to two or three digits, in whatever unit the box has.
+A shield, or a stripline's upper plane, stays where it is unless it is what you drag: its own height box changes to keep it there.
+
+<a id="hs"></a>**Strips beside each other.** **Hs** of a stacked pair (MBCLIN, BCLIN) runs from the lower strip's top up to the upper strip's bottom, and it can be zero or
+negative once the strips are clear of each other sideways, which takes **O** greater than **W**:
+
+| Hs | The strips |
+|---|---|
+| More than 0 | One is higher than the other, by Hs of dielectric |
+| 0 | One starts where the other ends |
+| −T | At the same height: the coupled line with its strips side by side, S = O − W |
+
+For example, with T = 0.035 mm, W = 0.4 mm and O = 0.6 mm, Hs = −0.035 mm is a pair on one layer with a 0.2 mm gap. The part stays the stacked one, and the formula, the
+field solver, Synthesize and the part on a schematic all take the same number. While you drag with the magnet on, a strip that is nearly at the other's height settles
+there. On an open board the dielectric ends at the bottom of the higher strip, so between 0 and −T the lower strip is partly out of it; a finish goes only on
+a strip that stands on the surface. If the strips would overlap, the calculator says so.
+
+The field, both columns of results and the open tab's plot or table follow the mouse. A few lines, such as a coupled coplanar pair, have a formula that takes a second or more; its numbers are grey while they catch up. The picture is as fine as your computer can keep up with, and letting go solves
+the line in full. Metal stops before it touches other metal, but keep going and a strip steps past the other one, to its other side, or over or under it when they are stacked. Which side a strip is on, and where a line is along the board, change only the drawing. Esc while dragging puts the line back; at any other time it leaves Edit. The magnet beside the pencil rounds what you drag to two or three digits, in whatever unit the box has.
 The scale of the drawing stays as it is while you edit, and **Fit**, beside the magnet, scales it to the line again.
 Click **Analyze** to write the result into the electrical boxes.
 

@@ -14,6 +14,15 @@ public enum CrossSectionGripShape { Edge, Level, Body, Round, Pin }
 public sealed record CrossSectionGrip(CrossSectionGripShape Shape, string? Across, double AcrossGain, string? Up, double UpGain,
     double X0, double X1, double Y0, double Y1, double Radius = 0)
 {
+    /// <summary>For a whole strip, which of the section's signal conductors it is; −1 for the rest.</summary>
+    public int Strip { get; init; } = -1;
+
+    /// <summary>For the level one strip stands on, that strip, which goes up and down with it past any other; −1 for the rest.</summary>
+    public int Carries { get; init; } = -1;
+
+    /// <summary>The strip <see cref="Across"/> is measured from, which stays where it is as this one goes past it; −1 for none.</summary>
+    public int Against { get; init; } = -1;
+
     public static CrossSectionGrip Edge(string key, double gain, double x, double y0, double y1) => new(CrossSectionGripShape.Edge, key, gain, null, 0, x, x, y0, y1);
 
     public static CrossSectionGrip Level(string key, double gain, double y, double x0 = double.NegativeInfinity, double x1 = double.PositiveInfinity) =>

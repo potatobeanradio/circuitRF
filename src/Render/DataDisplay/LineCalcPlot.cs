@@ -22,8 +22,12 @@ public static class LineCalcPlot
 
     /// <summary>Draws <paramref name="curve"/> of <paramref name="s"/> in place of what is there. False, and an empty plot, where its values are not
     /// in the sweep: the next line's crosstalk without one.</summary>
-    public static bool Fill(Plot plot, LineCalcSweep s, string curve, string unitName, double unitMetres)
+    /// <param name="sameCurve">What is there is this curve, of a line that has changed.</param>
+    public static bool Fill(Plot plot, LineCalcSweep s, string curve, string unitName, double unitMetres, bool sameCurve = false)
     {
+        // An axis whose Autoscale is off keeps its range; a curve of another quantity has to be fitted once, or it would not be in it
+        bool drawn = plot.Traces.Count > 0, fitX = plot.AutoscaleX || !drawn, fitY = plot.AutoscaleY || !drawn || !sameCurve;
+        var kept = plot.Axes.Window;
         plot.Traces.Clear();
         double[] Of(Func<LineFieldPoint, double> value) => [.. s.Field.Points.Select(value)];
         double[]? Formula(string label, double per = 1) => s.Formula?.GetValueOrDefault(label)?.Select(x => x / per).ToArray();
@@ -103,7 +107,8 @@ public static class LineCalcPlot
         plot.Autoscale(force: true);
         // The curves clear of the frame
         var w = plot.Axes.Window;
-        if (w.Width > 0 && w.Height > 0) plot.Axes.Window = new PlotRect(w.X, w.Y - 0.1 * w.Height, w.Width, 1.2 * w.Height);
+        if (w.Width > 0 && w.Height > 0) w = new PlotRect(w.X, w.Y - 0.1 * w.Height, w.Width, 1.2 * w.Height);
+        plot.Axes.Window = new PlotRect(fitX ? w.X : kept.X, fitY ? w.Y : kept.Y, fitX ? w.Width : kept.Width, fitY ? w.Height : kept.Height);
         return true;
     }
 

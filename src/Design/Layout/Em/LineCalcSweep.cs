@@ -29,10 +29,11 @@ public sealed record LineCalcSweep(bool Pair, bool FromDc, double[] F, double Le
     }
 
     /// <param name="centres">Centre to centre to a second line; null for the line alone.</param>
+    /// <param name="draft">On the mesh for numbers that follow the mouse.</param>
     public static LineCalcSweep Run(LineCalcElement element, LineCalcValues given, LineBoardDetails details, double[] f, bool fromDc, double? centres,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool draft = false)
     {
-        var field = element.Sweep(given, details, f, ReferenceOhms, ct);
+        var field = element.Sweep(given, details, f, ReferenceOhms, ct, draft);
         Dictionary<string, double[]>? formula = null;
         if (!element.FieldSolved)
         {
@@ -42,7 +43,7 @@ public sealed record LineCalcSweep(bool Pair, bool FromDc, double[] F, double Le
         LineNeighbour? next = null;
         if (centres is { } apart)
         {
-            var (near, far) = element.NeighbourCrosstalk(given, details, apart, f, ReferenceOhms, ct);
+            var (near, far) = element.NeighbourCrosstalk(given, details, apart, f, ReferenceOhms, ct, draft);
             next = new(apart, near, far);
         }
         return new(field.MixedModeSnp is not null, fromDc, f, given["L"], field, formula, next);

@@ -219,7 +219,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
 
     /// <summary>The numbers in that column are for the dimensions before the last edit.</summary>
     public bool FieldIsOld => IsSolving && Element.HasField;
-    public bool FormulaIsOld => (IsSolving || _drag is { Moved: true }) && Element.FieldSolved;
+    public bool FormulaIsOld => (IsSolving || _drag is { Moved: true, FormulaLags: true }) && Element.FieldSolved;
 
     private readonly LineCalcUnit _frequencyUnit;
     private LineCalcUnit _openLengthsIn;   // for the boxes of a part not shown yet
@@ -263,6 +263,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
     partial void OnElementChanged(LineCalcElement value)
     {
         HoldsView = false;
+        _place = default;
         var before = Physical;
         bool reread = _instance is not null && _reading?.Part != value.Part && before.Count > 0;
         if (reread) ReadInstanceAs(value);

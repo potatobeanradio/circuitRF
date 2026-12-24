@@ -66,6 +66,8 @@ public sealed class LineCalcValues(IReadOnlyDictionary<string, double> values)
 
     public double Positive(string key) =>
         this[key] is > 0 and < double.PositiveInfinity and var v ? v : throw Refuse("not-positive", "{name} must be greater than zero.", ("name", key));
+    public double Finite(string key) =>
+        this[key] is var v && double.IsFinite(v) ? v : throw Refuse("not-a-number", "{name} must be a number.", ("name", key));
     public double NotNegative(string key) =>
         this[key] is >= 0 and < double.PositiveInfinity and var v ? v : throw Refuse("negative", "{name} cannot be negative.", ("name", key));
 
@@ -120,12 +122,18 @@ public abstract partial class LineCalcElement(LineCalcPart part, string label)
     protected abstract LineCalcAnswer AnalyzeCore(LineCalcValues v);
     protected abstract IReadOnlyDictionary<string, double> SynthesizeCore(LineCalcValues v, string? adjust);
 
-    private static T Guard<T>(Func<T> work)
+    /// <summary>What a part or the solver refuses, as the one exception a caller shows. The solver's own word for a cross-section whose matrices came out
+    /// impossible is an <see cref="InvalidOperationException"/>: metal far thinner than the cells on its faces, mostly.</summary>
+    public static T Guard<T>(Func<T> work)
     {
         try { return work(); }
         catch (ParameterRefusalException e) when (e.Diagnostic is { } why) { throw new TransmissionLineException(why); }
+        catch (InvalidOperationException e) when (e.GetType() == typeof(InvalidOperationException)) { throw Unsolved(); }
         catch (Exception e) when (e is ArgumentException or ParameterRefusalException) { throw Refuse("part-refused", "{why}", ("why", e.Message)); }
     }
+
+    protected static TransmissionLineException Unsolved() =>
+        Refuse("cross-section-unsolved", "The field solver has no answer for these dimensions: the metal is too thin, or a gap too small, for the rest.");
 
     // ── shared boxes and small arithmetic ───────────────────────────────────────────────────────
 
@@ -207,7 +215,7 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
     {
         TransmissionLineKind.Coaxial => [Frequency, Er, TanD, Sigma],
         TransmissionLineKind.Stripline or TransmissionLineKind.GroundedStripline when offset => StriplineBoxes,
-        TransmissionLineKind.Stripline => [Frequency, Er, TanD, Height with { Label = "H, between planes" }, Thickness, Sigma],
+        TransmissionLineKind.Stripline => [Frequency, Er, TanD, Height with { Label = "H, between planes" }, Length("Offset", "Offset, up from the middle", 0), Thickness, Sigma],
         _ => MicrostripBoxes,
     };
 
@@ -245,9 +253,17 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
             return LineCrossSection.Planar(Board(v, v.Positive("H")), d, w, null, g, kind != TransmissionLineKind.Coplanar, null, ("H", ""));
         if (offset)
             return LineCrossSection.Planar(Board(v, v.Positive("Hb")), d, w, null, g, true, v.Positive("Ha"), ("Hb", "Ha"));
-        double half = (v.Positive("H") - v.NotNegative("T")) / 2;
+        var (below, above) = Between(v);
+        return LineCrossSection.Planar(Board(v, below), d, w, null, null, true, above, ("Hb", "Ha"), midway: true);
+    }
+
+    /// <summary>The dielectric under and over a strip that is measured from the middle of its planes.</summary>
+    private static (double Below, double Above) Between(LineCalcValues v)
+    {
+        double half = (v.Positive("H") - v.NotNegative("T")) / 2, off = v.Finite("Offset");
         if (!(half > 0)) throw Refuse("strip-too-thick", "T must be smaller than H, the distance between the planes.");
-        return LineCrossSection.Planar(Board(v, half), d, w, null, null, true, half, ("H below", "H above"));
+        if (!(Math.Abs(off) < half)) throw Refuse("strip-in-plane", "Offset puts the strip in a plane.");
+        return (half + off, half - off);
     }
 
     protected override LineCalcAnswer FieldAnswer(LineFieldPoint p, LineCalcValues v, IReadOnlyList<string> warnings) =>
@@ -270,7 +286,7 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
 
     private TransmissionLineSpec Spec(LineCalcValues v) => new(kind, v.Or("W", 0), v.Or("G", 0), v.Or("D", 0),
         offset ? v.Positive("Ha") + v.Positive("Hb") + v.NotNegative("T") : v.Or("H", 0), v.Or("T", 0), v["Er"], v["TanD"], v["Sigma"],
-        offset ? v.Positive("Hb") : null, v.Or("Offset", 0));
+        offset ? v.Positive("Hb") : kind == TransmissionLineKind.Stripline && v["Offset"] != 0 ? Between(v).Below : null, _coax ? v.Or("Offset", 0) : 0);
 }
 
 /// <summary>MCURVE: the line's Z0 from its width, and its phase over the effective arc (<see cref="MicrostripCurve"/>).</summary>

@@ -2132,12 +2132,15 @@ pins are CLIN's: 1 and 2 are strip A (the upper one), 3 and 4 strip B, with 3 be
 <ul>
 <li><strong>Geometry.</strong> <code>W</code> is the strip width (both strips), <code>O</code> the lateral offset between their centres
 (0 puts one directly over the other) and <code>L</code> the length. The cross-section — <code>Hs</code> between the strips'
-facing surfaces, <code>Ha</code> from strip A up to its ground, <code>Hb</code> from strip B down to its ground, the
+facing surfaces (<a href="#bcline-hs">zero or less</a> for strips beside each other), <code>Ha</code> from strip A up to its ground, <code>Hb</code> from strip B down to its ground, the
 thickness <code>T</code> and <code>Er</code> — starts <strong>empty</strong>, which means <em>from the stackup</em>: <code>LayerA</code> (default: the first
 signal conductor with another signal conductor directly beneath it and a ground plane above and below)
 and <code>LayerB</code> (the next conductor down) are resolved on the technology, every layer between two surfaces
 counting toward their spacing. Typing a value into one of those rows overrides the stackup for that row
 only; with no technology the run says which rows take their standalone defaults.</li>
+<li><a id="bcline-hs"></a><strong>Strips beside each other.</strong> <code>Hs</code> is measured from strip B's top up to strip A's bottom. With <code>O</code> greater than <code>W</code> it can be zero or
+negative: <code>Hs</code> = −<code>T</code> puts both strips at one height, which is <a href="#sclin">SCLIN</a> with <code>S</code> = <code>O</code> − <code>W</code>, and less than that puts A lower than B. <code>Ha</code> is still
+from A's top and <code>Hb</code> from B's bottom. Strips that would overlap are refused. The artwork is drawn on <code>LayerA</code> and <code>LayerB</code> whatever <code>Hs</code> is.</li>
 <li><strong>Physics.</strong> The cross-section is solved by circuitRF's own 2D quasi-static field solver (finite
 differences on a graded grid, thick strips, the two grounds), once per geometry. Both modes travel at
 c/√εr; the even- and odd-mode impedances follow from the capacitance matrix. An asymmetric stack
@@ -2160,7 +2163,7 @@ both grounds), dielectric loss is exact for the homogeneous medium.</li>
 <tr><td>W</td><td><code>0.4</code></td><td>mm</td><td>shown</td><td>Width of each strip (both the same).</td></tr>
 <tr><td>O</td><td><code>0</code></td><td>mm</td><td>shown</td><td>Lateral offset between the strips&#39; centres. 0 puts one directly over the other (tightest coupling); the coupling falls as it grows.</td></tr>
 <tr><td>L</td><td><code>10</code></td><td>mm</td><td>shown</td><td>Length of the coupled section.</td></tr>
-<tr><td>Hs</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Separation between the strips&#39; facing surfaces. Empty: from the stackup between LayerA and LayerB, else the standalone default.</td></tr>
+<tr><td>Hs</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Strip B&#39;s top to strip A&#39;s bottom. Zero or less puts them side by side, level at -T, and needs O &gt; W. Empty: from the stackup between LayerA and LayerB, else the standalone default.</td></tr>
 <tr><td>Ha</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Strip A&#39;s top surface to the upper ground plane. Empty: from the stackup between LayerA and LayerB, else the standalone default.</td></tr>
 <tr><td>Hb</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Strip B&#39;s bottom surface to the lower ground plane. Empty: from the stackup between LayerA and LayerB, else the standalone default.</td></tr>
 <tr><td>T</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Strip thickness (both strips). Empty: each strip takes its own conductor&#39;s thickness from the stackup, else 18 &#181;m.</td></tr>
@@ -2885,6 +2888,8 @@ which limits the directivity. The two strips are never symmetric here (they sit 
 so the pair is always described by the symmetric average of the two, and the run says how far apart
 they are. The cross-section rows and <code>LayerA</code>/<code>LayerB</code> follow the stackup exactly as BCLIN's do, with the
 one ground plane below strip B.</p>
+<p><code>Hs</code> can be zero or negative here <a href="#bcline-hs">as in BCLIN</a>, with <code>O</code> greater than <code>W</code>: at −<code>T</code> the pair is <a href="#mclin">MCLIN</a> with <code>S</code> = <code>O</code> − <code>W</code>. With <code>Hd</code>
+empty, the dielectric then ends at the bottom of the higher strip.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2899,7 +2904,7 @@ one ground plane below strip B.</p>
 <tr><td>W</td><td><code>0.4</code></td><td>mm</td><td>shown</td><td>Width of each strip (both the same).</td></tr>
 <tr><td>O</td><td><code>0</code></td><td>mm</td><td>shown</td><td>Lateral offset between the strips&#39; centres. 0 puts one directly over the other (tightest coupling); the coupling falls as it grows.</td></tr>
 <tr><td>L</td><td><code>10</code></td><td>mm</td><td>shown</td><td>Length of the coupled section.</td></tr>
-<tr><td>Hs</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Separation between the strips&#39; facing surfaces. Empty: from the stackup between LayerA and LayerB, else the standalone default.</td></tr>
+<tr><td>Hs</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Strip B&#39;s top to strip A&#39;s bottom. Zero or less puts them side by side, level at -T, and needs O &gt; W. Empty: from the stackup between LayerA and LayerB, else the standalone default.</td></tr>
 <tr><td>Hb</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Strip B&#39;s bottom surface to the lower ground plane. Empty: from the stackup between LayerA and LayerB, else the standalone default.</td></tr>
 <tr><td>Hd</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Dielectric thickness over the ground. Empty: strip A sits on the top surface (Hd = Hb + T + Hs), unless the stackup puts dielectric over it.</td></tr>
 <tr><td>T</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Strip thickness (both strips). Empty: each strip takes its own conductor&#39;s thickness from the stackup, else 18 &#181;m.</td></tr>

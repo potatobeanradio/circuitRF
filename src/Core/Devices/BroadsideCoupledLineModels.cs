@@ -20,7 +20,8 @@ namespace CircuitRF.Core.Devices;
 /// perturbational method on the solved field, dielectric loss π·√εr·tanδ/λ₀.</para>
 ///
 /// <para>Parameters (SI): <c>W</c> strip width (both strips), <c>O</c> lateral centre-to-centre offset
-/// (≥ 0), <c>L</c> length, <c>Hs</c> separation between the strips' facing surfaces, <c>Ha</c> strip A's
+/// (≥ 0), <c>L</c> length, <c>Hs</c> strip B's top to strip A's bottom (zero or less for
+/// strips beside each other, which then needs O &gt; W), <c>Ha</c> strip A's
 /// top to the upper ground, <c>Hb</c> strip B's bottom to the lower ground, <c>T</c> strip thickness (with
 /// optional <c>Ta</c>/<c>Tb</c> per strip, default T), <c>Er</c>, <c>Sigma</c>, <c>TanD</c>, optional
 /// <c>Roughness</c>.</para>
@@ -67,15 +68,19 @@ public sealed class StriplineBroadsideCoupledModel : ComponentModel, IReportsWar
                 "BCLIN: offset O={o} m must not be negative; it is the centre-to-centre distance, and the pair is symmetric in its sign.", ("o", offset));
         if (!(l >= 0.0))
             return Diagnostic.Create("bclin.length.negative", DiagnosticSeverity.Error, "BCLIN: L={l} m must not be negative.", ("l", l));
-        if (!(hs > 0.0))
-            return Diagnostic.Create("bclin.hs.not-positive", DiagnosticSeverity.Error,
-                "BCLIN: strip separation Hs={hs} m must be positive.", ("hs", hs));
         if (!(ha > 0.0) || !(hb > 0.0))
             return Diagnostic.Create("bclin.ground-spacing.not-positive", DiagnosticSeverity.Error,
                 "BCLIN: ground spacings Ha={ha} m and Hb={hb} m must both be positive.", ("ha", ha), ("hb", hb));
         if (!(ta >= 0.0) || !(tb >= 0.0))
             return Diagnostic.Create("bclin.thickness.negative", DiagnosticSeverity.Error,
                 "BCLIN: strip thicknesses Ta={ta} m and Tb={tb} m must not be negative.", ("ta", ta), ("tb", tb));
+        if (!double.IsFinite(hs) || BroadsideGeometry.Overlap(w, offset, hs, ta, tb))
+            return Diagnostic.Create("bclin.strips-overlap", DiagnosticSeverity.Error,
+                "BCLIN: the strips overlap: with Hs={hs} m, zero or less, they are side by side and O={o} m must be greater than W={w} m.",
+                ("hs", hs), ("o", offset), ("w", w));
+        if (!(hb + tb + hs > 0.0) || !(hs + ta + ha > 0.0))
+            return Diagnostic.Create("bclin.hs.outside-grounds", DiagnosticSeverity.Error,
+                "BCLIN: Hs={hs} m puts a strip in one of the ground planes.", ("hs", hs));
         if (!(epsR >= 1.0))
             return Diagnostic.Create("bclin.er.below-one", DiagnosticSeverity.Error,
                 "BCLIN: Er={er} is below 1; a dielectric's relative permittivity is at least that of vacuum.", ("er", epsR));
@@ -107,8 +112,8 @@ public sealed class StriplineBroadsideCoupledModel : ComponentModel, IReportsWar
 /// symmetric-average convention is always in use (reported when the asymmetry exceeds 5 %).</para>
 ///
 /// <para>Parameters (SI): <c>W</c>, <c>O</c>, <c>L</c>, <c>Hb</c> (ground to B's bottom), <c>Hs</c>
-/// (B's top to A's bottom), <c>T</c> (optional <c>Ta</c>/<c>Tb</c>), optional <c>Hd</c> (dielectric
-/// thickness; absent = <c>Hb + Tb + Hs</c>, i.e. strip A on the top surface), <c>Er</c>, <c>Sigma</c>,
+/// (B's top to A's bottom; zero or less as BCLIN's), <c>T</c> (optional <c>Ta</c>/<c>Tb</c>), optional <c>Hd</c> (dielectric
+/// thickness; absent = <c>Hb + Tb + Hs</c>, i.e. strip A on the top surface; never below strip B's bottom), <c>Er</c>, <c>Sigma</c>,
 /// <c>TanD</c>, optional <c>Roughness</c>. An optional <c>Ha</c> adds a top ground that far above strip
 /// A's top — a covered (shielded) line; with <c>Hd</c> reaching it the pair is BCLIN's stripline, solved
 /// the general way (C and C₀ separately), which is how the two parts are held to each other.</para>
@@ -135,12 +140,15 @@ public sealed class MicrostripBroadsideCoupledModel : ComponentModel, IReportsWa
         double hd, double epsR, double sigmaSPerM, double tanD, string instancePath, double roughnessMeters = 0.0,
         double haCover = double.NaN)
     {
-        if (double.IsNaN(hd)) hd = hb + tb + hs;
+        if (double.IsNaN(hd)) hd = BroadsideGeometry.Surface(hb, tb, hs);
         if (Refusal(w, offset, l, hb, hs, ta, tb, hd, epsR) is { } why)
             throw new ArgumentException(why.Render());
         if (!double.IsNaN(haCover) && !(haCover > 0.0))
             throw new ArgumentException(Diagnostic.Create("mbclin.cover.not-positive", DiagnosticSeverity.Error,
                 "MBCLIN: cover spacing Ha={ha} m must be positive, or absent for an open line.", ("ha", haCover)).Render());
+        if (hs + ta + haCover <= 0.0)
+            throw new ArgumentException(Diagnostic.Create("mbclin.cover.in-strip", DiagnosticSeverity.Error,
+                "MBCLIN: cover spacing Ha={ha} m puts the cover in strip B.", ("ha", haCover)).Render());
         _l = l; _sigma = sigmaSPerM; _tanD = tanD; _rough = roughnessMeters;
         _reporter = new MicrostripValidityReporter(instancePath);
         Geometry = new BroadsideGeometry(w, offset, hs, hb, ta, tb, epsR, double.IsNaN(haCover) ? null : haCover, hd);
@@ -157,19 +165,24 @@ public sealed class MicrostripBroadsideCoupledModel : ComponentModel, IReportsWa
                 "MBCLIN: offset O={o} m must not be negative; it is the centre-to-centre distance.", ("o", offset));
         if (!(l >= 0.0))
             return Diagnostic.Create("mbclin.length.negative", DiagnosticSeverity.Error, "MBCLIN: L={l} m must not be negative.", ("l", l));
-        if (!(hs > 0.0))
-            return Diagnostic.Create("mbclin.hs.not-positive", DiagnosticSeverity.Error,
-                "MBCLIN: strip separation Hs={hs} m must be positive.", ("hs", hs));
         if (!(hb > 0.0))
             return Diagnostic.Create("mbclin.hb.not-positive", DiagnosticSeverity.Error,
                 "MBCLIN: Hb={hb} m (ground to the buried strip) must be positive.", ("hb", hb));
         if (!(ta >= 0.0) || !(tb >= 0.0))
             return Diagnostic.Create("mbclin.thickness.negative", DiagnosticSeverity.Error,
                 "MBCLIN: strip thicknesses Ta={ta} m and Tb={tb} m must not be negative.", ("ta", ta), ("tb", tb));
-        if (!(hd >= hb + tb + hs - 1e-12 * (hb + tb + hs)))
+        if (!double.IsFinite(hs) || BroadsideGeometry.Overlap(w, offset, hs, ta, tb))
+            return Diagnostic.Create("mbclin.strips-overlap", DiagnosticSeverity.Error,
+                "MBCLIN: the strips overlap: with Hs={hs} m, zero or less, they are side by side and O={o} m must be greater than W={w} m.",
+                ("hs", hs), ("o", offset), ("w", w));
+        if (!(hb + tb + hs > 0.0))
+            return Diagnostic.Create("mbclin.hs.below-ground", DiagnosticSeverity.Error,
+                "MBCLIN: Hs={hs} m puts strip A in the ground plane.", ("hs", hs));
+        double surface = BroadsideGeometry.Surface(hb, tb, hs);
+        if (!(hd >= surface - 1e-12 * surface))
             return Diagnostic.Create("mbclin.hd.below-strip-a", DiagnosticSeverity.Error,
-                "MBCLIN: dielectric thickness Hd={hd} m is below strip A's bottom at Hb + Tb + Hs = {ya} m; the dielectric " +
-                "must reach the upper strip.", ("hd", hd), ("ya", hb + tb + hs));
+                "MBCLIN: dielectric thickness Hd={hd} m is below the upper strip's bottom at {ya} m; the dielectric " +
+                "must reach it.", ("hd", hd), ("ya", surface));
         if (!(epsR >= 1.0))
             return Diagnostic.Create("mbclin.er.below-one", DiagnosticSeverity.Error,
                 "MBCLIN: Er={er} is below 1; a dielectric's relative permittivity is at least that of vacuum.", ("er", epsR));

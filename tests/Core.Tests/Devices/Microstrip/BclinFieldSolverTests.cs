@@ -167,7 +167,9 @@ public class BclinFieldSolverTests(ITestOutputHelper output)
     [Theory]
     [InlineData(0.0, 0.0, 76e-6, "bclin.width.not-positive")]
     [InlineData(400e-6, -1e-6, 76e-6, "bclin.offset.negative")]
-    [InlineData(400e-6, 0.0, 0.0, "bclin.hs.not-positive")]
+    [InlineData(400e-6, 0.0, 0.0, "bclin.strips-overlap")]
+    [InlineData(400e-6, 400e-6, -18e-6, "bclin.strips-overlap")]
+    [InlineData(400e-6, 0.0, -100e-6, "bclin.hs.outside-grounds")]
     public void InvalidCrossSection_IsRefusedWithACode(double w, double o, double hs, string code)
     {
         var why = StriplineBroadsideCoupledModel.Refusal(w, o, 1e-3, hs, 73e-6, 77e-6, 18e-6, 18e-6, 3.0);

@@ -33,7 +33,7 @@ public sealed record LineFieldGeometry(
     LineFieldStack? Stack = null);
 
 /// <param name="Offset">From the lower strip's centre to the upper's.</param>
-/// <param name="Hs">Between the two strips' facing surfaces.</param>
+/// <param name="Hs">The lower strip's top to the upper's bottom; zero or less for strips beside each other (<see cref="Coupled.BroadsideGeometry"/>).</param>
 /// <param name="LowerT">The lower strip's thickness.</param>
 public sealed record LineFieldStack(double Offset, double Hs, double LowerT);
 

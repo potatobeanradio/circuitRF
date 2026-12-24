@@ -293,13 +293,13 @@ public sealed partial class LineCalcViewModel
         ShowNeighbour();
     }
 
-    private async Task SweepAgain(CancellationToken ct)
+    private async Task SweepAgain(CancellationToken ct, bool draft = false)
     {
         if (!Element.HasField) { ClearStudies(); return; }
         var (element, given, details, f) = (Element, Given(), ReadDetails(), Frequencies());
         bool fromDc = StartFrequency.Value == 0;
         double? next = ShowsNeighbour ? CentresOf(element, given, details, Centres.Value) : null;
-        var shown = await Task.Run(() => LineCalcSweep.Run(element, given, details, f, fromDc, next, ct), ct);
+        var shown = await Task.Run(() => LineCalcSweep.Run(element, given, details, f, fromDc, next, ct, draft), ct);
         ct.ThrowIfCancellationRequested();
         _sweep = shown;
         Draw();
@@ -311,9 +311,12 @@ public sealed partial class LineCalcViewModel
         return LineCalcSweep.Frequencies(StartFrequency.Value!.Value, StopFrequency.Value!.Value);
     }
 
+    private string? _drawn;
+
     private void Draw()
     {
-        if (_sweep is not { } s || Curve is null || !LineCalcPlot.Fill(Plot, s, Curve, ShownUnit.Name, ShownUnit.Scale)) return;
+        if (_sweep is not { } s || Curve is null || !LineCalcPlot.Fill(Plot, s, Curve, ShownUnit.Name, ShownUnit.Scale, sameCurve: Curve == _drawn)) return;
+        _drawn = Curve;
         PlotContainer.OnPlotChanged(this, EventArgs.Empty);
         PlotContainer.RequestPlotRedraw();
     }
@@ -326,7 +329,7 @@ public sealed partial class LineCalcViewModel
     [ObservableProperty] private IReadOnlyList<LineToleranceShown> _tolerances = [];
     [ObservableProperty] private string _toleranceOf = "";
 
-    private async Task TolerateAgain(CancellationToken ct)
+    private async Task TolerateAgain(CancellationToken ct, bool draft = false)
     {
         if (!Element.HasField) { ClearStudies(); return; }
         Need([HeightTolerance, ErTolerance, WidthTolerance]);
@@ -336,7 +339,7 @@ public sealed partial class LineCalcViewModel
         LineCalcAnswer At(LineCalcValues v)
         {
             ct.ThrowIfCancellationRequested();
-            return field ? element.AnalyzeField(v, details, ct) : element.Analyze(v);
+            return field ? element.AnalyzeField(v, details, ct, draft) : element.Analyze(v);
         }
         var (nominal, rows) = await Task.Run(() => (At(given).Electrical[key], element.Tolerance(given, key, dh, der, dw, At)), ct);
         ct.ThrowIfCancellationRequested();

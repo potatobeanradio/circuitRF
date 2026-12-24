@@ -44014,6 +44014,37 @@ Gate: `TransmissionLineCalcTests.AnImportedTechnology_FillsTheBoard_ForTheLineAn
   the default lines.
   What a shield does takes several solves and waits for the release.
 
+
+## Line Calculator: a drag that ended the program, and strips that go anywhere (2026-12-24)
+
+- **A cross-section the solver cannot solve ended the program.** The drag's solves run from an async void and caught only `TransmissionLineException`;
+  the solver says `InvalidOperationException` when its capacitance matrix is not positive definite. `LineCalcElement.Guard` now turns that into a
+  refusal, for the numbers and for the field picture, and an impedance that is not positive is refused too. It takes metal far thinner than
+  the cells on its faces: broadside strips 2.4 mm wide and 0.01 mm apart, with no thickness, on the draft mesh. **Still open:** on that mesh a broadside
+  microstrip pair with metal under about 1 µm thick is off by tens of percent before it fails; the full mesh, which solves when the mouse is let go, by a few percent.
+- **A strip goes where the mouse goes, and nothing else moves.** Moving one strip of a pair used to move the other the opposite way, and a stripline's
+  plane rose with its strip. Now each distance is worked out from the metal that stays (`LineCalcViewModel.PutStrip`): S, O or Centres, Hs and Hb.
+  A plane or shield over the line stays put too, whatever else is dragged (`HoldRoof`): Ha and the shield's height are measured from the metal and the surface, so both boxes give up what those rise. Where the mouse is over the other strip the dragged one waits on the nearer side, so going on takes it past.
+- **What is the same line is only where it is drawn** (`LinePlace`): moved along the board, its strips on each other's sides, the upper one under
+  the lower. Results never read it. The strips keep their order in the section when they change places, so the grip held, and the
+  voltage a field is drawn for, stay with the metal.
+
+- **Stacked strips have a height handle each** (`CrossSectionGrip.Carries`), which moves its strip as dragging the strip does. The one there was, for the upper strip, only wrote Hs and
+  stopped at the lower strip, which had none.
+
+- **Formulas and the open tab follow the drag.** A part whose formula is itself a solve had none until the mouse was let go, and neither tab moved. Each has its own `Newest` in
+  `Follow`, the tabs on the draft mesh. The coupled coplanar pairs' formulas take 0.4 to 1.7 s, and are marked old while they trail.
+
+- **Hs of a stacked pair can be zero or less**, in the calculator and in BCLIN and MBCLIN themselves: strips clear of each other sideways (O > W) can be at any heights, and at
+  Hs = −T they are the side-by-side pair. A drag never changes the part. `BroadsideGeometry.Overlap` is the one rule for what is refused, and `BroadsideGeometry.Surface`
+  for where an open board's dielectric ends (the foot of the higher strip). Formula and field solver agree to a VSWR of 1.01 to 1.025 on both sides of zero, and the level pair is the
+  MCLIN or SCLIN one to five digits. The searches for W and O look for the gap O − W there, since an O of their own could put the strips in each other.
+- **A centred stripline has an Offset box** (0 unless typed or dragged). It was the only part with a strip that could not go up and down, having no number for it. The part stays the same; SLIN is told H1 and H2 by its
+  technology, so a schematic refuses an offset its board does not have.
+- **The plot fitted itself on every fill**, whatever its Autoscale said. `LineCalcPlot.Fill` now keeps the range of an axis whose Autoscale is off. Another quantity is still fitted once, or it would be off the plot.
+
+Gate: `LineDragTests.StripsBesideEachOtherHaveANegativeHs`, `StackedStripsCanBeLevel`, `AStriplineGoesOffCentre`, `ThePlotKeepsTheRangeTheUserSet`, `EveryNumberFollowsTheMouse`, `AStripGoesPastTheOther`, `TheLevelOfAStripGoesPastTheOther`, `WhatIsOverTheLineStaysPut`, `ALineTakenSidewaysIsTheSameLine`, `WhatTheSolverCannotSolveIsRefused`.
+
 ## Docs search opens a tool's page at its top (2026-12-24)
 
 `docs-search.js` lifted a page to its top only when the query was its whole title or a declared keyword, so a name still being typed ("line calc") landed

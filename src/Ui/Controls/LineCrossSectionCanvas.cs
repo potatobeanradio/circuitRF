@@ -121,7 +121,7 @@ public sealed class LineCrossSectionCanvas : Control
         if (_held < 0) { Hover(At(at)); return; }
         if (Frame is not { } frame || _hot is not { } grip) return;
         // Metal that goes both ways leaves an axis only on purpose
-        double Meant(double pixels) => grip.Shape == CrossSectionGripShape.Pin || grip.Across is null || grip.Up is null ? pixels : Math.Sign(pixels) * Math.Max(Math.Abs(pixels) - 6, 0);
+        double Meant(double pixels) => grip.Shape != CrossSectionGripShape.Body ? pixels : Math.Sign(pixels) * Math.Max(Math.Abs(pixels) - 6, 0);
         double dx = Meant(at.X - _from.X) / frame.ScaleX, dy = Meant(_from.Y - at.Y) / frame.ScaleY;
         if (grip.Shape == CrossSectionGripShape.Round)
         {
@@ -187,8 +187,7 @@ public sealed class LineCrossSectionCanvas : Control
             CrossSectionGripShape.Edge => StandardCursorType.SizeWestEast,
             CrossSectionGripShape.Level => StandardCursorType.SizeNorthSouth,
             CrossSectionGripShape.Round => StandardCursorType.Hand,
-            CrossSectionGripShape.Pin => StandardCursorType.SizeAll,
-            _ => grip.Across is null ? StandardCursorType.SizeNorthSouth : grip.Up is null ? StandardCursorType.SizeWestEast : StandardCursorType.SizeAll,
+            _ => grip.Up is null ? StandardCursorType.SizeWestEast : StandardCursorType.SizeAll,
         });
         InvalidateVisual();
     }

@@ -11,7 +11,8 @@ namespace CircuitRF.Core.Devices.Coupled;
 /// </summary>
 /// <param name="W">Strip width (both strips).</param>
 /// <param name="Offset">Lateral centre-to-centre offset, ≥ 0.</param>
-/// <param name="Hs">Separation between the strips' facing surfaces (B's top to A's bottom).</param>
+/// <param name="Hs">Strip B's top to strip A's bottom. Zero or less puts A beside B rather than over it: level with it at −Tb,
+/// and clear below it past −(Ta + Tb).</param>
 /// <param name="Hb">Bottom ground to strip B's bottom surface.</param>
 /// <param name="Ta">Strip A's thickness.</param>
 /// <param name="Tb">Strip B's thickness.</param>
@@ -24,6 +25,16 @@ public sealed record BroadsideGeometry(double W, double Offset, double Hs, doubl
 {
     /// <summary>Height of strip A's bottom surface.</summary>
     public double YaBottom => Hb + Tb + Hs;
+
+    /// <summary>Height of the uppermost metal.</summary>
+    public double Highest => Math.Max(YaBottom + Ta, Hb + Tb);
+
+    /// <summary>Where the dielectric ends when nothing says: at the foot of the higher strip, which stands on it.</summary>
+    public static double Surface(double hb, double tb, double hs) => hb + Math.Max(tb + hs, 0.0);
+
+    /// <summary>The two strips would be in each other: at heights that meet, and not clear sideways.</summary>
+    public static bool Overlap(double w, double offset, double hs, double ta, double tb) =>
+        hs <= 0.0 && hs >= -(ta + tb) && Math.Abs(offset) <= w;
 
     /// <summary>The top ground's height, or null.</summary>
     public double? TopGround => Ha is { } ha ? YaBottom + Ta + ha : null;
@@ -198,7 +209,7 @@ public static class BroadsideCoupledPair
             reporter.ReportOnce($"{part}:asymmetric",
                 $"the two strips are not symmetric (C11 and C22 differ by {m.Asymmetry * 100:G3} %), so the pair has no exact " +
                 "even/odd modes; it is modelled by the symmetric-average convention (C11 and C22 replaced by their mean).");
-        ReportQuasiStatic(part, Math.Max(g.W + g.Offset, g.TopGround ?? (g.YaBottom + g.Ta)), g.EpsR, freqHz, reporter);
+        ReportQuasiStatic(part, Math.Max(g.W + g.Offset, g.TopGround ?? g.Highest), g.EpsR, freqHz, reporter);
     }
 
     /// <summary>Reports a cross-section of <paramref name="size"/> (m) no longer small against the wavelength in
