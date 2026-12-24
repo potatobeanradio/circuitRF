@@ -52,6 +52,10 @@ public static class PdkReferenceManager
         /// state the sharing consequence except per reference.
         /// </summary>
         public bool IsExternal => Path.IsPathRooted(StoredPath);
+
+        /// <summary>The circuitRF process kit this reference is really to, when it is one: the PDK reader finds nothing in it, and it is
+        /// used by adding it as a process kit instead.</summary>
+        public string? ProcessKitDir { get; init; }
     }
 
     /// <summary>
@@ -99,6 +103,13 @@ public static class PdkReferenceManager
                 continue;
             }
 
+            if (loaded == 0 && Design.ProcessKits.ProcessKits.FolderOf(resolved) is { } processKit)
+            {
+                list.Add(new RefStatus(r.Provider, r.Path, resolved, RefState.Drifted, loaded,
+                    "This is a process kit, but it was added as a PDK, so none of its devices load.") { ProcessKitDir = processKit });
+                continue;
+            }
+
             // A reader change moves pins, and wires attached to them silently disconnect — so it is
             // refused at load and reported here rather than applied.
             if (r.TranslationVersion != 0 && r.TranslationVersion != DsnSymbolReader.TranslationVersion)
@@ -139,12 +150,17 @@ public static class PdkReferenceManager
     {
         public bool IsClean => Problems.Count == 0;
 
+        /// <summary>True when the folder is a process kit, which the check of a PDK's parts says nothing about.</summary>
+        public bool IsProcessKit { get; init; }
+
         /// <summary>
         /// One line saying what was checked, not merely whether it passed. "No problems found" on its
         /// own is unsatisfying precisely because it does not say what was looked at — a user cannot
         /// tell a real check from one that did nothing.
         /// </summary>
-        public string Summary => PartsOffered < 0
+        public string Summary => IsProcessKit
+            ? $"{Provider}: a process kit, added as a PDK. None of its devices load."
+            : PartsOffered < 0
             ? $"{Provider}: could not be read."
             : $"{Provider}: {PdkPartInstaller.Plural(PartsOffered, "part", "parts")} offered, " +
               $"{PdkPartInstaller.Plural(PlacedChecked, "placed part", "placed parts")} checked" +
@@ -200,6 +216,10 @@ public static class PdkReferenceManager
             return new ValidationResult(reference.Provider, resolved, -1, placed.Count,
                 [$"The kit folder '{resolved}' is not there."], []);
 
+        if (Design.ProcessKits.ProcessKits.FolderOf(resolved) is not null)
+            return new ValidationResult(reference.Provider, resolved, 0, placed.Count,
+                ["Press Add as Process Kit to use its devices and technology."], []) { IsProcessKit = true };
+
         PdkImportReport report;
         try { report = PdkImporter.Import(resolved); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -231,9 +251,11 @@ public static class PdkReferenceManager
             problems.Add($"Recorded translation version {reference.TranslationVersion} differs from " +
                          $"this build's {DsnSymbolReader.TranslationVersion}; re-import to update.");
 
-        // Said whether or not anything is wrong: a kit that offers nothing to place is not an error —
-        // some kits are purely supporting cells — but it is the first thing worth knowing when a part
-        // will not appear, and it is invisible in a bare problem list.
+        // The list marks a kit with no part as needing attention, so this may not call it clean.
+        if (outcome.Items.Count == 0)
+            problems.Add("No part that can be placed was found in this folder. It may be the wrong folder for this kit.");
+
+        // Why a part will not appear, which is invisible in a bare problem list.
         if (outcome.OmittedNotPlaceable > 0)
             notes.Add($"{PdkPartInstaller.Plural(outcome.OmittedNotPlaceable, "part", "parts")} in " +
                       $"this kit have no readable symbol and are not placeable. That is ordinary — " +

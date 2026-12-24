@@ -6620,9 +6620,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// </summary>
     private async Task ImportPdkFolderAsync(Window window, string path)
     {
-        if (CircuitRF.Design.ProcessKits.ProcessKits.IsKit(path))
+        if (CircuitRF.Design.ProcessKits.ProcessKits.FolderOf(path) is { } processKit)
         {
-            await AddProcessKitAsync(window, path);
+            await AddProcessKitAsync(window, processKit);
             return;
         }
 

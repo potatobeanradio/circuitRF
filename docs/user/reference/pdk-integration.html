@@ -501,6 +501,9 @@ notes. &quot;No problems found&quot; on its own cannot be told apart from a chec
 one thing a validation must never be ambiguous about. A kit that could not be read at all reports
 <em>−1 parts offered</em> rather than 0, because &quot;offers nothing&quot; and &quot;could not be read&quot; are different answers
 to different questions.</p>
+<p>A kit with no part to place is a problem, not a clean result: it is usually the wrong folder. When the folder is a
+circuitRF process kit that was added as a PDK, <strong>Validate</strong> says so, and <strong>Add as Process Kit</strong> beside the kit's
+description adds it as one and drops the PDK reference.</p>
 <p>It checks your placed parts against a <strong>fresh read of the kit</strong>, never against whatever happens to be
 loaded in this session. The question is whether the kit still holds the part — conflating that with
 whether this session managed to load it turns <em>&quot;your kit changed&quot;</em> into <em>&quot;something went wrong at

@@ -92,8 +92,8 @@ internal static class ImportPdk
                     $"'{source}' holds several process kits ({string.Join(", ", packed.Select(k => k.Name))}). Unzip it and import each kit's folder."));
             if (packed.Count == 1) return RunProcessKit(source, into, name, technology, keepTechnology, packed[0]);
         }
-        else if (CircuitRF.Design.ProcessKits.ProcessKits.IsKit(source))
-            return RunProcessKit(source, into, name, technology, keepTechnology);
+        else if (CircuitRF.Design.ProcessKits.ProcessKits.FolderOf(source) is { } kitFolder)
+            return RunProcessKit(kitFolder, into, name, technology, keepTechnology);
         if (keepTechnology)
             return JsonRun.Fail(CliDiagnostics.ImportPdkRefused(
                 $"--keep-technology answers whether a process kit's technology replaces the workspace's, and '{source}' is not a process kit."));

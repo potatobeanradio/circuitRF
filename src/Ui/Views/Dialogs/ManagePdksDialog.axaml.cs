@@ -147,7 +147,7 @@ public partial class ManagePdksDialog : Window
             name.Children.Add(signed);
         Grid.SetColumn(name, 1);
         grid.Children.Add(name);
-        var state = new TextBlock { Text = row.State, FontSize = 11, Margin = new Avalonia.Thickness(10, 0, 0, 0) };
+        var state = new TextBlock { Text = row.State, FontSize = 11, Margin = new Avalonia.Thickness(10, 0, 12, 0) };
         Grid.SetColumn(state, 2);
         grid.Children.Add(state);
         // Whether new workspaces reference a library is Settings ▸ Vendor Libraries' question (owner, 2026-12-13): it is
@@ -315,6 +315,7 @@ public partial class ManagePdksDialog : Window
         RemoveButton.IsEnabled   = any;
         RevealButton.IsEnabled   = any && s!.ResolvedPath is { } p && Directory.Exists(p);
         ValidateButton.IsEnabled = any;
+        AsProcessKitButton.IsVisible = s?.Pdk?.ProcessKitDir is not null;
 
         // Said per row, because it is only true per row: a kit inside the workspace tree travels with
         // it, one outside does not. The positive case is stated too — "will this survive being shared"
@@ -365,13 +366,21 @@ public partial class ManagePdksDialog : Window
         if (_ctx.AddVendor is not null)
         {
             ShowBusy($"Reading '{Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}'…");
-            (VendorLibraryRefs.FolderKind Kind, VendorLibraryBuild? Build) kind;
-            try   { kind = await Task.Run(() => VendorLibraryRefs.Classify(path)); }
+            (VendorLibraryRefs.FolderKind Kind, VendorLibraryBuild? Build, string? ProcessKit) kind;
+            try
+            {
+                kind = await Task.Run(() =>
+                {
+                    if (CircuitRF.Design.ProcessKits.ProcessKits.FolderOf(path) is { } kit) return (VendorLibraryRefs.FolderKind.ProcessKit, null, kit);
+                    var (k, build) = VendorLibraryRefs.Classify(path);
+                    return (k, build, (string?)null);
+                });
+            }
             finally { HideBusy(); }
 
-            if (kind.Kind == VendorLibraryRefs.FolderKind.ProcessKit && _ctx.AddProcessKit is not null)
+            if (kind.ProcessKit is { } processKit && _ctx.AddProcessKit is not null)
             {
-                await AddProcessKitAsync(path);
+                await AddProcessKitAsync(processKit);
                 return;
             }
             if (kind.Kind == VendorLibraryRefs.FolderKind.UnreadableLibrary)
@@ -451,8 +460,18 @@ public partial class ManagePdksDialog : Window
         _ctx.KitAdded?.Invoke(outcome.KitName, path);
     }
 
+    /// <summary>A process kit that was added as a PDK, added as what it is; the PDK reference goes.</summary>
+    private async void OnAsProcessKitClick(object? sender, RoutedEventArgs e)
+    {
+        if (_ctx?.AddProcessKit is null || SelectedStatus()?.Pdk is not { ProcessKitDir: { } kit } pdk) return;
+        AsProcessKitButton.IsEnabled = false;
+        try   { await AddProcessKitAsync(kit, replaces: pdk.Provider); }
+        finally { AsProcessKitButton.IsEnabled = true; }
+    }
+
     /// <summary>Add for a process kit: its devices now, its technology offered once the dialog closes.</summary>
-    private async Task AddProcessKitAsync(string path)
+    /// <param name="replaces">The PDK reference the same folder was added as, dropped once the kit is in.</param>
+    private async Task AddProcessKitAsync(string path, string? replaces = null)
     {
         ShowBusy($"Reading '{Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}'…");
         (ProcessKitAddResult? Added, string? Problem) result;
@@ -465,7 +484,9 @@ public partial class ManagePdksDialog : Window
             return;
         }
 
+        if (replaces is not null) PdkReferenceManager.Remove(_ctx!.WorkspaceRootDir, _ctx.Refs, replaces, _ctx.PlacedPartRefs);
         _ctx!.Save();
+        if (replaces is not null) _ctx.Loaded();
         string devices = added.Parts == 1 ? "1 device" : $"{added.Parts} devices";
         _ctx.Report(MessageLevel.Info, $"Manage Libraries — added the process kit '{added.Name}': {devices} to place.");
         foreach (string n in added.Notes) _ctx.Report(MessageLevel.Info, $"Manage Libraries — {n}");
@@ -610,6 +631,13 @@ public partial class ManagePdksDialog : Window
         _ctx.Report(verdict, $"Validate PDK — {result.Summary}");
         foreach (string line in result.Problems)
             _ctx.Report(MessageLevel.Warning, $"Validate PDK — {r.Provider}: {line}");
+
+        // Its parts are there but were never loaded, so the list still says it needs attention: load them.
+        if (result.PartsOffered > 0 && SelectedStatus()?.Pdk is { PartsLoaded: 0, State: PdkReferenceManager.RefState.Drifted })
+        {
+            _ctx.Loaded();
+            Refresh();
+        }
     }
 
     private async Task ValidateVendorAsync(CwsVendorLibraryRef v)

@@ -59,13 +59,15 @@
         </Border>
 
         <!-- Detail for the selected row -->
-        <TextBlock Grid.Row="2"
-                   x:Name="DetailText"
-                   FontSize="11"
-                   TextWrapping="Wrap"
-                   Margin="2,8,2,4"
-                   MinHeight="30"
-                   Opacity="0.85"/>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="2,8,2,4" MinHeight="30">
+            <TextBlock x:Name="DetailText"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       Opacity="0.85"/>
+            <!-- Only on a process kit that was added as a PDK -->
+            <Button Grid.Column="1" x:Name="AsProcessKitButton" Content="Add as Process Kit" Click="OnAsProcessKitClick"
+                    IsVisible="False" VerticalAlignment="Top" Margin="8,0,0,0"/>
+        </Grid>
 
         <!-- What the last action found. Hidden until there is something to say. -->
         <Border Grid.Row="3"

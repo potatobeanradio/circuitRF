@@ -221,6 +221,7 @@ string? image = null, imageTech = null;
 bool digitise = false, makeSchematic = false, stripGeometry = false;
 string? imageScalePoints = null;
 int cmcMarkers = 0;
+var libraryPress = new List<string>();   // with --manage-libraries: press these buttons of it, in order
 bool kitMissing = false;               // with --settings-technology: the kit's folder has since gone
 string? settingsTechKit = null;
 string? palette = null, paletteCategory = null, paletteSearch = null, schematic = null, select = null;
@@ -497,6 +498,7 @@ for (int i = 0; i < args.Length; i++)
         case "--dialog": parameterDialog = true; break;
         case "--archive" when i + 1 < args.Length: archive = Path.GetFullPath(args[++i]); break;
         case "--place-instance-3d" when i + 1 < args.Length: placeInstance3d = Path.GetFullPath(args[++i]); break;
+        case "--library-press" when i + 1 < args.Length: libraryPress.Add(args[++i]); break;
         case "--manage-libraries" when i + 1 < args.Length: manageLibraries = Path.GetFullPath(args[++i]); break;
         case "--project-tree" when i + 1 < args.Length: projectTree = Path.GetFullPath(args[++i]); break;
         case "--reveal" when i + 1 < args.Length: revealPath = Path.GetFullPath(args[++i]); break;
@@ -2703,9 +2705,16 @@ void OpenManageLibraries(string ws)
     var cws = CircuitRF.Design.Workspace.WorkspacePersistence.LoadFromFile(Path.Combine(ws, ".cws"));
     var ctx = new CircuitRF.Ui.Views.Dialogs.ManagePdksDialog.Context(
         ws, cws.PdkRefs ?? [], [], () => { }, _ => { }, () => { }, (l, t) => Console.WriteLine($"[{l}] {t}"),
-        VendorRefs: cws.VendorLibraries ?? []);
+        VendorRefs: cws.VendorLibraries ??= [],
+        AddProcessKit: kit => (CircuitRF.Design.ProcessKits.ProcessKits.AddTo(cws, ws, kit, useTechnology: false), null));
     _ = CircuitRF.Ui.Views.Dialogs.ManagePdksDialog.ShowAsync(host, ctx);
     Pump();
+    foreach (string press in libraryPress)
+    {
+        var button = host.OwnedWindows.SelectMany(w => w.GetVisualDescendants().OfType<Button>()).First(b => b.IsVisible && b.Content as string == press);
+        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        for (int i = 0; i < 40; i++) { Pump(); System.Threading.Thread.Sleep(25); }
+    }
 }
 
 // The gdsfactory import's views, each opened as the application opens it (brief-gdf-2 §6).

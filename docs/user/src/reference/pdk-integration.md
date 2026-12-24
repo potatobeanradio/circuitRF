@@ -282,6 +282,10 @@ one thing a validation must never be ambiguous about. A kit that could not be re
 *−1 parts offered* rather than 0, because "offers nothing" and "could not be read" are different answers
 to different questions.
 
+A kit with no part to place is a problem, not a clean result: it is usually the wrong folder. When the folder is a
+circuitRF process kit that was added as a PDK, **Validate** says so, and **Add as Process Kit** beside the kit's
+description adds it as one and drops the PDK reference.
+
 It checks your placed parts against a **fresh read of the kit**, never against whatever happens to be
 loaded in this session. The question is whether the kit still holds the part — conflating that with
 whether this session managed to load it turns *"your kit changed"* into *"something went wrong at

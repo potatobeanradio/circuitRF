@@ -86,6 +86,23 @@ public static class ProcessKits
     /// </summary>
     public static bool IsKit(string dir) => Problem(dir) is null;
 
+    /// <summary>
+    /// The process kit <paramref name="dir"/> is, or the one that is all it holds — what unzipping leaves when the zip is named after the
+    /// kit and holds the kit's folder. Null when it is neither. A folder with anything of its own beside the kit is not a wrapper.
+    /// </summary>
+    public static string? FolderOf(string dir)
+    {
+        if (IsKit(dir)) return dir;
+        try
+        {
+            if (!Directory.Exists(dir) || Directory.EnumerateFiles(dir).Any(f => !Path.GetFileName(f).StartsWith('.'))) return null;
+            var inside = Directory.EnumerateDirectories(dir)
+                .Where(d => !Path.GetFileName(d).StartsWith('.') && !Workspace.ReservedFolders.IsReserved(d)).Take(2).ToList();
+            return inside.Count == 1 && IsKit(inside[0]) ? inside[0] : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>Why <paramref name="dir"/> is not a process kit, or null when it is.</summary>
     public static string? Problem(string dir)
     {

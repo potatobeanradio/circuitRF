@@ -266,6 +266,26 @@ public sealed class PdkReferenceManagerTests : IDisposable
         Assert.Contains("1 placed part checked", result.Summary, StringComparison.Ordinal);
     }
 
+    /// <summary>A process kit added as a PDK, in the folder its zip unpacked to: the list and Validate both say what it is.</summary>
+    [Fact]
+    public void AProcessKitAddedAsAPdk_IsNamedAsOne_AndNotCalledClean()
+    {
+        string outer = Path.Combine(WorkspaceDir, "kits", "KitA");
+        var kit = CircuitRF.Design.ProcessKits.ProcessKits.Create(Path.Combine(outer, "KitA"), "KitA", "pcb-2layer_FR-4_70mil_1oz");
+        Directory.CreateDirectory(Path.Combine(outer, "__MACOSX", "KitA"));
+        var reference = new CwsPdkRef { Path = "kits/KitA", Provider = "KitA", TranslationVersion = DsnSymbolReader.TranslationVersion };
+
+        var status = Assert.Single(PdkReferenceManager.Describe(WorkspaceDir, [reference]));
+        Assert.Equal(kit.KitDir, status.ProcessKitDir);
+
+        var result = PdkReferenceManager.Validate(WorkspaceDir, reference, []);
+        Assert.True(result.IsProcessKit);
+        Assert.False(result.IsClean);
+
+        File.WriteAllText(Path.Combine(outer, "part.lib"), "");   // something of its own: not just the kit's wrapper
+        Assert.Null(CircuitRF.Design.ProcessKits.ProcessKits.FolderOf(outer));
+    }
+
     [Fact]
     public void ValidatingReportsDrift_NotJustBreakage()
     {
