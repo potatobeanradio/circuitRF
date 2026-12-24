@@ -124,8 +124,11 @@ GitLab link**: the repository's page, a clone address, or a link to a release or
 | **Uninstall** | Removes the plugin, its permission and what circuitRF remembered for it. A linked folder is unlinked and left where it is |
 | **Open Folder** | Shows the plugin's folder |
 
+Right-clicking a plugin offers the same four.
+
 **Available** lists the [vetted list](#list): **Install** downloads the reviewed release and checks it against the
-list before unpacking anything; **Refresh List** fetches the newest list.
+list before unpacking anything; **Refresh List** fetches the newest list. A green check in the **Installed** column marks
+a plugin you already have. Right-click a plugin to install it.
 
 Every install is all-or-nothing: an install that fails at any step — a bad archive, a manifest that is not what was
 asked for, a cancelled download — leaves nothing behind and the previous version still active. Nothing reaches the

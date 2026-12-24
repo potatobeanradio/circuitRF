@@ -4,12 +4,17 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Ui.Theming;
 using CircuitRF.Ui.Views.Dialogs;
+using Material.Icons;
+using Material.Icons.Avalonia;
 
 namespace CircuitRF.Ui.Plugins;
 
@@ -71,17 +76,21 @@ public sealed class PluginsSettingsView : UserControl
         _installed = new ListBox { Classes = { "banded" }, Height = 168, FontSize = 12, SelectionMode = SelectionMode.Single, Padding = new Thickness(0) };
         // Items take the list's width: a long note wraps rather than widening its row past the column headers.
         ScrollViewer.SetHorizontalScrollBarVisibility(_installed, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
-        _installed.SelectionChanged += (_, _) => Enable();
+        _installed.SelectionChanged += (_, _) => OnSelected(_installed, _available!);
         _update     = Btn("Update", "Install the newer version from where this one came from. It asks again before it runs, unless both are on circuitRF's list.", UpdateAsync);
         _rollback   = Btn("Roll Back", "Go back to the version this update replaced.", RollbackAsync);
         _uninstall  = Btn("Uninstall", "Remove the plugin, its permission and what was remembered for it. A linked folder is unlinked and kept.", UninstallAsync);
-        _openFolder = Btn("Open Folder", "Show the plugin's folder.", () => { if (Selected is { } r) FileReveal.Reveal(r.Entry.Directory); return Task.CompletedTask; });
+        _openFolder = Btn("Open Folder", "Show the plugin's folder.", OpenFolderAsync);
 
         _available = new ListBox { Classes = { "banded" }, Height = 120, FontSize = 12, SelectionMode = SelectionMode.Single, Padding = new Thickness(0) };
         ScrollViewer.SetHorizontalScrollBarVisibility(_available, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
-        _available.SelectionChanged += (_, _) => Enable();
+        _available.SelectionChanged += (_, _) => OnSelected(_available, _installed);
         _installListed = Btn("Install", "Download this plugin from its release, check it against the list, and install it.", InstallListedAsync);
         _listOrigin = new TextBlock { FontSize = 11, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+
+        // Tunnelled, so a right-click on a row's address opens the row's menu too, not that text's own.
+        _installed.AddHandler(ContextRequestedEvent, (_, e) => OpenRowMenu(_installed, e, InstalledMenu), RoutingStrategies.Tunnel);
+        _available.AddHandler(ContextRequestedEvent, (_, e) => OpenRowMenu(_available, e, AvailableMenu), RoutingStrategies.Tunnel);
 
         _status = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, MinHeight = 30, Margin = new Thickness(0, 8, 0, 0) };
 
@@ -110,7 +119,7 @@ public sealed class PluginsSettingsView : UserControl
                 Row(6, _update, _rollback, _uninstall, _openFolder),
 
                 Heading("Available on circuitRF's Plugin List", 18),
-                Header(["Name", "Summary", "Latest", "Platforms"], available: true),
+                Header(["Name", "Summary", "Latest", "Platforms", "Installed"], available: true),
                 _available,
                 Row(6, _installListed, Btn("Refresh List", "Fetch the newest list from circuitRF's repository. Its signature is checked; a list that does not verify is not used.", RefreshAsync), _listOrigin),
 
@@ -167,6 +176,13 @@ public sealed class PluginsSettingsView : UserControl
         Enable();
     }
 
+    /// <summary>One plugin is selected on the page at a time, so choosing one in a list clears the other list's.</summary>
+    private void OnSelected(ListBox list, ListBox other)
+    {
+        if (list.SelectedIndex >= 0) other.SelectedIndex = -1;
+        Enable();
+    }
+
     private void Enable()
     {
         var r = Selected;
@@ -175,6 +191,49 @@ public sealed class PluginsSettingsView : UserControl
         _uninstall.IsEnabled = r is not null;
         _openFolder.IsEnabled = r is not null;
         _installListed.IsEnabled = SelectedAvailable is { Dim: null, InstalledVersion: null };
+    }
+
+    // ── the row menus ───────────────────────────────────────────────────────────
+
+    /// <summary>The lists' row menu, filled for the row right-clicked: the buttons' own actions on that row, selected first so the
+    /// buttons and any result speak of it too. As Settings ▸ Technology's and Vendor Libraries'.</summary>
+    internal ContextMenu RowMenu { get; } = new();
+
+    private void OpenRowMenu(ListBox list, ContextRequestedEventArgs e, Func<IEnumerable<Control>> items)
+    {
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { IsEnabled: true } row) return;
+        int at = list.IndexFromContainer(row);
+        if (at < 0) return;
+        e.Handled = true;
+        list.SelectedIndex = at;
+        RowMenu.ItemsSource = items().ToList();
+        RowMenu.Open(list);
+    }
+
+    private IEnumerable<Control> InstalledMenu() =>
+    [
+        MenuItem("Update", MaterialIconKind.ArrowUpBoldCircleOutline, _update.IsEnabled, UpdateAsync),
+        MenuItem("Roll Back", MaterialIconKind.History, _rollback.IsEnabled, RollbackAsync),
+        MenuItem("Open Folder", MaterialIconKind.FolderSearchOutline, _openFolder.IsEnabled, OpenFolderAsync),
+        new Separator(),
+        // "_" marks a menu's access key and is swallowed; "__" is a literal one.
+        MenuItem($"{(Selected?.IsLinked == true ? "Unlink" : "Uninstall")} {Selected?.Name.Replace("_", "__")}", MaterialIconKind.DeleteOutline, _uninstall.IsEnabled, UninstallAsync),
+    ];
+
+    private IEnumerable<Control> AvailableMenu() =>
+        [MenuItem($"Install {SelectedAvailable?.Entry.Name.Replace("_", "__")}", MaterialIconKind.Download, _installListed.IsEnabled, InstallListedAsync)];
+
+    private MenuItem MenuItem(string header, MaterialIconKind icon, bool enabled, Func<Task> act)
+    {
+        var item = new MenuItem { Header = header, IsEnabled = enabled, Icon = new MaterialIcon { Kind = icon, Width = 16, Height = 16 } };
+        item.Click += async (_, _) => await Run(act);
+        return item;
+    }
+
+    private Task OpenFolderAsync()
+    {
+        if (Selected is { } r) FileReveal.Reveal(r.Entry.Directory);
+        return Task.CompletedTask;
     }
 
     private void Say(string text, bool error = false)
@@ -319,7 +378,7 @@ public sealed class PluginsSettingsView : UserControl
     // ── rows ────────────────────────────────────────────────────────────────────
 
     private static readonly string InstalledColumns = "*,66,80,100,104,80";
-    private static readonly string AvailableColumns = "150,*,70,120";
+    private static readonly string AvailableColumns = "150,*,60,120,56";
 
     private Control InstalledItem(PluginInstalledRow r)
     {
@@ -348,16 +407,21 @@ public sealed class PluginsSettingsView : UserControl
 
     private static Control AvailableItem(PluginAvailableRow r)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(AvailableColumns), ColumnSpacing = 8, Opacity = r.Dim is null ? 1 : 0.5 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(AvailableColumns), ColumnSpacing = 8, Background = Brushes.Transparent };
         Put(grid, new TextBlock { Text = r.Entry.Name, TextTrimming = TextTrimming.CharacterEllipsis }, 0);
-        Put(grid, new TextBlock
-        {
-            Text = r.Dim is { } dim ? $"{char.ToUpperInvariant(dim[0])}{dim[1..]}. {r.Entry.Summary}" : r.InstalledVersion is { } v ? $"{r.Entry.Summary} (installed: {v})" : r.Entry.Summary ?? "",
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        }, 1);
+        string summary = r.Dim is { } dim ? $"{char.ToUpperInvariant(dim[0])}{dim[1..]}. {r.Entry.Summary}" : r.Entry.Summary ?? "";
+        Put(grid, new TextBlock { Text = summary, TextTrimming = TextTrimming.CharacterEllipsis }, 1);
+        if (summary.Length > 0) ToolTip.SetTip(grid, summary);     // in full: the column cuts a long one short
         Put(grid, new TextBlock { Text = r.Latest?.Version ?? "-" }, 2);
         Put(grid, new TextBlock { Text = r.Platforms, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11 }, 3);
-        if (r.Dim is not null) ToolTip.SetTip(grid, $"{r.Entry.Name} {r.Latest?.Version} {r.Dim}.");
+        if (r.Dim is not null) foreach (var cell in grid.Children) cell.Opacity *= 0.5;
+        if (r.InstalledVersion is { } installed)
+        {
+            var mark = new MaterialIcon { Kind = MaterialIconKind.CheckCircle, Width = 15, Height = 15, HorizontalAlignment = HorizontalAlignment.Center };
+            mark.Bind(MaterialIcon.ForegroundProperty, mark.GetResourceObservable("CrfSuccessBrush"));
+            ToolTip.SetTip(mark, $"Version {installed} is installed.");
+            Put(grid, mark, 4);
+        }
         return grid;
     }
 
@@ -392,11 +456,13 @@ public sealed class PluginsSettingsView : UserControl
     {
         var b = new Button { Content = text, FontSize = 12, Padding = new Thickness(10, 4) };
         ToolTip.SetTip(b, tip);
-        b.Click += async (_, _) =>
-        {
-            try { await click(); }
-            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Say(e.Message, error: true); }
-        };
+        b.Click += async (_, _) => await Run(click);
         return b;
+    }
+
+    private async Task Run(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Say(e.Message, error: true); }
     }
 }

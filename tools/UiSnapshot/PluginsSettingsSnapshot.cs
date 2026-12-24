@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Threading;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Ui.Plugins;
+using Avalonia.VisualTree;
 
 /// <summary>
 /// brief-plg-6 gate 8 — Settings ▸ Plugins and its dialogs, on a scratch state directory built here from
@@ -37,6 +38,8 @@ static class PluginsSettingsSnapshot
         string prefs = Path.Combine(state, "preferences.json");
         PluginInstallContext Ctx(PluginInstallOrigin o) => new(root, prefs, o);
 
+        string? menu = scenario is "menu-installed" or "menu-available" ? scenario : null;
+        if (menu is not null) scenario = "full";
         if (scenario is "full" or "outside" or "policy")
         {
             var hello = PluginInstaller.InstallFolderAsync(Ctx(PluginInstallOrigin.Settings), Path.Combine(examples, "hello")).GetAwaiter().GetResult();
@@ -67,6 +70,19 @@ static class PluginsSettingsSnapshot
             Content = new ScrollViewer { Padding = new Thickness(14), Content = view, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
         };
         window.Bind(Window.BackgroundProperty, window.GetResourceObservable("SystemControlBackgroundAltHighBrush"));
+        if (menu is not null)
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var list = view.GetVisualDescendants().OfType<ListBox>().ElementAt(menu == "menu-installed" ? 0 : 1);
+            view.GetVisualDescendants().OfType<ListBox>().First(l => l != list).SelectedIndex = 0;     // which the right-click must clear
+            var row = list.GetVisualDescendants().OfType<ListBoxItem>().First();
+            row.GetVisualDescendants().OfType<TextBlock>().First().RaiseEvent(new Avalonia.Input.ContextRequestedEventArgs { RoutedEvent = Control.ContextRequestedEvent });
+            Dispatcher.UIThread.RunJobs();
+            foreach (var item in view.RowMenu.Items.OfType<MenuItem>()) Console.WriteLine($"  {item.Header}{(item.IsEnabled ? "" : " (disabled)")}");
+            Console.WriteLine($"  selected: {string.Join(", ", view.GetVisualDescendants().OfType<ListBox>().Select(l => l.SelectedIndex))}; buttons on: "
+                + string.Join(", ", view.GetVisualDescendants().OfType<Button>().Where(b => b.IsEnabled && b.Content is string).Select(b => b.Content)));
+        }
         return Capture(window, output, () => $"requests made by opening the tab: {http.Requests}");
     }
 
