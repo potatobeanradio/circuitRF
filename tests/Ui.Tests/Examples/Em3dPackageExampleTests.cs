@@ -50,6 +50,55 @@ public sealed class Em3dPackageExampleTests(ITestOutputHelper output) : IDisposa
         Assert.All(warnings, w => Assert.Matches("carry no manufacturable area|no analysis will dispatch", w));
     }
 
+    /// <summary>The same on a fresh copy, which has no generated cells: the package the 3D view solves is still found, so it is
+    /// not given a component port as well. In a folder that cannot be written, its cells are held in memory.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Gate1_CheckIsClean_BeforeAnyCellIsGenerated(bool readOnly)
+    {
+        if (readOnly && OperatingSystem.IsWindows()) return;   // a folder's read-only flag does not stop writes there
+        string copy = Path.Combine(Path.GetTempPath(), "crf-3dpkg-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            foreach (string f in Directory.GetFiles(Root(), "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(Root(), f);
+                if (rel.StartsWith(".generated-cells", StringComparison.Ordinal)) continue;
+                string to = Path.Combine(copy, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(f, to);
+            }
+            if (readOnly) SetWritable(copy, false);
+            Assert.Empty(Check(copy).Errors);
+            if (!readOnly) return;
+            // The geometry's key is the one a writable copy gives, so a result solved there is found here.
+            string held = Key();
+            Assert.False(Directory.Exists(Path.Combine(copy, ".generated-cells")));
+            SetWritable(copy, true);
+            Assert.Equal(Key(), held);
+        }
+        finally
+        {
+            if (Directory.Exists(copy))
+            {
+                if (readOnly) SetWritable(copy, true);
+                Directory.Delete(copy, true);
+            }
+        }
+
+        string Key() => Cli("explain", Path.Combine(copy, "Bench", "schematic", "Bench.csch"), "--analysis", "")
+                        .Split('\n').First(l => l.TrimStart().StartsWith("point 1", StringComparison.Ordinal)).Trim();
+
+        static void SetWritable(string root, bool on)
+        {
+            if (OperatingSystem.IsWindows()) return;
+            const UnixFileMode read = UnixFileMode.UserRead | UnixFileMode.UserExecute;
+            foreach (string d in Directory.GetDirectories(root, "*", SearchOption.AllDirectories).Prepend(root))
+                File.SetUnixFileMode(d, on ? read | UnixFileMode.UserWrite : read);
+        }
+    }
+
     // ── 2. elaboration ──────────────────────────────────────────────────────────────────────────
 
     /// <summary>The package elaborates: the die comes in through ITS OWN technology (GaAs is the MMIC's, alumina the
@@ -310,21 +359,27 @@ public sealed class Em3dPackageExampleTests(ITestOutputHelper output) : IDisposa
     /// <summary><c>check --json</c> as a process: the verb a user runs.</summary>
     private static (List<string> Errors, List<string> Warnings) Check(string path)
     {
+        using var doc = JsonDocument.Parse(Cli("check", path, "--json"));
+        var diags = doc.RootElement.GetProperty("diagnostics").EnumerateArray().ToList();
+        List<string> Of(string severity) => [.. diags.Where(d => d.GetProperty("severity").GetString() == severity)
+                                                     .Select(d => d.GetProperty("message").GetString()!)];
+        return (Of("error"), Of("warning"));
+    }
+
+    /// <summary>What the CLI, run as a process, writes to stdout.</summary>
+    private static string Cli(params string[] args)
+    {
         var psi = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = RepoRoot(), RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
         };
         psi.ArgumentList.Add(CliDll());
-        foreach (string a in new[] { "check", path, "--json" }) psi.ArgumentList.Add(a);
+        foreach (string a in args) psi.ArgumentList.Add(a);
         using var proc = Process.Start(psi)!;
         var outTask = proc.StandardOutput.ReadToEndAsync();
         _ = proc.StandardError.ReadToEndAsync();
         proc.WaitForExit();
-        using var doc = JsonDocument.Parse(outTask.GetAwaiter().GetResult());
-        var diags = doc.RootElement.GetProperty("diagnostics").EnumerateArray().ToList();
-        List<string> Of(string severity) => [.. diags.Where(d => d.GetProperty("severity").GetString() == severity)
-                                                     .Select(d => d.GetProperty("message").GetString()!)];
-        return (Of("error"), Of("warning"));
+        return outTask.GetAwaiter().GetResult();
     }
 
     private static string CliDll()

@@ -67,7 +67,7 @@ public sealed class PCellHandleContractTests : IDisposable
         //
         // MTEE (branch direction), MBEND (the hexagon outline, then arms ending at the model's reference
         // planes, then pin 2's cap built round the rounded pin) and MKLOPF (SmoothSteps' end blend
-        // clamped rather than skipped) and MCROSS (its pins renumbered, GitHub #131) are each >1 for their own pre-existing reason — a fix that
+        // clamped rather than skipped, then its planned widths and length moved) and MCROSS (its pins renumbered, GitHub #131) are each >1 for their own pre-existing reason — a fix that
         // genuinely moved geometry, which is exactly what the field is for. They are asserted here by
         // NAME so that a bump for a real geometry change stays deliberate and visible, rather than
         // this test simply being deleted the first time one is needed.
@@ -76,7 +76,7 @@ public sealed class PCellHandleContractTests : IDisposable
         Assert.Equal("2", PCellRegistry.GeneratorContentKey("MCROSS"));
         Assert.Equal("2", PCellRegistry.GeneratorContentKey("MTEE"));
         Assert.Equal("4", PCellRegistry.GeneratorContentKey("MBEND"));
-        Assert.Equal("2", PCellRegistry.GeneratorContentKey("MKLOPF"));
+        Assert.Equal("3", PCellRegistry.GeneratorContentKey("MKLOPF"));
     }
 
     // ── The declarations themselves ──────────────────────────────────────────────────────────

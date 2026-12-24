@@ -40,6 +40,8 @@ using Xunit.Abstractions;
 
 namespace CircuitRF.Ui.Tests.Examples;
 
+// Check_ runs the CLI in process and reads its stdout, which is one writer for the whole process.
+[Collection(CircuitRF.Ui.Tests.Lvs.LvsCliConsoleCollection.Name)]
 public sealed class ReceiverNoiseExampleTests(ITestOutputHelper output) : IDisposable
 {
     public const string Folder = "Receiver Noise";
@@ -342,6 +344,8 @@ public sealed class ReceiverNoiseExampleTests(ITestOutputHelper output) : IDispo
         var was = Console.Out;
         var sw = new StringWriter();
         int exit;
+        // A CLI run in another collection would otherwise add its own diagnostics to this report.
+        using var json = JsonRun.Isolate();
         try { Console.SetOut(sw); exit = CliEntry.Run(["check", Workspace, "--json"]); }
         finally { Console.SetOut(was); }
         Assert.Equal(0, exit);

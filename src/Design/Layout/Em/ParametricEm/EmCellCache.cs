@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using CircuitRF.Core.Expressions;
+using CircuitRF.Design.Cells;
 using CircuitRF.Design.Results;
 
 namespace CircuitRF.Design.Layout.Em.ParametricEm;
@@ -105,7 +106,7 @@ public static class EmCellCache
         try
         {
             var info = new FileInfo(path);
-            if (!info.Exists) return null;
+            if (!info.Exists) return HeldHash(path);
             string stamp = path + "|" + info.Length.ToString(CultureInfo.InvariantCulture) + "|" +
                            info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture);
             lock (_hashGate) if (_hashes.TryGetValue(stamp, out var hit)) return hit;
@@ -116,6 +117,14 @@ public static class EmCellCache
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
+
+    /// <summary>The hash a generated cell held in memory would have as a file, so a workspace that cannot be written keys as one
+    /// that can and finds what was solved there; null when <paramref name="path"/> is no held cell's layout.</summary>
+    private static string? HeldHash(string path)
+        => Path.GetDirectoryName(Path.GetDirectoryName(path)) is { } cellDir
+           && string.Equals(Path.GetFileName(path), Path.GetFileName(cellDir) + Cells.CellFolder.ViewExtension(ViewType.Layout), StringComparison.OrdinalIgnoreCase)
+           && GeneratedCellOverlay.TryGetView(cellDir, out var held)
+            ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(LayoutPersistence.Serialize(held)))) : null;
 
     private static readonly Dictionary<string, string> _hashes = new(StringComparer.Ordinal);
     private static readonly Lock _hashGate = new();

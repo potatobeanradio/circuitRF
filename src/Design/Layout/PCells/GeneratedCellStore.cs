@@ -61,6 +61,29 @@ public static class GeneratedCellStore
         GeneratedCellTarget target = GeneratedCellTarget.Disk)
         => GetOrCreate(workspaceRootDir, generatorId, parameters, technology, techIdentity, layerSelection, out _, cache, target);
 
+    private static readonly AsyncLocal<bool> _holdIfReadOnly = new();
+
+    /// <summary>
+    /// Within the returned scope, a cell of a workspace that cannot be written is held in memory (<see cref="GeneratedCellOverlay"/>)
+    /// instead of failing to be created: what an EM evaluation plans a layout in, since it only reads the cells. They stay held
+    /// after the scope, as written ones would stay on disk, because the solve reads them after the plan; a cell's name is its content.
+    /// </summary>
+    internal static IDisposable HoldIfReadOnly()
+    {
+        bool outer = _holdIfReadOnly.Value;
+        _holdIfReadOnly.Value = true;
+        return new HoldScope(outer);
+    }
+
+    private sealed class HoldScope(bool outer) : IDisposable
+    {
+        public void Dispose() => _holdIfReadOnly.Value = outer;
+    }
+
+    private static GeneratedCellTarget Effective(GeneratedCellTarget target, string workspaceRootDir)
+        => target == GeneratedCellTarget.Disk && _holdIfReadOnly.Value && Workspace.WorkspaceWritability.IsReadOnly(workspaceRootDir)
+            ? GeneratedCellTarget.Memory : target;
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _cellsWritten =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -122,6 +145,7 @@ public static class GeneratedCellStore
 
         if (File.Exists(clayPath))
             return cellDir;
+        target = Effective(target, workspaceRootDir);
         if (target == GeneratedCellTarget.Memory && GeneratedCellOverlay.TryGetView(cellDir, out _))
             return cellDir;
 
@@ -258,7 +282,7 @@ public static class GeneratedCellStore
         string sourceCell = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourceLayoutDir)))!;
         string sourceCcell = Path.Combine(sourceCell, CellFolder.CcellFileName);
 
-        if (target == GeneratedCellTarget.Memory)
+        if (Effective(target, workspaceRootDir) == GeneratedCellTarget.Memory)
         {
             // Held whether or not the folder exists, so every plan of one probe reads its variants the same way.
             var ccell = File.Exists(sourceCcell) ? VariantCcell(sourceCcell) : new CcellFile();

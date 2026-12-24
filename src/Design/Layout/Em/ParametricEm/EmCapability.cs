@@ -80,6 +80,17 @@ public sealed record EmCellTarget(
         }
     }
 
+    private static readonly object _rebuild = new();
+
+    /// <summary>Whether a cell <paramref name="view"/> places, at any depth, does not resolve.</summary>
+    private static bool CellMissing(Layout.LayoutView view, string baseDir, int depth)
+        => depth < Layout.CellHierarchy.MaxDepth && view.Instances.DistinctBy(i => i.CellRef).Any(i =>
+           {
+               var cell = Layout.CellLayoutResolver.Resolve(i.CellRef, baseDir);
+               return cell is not { State: Layout.CellLayoutState.Resolved, View: { } sub, ResolvedCellDir: { } dir }
+                      || CellMissing(sub, Layout.CellHierarchy.LayoutBaseDirOf(dir), depth + 1);
+           });
+
     /// <summary>The schematic's parts the 3D view builds itself: each package of the layout when the view solves its body (Package
     /// bodies: In solve), and the parts standing inside it. None of them is cut out and put back as a component port.</summary>
     private IReadOnlySet<string> BuiltIn3D()
@@ -93,10 +104,18 @@ public sealed record EmCellTarget(
             var view = Layout.LayoutPersistence.LoadFromFile(ClayPath);
             var tech = TechnologyResolver.ResolveForDocument(view.TechRef, ClayPath, WorkspaceRootFinder.FindAncestorCws(CellDir),
                                                              new TechnologyCache()).Resolution.Tech;
-            var packages = Layout.Footprints.PlacedPackages.Of(view, ClayPath, tech).Where(p => !p.Path.Contains('/')).ToList();
-            foreach (var p in packages) if ((p.Placement.SchematicId ?? p.Placement.RefDes) is { Length: > 0 } name) built.Add(name);
-            foreach (var f in Layout.Footprints.InsideParts.Find(view.Instances, Path.GetDirectoryName(ClayPath)!, tech, packages, view.DbuPerMicron))
-                if (f.Package is not null && (f.Inst.SchematicId ?? f.Inst.RefDes) is { Length: > 0 } name) built.Add(name);
+            string layoutDir = Path.GetDirectoryName(ClayPath)!;
+            // A package is found by its generated cell, which a fresh copy of a workspace does not have yet: not found, it would get a
+            // component port beside the body the view solves. The missing cells are rebuilt in memory, one caller at a time, and only
+            // when one is missing: ending a rebuild drops its cells, and a run around this one may still be using the same ones.
+            lock (_rebuild)
+            {
+                using var rebuilt = CellMissing(view, layoutDir, 0) ? Layout.PCells.GeneratedCellsRun.Prepare(view, ClayPath) : null;
+                var packages = Layout.Footprints.PlacedPackages.Of(view, ClayPath, tech).Where(p => !p.Path.Contains('/')).ToList();
+                foreach (var p in packages) if ((p.Placement.SchematicId ?? p.Placement.RefDes) is { Length: > 0 } name) built.Add(name);
+                foreach (var f in Layout.Footprints.InsideParts.Find(view.Instances, layoutDir, tech, packages, view.DbuPerMicron))
+                    if (f.Package is not null && (f.Inst.SchematicId ?? f.Inst.RefDes) is { Length: > 0 } name) built.Add(name);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException
                                        or ArgumentException or InvalidOperationException)

@@ -1,4 +1,4 @@
-// gan_4x125: a composed FET written as Verilog-A by circuitRF 1.11.1, from gan_4x125.cmodel.
+// gan_4x125: a composed FET written as Verilog-A by circuitRF 1.11.4, from gan_4x125.cmodel.
 // Model created 2026-10-20T00:00:00Z by circuitRF 1.0.14; model.json SHA-256 ffbea552660f94e80ea8b48f888c536196b126b8f41200c0b1508b62147e2a00.
 //
 // Terminals: g (gate), d (drain), s (source), t (thermal: its temperature is the channel's rise above the
@@ -2888,7 +2888,7 @@ module gan_4x125(g, d, s, t);
   real bq_T, bq_qg, bq_qd, bq_c11, bq_c12, bq_c21, bq_c22, bq_d0, bq_d1, bq_x, bq_a, bq_b;
   real bq_c, bq_e, bq_i0, bq_i1, bq_i2, bq_i3, bq_r, bq_on, bq_y;
   // the equations' gradients, which the core does not read
-  real g_vgs, g_vds, g_T, g_phi2;
+  real g_vgs, g_vds, g_T, g_Tamb, g_phi2;
   real Cpga_N, Cpda_N, Cpdga_N, Cpgi_N, Cpdi_N, Cpdgi_N, Lg_N, Ld_N, Ls_N, M_feedback_N, rg_N, rd_N;
   real rs_N;
 

@@ -35751,3 +35751,24 @@ hairline. The signature holds it as `A~B`, separate from an overlap's `A|B`, so 
 disagreement; the run notes it (`opt.em.abutment-held`), because the schematic's circuit models have those strip ends open. Update Layout's warning is unchanged.
 
 Gate: `EmOptimizationTests.AnInsetFedPatch_IsOptimised_NotRefusedForItsOwnCopper`.
+
+## A fresh copy of a packaged design was refused by EM on its first headless run (2026-12-23)
+
+`check` on a new copy of the 3D Package example refused its bench ("'U1/PKG1' is in the solve … and component port 'PKG1' takes its
+place"), and passed the second time. `EmCellTarget.BuiltIn3D` finds a package by its generated cell, and it runs before the evaluation
+plans the layout, which is what writes those cells. With none on disk it found no package, so the package got a component port beside the
+body the view solves. It now rebuilds missing cells in memory first (`GeneratedCellsRun`). The window was not affected: opening a
+workspace rebuilds them.
+
+The rebuild runs only when a placed cell does not resolve. `GeneratedCellsRun.Dispose` drops the in-memory cells it added, so a nested
+one would take away cells the run around it still needs.
+
+In a read-only folder the same copy was refused every time, with a bond wire "over no conductor": the evaluation's plan could not
+write the package's cell and went on without it. `GeneratedCellStore.HoldIfReadOnly` now holds such a cell in memory while an EM
+evaluation plans. They stay held after the plan, because the solve reads them later. Only an EM evaluation opens the scope, so placing a
+part in a read-only workspace is unchanged.
+The geometry key hashes each cell's file, so a held cell hashes as the text its file would have (`EmCellCache.HeldHash`): without that, the
+key left it out, and results already solved were not found. `LayoutFlatten.FilesRead` lists only real files (a run records and copies
+them), so `FilesHeld` lists the held ones, for the key alone.
+
+Gate: `Em3dPackageExampleTests.Gate1_CheckIsClean_BeforeAnyCellIsGenerated`.

@@ -170,6 +170,7 @@ public static partial class EmEvaluation
             // Connect parts ON whatever the GUI preference says: EM solves copper, and copper the planner did not join is
             // not the circuit the schematic draws.
             using var designed = CircuitRF.Design.PCellDesigner.DesignedPCellResolver.Register(target.WorkspaceDir); // brief-pcd-0 §5 seam 12
+            using var held = PCells.GeneratedCellStore.HoldIfReadOnly();   // a part whose cell cannot be written is still in the copper
             plan = SchematicLayoutPlanner.Plan(model, layout, model.SchematicDirectory!, target.WorkspaceDir, layoutDir,
                                                tech.Tech, tech.ResolvedPath, DiskCellResolver.Instance,
                                                targetLayoutPath: target.ClayPath, connectParts: true);

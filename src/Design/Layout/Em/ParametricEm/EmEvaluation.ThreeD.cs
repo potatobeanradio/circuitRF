@@ -122,7 +122,8 @@ public static partial class EmEvaluation
 
         var (techDoc, _) = TechnologyResolver.ResolveForDocument(doc.TechRef, c3dPath, target.CwsPath, cache);
         string key = EmCellCache.KeyOf3D(source, doc, held, techDoc.Tech, SolverVersion(held),
-                                         KeyInputs(generated, target.ClayPath, c3dPath, cell.CcellPath, techDoc.ResolvedPath),
+                                         [.. KeyInputs(generated, target.ClayPath, c3dPath, cell.CcellPath, techDoc.ResolvedPath),
+                                          .. LayoutFlatten.FilesHeld(source.View, target.ClayPath)],
                                          target.WorkspaceDir);
         var three = new EmThreeDGeometry(doc, elaborator, held, Estimate3D(held, problem), EmMeshHold.SmallestElementM(held, problem),
                                          bodies, [.. lines, .. holdNotes])

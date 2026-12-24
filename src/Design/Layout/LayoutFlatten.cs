@@ -364,7 +364,13 @@ public static class LayoutFlatten
     /// it. <paramref name="clayPath"/> itself is not in the list. A cell held only in memory (a headless run's generated cell)
     /// has no file and is left out.
     /// </summary>
-    public static IReadOnlyList<string> FilesRead(LayoutView view, string clayPath)
+    public static IReadOnlyList<string> FilesRead(LayoutView view, string clayPath) => Files(view, clayPath, held: false);
+
+    /// <summary>The files the cells <see cref="FilesRead"/> leaves out would be: each cell held only in memory, by its layout's path.</summary>
+    internal static IReadOnlyList<string> FilesHeld(LayoutView view, string clayPath)
+        => GeneratedCellOverlay.IsEmpty ? [] : Files(view, clayPath, held: true);
+
+    private static IReadOnlyList<string> Files(LayoutView view, string clayPath, bool held)
     {
         var files = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -376,11 +382,13 @@ public static class LayoutFlatten
                 // Which FILES are read does not depend on a placement's side; no technology is needed.
                 var res = CellLayoutResolver.Resolve(inst, baseDir, tech: null);
                 if (res.State != CellLayoutState.Resolved || res.ResolvedCellDir is not { } dir || !seen.Add(dir)) continue;
-                if (CellFolder.ResolvePrimary(dir, ViewType.Layout).ResolvedName is { } name)
-                {
-                    string file = Path.Combine(CellFolder.SubFolderPath(dir, ViewType.Layout), name);
-                    if (File.Exists(file)) files.Add(Path.GetFullPath(file));
-                }
+                string? file = CellFolder.ResolvePrimary(dir, ViewType.Layout).ResolvedName is { } name
+                    ? Path.Combine(CellFolder.SubFolderPath(dir, ViewType.Layout), name) : null;
+                bool onDisk = file is not null && File.Exists(file);
+                if (!held && onDisk) files.Add(Path.GetFullPath(file!));
+                if (held && !onDisk && GeneratedCellOverlay.TryGetView(dir, out _))
+                    files.Add(Path.GetFullPath(Path.Combine(CellFolder.SubFolderPath(dir, ViewType.Layout),
+                                                            Path.GetFileName(dir) + CellFolder.ViewExtension(ViewType.Layout))));
                 if (res.View is { } sub) Walk(sub, CellHierarchy.LayoutBaseDirOf(dir), depth + 1);
             }
         }
