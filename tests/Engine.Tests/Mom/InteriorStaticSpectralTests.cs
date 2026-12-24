@@ -281,6 +281,26 @@ public sealed class InteriorStaticSpectralTests
         Assert.True(worst < 1e-15, $"worst absolute {worst:E3}");
     }
 
+    /// <summary>
+    /// The other end: a k that resolves the thinnest layer, with the upper height in a layer so much thicker that its own
+    /// e^{−kd} is zero in double precision. A kernel that divides by it is 0/0 there, though its value is an ordinary number.
+    /// </summary>
+    [Fact]
+    public void T1_5_TheCrossRegionRatioSurvivesALayerFarThickerThanTheThinnest()
+    {
+        var mat   = new EmMaterial(4.0, 0.001);
+        var stack = new LayerStack(Termination.Pec,
+                                   [new MediumLayer(100e-6, mat), new MediumLayer(2e-6, mat), new MediumLayer(0.1e-6, mat), new MediumLayer(5e-6, mat)],
+                                   Termination.OpenTo(mat));
+        double k = 30 / 0.1e-6;
+        Assert.Equal(0.0, Math.Exp(-k * 5e-6));
+        foreach (var (z, zp) in new[] { (102e-6, 102.1e-6), (100e-6, 102.1e-6), (102e-6, 104e-6) })
+        {
+            Complex want = Math.Exp(-k * (zp - z)) / mat.EpsComplex;
+            Assert.True(Rel(want, InteriorStaticGreens.SpectralScalar(stack, k, z, zp)) < 1e-9);
+        }
+    }
+
     /// <summary>e^x − 1 without the cancellation. .NET has no expm1.</summary>
     private static double ExpM1(double x) =>
         Math.Abs(x) < 1e-5 ? x * (1 + x / 2 * (1 + x / 3 * (1 + x / 4))) : Math.Exp(x) - 1;

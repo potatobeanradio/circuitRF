@@ -20418,3 +20418,14 @@ width, radius and length. Raising the merge distance does not help: the near-coi
 **Tests that moved, and why.** F2's and F3's gates were ratios to, or pins of, the staircase count, and the staircase lost more
 than the band (F3 20,668 → 11,845 against 21,195 → 14,559) because grid blocks join and band elements do not. They are now
 bounds on the count. The offline estimate equals the built mesh with the edge mesh off, and is an upper bound with it on.
+
+## A tall gap over a thin film failed the solve (2026-12-23)
+
+"The EM solve failed: Object reference not set…" on thick metal beside a thin film, when the space above the film was many times taller than the film.
+`InteriorStaticGreens.Spectral` divided a pair of heights in two regions by the upper region's own `τ = e^{−kd}`. The static fit samples k up to 30 over the thinnest
+region, so `τ` is zero in double precision once a region is about 25 times thicker than that, and the ratio is 0/0. The fit's least squares then failed, it gave no
+images for that one pair, and the thick-metal table read the missing part as null.
+
+`ScaleRatio` holds that `τ` exactly once, so it is now left out of both and nothing divides by it. The kernel is otherwise the same number.
+
+Gate: `InteriorStaticSpectralTests.T1_5`, against the closed form.

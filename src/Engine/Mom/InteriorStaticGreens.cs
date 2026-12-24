@@ -197,11 +197,11 @@ public static class InteriorStaticGreens
         // read in z_>'s, which is what makes the inter-region factor a ψ↓ ratio and nothing else.
         Complex denom = Denominator(c, n);
 
-        // SameRegionNumerator has already cancelled region n's own τ against the Wronskian's; the
-        // cross-region product has not, so it carries it here.
+        // Region n's own τ is cancelled against the Wronskian's in both forms: it underflows to zero in a
+        // region much thicker than the thinnest one, at the k that one needs.
         return m == n
             ? SameRegionNumerator(c, n, zl, zu) / denom
-            : ScaleRatio(c, m, n) * PsiDown(c, m, zl) * PsiUp(c, n, zu) / (denom * TauOf(c, n));
+            : ScaleRatio(c, m, n) * PsiDown(c, m, zl) * PsiUp(c, n, zu) / denom;
     }
 
     /// <summary>
@@ -288,14 +288,14 @@ public static class InteriorStaticGreens
     /// <b>a_m/a_n — ψ↓'s scale in region m relative to region n, m ≤ n.</b> See the class remarks:
     /// the naive matching ratio's vanishing factor is cancelled analytically here, which is the
     /// difference between a denominator bounded below by <c>1 − |r|</c> and one that is exactly zero
-    /// at k = 0 over a PEC floor.
+    /// at k = 0 over a PEC floor. Region n's own τ, which every such ratio holds once, is left out.
     /// </summary>
     private static Complex ScaleRatio(Cascade c, int m, int n)
     {
         Complex ratio = Complex.One;
         for (int i = m; i < n; i++)
         {
-            double tauAbove = TauOf(c, i + 1);
+            double tauAbove = i + 1 < n ? c.Tau[i + 1] : 1.0;
             ratio *= i == 0
                 ? tauAbove * (Complex.One + c.Down[0])
                 : tauAbove * (Complex.One + c.R[i])
@@ -303,9 +303,6 @@ public static class InteriorStaticGreens
         }
         return ratio;
     }
-
-    private static double TauOf(Cascade c, int region)
-        => region >= 1 && region <= c.Stack.LayerCount ? c.Tau[region] : 1.0;
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════
     // Refusals — R-mom-17: a height this formulation cannot answer is refused by name.
