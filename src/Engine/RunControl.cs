@@ -136,6 +136,11 @@ public sealed class RunControl
     /// which solver, where each port went, why the grid is the size it is — all arrived at once, after a Cancel's own line.</summary>
     public Action<RunNote>? Notes { get; init; }
 
+    /// <summary>Called as this run starts a solve of another problem on its way (an EM cell's, inside an analysis run by EM), with
+    /// the cell's name; returns where that solve reports. It counts its own points, so it never ticks this run's counters. A
+    /// <see cref="Child"/> passes it on. Null: such a solve reports nothing.</summary>
+    public Func<string, IProgress<RunProgress>?>? SolveStarted { get; init; }
+
     /// <summary>Total leaf work units for the WHOLE run, across every analysis. 0 = indeterminate.</summary>
     public long Total { get; set; }
 
@@ -270,7 +275,7 @@ public sealed class RunControl
     /// enclosing sweep with a point that is not the point it asked for — a shorter axis inside a
     /// longer one. The outer loop reads the stop and stops adding POINTS; the inner one always runs
     /// the point it was given to completion.</para>
-    public RunControl Child() => new() { Token = Token, Total = Total };
+    public RunControl Child() => new() { Token = Token, Total = Total, SolveStarted = SolveStarted };
 
     /// <summary>Shows progress made elsewhere as this run's own: a host's, which counts there.</summary>
     public void Show(RunProgress p)

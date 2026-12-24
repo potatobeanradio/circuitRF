@@ -48,6 +48,10 @@ public sealed record OptimizationOptions
     /// solve budget in force, before the first solve. A 3D EM view's lower default is only known then.</summary>
     public Action<OptimizerEmMode, int>? EmBudgetKnown { get; init; }
 
+    /// <summary>Told what a run by EM is doing between its iterations, which are minutes or hours apart: the layout check before
+    /// the first solve, each EM solve as it starts, its stages and points, and what it scored. On the run's own thread.</summary>
+    public Action<EmSolveActivity>? EmActivity { get; init; }
+
     /// <summary>brief-sdl-7 — an inner run of em=correct: its box, start, offsets and connectivity check.</summary>
     internal EmInner? Inner { get; init; }
 
@@ -1443,6 +1447,14 @@ public sealed partial class OptimizationRun
     private (PointOutcome, DataSet?) EvaluatePoint(IReadOnlyDictionary<string, string> values, IStatisticalDraws? draws,
                                                    CancellationToken ct, string? writeFieldsAs = null)
     {
+        var (o, data) = ScorePoint(values, draws, ct, writeFieldsAs);
+        _emSay?.Scored(o.Failed, o.Error, o.Cost, o.Scores.Count(s => s.Met), _goals.Count);
+        return (o, data);
+    }
+
+    private (PointOutcome, DataSet?) ScorePoint(IReadOnlyDictionary<string, string> values, IStatisticalDraws? draws,
+                                                CancellationToken ct, string? writeFieldsAs)
+    {
         Interlocked.Increment(ref _evaluations);
         try
         {
@@ -1488,7 +1500,7 @@ public sealed partial class OptimizationRun
             Em           = _evalEm,
             Measurements = true,
             Expressions  = [.. _goals.Select(g => g.Expression)],
-            Control      = new RunControl { Token = ct },
+            Control      = new RunControl { Token = ct, SolveStarted = _emSay is { } say ? cell => say.Started(cell, tuned) : null },
             LoadpullWorkers = _pointsInParallel ? 1 : 0,
         });
         if (rr.Status == RunStatus.Cancelled) throw new OperationCanceledException(ct);

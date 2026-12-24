@@ -118,7 +118,10 @@ public partial class WorkspaceViewModel
         var wsRoot  = RunReferenceBase(model);
         // With the extraction's vendor parts, which the text cannot carry: their candidates are what a part's
         // slider steps through and what the optimizer chooses among (brief vendorlib-4).
-        return (PreparedCircuit.FromText(text, baseDir, wsRoot, doc.Id, extracted), doc, baseDir);
+        var circuit = PreparedCircuit.FromText(text, baseDir, wsRoot, doc.Id, extracted);
+        // The file it is of, as Simulate says it: without it an analysis run by EM cannot find the cell whose layout it is.
+        circuit.SourcePath = doc.FilePath;
+        return (circuit, doc, baseDir);
     }
 
     private TuneSession? CreateTuneSession(SchematicViewModel tuned, IReadOnlyList<string>? analyses)

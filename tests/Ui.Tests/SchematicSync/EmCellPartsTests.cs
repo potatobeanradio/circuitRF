@@ -5,6 +5,7 @@ using CircuitRF.Design.Circuit;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em.ParametricEm;
 using CircuitRF.Design.Layout.SchematicSync;
+using CircuitRF.Design.Optimization;
 using CircuitRF.Design.Schematic;
 using CircuitRF.Engine.Mom;
 using CircuitRF.Ui.Schematic;
@@ -97,6 +98,43 @@ public sealed class EmCellPartsTests(ITestOutputHelper output) : IDisposable
             var b = s.At("cm", 1).At("freq", 0).At("i", 1).At("j", 0).ComplexValues[0];
             output.WriteLine($"S21 at cm = 1 pF {a}, at 4 pF {b}");
             Assert.True((a - b).Magnitude > 1e-3, $"S21 {a} against {b}: the device's value did not reach the bench");
+        }
+        finally { EmEvaluation.SolverStandIn = null; }
+    }
+
+    /// <summary>
+    /// A lumped value inside a layout run by EM is optimized: it is in no copper, so the whole search costs the one solve of the
+    /// layout, and em=correct keeps scoring while the value moves rather than stopping because the copper repeats.
+    /// </summary>
+    [Fact]
+    public void ADeviceValue_IsOptimized_ForOneSolve()
+    {
+        var fx = Fixture("opt", AnalysisModel.Em);
+        var model = SchematicPersistence.LoadFromFile(fx.Csch).model;
+        model.Tuning = new TuningSetup
+        {
+            Variables = [new TunableEntry { Key = "cm", Opt = true, Min = "0.2 pF", Max = "6 pF" }],
+            Goals = [new OptimizationGoal { Name = "G", Expression = "dB(SP1.S(2,1))", Analysis = "SP1", Type = GoalType.Eq, Limit = "-6.5" }],
+            Optimizer = new OptimizerSettings { Algorithm = "simplex", Em = OptimizerEmMode.Correct, EmBudget = 3, MaxIterations = 40, Seed = 1 },
+        };
+        SchematicPersistence.SaveToFile(fx.Csch, model);
+
+        int solves = 0;
+        EmEvaluation.SolverStandIn = (_, _, path) =>
+        {
+            Interlocked.Increment(ref solves);
+            File.WriteAllText(path + ".s5p", FivePort());
+            return path + ".s5p";
+        };
+        try
+        {
+            var r = OptimizationRun.Create(PreparedCircuit.FromSchematic(fx.Csch)).Run();
+            output.WriteLine($"{r.Outcome}: {r.Refusal?.Render()} {r.EmSolves.Count} scored, cost {string.Join(", ", r.EmSolves.Select(e => e.Cost.ToString("G5")))}; "
+                             + string.Join(" ", r.EmSolves.Select(e => string.Join(",", e.Values.Select(v => $"{v.Key}={v.Value}")))));
+            Assert.Null(r.Refusal);
+            Assert.Equal(1, solves);
+            Assert.True(r.EmSolves.Count > 1, "the search stopped at the first scored value");
+            Assert.True(r.EmSolves.Min(e => e.Cost) < r.EmSolves[0].Cost, "no later value was better than the first");
         }
         finally { EmEvaluation.SolverStandIn = null; }
     }

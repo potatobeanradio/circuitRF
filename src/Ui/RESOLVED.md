@@ -43946,3 +43946,25 @@ Windows refuses to rename a folder while anything inside it is open, in any prog
 The recursive `FileSystemWatcher`s are on the workspace root. Not reproduced: found by reading, with no Windows machine or synced folder here.
 
 Gate: `CellRewriteAtomicTests.MoveDirectory_MovesTheFolder_AndKnowsWhatIsInsideIt`.
+
+## The Optimizer's EM setting could not be changed, and an EM run said nothing (issue #141, 2026-12-24)
+
+- **`em` and `emBudget` were dropped when nothing else changed.** The flyout writes its settings back only when they differ, and `SameSettings` listed every property but
+  those two. It now compares what would be written to the file, so a setting added later cannot be left out.
+- **The panel refused to optimize a schematic by EM of its own layout** ("the schematic is not in a cell folder"), though the command line ran it. `PrepareTunedCircuit`
+  gave the run no `SourcePath`, which Simulate passes; `PreparedCircuit.StartingAt` dropped it too. Tests built their circuits with `FromSchematic`, which sets it. Tuning,
+  Yield and Sensitivity share the function.
+- **An EM solve reported nowhere.** `ParametricEmProvider` hands it `RunControl.Child()`, which reports no progress. `RunControl.SolveStarted` now gives each solve a place
+  to report, and `OptimizationOptions.EmActivity` words it (`EmSolveActivity`) for the panel, Messages, `circuitrf opt` and a run on a host.
+- **Max iterations, EM and Max EM solves moved out of ⚙ onto the panel**, named as the file names them (Auto, Direct, Correct, Off). Direct moves an algorithm it would
+  refuse to Auto in the same undo step, and those algorithms are greyed.
+- **A variable's log scale and step could be set only from the Tuning panel's menu.** The Optimizer's ⋮ now has the same choice: Linear, Log, Step… or Standard values. It
+  had a *Continuous* entry, which Linear and Log replace.
+- A refused or cancelled run left "Starting…" in the header.
+- **A lumped value inside a layout run by EM was refused as a variable**, though the part sits on the EM result's component ports with its circuit model and a sweep of it
+  worked. `EmGeometryProbe.Answer.Parts` names those parts; a value of one, or a variable that moves no copper while there are any, is accepted. `em=correct` also stopped
+  when the copper repeated, even with such a value still moving: it now scores again, from the EM cache (`CircuitValueMoved`). Parts set to EM one by one beside lumped
+  parts already worked.
+
+Gate: `OptimizerSettingsTests`, `EmOptimizationTests.EachEmSolve_IsReportedAsItStartsAndAsItIsScored`, `EmCellPartsTests.ADeviceValue_IsOptimized_ForOneSolve`,
+`PlacedEmComponentTests.Mixed_OnlyThePartSetToEm_IsSolved_AndTheOthersMoveFree`.

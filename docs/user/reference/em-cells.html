@@ -161,30 +161,65 @@ part, and the run says so:</p>
 <p><code>circuitrf check</code> says it too. Sweeping or optimising such a variable moves nothing on that part.</p>
 <h2 id="optimise">Optimising geometry</h2>
 <p>The VAR block's variables are already tunables, so an analysis run by EM can be optimised in the schematic you
-drew: tick the variables in the Optimizer, add goals on that analysis, and run. What an EM solve costs decides how,
-and the <strong>EM</strong> section of the Optimizer's ⚙ settings (the <code>.cnl</code> keys <code>em=</code> and <code>emBudget=</code> on the <code>optimize</code> line)
-offers three ways:</p>
+drew: tick the variables in the Optimizer, add goals on that analysis, and run. What an EM solve costs decides how.
+<strong>EM</strong>, under the Optimizer's toolbar, sets it (<code>em=</code> on the <code>.cnl</code>'s <code>optimize</code> line):</p>
+<table>
+<thead>
+<tr>
+<th>EM</th>
+<th>Use it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Auto</strong></td>
+<td>Start here. It is Correct when a goal reads an analysis run by EM or a part is set to EM, and Off when none is.</td>
+</tr>
+<tr>
+<td><strong>Correct</strong></td>
+<td>The circuit models are roughly right, so a few EM solves are enough.</td>
+</tr>
+<tr>
+<td><strong>Direct</strong></td>
+<td>The circuit models are far off, or a variable moves only the EM result. It takes the most EM solves.</td>
+</tr>
+<tr>
+<td><strong>Off</strong></td>
+<td>You want a quick answer from the circuit models. Parts and analyses set to EM run by circuit models too.</td>
+</tr>
+</tbody>
+</table>
 <ul>
-<li><strong>Correct the circuit models with EM</strong> (<code>em=correct</code>, the default when a goal reads an analysis run by EM). The
+<li><strong>Correct</strong> (<code>em=correct</code>). The
 same schematic, its analysis run by circuit models, does the searching: it costs nothing and is usually close. Each
 EM solve records, for every goal at every point of its trace, how far EM is from the circuit model, and the next
 search adds that difference while staying within a step of the solved point. A worse EM result halves the step.
 It stops when EM meets every goal, when the next point would be the same copper as the last, when the step is
 smaller than the layout's database unit, or at the budget. A handful of solves is typical.</li>
-<li><strong>Every evaluation by EM</strong> (<code>em=direct</code>). The search runs on EM itself, each distinct geometry solved once and
+<li><strong>Direct</strong> (<code>em=direct</code>). The search runs on EM itself, each distinct geometry solved once and
 then read from the EM cache. Only algorithms that work in few evaluations are accepted: pattern search, simplex,
-the trust-region model and Bayesian (Automatic runs pattern search).</li>
-<li><strong>Circuit models only</strong> (<code>em=off</code>).</li>
+the trust-region model and Bayesian (Auto runs pattern search). Choosing Direct with any other algorithm moves it to
+Auto.</li>
+<li><strong>Off</strong> (<code>em=off</code>).</li>
 </ul>
-<p><strong>Most EM solves</strong> (<code>emBudget=</code>, 12 by default when correcting, 30 when every evaluation is EM) caps the solves the
+<p><strong>EM parts beside lumped parts.</strong> Only what is set to EM is solved: a part whose <strong>Model</strong> is EM, or the whole layout when
+the analysis is run by EM. Every other part stays on its circuit model in all four settings, a capacitor in the
+middle of an EM layout included, so its value can be optimized with the geometry and changing it costs no EM solve.</p>
+<p><strong>Max EM solves</strong> (<code>emBudget=</code>, 12 by default for Correct, 30 for Direct) caps the solves the
 run may make; geometries already in the cache are free. The run stops there and keeps its best point. <strong>The best
 point is always one EM has scored</strong>: what Push writes back is never a circuit-model answer.</p>
 <p>Correcting lifts or lowers the circuit model's response by what EM says. When EM moves a response in
 frequency instead, say a resonance a few percent lower, that correction is slow. The run says so when it ends
-short of its goals; then run a short pass with every evaluation by EM, starting from where it stopped.</p>
+short of its goals; then run a short pass with Direct, starting from where it stopped.</p>
+<p>While a solve runs, the Optimizer's status line says which one it is, what the solver is doing and how many frequency
+points are done. <strong>Messages</strong> keeps a line for each solve, with the values it was at and what it scored:</p>
+<blockquote>
+<p>Optimizer: EM solve 3 of at most 12 at L90 = 5.02 mm: cost 0.034, 1 of 2 goals met (1:12)</p>
+</blockquote>
+<p><code>circuitrf opt</code> prints the same lines.</p>
 <p>A length is never stepped by less than two database units of the layout, because a smaller step leaves the
-copper unchanged. A variable that cannot change the copper (one that <a href="#unreached">does not reach it</a>, or a part's
-value rather than a variable) is refused before anything is solved.</p>
+copper unchanged. In an analysis run by EM of the layout, a variable that <a href="#unreached">does not reach the copper</a> and
+no part on a circuit model is refused before anything is solved.</p>
 <h3 id="the-copper-stays-connected">The copper stays connected</h3>
 <p>Optimising changes lengths, widths and gaps, never which pieces of metal touch. Before the first solve the run
 plans the layout at the start values and records which joints close, which parts' copper is kept apart, and, for a

@@ -60,7 +60,8 @@ maximum to change it.
 
 **Choose ranges you would accept.** The optimizer searches only inside them, and a range is also what
 it scales each variable by: a log range (the default for a positive range spanning a factor of ten or
-more) gives every factor of two the same weight, a linear one every equal step.
+more) gives every factor of two the same weight, a linear one every equal step. **⋮** on the row chooses **Linear**,
+**Log**, **Step…** or **Standard values**.
 
 ## Goals {#goals}
 
@@ -509,11 +510,18 @@ not a front, so set `em=off` to search the circuit model.
 
 ## Settings {#settings}
 
-**⚙** in the panel:
+Under the toolbar:
 
 | Setting | |
 |---|---|
 | **Max iterations** | Default 100. An iteration is one step of the algorithm, which may be many simulations. |
+| **EM** | How analyses and parts simulated by EM are optimized: [Auto, Direct, Correct or Off](em-cells.html#optimise). |
+| **Max EM solves** | The run stops at this many EM solves and keeps its best point. |
+
+Behind **⚙**:
+
+| Setting | |
+|---|---|
 | **Max evaluations** | A limit on simulations. Empty: no limit. |
 | **Time limit** | Empty: no limit. |
 | **Cost** | Least squares, or Minimax (worst violation). |
@@ -547,6 +555,7 @@ cannot be scored at the starting values — the status line says why. While it r
 - the header shows the iteration, the simulations so far and the time taken, and for **Auto** which
   stage it is in;
 - the **sparkline** draws the best cost after each iteration, on a log scale;
+- with EM, the status line says which solve is running and how far it is, and Messages keeps a line for each;
 - *Goals met 1/2* counts the goals met at the best point, and each goal and variable row updates;
 - every open Data Display follows the best point, with a small *Optimizing* chip. When each
   evaluation runs only the goals' analyses, plots of the other analyses keep their old results and are
@@ -597,7 +606,7 @@ The best value is reported, pushed and locked in **whole**, in the form the sche
 ## Integers, steps and preferred values: snap and polish {#snap}
 
 A variable can take only some values: an **integer** parameter (a finger count), a value with a
-**step** (⋮ ▸ Step… in the Tuning panel), or a value restricted to **standard values**, chosen with
+**step** (⋮ ▸ Step… on its row), or a value restricted to **standard values**, chosen with
 ⋮ ▸ Standard values on its row in either panel. The variable list shows the choice beside the name.
 
 - **E6, E12, E24, E48, E96** — that IEC 60063 series inside the variable's range, for any positive

@@ -227,6 +227,52 @@ public sealed class PlacedEmComponentTests : IDisposable
         Assert.Equal((2, 1), (same.Evaluations, same.Geometries));
     }
 
+    /// <summary>A bench of one part set to EM, the same part on its circuit model and a lumped capacitor: an optimization
+    /// solves EM for the first alone, once per geometry of its own, and the capacitor moves without a solve.</summary>
+    [Fact]
+    public void Mixed_OnlyThePartSetToEm_IsSolved_AndTheOthersMoveFree()
+    {
+        var t = T1("mixed", em: true, ("X1", [("L90", "4.9", "mm")]), ("X2", [("L90", "4.9", "mm")]));
+        var model = t.Load();
+        model.Components.Single(c => c.InstanceName == "X2").Parameters.RemoveAll(p => p.Name == ParametricModelRegistry.ModelParameter);
+        var cap = new EditableComponent
+        {
+            InstanceName = "C1", Symbol = SymbolKind.Capacitor, X = 15000, Y = 0,
+            Parameters = { new EditableParameter { Name = "C", Expression = "0.1", Unit = "pF" } },
+        };
+        model.Components.Add(cap);
+        Label(model, cap, 0, "n1");
+        Label(model, cap, 1, "n2");
+        model.Tuning = new TuningSetup
+        {
+            Variables =
+            [
+                new TunableEntry { Key = "X1.L90", Opt = true, Min = "4.6 mm", Max = "5.2 mm" },
+                new TunableEntry { Key = "C1.C", Opt = true, Min = "0.01 pF", Max = "0.3 pF" },
+            ],
+            Goals = [new OptimizationGoal { Name = "G", Expression = "dB(SP1.S(2,1))", Analysis = "SP1", Type = GoalType.Ge, Limit = "-0.1" }],
+            Optimizer = new OptimizerSettings { Algorithm = "pattern", Em = OptimizerEmMode.Direct, EmBudget = 3, MaxIterations = 6, Seed = 1 },
+        };
+        SchematicPersistence.SaveToFile(t.Csch, model, "T1");
+
+        var solved = new List<string>();
+        var stub = EmOptimizationTests.Stub();
+        EmEvaluation.SolverStandIn = (g, values, path) => { solved.Add(g.Key); return stub(g, values, path); };
+        try
+        {
+            var run = OptimizationRun.Create(PreparedCircuit.FromSchematic(t.Csch, t.Fx.Workspace));
+            var r = run.Run();
+            Assert.True(r.Outcome is OptimizationOutcome.GoalsMet or OptimizationOutcome.GoalsUnmet, r.Refusal?.Render());
+            Assert.InRange(solved.Count, 1, 3);
+            Assert.Equal(solved.Count, solved.Distinct().Count());
+            Assert.Equal(solved.Count, r.EmBudgetUsed);
+            // Each solve is one of X1's own lengths: the capacitor's value is in no EM geometry.
+            Assert.Equal(solved.Count, r.EmSolves.Where(e => !e.Cached).Select(e => e.Values["X1.L90"]).Distinct().Count());
+            Assert.True(r.Evaluations > solved.Count, $"{r.Evaluations} evaluations, {solved.Count} solves");
+        }
+        finally { EmEvaluation.SolverStandIn = null; }
+    }
+
     /// <summary>D5: X2 and its feed both held (locked), so a longer L90 cannot be absorbed — X2 intact in itself, its pin 4
     /// pulled off the feed. The probe a candidate passes before any solve says so at the parent's level.</summary>
     [Fact]

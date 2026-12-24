@@ -204,8 +204,10 @@ public static class OptimizationDiagnostics
         "opt.evaluation.failed", DiagnosticSeverity.Error, "{message}", ("message", message));
     // ── brief-sdl-7: optimising geometry by EM ──────────────────────────────
 
+    public const string EmNotInvolvedId = "opt.em.not-involved";
+
     public static Diagnostic EmNotInvolved(string mode) => Diagnostic.Create(
-        "opt.em.not-involved", DiagnosticSeverity.Info,
+        EmNotInvolvedId, DiagnosticSeverity.Info,
         "em={mode}: no goal reads an analysis simulated by EM and no part is set to EM, so the run uses circuit models.",
         ("mode", mode));
 
@@ -234,7 +236,7 @@ public static class OptimizationDiagnostics
     public static Diagnostic EmNotThroughVariable(string key, string cell) => Diagnostic.Create(
         "opt.em.not-variable", DiagnosticSeverity.Error,
         "{key} does not reach the copper: the EM result of {cell}'s layout is built from the schematic's variables, and {key} " +
-        "is not one. Give the part a variable (a VAR row) and optimise that, or set em=off.", ("key", key), ("cell", cell));
+        "is neither one nor a value of a part kept on its circuit model. Give the part a variable (a VAR row) and optimise that, or set em=off.", ("key", key), ("cell", cell));
 
     /// <summary>D6 — SDL-6 D4's finding, as a refusal.</summary>
     public static Diagnostic EmUnreached(string key, string sentence) => Diagnostic.Create(

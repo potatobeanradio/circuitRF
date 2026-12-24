@@ -149,7 +149,7 @@ public sealed class PreparedCircuit
         var tuned = Optimization.TunableOverrides.Apply(Tb, Lib, values);
         if (tuned.Refusal is { } why) { refusal = why.ToString()!; return null; }
         if (tuned.TestBench is not { } started) return null;
-        return new(tuned.Library ?? Lib, started, null, BaseDirectory, []) { PartTunables = PartTunables, Text = Text, StartsAt = values };
+        return new(tuned.Library ?? Lib, started, null, BaseDirectory, []) { PartTunables = PartTunables, SourcePath = SourcePath, Text = Text, StartsAt = values };
     }
 
     /// <summary>

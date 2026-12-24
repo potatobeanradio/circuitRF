@@ -155,32 +155,50 @@ part, and the run says so:
 ## Optimising geometry {#optimise}
 
 The VAR block's variables are already tunables, so an analysis run by EM can be optimised in the schematic you
-drew: tick the variables in the Optimizer, add goals on that analysis, and run. What an EM solve costs decides how,
-and the **EM** section of the Optimizer's ⚙ settings (the `.cnl` keys `em=` and `emBudget=` on the `optimize` line)
-offers three ways:
+drew: tick the variables in the Optimizer, add goals on that analysis, and run. What an EM solve costs decides how.
+**EM**, under the Optimizer's toolbar, sets it (`em=` on the `.cnl`'s `optimize` line):
 
-- **Correct the circuit models with EM** (`em=correct`, the default when a goal reads an analysis run by EM). The
+| EM | Use it when |
+|---|---|
+| **Auto** | Start here. It is Correct when a goal reads an analysis run by EM or a part is set to EM, and Off when none is. |
+| **Correct** | The circuit models are roughly right, so a few EM solves are enough. |
+| **Direct** | The circuit models are far off, or a variable moves only the EM result. It takes the most EM solves. |
+| **Off** | You want a quick answer from the circuit models. Parts and analyses set to EM run by circuit models too. |
+
+- **Correct** (`em=correct`). The
   same schematic, its analysis run by circuit models, does the searching: it costs nothing and is usually close. Each
   EM solve records, for every goal at every point of its trace, how far EM is from the circuit model, and the next
   search adds that difference while staying within a step of the solved point. A worse EM result halves the step.
   It stops when EM meets every goal, when the next point would be the same copper as the last, when the step is
   smaller than the layout's database unit, or at the budget. A handful of solves is typical.
-- **Every evaluation by EM** (`em=direct`). The search runs on EM itself, each distinct geometry solved once and
+- **Direct** (`em=direct`). The search runs on EM itself, each distinct geometry solved once and
   then read from the EM cache. Only algorithms that work in few evaluations are accepted: pattern search, simplex,
-  the trust-region model and Bayesian (Automatic runs pattern search).
-- **Circuit models only** (`em=off`).
+  the trust-region model and Bayesian (Auto runs pattern search). Choosing Direct with any other algorithm moves it to
+  Auto.
+- **Off** (`em=off`).
 
-**Most EM solves** (`emBudget=`, 12 by default when correcting, 30 when every evaluation is EM) caps the solves the
+**EM parts beside lumped parts.** Only what is set to EM is solved: a part whose **Model** is EM, or the whole layout when
+the analysis is run by EM. Every other part stays on its circuit model in all four settings, a capacitor in the
+middle of an EM layout included, so its value can be optimized with the geometry and changing it costs no EM solve.
+
+**Max EM solves** (`emBudget=`, 12 by default for Correct, 30 for Direct) caps the solves the
 run may make; geometries already in the cache are free. The run stops there and keeps its best point. **The best
 point is always one EM has scored**: what Push writes back is never a circuit-model answer.
 
 Correcting lifts or lowers the circuit model's response by what EM says. When EM moves a response in
 frequency instead, say a resonance a few percent lower, that correction is slow. The run says so when it ends
-short of its goals; then run a short pass with every evaluation by EM, starting from where it stopped.
+short of its goals; then run a short pass with Direct, starting from where it stopped.
+
+While a solve runs, the Optimizer's status line says which one it is, what the solver is doing and how many frequency
+points are done. **Messages** keeps a line for each solve, with the values it was at and what it scored:
+
+> Optimizer: EM solve 3 of at most 12 at L90 = 5.02 mm: cost 0.034, 1 of 2 goals met (1:12)
+
+`circuitrf opt` prints the same lines.
 
 A length is never stepped by less than two database units of the layout, because a smaller step leaves the
-copper unchanged. A variable that cannot change the copper (one that [does not reach it](#unreached), or a part's
-value rather than a variable) is refused before anything is solved.
+copper unchanged. In an analysis run by EM of the layout, a variable that [does not reach the copper](#unreached) and
+no part on a circuit model is refused before anything is solved.
 
 ### The copper stays connected
 

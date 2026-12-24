@@ -129,10 +129,12 @@ Data Display to publish to — enough to see a running session's toolbar. Defaul
 it (the extraction, its netlist and the extraction's vendor parts):
 
 ```
-dotnet run --project tools/UiSnapshot --no-build -- --optimizer <file.csch> -o out.png [--optimize] [--size WxH] [steps]
+dotnet run --project tools/UiSnapshot --no-build -- --optimizer <file.csch> -o out.png [--optimize | --optimize-for <seconds>] [--size WxH] [steps]
 ```
 
-`--optimize` presses Run and waits for the run to finish before the capture. Every run prints the algorithm menu (a
+`--optimize` presses Run and waits for the run to finish before the capture; `--optimize-for 20` captures it 20 s in,
+still running. Either also prints each status line as it changes and draws what the run posted to Messages, to
+`<out>.messages.png`. Every run prints the algorithm menu (a
 greyed entry, and why), each variable row's discrete text, range and best value, and the status line. Default size
 520x640.
 

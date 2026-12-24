@@ -62,6 +62,16 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Background" Value="Transparent"/>
         </Style>
+        <Style Selector="TextBlock.setting">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBox.setting">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="4,1"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Width" Value="48"/>
+        </Style>
         <Style Selector="ListBox.Goals ListBoxItem">
             <Setter Property="Padding" Value="6,2"/>
             <Setter Property="MinHeight" Value="0"/>
@@ -104,7 +114,8 @@
             </Grid>
 
             <!-- Toolbar. -->
-            <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="4,0,4,2">
+            <StackPanel Grid.Row="1">
+            <WrapPanel Orientation="Horizontal" Margin="4,0,4,2">
                 <Button Classes="tb" Command="{Binding RunCommand}" ToolTip.Tip="Run the optimizer">
                     <mi:MaterialIcon Kind="Play"/>
                 </Button>
@@ -142,7 +153,7 @@
                     </ComboBox.Styles>
                 </ComboBox>
 
-                <!-- ⚙: limits, cost form, analysis scope, parallelism, seed, the algorithm's options. -->
+                <!-- ⚙: the other limits, cost form, analysis scope, parallelism, seed, the algorithm's options. -->
                 <Button Classes="tb" x:Name="SettingsButton" ToolTip.Tip="Optimizer settings">
                     <mi:MaterialIcon Kind="CogOutline"/>
                     <Button.Flyout>
@@ -150,21 +161,18 @@
                             <ScrollViewer MaxHeight="460" HorizontalScrollBarVisibility="Disabled">
                                 <StackPanel Width="300" Spacing="4" DataContext="{Binding SettingsEditor}"
                                             x:DataType="opt:OptimizerSettingsViewModel">
-                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" >
-                                        <TextBlock Grid.Row="0" Text="Max iterations" FontSize="12" VerticalAlignment="Center"/>
-                                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding MaxIterations}" Width="90" FontSize="12"
-                                                 PlaceholderText="100" Padding="4,1" MinHeight="0" Margin="0,1"/>
-                                        <TextBlock Grid.Row="1" Text="Max evaluations" FontSize="12" VerticalAlignment="Center"/>
-                                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding MaxEvaluations}" Width="90" FontSize="12"
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
+                                        <TextBlock Grid.Row="0" Text="Max evaluations" FontSize="12" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding MaxEvaluations}" Width="90" FontSize="12"
                                                  PlaceholderText="none" Padding="4,1" MinHeight="0" Margin="0,1"/>
-                                        <TextBlock Grid.Row="2" Text="Time limit" FontSize="12" VerticalAlignment="Center"/>
-                                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding TimeLimit}" Width="90" FontSize="12"
+                                        <TextBlock Grid.Row="1" Text="Time limit" FontSize="12" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TimeLimit}" Width="90" FontSize="12"
                                                  PlaceholderText="none (60 s)" Padding="4,1" MinHeight="0" Margin="0,1"/>
-                                        <TextBlock Grid.Row="3" Text="Parallel evaluations" FontSize="12" VerticalAlignment="Center"/>
-                                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Parallelism}" Width="90" FontSize="12"
+                                        <TextBlock Grid.Row="2" Text="Parallel evaluations" FontSize="12" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Parallelism}" Width="90" FontSize="12"
                                                  PlaceholderText="auto" Padding="4,1" MinHeight="0" Margin="0,1"/>
-                                        <TextBlock Grid.Row="4" Text="Seed" FontSize="12" VerticalAlignment="Center"/>
-                                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Seed}" Width="90" FontSize="12"
+                                        <TextBlock Grid.Row="3" Text="Seed" FontSize="12" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Seed}" Width="90" FontSize="12"
                                                  PlaceholderText="1" Padding="4,1" MinHeight="0" Margin="0,1"/>
                                     </Grid>
                                     <Separator Margin="0,2"/>
@@ -192,18 +200,6 @@
                                              FontSize="12" Padding="4,1" MinHeight="0"
                                              ToolTip.Tip="Every goal must be met at each of these corners — one evaluation per corner per point"/>
                                     <CheckBox Content="Include the nominal" FontSize="12" IsChecked="{Binding IncludeNominal}"/>
-                                    <Separator Margin="0,2"/>
-                                    <!-- brief-sdl-7 D1/D4: how an analysis simulated by EM is optimized, and the solve budget. -->
-                                    <TextBlock Text="EM" Classes="section"/>
-                                    <ComboBox ItemsSource="{Binding EmModes}" SelectedIndex="{Binding EmModeIndex}"
-                                              FontSize="12" HorizontalAlignment="Stretch" MinHeight="0" Padding="4,1"
-                                              ToolTip.Tip="When a goal reads an analysis simulated by EM of the layout: correct searches on the circuit models and corrects them with a few EM solves; direct makes every evaluation an EM solve (cached by geometry)"/>
-                                    <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                                        <TextBlock Text="Most EM solves" FontSize="12" VerticalAlignment="Center"/>
-                                        <TextBox Grid.Column="1" Text="{Binding EmBudget}" Width="90" FontSize="12"
-                                                 PlaceholderText="{Binding EmBudgetDefault}" Padding="4,1" MinHeight="0"
-                                                 ToolTip.Tip="The run stops at this many EM solves and keeps its best EM-verified point; geometries already in the EM cache are free. Left empty, a 3D EM view takes the smaller default"/>
-                                    </Grid>
                                     <Separator Margin="0,2"/>
                                     <TextBlock Text="{Binding AlgorithmLabel}" Classes="section" IsVisible="{Binding HasOptions}"/>
                                     <ItemsControl ItemsSource="{Binding Options}">
@@ -260,6 +256,37 @@
                     <mi:MaterialIcon Kind="HelpCircleOutline"/>
                 </Button>
             </WrapPanel>
+
+            <!-- The settings changed most often; the rest are behind ⚙. -->
+            <WrapPanel Orientation="Horizontal" Margin="6,0,4,2" ItemSpacing="10" LineSpacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Classes="setting" Text="Max iterations"/>
+                    <TextBox Classes="setting" Text="{Binding MaxIterationsText, UpdateSourceTrigger=LostFocus}" PlaceholderText="100"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Classes="setting" Text="EM"/>
+                    <ComboBox ItemsSource="{Binding EmModes}" SelectedItem="{Binding EmMode}" FontSize="11" Padding="6,1"
+                              MinHeight="0" Width="86" VerticalAlignment="Center" ToolTip.Tip="{Binding EmMode.Summary}">
+                        <ComboBox.SelectionBoxItemTemplate>
+                            <DataTemplate x:DataType="opt:EmModeChoice"><TextBlock Text="{Binding Name}" FontSize="11"/></DataTemplate>
+                        </ComboBox.SelectionBoxItemTemplate>
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="opt:EmModeChoice">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontSize="11"/>
+                                    <TextBlock Text="{Binding Summary}" Classes="muted"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4" IsEnabled="{Binding UsesEmBudget}">
+                    <TextBlock Classes="setting" Text="Max EM solves"/>
+                    <TextBox Classes="setting" Text="{Binding EmBudgetText, UpdateSourceTrigger=LostFocus}" PlaceholderText="auto"
+                             ToolTip.Tip="The run stops here and keeps its best point. Geometries already solved are free. Auto: 12, or 30 with Direct; for 3D EM, 6 or 15"/>
+                </StackPanel>
+            </WrapPanel>
+            </StackPanel>
 
             <!-- Cost: the sparkline (log, best cost per iteration), the best cost, goals met. -->
             <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="6,0,6,2" IsVisible="{Binding HasRunReadouts}">
@@ -428,7 +455,7 @@
                 <ItemsControl ItemsSource="{Binding Variables}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="opt:OptimizerVariableRowViewModel">
-                            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="6,1,4,1">
+                            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Margin="6,1,4,1">
                                 <CheckBox Grid.Column="0" IsChecked="{Binding IsOptimized}" MinWidth="0" Padding="0"
                                           Margin="0,0,4,0" ToolTip.Tip="Optimize this value" ToolTip.Placement="Top" ToolTip.VerticalOffset="-4"/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" MinWidth="64"
@@ -465,8 +492,15 @@
                                     <mi:MaterialIcon Kind="DotsVertical"/>
                                     <Button.Flyout>
                                         <MenuFlyout FlyoutPresenterClasses="compact">
-                                            <MenuItem Header="Continuous" Command="{Binding SetContinuousCommand}" IsVisible="{Binding IsNumeric}">
-                                                <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding IsContinuous}"/></MenuItem.Icon>
+                                            <!-- How its values are taken: ONE choice, ticked, as in the Tuning panel. -->
+                                            <MenuItem Header="Linear" Command="{Binding SetLinearCommand}" IsVisible="{Binding IsNumeric}">
+                                                <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding IsModeLinear}"/></MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Log" Command="{Binding SetLogCommand}" IsVisible="{Binding IsNumeric}" IsEnabled="{Binding CanLog}">
+                                                <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding IsModeLog}"/></MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Step…" Click="OnEditStep" IsVisible="{Binding IsNumeric}">
+                                                <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding IsModeStep}"/></MenuItem.Icon>
                                             </MenuItem>
                                             <MenuItem Header="Standard values" IsVisible="{Binding CanSeries}">
                                                 <MenuItem.Icon><mi:MaterialIcon Kind="Check" IsVisible="{Binding IsSeries}"/></MenuItem.Icon>
@@ -494,6 +528,13 @@
                                         </MenuFlyout>
                                     </Button.Flyout>
                                 </Button>
+                                <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="8" Orientation="Horizontal" Spacing="4"
+                                            Margin="0,0,0,2" IsVisible="{Binding IsEditingStep}">
+                                    <TextBlock Text="Step" Classes="muted" VerticalAlignment="Center"/>
+                                    <TextBox Classes="optBound" Tag="step" Text="{Binding StepBoxText, Mode=OneWay}" Width="64"
+                                             ToolTip.Tip="Blank for no step" ToolTip.Placement="Top" ToolTip.VerticalOffset="-4"/>
+                                    <TextBlock Text="{Binding Unit}" Classes="muted" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

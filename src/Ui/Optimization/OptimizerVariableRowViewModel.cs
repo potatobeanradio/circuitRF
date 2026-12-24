@@ -95,7 +95,20 @@ public sealed partial class OptimizerVariableRowViewModel : ObservableObject
 
     public bool HasDiscreteText => DiscreteText.Length > 0;
 
-    public bool IsContinuous => Discrete == TuneDiscrete.None && StepText is null;
+    /// <summary>How the row's values are taken, ONE ticked choice with a step and the series, as the Tuning panel's is.</summary>
+    public bool IsModeLinear => !IsSeries && StepText is null && !IsLog;
+    public bool IsModeLog    => !IsSeries && StepText is null && IsLog;
+    public bool IsModeStep   => StepText is not null;
+
+    /// <summary>A log scale needs a range above zero.</summary>
+    public bool CanLog => Min > 0;
+
+    /// <summary>The step's box is open under the row (Step… in its menu).</summary>
+    [ObservableProperty] private bool _isEditingStep;
+
+    /// <summary>The step as its box shows it, in <see cref="Unit"/>; empty for none.</summary>
+    public string StepBoxText => TunableValue.InUnit(StepText, Unit) is { } v ? TuningRowViewModel.FormatValue(v, "") : "";
+
     public bool IsE6         => Discrete == TuneDiscrete.E6;
     public bool IsE12        => Discrete == TuneDiscrete.E12;
     public bool IsE24        => Discrete == TuneDiscrete.E24;
@@ -272,13 +285,32 @@ public sealed partial class OptimizerVariableRowViewModel : ObservableObject
 
     [RelayCommand] private void Remove() => _panel.RemoveVariable(this);
 
-    /// <summary>Any value in the range: no step, no series (an integer parameter stays integer).</summary>
+    /// <summary>Any value in the range, every equal step the same weight: no step, no series (an integer parameter stays
+    /// integer).</summary>
     [RelayCommand]
-    private void SetContinuous() => _panel.EditRange(this, e =>
+    private void SetLinear() => _panel.EditRange(this, e => Continuous(e, TuneScale.Lin), "Optimize on a linear scale");
+
+    /// <summary>Any value in the range, every equal ratio the same weight.</summary>
+    [RelayCommand]
+    private void SetLog() => _panel.EditRange(this, e => Continuous(e, TuneScale.Log), "Optimize on a log scale");
+
+    private void Continuous(TunableEntry e, TuneScale scale)
     {
-        e.Step = null;
+        e.Scale = scale;
+        e.Step  = null;
         e.Discrete = Tunable?.IsInteger == true ? TuneDiscrete.Integer : TuneDiscrete.None;
-    }, "Optimize continuously");
+    }
+
+    /// <summary>Takes the step's box: whole steps from the minimum, on a linear scale. Blank removes the step; text that is
+    /// no positive number changes nothing.</summary>
+    public void CommitStep(string text)
+    {
+        IsEditingStep = false;
+        if (text.Trim() == StepBoxText) return;
+        if (string.IsNullOrWhiteSpace(text)) _panel.EditRange(this, e => e.Step = null, "Clear step");
+        else if (TunableValue.InUnit(text, Unit) is { } v && v > 0)
+            _panel.EditRange(this, e => { Continuous(e, TuneScale.Lin); e.Step = TuningRowViewModel.FormatValue(v, Unit); }, "Optimize in steps");
+    }
 
     /// <summary>Only the values of an E series, or of the Preferences ladder (<c>Preferred</c>) — the same entry
     /// the Tuning slider steps along.</summary>

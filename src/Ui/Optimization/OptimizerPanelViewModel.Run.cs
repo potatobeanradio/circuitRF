@@ -26,6 +26,7 @@ using CircuitRF.Design.Circuit;
 using CircuitRF.Design.Matching;
 using CircuitRF.Design.Optimization;
 using CircuitRF.Design.Remote;
+using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.Schematic;
 using CircuitRF.Ui.Tuning;
 using CircuitRF.Ui.ViewModels;
@@ -77,6 +78,9 @@ public sealed partial class OptimizerPanelViewModel
     /// </summary>
     public Func<SchematicViewModel, string?, string?, string?>? UpdateLayoutAfterEm { get; set; }
 
+    /// <summary>Opens a live row in the Messages panel: one per EM solve, its points counted as they are solved.</summary>
+    public Func<string, IProgressMessage>? BeginMessage { get; set; }
+
     /// <summary>The preferred-value ladders <c>discrete=preferred</c> snaps to (the user's).</summary>
     public Func<PreferredLadders?>? Ladders { get; set; }
 
@@ -119,6 +123,8 @@ public sealed partial class OptimizerPanelViewModel
     private IReadOnlyDictionary<string, string>? _drawnThen;        // the optimized values as drawn when it was sent
     private bool                    _snapAfterStop;
     private double                  _publishedCost = double.PositiveInfinity;
+    private IProgressMessage?       _emRow;                        // the EM solve under way, in Messages
+    private bool                    _stopAsked;
 
     private IReadOnlyDictionary<string, string>? _bestValues;
     private double?                       _bestCost;
@@ -181,6 +187,8 @@ public sealed partial class OptimizerPanelViewModel
 
     private void ClearRunReadouts()
     {
+        CloseEmRow();
+        _stopAsked = false;
         _run = null;
         _circuit = null;
         _display = null;
@@ -253,7 +261,12 @@ public sealed partial class OptimizerPanelViewModel
     {
         var cts = new CancellationTokenSource();
         OptimizationRun? run = null;
-        options = options with { Cancellation = cts.Token, Progress = p => { var r = run; PostToUi(() => ApplyProgress(r, p)); } };
+        options = options with
+        {
+            Cancellation = cts.Token,
+            Progress     = p => { var r = run; PostToUi(() => ApplyProgress(r, p)); },
+            EmActivity   = a => { var r = run; PostToUi(() => ApplyEmActivity(r, a)); },
+        };
         run = OptimizationRun.Create(circuit, options);
         if (run.Refusal is { } refusal)
         {
@@ -270,7 +283,9 @@ public sealed partial class OptimizerPanelViewModel
         _options = options;
         _display = DisplayFor?.Invoke(tuned);
         _snapAfterStop = false;
-        StatusText = "";
+        // Said before the run rather than among its notes at the end: EM was asked for and none will be used.
+        StatusText = run.Notes.Any(n => n.Id == OptimizationDiagnostics.EmNotInvolvedId)
+            ? "No EM: no goal's analysis is set to Simulate by EM" : "";
         State = OptimizerRunState.Running;
         _perPoint = run.EvaluationsPerPoint;
         RunStatusText = _perPoint > 1 ? $"Starting… {_perPoint} evaluations per point ({string.Join(", ", run.CornerNames)})" : "Starting…";
@@ -352,6 +367,32 @@ public sealed partial class OptimizerPanelViewModel
         }
     }
 
+    /// <summary>What the EM solve under way is doing: in the status line, and on its own row in Messages. One solve is
+    /// minutes or hours, and no iteration is reported until it has scored.</summary>
+    private void ApplyEmActivity(OptimizationRun? run, EmSolveActivity a)
+    {
+        if (run is null || !ReferenceEquals(run, _run) || !IsRunActive) return;
+        StatusText = (_stopAsked ? "Stopping… " : IsPaused ? "Pausing… " : "") + a.Text;
+        if (a.Solve == 0) return;
+        if (Iteration == 0) RunStatusText = "";   // the status line says more than "Starting…"
+        if (a.Outcome is { } outcome)
+        {
+            _emRow?.Finish(a.Failed ? MessageLevel.Warning : MessageLevel.Info, outcome, keepBar: false);
+            _emRow = null;
+            return;
+        }
+        string title = $"Optimizer: {a.Title}";
+        if (a.Progress is null) { CloseEmRow(); _emRow = BeginMessage?.Invoke(title); }
+        _emRow?.Update(title, string.Join(" · ", new[] { a.Points, a.Stage }.Where(t => t.Length > 0)), a.Percent, indeterminate: a.Percent is null);
+    }
+
+    /// <summary>A run that ends with a solve under way (cancelled, refused, another schematic) leaves no bar moving.</summary>
+    private void CloseEmRow()
+    {
+        _emRow?.Finish(MessageLevel.Info, "stopped", keepBar: false);
+        _emRow = null;
+    }
+
     /// <summary>The plots of the best point so far, which come from a host by themselves and not with each report.</summary>
     private void ApplyPicture(OptimizationRun run, DataSet data)
     {
@@ -382,10 +423,12 @@ public sealed partial class OptimizerPanelViewModel
     private void Finish(OptimizationRun run, OptimizationResult? result, DataSet? full, string? crash)
     {
         if (!ReferenceEquals(run, _run)) return;            // abandoned meanwhile
+        CloseEmRow();
 
         if (result is null)
         {
             State = OptimizerRunState.Idle;
+            RunStatusText = "";
             Problem($"The run failed: {crash}");
             _display?.Drop();
             return;
@@ -396,11 +439,13 @@ public sealed partial class OptimizerPanelViewModel
         {
             case OptimizationOutcome.Refused:
                 State = OptimizerRunState.Idle;
+                RunStatusText = "";
                 Problem($"Refused: {result.Refusal?.Render() ?? result.FinishReason}");
                 _display?.Drop();
                 return;
             case OptimizationOutcome.Cancelled:
                 State = OptimizerRunState.Idle;
+                RunStatusText = "";
                 StatusText = "Cancelled";
                 _display?.Drop();
                 return;
@@ -521,6 +566,7 @@ public sealed partial class OptimizerPanelViewModel
     {
         if (_run is not { } run) return;
         run.Stop();
+        _stopAsked = true;
         State = OptimizerRunState.Running;
         StatusText = "Stopping…";
     }
@@ -532,6 +578,7 @@ public sealed partial class OptimizerPanelViewModel
         _cts?.Cancel();
         _run?.Stop();
         _display?.Drop();
+        CloseEmRow();
         _run = null;
         State = OptimizerRunState.Idle;
     }

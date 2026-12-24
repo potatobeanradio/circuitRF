@@ -195,6 +195,7 @@ internal static class Optimize
         if (settings.CornerNames is not { Count: 0 } && File.Exists(yieldFile))
             try { recorded = DataSetImporter.Import(yieldFile).DataSet; } catch (Exception) { /* drawn afresh, with its note */ }
 
+        var sinceSaid = System.Diagnostics.Stopwatch.StartNew();
         var run = OptimizationRun.Create(circuit, new OptimizationOptions
         {
             Setup         = setup,
@@ -204,6 +205,15 @@ internal static class Optimize
             EmBudgetKnown = (mode, budget) =>
                 Console.Error.WriteLine($"[circuitRF] by EM ({AnalysisDirectiveSchema.EmModeTokens[(int)mode]}): at most {budget} " +
                                         $"EM solve{(budget == 1 ? "" : "s")}; geometries already in the EM cache are free"),
+            // One line as a solve starts and one as it ends; an MCP client also gets its stages, once a second.
+            EmActivity    = a =>
+            {
+                bool line = a.Progress is null;
+                if (line) Console.Error.WriteLine("[circuitRF] " + (a.Outcome is null ? a.Title : a.Text));
+                if (!line && sinceSaid.ElapsedMilliseconds < 1000) return;
+                sinceSaid.Restart();
+                observer?.Invoke(new RunProgress(a.Outcome is null && line ? a.Title : a.Text, 0, 0));
+            },
             Sets          = sets,
             Cancellation  = ct,
             SnapAndPolish = snap,

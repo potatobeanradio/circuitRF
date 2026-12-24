@@ -280,6 +280,7 @@ public static partial class EmEvaluation
                 return new EmEvaluationResult(g, null, false,
                     $"the EM result of '{target.CellName}' has nowhere to be kept: its EM cache folder {dir} cannot be made ({e.Message}).");
             }
+            control = Reporting(control, target.CellName, g.ThreeD?.Setup ?? target.RunSetup, g.ThreeD is not null);
             // The setup keeps its own name, so the Touchstone is the one `em` writes for it byte for byte but the write
             // time and the stamp. Only where it goes changes: <key>.sNp in the cache, and the run's other output (the .npy with the
             // diagnostics group) in a <key>/ folder beside it.
@@ -323,6 +324,18 @@ public static partial class EmEvaluation
             EmCellCache.WriteProvenance(snp, target, values);
             return new EmEvaluationResult(g, snp, false, null);
         }
+    }
+
+    /// <summary>The control a solve runs under: the caller's, or one of its own that reports where
+    /// <see cref="RunControl.SolveStarted"/> says. Its total is the sweep's points, or 0 where the solver picks them itself
+    /// (adaptive sampling, a 3D solver).</summary>
+    private static RunControl? Reporting(RunControl? control, string cell, EmSetup setup, bool threeD)
+    {
+        if (control?.SolveStarted?.Invoke(cell) is not { } progress) return control;
+        int points = 0;
+        if (!threeD && !setup.AdaptiveSampling)
+            try { points = setup.ExpandFrequencies().Length; } catch (Exception) { /* the run refuses it itself */ }
+        return new RunControl { Token = control.Token, Progress = progress, Total = points };
     }
 
     /// <summary>

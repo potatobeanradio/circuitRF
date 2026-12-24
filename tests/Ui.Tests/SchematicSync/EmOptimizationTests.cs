@@ -661,6 +661,24 @@ public sealed class EmOptimizationTests : IDisposable
         Assert.Equal(calls.Value, r.EmBudgetUsed);
     }
 
+    /// <summary>Between its iterations a run by EM says what it is on: the layout check, then each solve as it starts and as it
+    /// is scored, counted as the budget counts them. Both modes, since em=correct solves on an evaluator of its own.</summary>
+    [Theory]
+    [InlineData(OptimizerEmMode.Direct, "pattern")]
+    [InlineData(OptimizerEmMode.Correct, "simplex")]
+    public void EachEmSolve_IsReportedAsItStartsAndAsItIsScored(OptimizerEmMode mode, string algorithm)
+    {
+        var fx = Fixture(Setup(mode, algorithm: algorithm, budget: 2, goal: Coupling("-1", "-0.9")));
+        var said = new List<EmSolveActivity>();
+        var r = OptimizationRun.Create(PreparedCircuit.FromSchematic(fx.Csch), new OptimizationOptions { EmActivity = said.Add }).Run();
+        Assert.Equal(0, said[0].Solve);
+        var solves = said.Where(a => a.Solve > 0).ToList();
+        Assert.Equal(Enumerable.Range(1, r.EmBudgetUsed).SelectMany(n => new[] { (n, false), (n, true) }),
+                     solves.Select(a => (a.Solve, a.Outcome is not null)));
+        Assert.StartsWith("EM solve 1 of at most 2 at L90 = ", solves[0].Title);
+        Assert.StartsWith("cost ", solves[1].Outcome);
+    }
+
     /// <summary>D4: the budget in force is reported once the start is checked and before the first solve — what the CLI
     /// prints up front, now that a 3D EM view's lower default is known only then.</summary>
     [Fact]

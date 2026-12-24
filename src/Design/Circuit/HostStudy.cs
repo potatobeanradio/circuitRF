@@ -132,6 +132,9 @@ public sealed class HostStudy(RemoteRunRequest request, HostCircuit what, RunCon
                 {
                     if (data["data"] is not JsonObject own) return;
                     if (own["cores"] is JsonValue cores) Stage?.Invoke($"On {request.Host.Display}, {(int)cores} core{((int)cores == 1 ? "" : "s")}");
+                    // What a run by EM is doing between its reports; an older circuitRF there says nothing of it.
+                    if (own["stage"] is JsonValue stage) Stage?.Invoke((string)stage!);
+                    if (own["said"] is JsonValue said) Say?.Invoke(false, (string)said!);
                     if (own["held"] is JsonValue held) hold?.Holding((bool)held);
                     if (own["progress"] is { } p && wire.Read<P>(p) is { } report) progress?.Invoke(report);
                 },
@@ -244,9 +247,18 @@ public static class HostedStudy
         {
             case "optimize":
             {
+                var sinceSaid = System.Diagnostics.Stopwatch.StartNew();
                 var run = OptimizationRun.Create(circuit, plain.Read<OptimizationOptions>(study.Options)! with
                 {
                     Cancellation = ct,
+                    EmActivity = a =>
+                    {
+                        if (a.Progress is not null && sinceSaid.ElapsedMilliseconds < 1000) return;
+                        sinceSaid.Restart();
+                        var data = new JsonObject { ["stage"] = a.Text };
+                        if (a.Outcome is not null) data["said"] = "Optimizer: " + a.Text;
+                        Tell(a.Text, data);
+                    },
                     Progress = p =>
                     {
                         if (p.BestData is { } best) picture.Show(best);

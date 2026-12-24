@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -86,7 +88,14 @@ public partial class OptimizerToolView : UserControl
         if (source is TextBox { DataContext: OptimizerVariableRowViewModel row } box && box.Classes.Contains("optBound"))
         {
             if (e.Key == Key.Enter)  { CommitBound(row, box); e.Handled = true; }
-            if (e.Key == Key.Escape) { box.Text = box.Tag as string == "min" ? row.MinText : row.MaxText; e.Handled = true; }
+            if (e.Key == Key.Escape) { box.Text = Shown(row, box); row.IsEditingStep = false; e.Handled = true; }
+            return;
+        }
+        // A settings box commits as it is left, and on Enter.
+        if (source is TextBox setting && setting.Classes.Contains("setting") && e.Key == Key.Enter)
+        {
+            BindingOperations.GetBindingExpressionBase(setting, TextBox.TextProperty)?.UpdateSource();
+            e.Handled = true;
             return;
         }
         if (source is ListBox { Name: "GoalList" } && e.Key == Key.Enter)
@@ -100,16 +109,37 @@ public partial class OptimizerToolView : UserControl
     {
         if (e.Source is TextBox { DataContext: OptimizerVariableRowViewModel row } box && box.Classes.Contains("optBound"))
         {
-            string shown = box.Tag as string == "min" ? row.MinText : row.MaxText;
-            if (box.Text != shown) CommitBound(row, box);
+            if (box.Text != Shown(row, box)) CommitBound(row, box);
+            else if (box.Tag as string == "step") row.IsEditingStep = false;
         }
     }
 
     private static void CommitBound(OptimizerVariableRowViewModel row, TextBox box)
     {
         string text = box.Text ?? "";
-        if (box.Tag as string == "min") row.CommitMin(text); else row.CommitMax(text);
-        box.Text = box.Tag as string == "min" ? row.MinText : row.MaxText;
+        switch (box.Tag as string)
+        {
+            case "min":  row.CommitMin(text); break;
+            case "max":  row.CommitMax(text); break;
+            case "step": row.CommitStep(text); break;
+        }
+        box.Text = Shown(row, box);
+    }
+
+    private static string Shown(OptimizerVariableRowViewModel row, TextBox box) =>
+        (box.Tag as string) switch { "min" => row.MinText, "max" => row.MaxText, _ => row.StepBoxText };
+
+    /// <summary>Step…: opens the step's box under the row, with the keyboard in it.</summary>
+    private void OnEditStep(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: OptimizerVariableRowViewModel row }) return;
+        row.IsEditingStep = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>   // once the menu has closed and given the focus back
+        {
+            var box = this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(b => b.Tag as string == "step" && ReferenceEquals(b.DataContext, row));
+            box?.Focus();
+            box?.SelectAll();
+        }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     private void OnHelp(object? sender, RoutedEventArgs e) => DocLauncher.Open("reference/optimization.html");

@@ -34,7 +34,7 @@ using CircuitRF.Design.Layout;
 // UiSnapshot --snp <file.sNp> -o <out.png> [--size WxH] [steps]
 // UiSnapshot --standalone [--iq <file>] -o <out.png> [--tab n] [--size WxH] [steps]
 // UiSnapshot --tuning <file.csch> -o <out.png> [--size WxH] [steps]
-// UiSnapshot --optimizer <file.csch> -o <out.png> [--optimize] [--size WxH] [steps]
+// UiSnapshot --optimizer <file.csch> -o <out.png> [--optimize | --optimize-for <seconds>] [--size WxH] [steps]
 // UiSnapshot --yield <file.csch> -o <out.png> [--mode sensitivity|montecarlo|yield|corners|centering|doe] [--run]
 //            [--by entry|port|instance] [--select <key>] [--expand <label>] [--exclude <instance>]... [--snp-off] [--sens-display] [--size WxH] [steps]
 // UiSnapshot --pcell-designer <cell folder> -o <out.png> [--size WxH]
@@ -209,6 +209,7 @@ bool yieldRun = false, yieldSnpOff = false, yieldDisplay = false, yieldGenerate 
 var yieldExclude = new List<string>();
 string? ctech = null;
 bool optimize = false;
+double optimizeFor = 300;              // seconds into the run the capture is taken, when it has not ended
 string? cmc = null, cmcImport = null, cmcStep = null, cmcRun = null, cmcPlotTab = null, cmcPlane = null;
 bool cmcCommonGate = false;   // brief-mc-cg: the importer's Measured as set to common gate
 bool cmcLibraryButton = false;
@@ -320,6 +321,7 @@ for (int i = 0; i < args.Length; i++)
         case "--tuning" when i + 1 < args.Length: tuning = Path.GetFullPath(args[++i]); break;
         case "--optimizer" when i + 1 < args.Length: optimizer = Path.GetFullPath(args[++i]); break;
         case "--optimize": optimize = true; break;
+        case "--optimize-for" when i + 1 < args.Length: optimize = true; optimizeFor = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--yield" when i + 1 < args.Length: yieldCsch = Path.GetFullPath(args[++i]); break;
         case "--mode" when i + 1 < args.Length: yieldMode = args[++i].ToLowerInvariant(); break;
         case "--by" when i + 1 < args.Length: yieldBy = args[++i].ToLowerInvariant(); break;
@@ -1000,7 +1002,7 @@ if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpe
                           + "       UiSnapshot --filter <Lowpass|Highpass|Bandpass|Bandstop> -o <out.png> [--size WxH] [steps]\n"
                           + "       UiSnapshot --standalone [--iq <file>] -o <out.png> [--tab n] [--size WxH] [steps]\n"
                           + "       UiSnapshot --tuning <file.csch> -o <out.png> [--size WxH] [steps]\n"
-                          + "       UiSnapshot --optimizer <file.csch> -o <out.png> [--optimize] [--size WxH] [steps]\n"
+                          + "       UiSnapshot --optimizer <file.csch> -o <out.png> [--optimize | --optimize-for <seconds>] [--size WxH] [steps]\n"
                           + "       UiSnapshot --yield <file.csch> -o <out.png> [--mode sensitivity|…] [--run] [--by entry|port|instance] [--select <key>] [--expand <label>] [--exclude <instance>]... [--snp-off] [--size WxH] [steps]\n"
                           + "       UiSnapshot --clay <file.clay> -o <out.png> [--hide <layer>] [--lock <layer>] [--size WxH] [steps]\n"
                           + "       UiSnapshot --cem <file.cem> -o <out.png> [--size WxH] [steps]\n"
@@ -1664,7 +1666,9 @@ else if (optimizer is not null)
         var extracted = NetExtractor.Extract(t.EditModel, name, DiskCellResolver.Instance);
         string text = CircuitRF.Core.Netlist.CnlWriter.Write(extracted.TestBench, extracted.Library, "optimizer snapshot");
         string? ws = CircuitRF.Design.Workspace.WorkspaceRootFinder.WorkspaceDirOf(Path.GetDirectoryName(optimizer));
-        return CircuitRF.Design.Circuit.PreparedCircuit.FromText(text, ws ?? Path.GetDirectoryName(optimizer), ws, name, extracted);
+        var prepared = CircuitRF.Design.Circuit.PreparedCircuit.FromText(text, ws ?? Path.GetDirectoryName(optimizer), ws, name, extracted);
+        prepared.SourcePath = optimizer;
+        return prepared;
     };
     panel.SetActiveSchematic(vm, Path.GetFileName(optimizer));
     host = new Window { Width = sizeGiven ? width : 520, Height = sizeGiven ? height : 640,
@@ -1673,10 +1677,30 @@ else if (optimizer is not null)
     Pump();
     if (optimize)
     {
+        // What the run posts goes to a real Messages panel, drawn to <out>.messages.png.
+        var said = new MessagesTool();
+        panel.BeginMessage   = text => ((IMessageSink)said).BeginProgress(text);
+        panel.ReportProblem  = text => said.Post(MessageLevel.Error, $"Optimizer: {text}");
+        panel.ReportMessages = (summary, lines) =>
+        {
+            said.Post(MessageLevel.Info, summary);
+            foreach (var line in lines) said.Post(MessageLevel.Info, "  " + line);
+        };
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        panel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(panel.StatusText)) Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0} s  {panel.StatusText}");
+        };
         panel.RunCommand.Execute(null);
-        var until = DateTime.UtcNow.AddSeconds(300);
-        while (panel.IsRunActive && DateTime.UtcNow < until) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+        while (panel.IsRunActive && clock.Elapsed.TotalSeconds < optimizeFor) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
         Pump();
+        string saidPng = Path.ChangeExtension(output!, ".messages.png");
+        var sw = new Window { Width = 900, Height = 160, Content = new CircuitRF.Ui.Views.Messages.MessagesView { DataContext = said } };
+        sw.Show();
+        for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); sw.UpdateLayout(); }
+        sw.CaptureRenderedFrame()!.Save(saidPng);
+        sw.Close();
+        Console.WriteLine($"wrote {saidPng}");
     }
     Console.WriteLine("algorithms: " + string.Join(", ", panel.Algorithms.Select(a => a.IsAvailable ? a.Label : $"[{a.Label}: greyed]")));
     if (panel.Algorithms.FirstOrDefault(a => !a.IsAvailable) is { } greyed) Console.WriteLine($"greyed because: {greyed.DisabledReason}");

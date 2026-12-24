@@ -18,6 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CircuitRF.Core.Design;
@@ -270,12 +271,15 @@ public sealed partial class OptimizerPanelViewModel : ObservableObject, ITunable
         OnPropertyChanged(nameof(Digits));
         OnPropertyChanged(nameof(DigitsChoices));
 
-        // Continuous-only methods are greyed, with the reason, when every optimized value is a vendor part (R-vl4-5b).
+        // Continuous-only methods are greyed, with the reason, when every optimized value is a vendor part (R-vl4-5b),
+        // and those that need many evaluations when each one is an EM solve (the run would refuse them).
         var optimized = entries.Where(e => e.Opt).Select(e => _catalog?.Find(e.Key)).ToList();
         bool partsOnly = optimized.Count > 0 && optimized.All(t => t?.IsVendorPart == true);
         foreach (var a in Algorithms)
             a.DisabledReason = partsOnly && a.Id != OptimizerAlgorithms.Auto && a.Id != CircuitRF.Engine.Optimization.Discrete.AlgorithmId
                 ? $"Every optimized value is a vendor part, whose levels are real parts with nothing between them; {a.Label} searches continuous values. Choose Discrete or Auto."
+                : Settings?.Em == OptimizerEmMode.Direct && !ForDirect(a.Id)
+                ? $"{a.Label} needs too many EM solves. Set EM to Correct to use it."
                 : null;
 
         // The algorithm the document names.
@@ -284,6 +288,7 @@ public sealed partial class OptimizerPanelViewModel : ObservableObject, ITunable
         SelectedAlgorithm = Algorithms.FirstOrDefault(a => a.Id == id) ?? Algorithms.FirstOrDefault();
         _syncingAlgorithm = false;
 
+        NotifyPanelSettings();
         if (Add.IsOpen) Add.Refresh();
         NotifyGoalCommands();
         NotifyRunCommands();
@@ -627,13 +632,8 @@ public sealed partial class OptimizerPanelViewModel : ObservableObject, ITunable
         Execute(next, description);
     }
 
-    private static bool SameSettings(OptimizerSettings? a, OptimizerSettings b)
-    {
-        a ??= new OptimizerSettings();
-        static string Opts(OptimizerSettings s)
-            => s.Options is null ? "" : string.Join(";", s.Options.Select(kv => kv.Key + "=" + kv.Value));
-        return a.Algorithm == b.Algorithm && a.MaxIterations == b.MaxIterations && a.MaxEvaluations == b.MaxEvaluations
-            && a.TimeLimit == b.TimeLimit && a.Cost == b.Cost && a.Scope == b.Scope && a.Seed == b.Seed
-            && a.Parallelism == b.Parallelism && a.Corners == b.Corners && a.Nominal == b.Nominal && Opts(a) == Opts(b);
-    }
+    /// <summary>Compared as they are written to the file, so no setting can be left out of the comparison: one that was
+    /// (<c>em</c>, <c>emBudget</c>) read as "nothing changed", and the edit was dropped.</summary>
+    internal static bool SameSettings(OptimizerSettings? a, OptimizerSettings b)
+        => JsonSerializer.Serialize(a ?? new OptimizerSettings()) == JsonSerializer.Serialize(b);
 }

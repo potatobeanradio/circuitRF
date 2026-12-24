@@ -75,6 +75,10 @@ internal sealed class EmGeometryProbe(PreparedCircuit circuit, IReadOnlyList<(st
 {
     public sealed record Answer(IReadOnlyList<EmEvaluationRecord> Records, string? Refusal, EmCellTarget? PathA)
     {
+        /// <summary>The parts Path A keeps on their circuit models, on the EM result's component ports: a capacitor on an EM
+        /// layout. Their values change the answer and no copper.</summary>
+        public IReadOnlyList<string> Parts { get; init; } = [];
+
         /// <summary>brief-sdl-10 D5 — the connectivity of the PARENT's layout at these values, with every placed EM component
         /// at its own geometry; null when the schematic is not laid out, or is itself the EM cell (Path A).</summary>
         public ConnectivitySignature? Parent { get; init; }
@@ -161,9 +165,10 @@ internal sealed class EmGeometryProbe(PreparedCircuit circuit, IReadOnlyList<(st
         {
             if (plan.Status != RunStatus.Success) return new Answer([], plan.StatusMessage, null);
             var count = CircuitEvaluation.CountEmSolves(plan, estimate: false);
-            var pathA = plan.Analyses.Select(a => a.Em?.PathA).FirstOrDefault(a => a is not null);
+            var switched = plan.Analyses.Select(a => a.Em).FirstOrDefault(e => e?.PathA is not null);
+            var pathA = switched?.PathA;
             var (parent, parentWhy) = pathA is null && count.Records.Count > 0 ? ParentSignature(values) : (null, null);
-            return new Answer(count.Records, count.Refusals.FirstOrDefault(), pathA) { Parent = parent, ParentUnchecked = parentWhy };
+            return new Answer(count.Records, count.Refusals.FirstOrDefault(), pathA) { Parent = parent, ParentUnchecked = parentWhy, Parts = switched?.Parts ?? [] };
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -190,6 +195,9 @@ public sealed partial class OptimizationRun
     /// <summary>D2 — the first step around each accepted point, as a fraction of each variable's range.</summary>
     internal const double FirstCorrectionStep = 0.1;
 
+    /// <summary>The smallest move of a value in no copper em=correct scores again, as a fraction of its range.</summary>
+    internal const double CircuitValueStep = 1e-3;
+
     /// <summary>D10 — points scanned across each variable's range.</summary>
     internal const int ScanPoints = 64;
 
@@ -202,6 +210,7 @@ public sealed partial class OptimizationRun
     private double[]? _boxLo, _boxHi;
 
     private EmGeometryProbe? _probe;
+    private List<int> _still = [];   // the variables that move no copper, by coordinate (ScanRanges)
     private int _emBudget;
     // Geometries solved or in hand (a failed one is dropped again, since nothing was cached for it), and the uncached
     // solves made — every attempt, so a failed geometry solved twice counts twice against the budget (D4).
@@ -218,6 +227,7 @@ public sealed partial class OptimizationRun
     private double[] _dbuStep = [];
     private EmStop _emStop;
     private string? _bestEmKey;
+    private EmSolveReporter? _emSay;
 
     /// <summary>brief-sdl-7 D1 — how this run treats analyses simulated by EM, as resolved from the setup and the design.</summary>
     public OptimizerEmMode EmMode { get; private set; } = OptimizerEmMode.Off;
@@ -375,6 +385,7 @@ public sealed partial class OptimizationRun
     /// </summary>
     private Diagnostic? PrepareEm(CancellationToken ct)
     {
+        if (_options.EmActivity is { } tell) (_emSay = new EmSolveReporter(tell, () => _emBudget)).Checking("Checking the layout");
         _probe = new EmGeometryProbe(_circuit, _options.Sets, _analyses);
         var vars = Variables!;
         var startValues = vars.Decode(vars.Start).Values;
@@ -390,7 +401,7 @@ public sealed partial class OptimizationRun
             string name = c.ValueKey;
             // brief-pcd-1 — a placed generator cell's own value (X1.Lpad) is geometry, as a VAR is.
             if (start.PathA is { } a && catalog.FindValue(c.ValueKey) is { } t && t.Kind != TunableKind.Variable
-                && !EmEvaluation.IsGeneratorInstanceValue(a, c.ValueKey))
+                && !EmEvaluation.IsGeneratorInstanceValue(a, c.ValueKey) && !IsOfPart(c.ValueKey, start.Parts))
                 return OptimizationDiagnostics.EmNotThroughVariable(c.Key, a.CellName);
             string leaf = name[(Math.Max(name.LastIndexOf('.'), name.LastIndexOf(':')) + 1)..];
             if (start.Records.SelectMany(r => r.Unreached).FirstOrDefault(u => u.StartsWith(leaf + " does not reach", StringComparison.Ordinal)) is { } unreached)
@@ -438,8 +449,11 @@ public sealed partial class OptimizationRun
         }
 
         // D10 — each variable alone across its range; one that never changes the geometry is refused (D6).
-        _ranges = ScanRanges(vars, _probe, start.KeyText, a => ConnectivityProblem(a), ct, out string? noEffect);
-        if (noEffect is { } still && start.PathA is not null) return OptimizationDiagnostics.EmNoEffect(still);
+        _emSay?.Checking("Checking each variable's range");
+        _ranges = ScanRanges(vars, _probe, start, a => ConnectivityProblem(a), ct, out _still);
+        // A variable that moves no copper may still move a part kept on its circuit model: only with none is it no use.
+        if (_still.Count > 0 && start.PathA is not null && start.Parts.Count == 0)
+            return OptimizationDiagnostics.EmNoEffect(vars.Coordinates[_still[0]].Key);
         foreach (var range in _ranges) _notes.Add(OptimizationDiagnostics.EmConnectedRange(range.Sentence));
         _options.EmBudgetKnown?.Invoke(EmMode, _emBudget);
         return null;
@@ -450,17 +464,20 @@ public sealed partial class OptimizationRun
     /// value): the interval around its start over which <paramref name="problem"/> finds nothing. Shared by the optimizer
     /// and the tuning panel (<see cref="TuningConnectivity"/>). The interval grows from the start value itself — connected,
     /// since it is the start — out through the grid points either side of it that are, so a connected stretch narrower than
-    /// one grid step is still reported (as the start alone). <paramref name="noEffect"/> names the first variable none of
-    /// whose BUILT geometries differs from the start's: one whose other geometries all break connectivity still reaches the
-    /// copper and is not named.
+    /// one grid step is still reported (as the start alone). <paramref name="still"/> holds the variables none of whose BUILT
+    /// geometries differs from the start's: one whose other geometries all break connectivity still reaches the copper and is
+    /// not in it. A variable that changes no geometry at a few points across its range is taken to change none (a capacitor
+    /// beside the copper: each point re-plans the layout), unless that alone would refuse the run.
     /// </summary>
-    internal static List<ConnectedRange> ScanRanges(OptimizationVariables vars, EmGeometryProbe probe, string startKey,
+    internal static List<ConnectedRange> ScanRanges(OptimizationVariables vars, EmGeometryProbe probe, EmGeometryProbe.Answer start,
                                                     Func<EmGeometryProbe.Answer, string?> problem, CancellationToken ct,
-                                                    out string? noEffect)
+                                                    out List<int> still)
     {
-        noEffect = null;
+        still = [];
         var ranges = new List<ConnectedRange>();
         const double last = ScanPoints - 1;
+        string startKey = start.KeyText;
+        bool everyPoint = start.PathA is not null && start.Parts.Count == 0;   // a still variable is refused there
         for (int i = 0; i < vars.Coordinates.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -468,7 +485,7 @@ public sealed partial class OptimizationRun
             if (c.VendorPart is not null || c.Part is not null) continue;
             var feasible = new bool[ScanPoints];
             bool moves = false;
-            for (int j = 0; j < ScanPoints; j++)
+            void Look(int j)
             {
                 var u = (double[])vars.Start.Clone();
                 u[i] = j / last;
@@ -477,7 +494,19 @@ public sealed partial class OptimizationRun
                 feasible[j] = !d.Infeasible && problem(answer) is null;
                 if (!d.Infeasible && answer.Refusal is null && answer.Keys.Any() && answer.KeyText != startKey) moves = true;
             }
-            if (!moves) noEffect ??= c.Key;
+            if (!everyPoint)
+            {
+                int[] few = [0, 16, 32, 47, ScanPoints - 1];
+                foreach (int j in few) Look(j);
+                if (!moves && few.All(j => feasible[j]))
+                {
+                    still.Add(i);
+                    ranges.Add(new ConnectedRange(c.Key, c.Unit, c.Min, c.Max, c.Min, c.Max));
+                    continue;
+                }
+            }
+            for (int j = 0; j < ScanPoints; j++) Look(j);
+            if (!moves) still.Add(i);
             double s = Math.Clamp(vars.Start[i], 0, 1) * last;
             double lo = vars.Start[i], hi = vars.Start[i];
             for (int j = (int)Math.Floor(s); j >= 0 && feasible[j]; j--) lo = j / last;
@@ -695,6 +724,7 @@ public sealed partial class OptimizationRun
         int n = vars.Coordinates.Count;
         var emEval = new OptimizationRun(_circuit, _options with { Progress = null }, GoalUse.Opt);
         emEval._evalEm = null;
+        emEval._emSay = _emSay;
         var circuitEval = new OptimizationRun(_circuit, _options with { Progress = null }, GoalUse.Opt);
         circuitEval._evalEm = false;
         if (emEval.Refusal is { } r1) return Refused(r1);
@@ -728,7 +758,7 @@ public sealed partial class OptimizationRun
             var at = vars.Decode(pk);
             var answer = _probe!.Fresh(at.Values);
             string key = answer.KeyText;
-            if (accepted is { } acc && key == acc.Key)
+            if (accepted is { } acc && key == acc.Key && !CircuitValueMoved(pk, acc.U))
             {
                 _emStop = EmStop.SameGeometry;
                 reason = "the next point is the same geometry as the last one solved: nothing more can change";
@@ -755,7 +785,7 @@ public sealed partial class OptimizationRun
             _emRows.Add(row);
             bool better = em.Status == PointStatus.Evaluated && (_bestEm is null || em.Cost < _bestEm.Value.Row.Cost);
             if (better) { _bestEm = (row, pk, em.Data); _bestEmKey = key; }
-            EmProgress(iterations, row);
+            EmProgress(Math.Max(1, _solves), row);
 
             if (em.Pass)
             {
@@ -830,6 +860,20 @@ public sealed partial class OptimizationRun
         }
     }
 
+    /// <summary>Whether a value that is in no copper (a lumped part's, a part's on its circuit model) differs between two
+    /// points by enough to score again. The geometry is the same, so scoring it costs no solve.</summary>
+    private bool CircuitValueMoved(double[] a, double[] b)
+    {
+        for (int i = 0; i < a.Length; i++)
+            if ((_still.Contains(i) || Variables!.Coordinates[i] is { VendorPart: not null } or { Part: not null })
+                && Math.Abs(a[i] - b[i]) >= CircuitValueStep) return true;
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="key"/> (<c>C1.C</c>) is a value of one of <paramref name="parts"/>.</summary>
+    private static bool IsOfPart(string key, IReadOnlyList<string> parts) =>
+        key.IndexOf('.') is var dot && dot > 0 && parts.Contains(key[..dot], StringComparer.Ordinal);
+
     private (EmSolveRow Row, double[] U, DataSet? Data)? _bestEm;
     private List<EvaluationRecord>? _innerLog;
     private (long Evals, long Failures, long Infeasible, long Hits) _innerCounts;
@@ -843,7 +887,7 @@ public sealed partial class OptimizationRun
         for (int i = 0; i < _dbuStep.Length; i++)
             if (hi[i] > lo[i]) minStep = Math.Max(minStep, _dbuStep[i] / (hi[i] - lo[i]));
         var inner = new EmInner(lo, hi, start, offsets, _startSignatures.Count == 0 ? null : Feasible, minStep);
-        int solveNo = _emRows.Count + 1;
+        int solveNo = _solves + 1;
         var run = new OptimizationRun(_circuit, _options with
         {
             Inner  = inner,
@@ -1049,7 +1093,7 @@ public sealed class TuningConnectivity
         }
         if (startProblem is not null) return new TuningConnectivity(probe, starts, start.Parent, [], startProblem);
         ct.ThrowIfCancellationRequested();
-        var ranges = OptimizationRun.ScanRanges(vars, probe, start.KeyText,
+        var ranges = OptimizationRun.ScanRanges(vars, probe, start,
                                                 a => OptimizationRun.ConnectivityProblem(a, starts, start.Parent), ct, out _);
         return new TuningConnectivity(probe, starts, start.Parent, ranges, null);
     }
