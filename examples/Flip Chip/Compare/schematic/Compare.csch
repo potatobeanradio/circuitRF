@@ -1,0 +1,900 @@
+{
+  "FormatVersion": 2,
+  "CellName": "",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "P1",
+      "Symbol": "Term",
+      "X": 0,
+      "Y": 300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Z",
+          "Expression": "50",
+          "Unit": "\u03A9",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          285,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GP1",
+      "Symbol": "Ground",
+      "X": 0,
+      "Y": 500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "P2",
+      "Symbol": "Term",
+      "X": 4400,
+      "Y": 300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Z",
+          "Expression": "50",
+          "Unit": "\u03A9",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          285,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GP2",
+      "Symbol": "Ground",
+      "X": 4400,
+      "Y": 500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "TL1",
+      "Symbol": "Mlin",
+      "X": 1000,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "110",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1000",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "SignalLayer",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundReference",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TL2",
+      "Symbol": "Mlin",
+      "X": 3400,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "110",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1000",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "SignalLayer",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundReference",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "WB1",
+      "Symbol": "WBond",
+      "X": 2200,
+      "Y": -500,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Design",
+          "Expression": "eyJGb3JtYXRWZXJzaW9uIjoxLCJHcm91bmRQbGFuZUVuYWJsZWQiOnRydWUsIkluY2x1ZGVDYXBhY2l0YW5jZSI6dHJ1ZSwiT3Zlcm1vbGRFciI6MSwiUmVhZG91dEZyZXF1ZW5jeUdIeiI6MjAsIk9wZXJhdGluZ1RlbXBDIjoyNSwiQXJyYXlzIjpbeyJOYW1lIjoiSU4iLCJXaXJlcyI6W3siRGlhbWV0ZXJObSI6MjU0MDAsIk1hdGVyaWFsIjoiR29sZCIsIkVuZEJvbmQiOiJCYWxsIiwiUG9pbnRzIjpbWy05MDAwMDAsOTAwMDAwLDkyNzAwXSxbLTgzMDAwMCw5MDAwMDAsMTk4NzAwXSxbLTc5MDAwMCw5MDAwMDAsMjY4NzAwXSxbLTcyMDAwMCw5MDAwMDAsMzg4NzAwXSxbLTY1MDAwMCw5MDAwMDAsNDczNzAwXSxbLTU5MDAwMCw5MDAwMDAsNDk4NzAwXSxbLTU0NTAwMCw5MDAwMDAsNDg4NzAwXSxbLTUxNTAwMCw5MDAwMDAsNDM4NzAwXSxbLTUwMzAwMCw5MDAwMDAsMzQ4NzAwXSxbLTUwMDAwMCw5MDAwMDAsMTk4NzAwXV19XX0seyJOYW1lIjoiT1VUIiwiV2lyZXMiOlt7IkRpYW1ldGVyTm0iOjI1NDAwLCJNYXRlcmlhbCI6IkdvbGQiLCJFbmRCb25kIjoiQmFsbCIsIlBvaW50cyI6W1s5MDAwMDAsOTAwMDAwLDkyNzAwXSxbODMwMDAwLDkwMDAwMCwxOTg3MDBdLFs3OTAwMDAsOTAwMDAwLDI2ODcwMF0sWzcyMDAwMCw5MDAwMDAsMzg4NzAwXSxbNjUwMDAwLDkwMDAwMCw0NzM3MDBdLFs1OTAwMDAsOTAwMDAwLDQ5ODcwMF0sWzU0NTAwMCw5MDAwMDAsNDg4NzAwXSxbNTE1MDAwLDkwMDAwMCw0Mzg3MDBdLFs1MDMwMDAsOTAwMDAwLDM0ODcwMF0sWzUwMDAwMCw5MDAwMDAsMTk4NzAwXV19XX1dfQ",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Arrays",
+          "Expression": "IN|OUT",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "File",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "WarnUnsynced",
+          "Expression": "true",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "SymbolPitch",
+          "Expression": "Loose",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "RefPin",
+          "Expression": "false",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "IncludeCapacitance",
+          "Expression": "true",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "er",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Temp",
+          "Expression": "25",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "FixedTemp",
+          "Expression": "false",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "TempStart",
+          "Expression": "125",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "TempEnd",
+          "Expression": "85",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundPlane",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "LoopHeight",
+          "Expression": "",
+          "Unit": "mil",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Diameter",
+          "Expression": "",
+          "Unit": "mil",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Material",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          480,
+          -300
+        ]
+      ]
+    },
+    {
+      "InstanceName": "D1",
+      "Symbol": "Generic",
+      "X": 2200,
+      "Y": -1300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          390,
+          -170
+        ]
+      ],
+      "CellRef": "../../Line Die"
+    },
+    {
+      "InstanceName": "GD1",
+      "Symbol": "Ground",
+      "X": 2200,
+      "Y": -900,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "D2",
+      "Symbol": "Generic",
+      "X": 2200,
+      "Y": 1100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          390,
+          -170
+        ]
+      ],
+      "CellRef": "../../Bumped Die"
+    },
+    {
+      "InstanceName": "P3",
+      "Symbol": "Term",
+      "X": 0,
+      "Y": 2100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "3",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Z",
+          "Expression": "50",
+          "Unit": "\u03A9",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          285,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GP3",
+      "Symbol": "Ground",
+      "X": 0,
+      "Y": 2300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "P4",
+      "Symbol": "Term",
+      "X": 4400,
+      "Y": 2100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "4",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Z",
+          "Expression": "50",
+          "Unit": "\u03A9",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          285,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GP4",
+      "Symbol": "Ground",
+      "X": 4400,
+      "Y": 2300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "BS1",
+      "Symbol": "Bumps",
+      "X": 2200,
+      "Y": 1600,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Map",
+          "Expression": "IN:-500,0;GND:-500,150;GND:-500,-150;OUT:500,0;GND:500,150;GND:500,-150",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Part",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Type",
+          "Expression": "Cu pillar 75",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Diameter",
+          "Expression": "",
+          "Unit": "\u00B5m",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Height",
+          "Expression": "",
+          "Unit": "\u00B5m",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Material",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "LineW",
+          "Expression": "",
+          "Unit": "\u00B5m",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Er",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "WarnUnsynced",
+          "Expression": "true",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          480,
+          -330
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TL3",
+      "Symbol": "Mlin",
+      "X": 1000,
+      "Y": 1800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "110",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1500",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "SignalLayer",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundReference",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TL4",
+      "Symbol": "Mlin",
+      "X": 3400,
+      "Y": 1800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "110",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1500",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "SignalLayer",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundReference",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "GD2",
+      "Symbol": "Ground",
+      "X": 2200,
+      "Y": 1900,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GD3",
+      "Symbol": "Ground",
+      "X": 2300,
+      "Y": 1350,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          0,
+          100
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4400,
+          100
+        ],
+        [
+          4400,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2200,
+          -1100
+        ],
+        [
+          2200,
+          -900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2000,
+          -1300
+        ],
+        [
+          2000,
+          -1000
+        ],
+        [
+          2100,
+          -1000
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2400,
+          -1300
+        ],
+        [
+          2400,
+          -1000
+        ],
+        [
+          2300,
+          -1000
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          0,
+          0
+        ],
+        [
+          800,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1200,
+          0
+        ],
+        [
+          2100,
+          0
+        ],
+        [
+          2100,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2300,
+          0
+        ],
+        [
+          2300,
+          0
+        ],
+        [
+          3200,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3600,
+          0
+        ],
+        [
+          4400,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          0,
+          1900
+        ],
+        [
+          0,
+          1800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4400,
+          1900
+        ],
+        [
+          4400,
+          1800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2000,
+          1100
+        ],
+        [
+          2000,
+          1400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2400,
+          1100
+        ],
+        [
+          2400,
+          1400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2200,
+          1300
+        ],
+        [
+          2200,
+          1400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2200,
+          1350
+        ],
+        [
+          2300,
+          1350
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2200,
+          1800
+        ],
+        [
+          2200,
+          1900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          0,
+          1800
+        ],
+        [
+          800,
+          1800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1200,
+          1800
+        ],
+        [
+          2000,
+          1800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2400,
+          1800
+        ],
+        [
+          3200,
+          1800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3600,
+          1800
+        ],
+        [
+          4400,
+          1800
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  },
+  "Analyses": [
+    {
+      "Type": "sp",
+      "Name": "SP1",
+      "Enabled": true,
+      "Sweeps": [
+        {
+          "StartExpr": "0.5",
+          "StopExpr": "40",
+          "NumPoints": 80,
+          "Mode": "PointCount",
+          "Kind": "Linear",
+          "StartUnit": "GHz",
+          "StopUnit": "GHz"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Um",
+	"SnapDbu": 1000,
+	"AngleMode": "AnyAngle",
+	"TechRef": "../../tech/pcb-4layer_FR-4_62mil_1oz.ctech",
+	"Shapes": [
+		{
+			"$type": "Rect",
+			"X1": -5000000,
+			"Y1": 720000,
+			"X2": -2100000,
+			"Y2": 1080000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -5000000,
+			"Y1": -1180000,
+			"X2": -2100000,
+			"Y2": -820000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -5000000,
+			"Y1": -3000000,
+			"X2": 5000000,
+			"Y2": 3000000,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -3000000,
+			"Y1": -225000,
+			"X2": -1925000,
+			"Y2": 125000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Circle",
+			"Cx": -2700000,
+			"Cy": -50000,
+			"R": 125000,
+			"Layer": {
+				"Layer": 10,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1925000,
+			"Y1": 725000,
+			"X2": 3000000,
+			"Y2": 1075000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Circle",
+			"Cx": 2700000,
+			"Cy": 900000,
+			"R": 125000,
+			"Layer": {
+				"Layer": 10,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1925000,
+			"Y1": -225000,
+			"X2": 3000000,
+			"Y2": 125000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Circle",
+			"Cx": 2700000,
+			"Cy": -50000,
+			"R": 125000,
+			"Layer": {
+				"Layer": 10,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1925000,
+			"Y1": -1175000,
+			"X2": 3000000,
+			"Y2": -825000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Circle",
+			"Cx": 2700000,
+			"Cy": -1000000,
+			"R": 125000,
+			"Layer": {
+				"Layer": 10,
+				"Datatype": 0
+			}
+		}
+	],
+	"Instances": [
+		{
+			"CellRef": "../../Package",
+			"X": 0,
+			"Y": 0,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "PKG1"
+		}
+	]
+}

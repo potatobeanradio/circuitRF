@@ -185,6 +185,11 @@
       "Summary": "A GaAs die in a DFN package on a PCB with a via farm, carried as one cell from schematic to layout to 3D, with S21 from the circuit model and from EMerge side by side. Beside it, a lidded ceramic package drawn in circuitRF's 3D editor and solved with Palace."
     },
     {
+      "Folder": "Flip Chip",
+      "Title": "Flip Chip (bumps, interposer, package)",
+      "Summary": "One GaAs die on a laminate twice, on bond wires and turned over on copper pillars, with S21 of both on one plot. A second bench stacks four technologies: a die face down on a silicon interposer, in a package with a second die, on a board."
+    },
+    {
       "Folder": "3D Connector",
       "Title": "3D Connector (booleans, fillets, STEP)",
       "Summary": "A coaxial connector launching onto a 50 ohm microstrip at a board edge: a housing with its bore subtracted and kept as the PTFE fill, a flange imported from STEP and united with it, and a centre pin with a rounded tip. Solved by Palace and by openEMS, with and without the fillet."
@@ -315,7 +320,7 @@
     { "Title": "Layout and Interchange", "Examples": ["PDK PCells", "PCell Designer", "LVS", "Artwork to Schematic"] },
     { "Title": "Power Distribution Networks", "Examples": ["Power Rail"] },
     { "Title": "Planar EM and Boards", "Examples": ["Klopfenstein Taper", "Dividers and Couplers", "Planar Filters", "MMIC Wilkinson", "RFIC Branch-Line", "PCB Component Ports", "MMIC Component Ports", "Via Contact Resistor", "Passivated Pad"] },
-    { "Title": "3D EM", "Examples": ["3D EM", "3D Package", "3D Connector", "3D Wave Ports", "Port Types", "3D Eigenmode", "Capacitance Extraction", "Test Pad Capacitance"] },
+    { "Title": "3D EM", "Examples": ["3D EM", "3D Package", "Flip Chip", "3D Connector", "3D Wave Ports", "Port Types", "3D Eigenmode", "Capacitance Extraction", "Test Pad Capacitance"] },
     { "Title": "Antennas and Arrays", "Examples": ["Patch Antenna", "Antenna Co-Simulation", "Phased Array", "Loop Sensor"] },
     { "Title": "SAR", "Examples": ["SAR MRI Loop Coil", "SAR Phone Dipole"] },
     { "Title": "Thermal", "Examples": ["Thermal Die to Heatsink", "Thermal Channel vs Surface", "Thermal Output Wires"] },

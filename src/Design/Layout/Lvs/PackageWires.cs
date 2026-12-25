@@ -79,14 +79,23 @@ internal sealed class PackageInsides
 
     /// <summary>A part is inside when it is on the package's side of the board and every one of its pins is within the body. A chip of another
     /// technology is held apart too, wherever it stands, when a pin of it is above its underside: what is under that pin is not its copper. So is
-    /// one stacked with another: the upper one's underside is on the lower one's top.</summary>
+    /// one stacked with another: the upper one's underside is on the lower one's top; and one on bumps, whichever way it faces: only they join it.</summary>
     /// <param name="cellDir">The layout's cell folder.</param>
     public static PackageInsides Find(LayoutView view, IReadOnlyList<PlacedCell> placed, IReadOnlyList<PlacedPin> pads,
                                       IReadOnlyList<PlacedPinOrigin> origins, PackageWires wires, Technology? tech, string cellDir, string clayPath)
     {
         var found = new PackageInsides(wires);
         var stacked = Stacked(view, pads, origins, cellDir, tech);
-        if (!wires.Any && stacked.Count == 0 && !origins.Any(o => o.Layer == ChipCells.OffBoard)) return found;
+        var bumped = new Dictionary<int, List<BumpJoint>>();
+        if (tech is { Bumps.Count: > 0 } || Enumerable.Range(0, placed.Count).Any(i => placed[i] is { View: { } cell, CellDir: { } dir }
+                && ChipCells.OwnTechnologyOfChip(view.Instances[i], cell, dir, tech) is { Bumps.Count: > 0 }))
+        {
+            found._standing = PackageBonds.WithParts(view, clayPath, tech).Parts;
+            var joints = found._standing.Parts.ToLookup(p => p.Path, p => p.Joints);
+            for (int i = 0; i < placed.Count; i++)
+                if (joints[LayoutDesignFlatten.PathOf(view.Instances[i], i)].SelectMany(j => j).ToList() is { Count: > 0 } own) bumped[i] = own;
+        }
+        if (!wires.Any && stacked.Count == 0 && bumped.Count == 0 && !origins.Any(o => o.Layer == ChipCells.OffBoard)) return found;
         var pins = new Dictionary<int, List<(long X, long Y)>>();
         for (int p = 0; p < origins.Count; p++)
             (pins.TryGetValue(origins[p].Instance, out var own) ? own : pins[origins[p].Instance] = []).Add((pads[p].X, pads[p].Y));
@@ -106,7 +115,7 @@ internal sealed class PackageInsides
                 found.Paths.Add(LayoutDesignFlatten.PathOf(inst, i));
             }
         }
-        foreach (int i in origins.Where(o => o.Layer == ChipCells.OffBoard).Select(o => o.Instance).Concat(stacked).Distinct())
+        foreach (int i in origins.Where(o => o.Layer == ChipCells.OffBoard).Select(o => o.Instance).Concat(stacked).Concat(bumped.Keys).Distinct())
             if (!found.Holds(i) || view.Instances[i].FaceDown)
             {
                 // Of a face-down one every pin is asked: a pad's pin can be on a metal under the one that meets the board.
@@ -118,22 +127,19 @@ internal sealed class PackageInsides
                 found._cellOf[i] = placed[i];
                 found.Paths.Add(LayoutDesignFlatten.PathOf(view.Instances[i], i));
             }
-        // Only the bumps join a bumped part to what it stands on, or what stands on it to its bumps: a pin over metal it has no bump on is open.
-        if (tech is { Bumps.Count: > 0 } || found._cellOf.Any(c => c.Value is { Source: { } cell, CellDir: { } dir }
-                && ChipCells.OwnTechnologyOfChip(view.Instances[c.Key], cell, dir, tech) is { Bumps.Count: > 0 }))
+        foreach (int i in found._packageOf.Keys)
         {
-            found._standing = PackageBonds.WithParts(view, clayPath, tech).Parts;
-            foreach (int i in found._packageOf.Keys)
-                if (found._standing.Parts.Where(p => p.Path == LayoutDesignFlatten.PathOf(view.Instances[i], i)).SelectMany(p => p.Joints).ToList() is { Count: > 0 } joints)
-                {
-                    found._joints[i] = joints;
-                    found._undersides.Remove(i);
-                    found._placementOf[i] = view.Instances[i];
-                    found._pinsOf[i] = [.. Enumerable.Range(0, origins.Count).Where(p => origins[p].Instance == i).Select(p => (pads[p].X, pads[p].Y, origins[p].ChipLayer ?? origins[p].Layer))];
-                    var ports = placed[i].CellDir is { } folder ? TerminalMap.ResolveCell(folder).Terminals : [];
-                    found._portsOf[i] = [.. Enumerable.Range(0, origins.Count).Where(p => origins[p].Instance == i)
-                        .Select(p => ports.FirstOrDefault(t => t.LayoutPins.Contains(origins[p].PinKey, StringComparer.OrdinalIgnoreCase))?.Port ?? 0)];
-                }
+            found._placementOf[i] = view.Instances[i];
+            found._pinsOf[i] = [.. Enumerable.Range(0, origins.Count).Where(p => origins[p].Instance == i).Select(p => (pads[p].X, pads[p].Y, origins[p].ChipLayer ?? origins[p].Layer))];
+            var ports = placed[i].CellDir is { } folder ? TerminalMap.ResolveCell(folder).Terminals : [];
+            found._portsOf[i] = [.. Enumerable.Range(0, origins.Count).Where(p => origins[p].Instance == i)
+                .Select(p => ports.FirstOrDefault(t => t.LayoutPins.Contains(origins[p].PinKey, StringComparer.OrdinalIgnoreCase))?.Port ?? 0)];
+        }
+        // Only the bumps join a bumped part to what it stands on, or what stands on it to its bumps: a pin over metal it has no bump on is open.
+        foreach (var (i, joints) in bumped.Where(b => found._packageOf.ContainsKey(b.Key)))
+        {
+            found._joints[i] = joints;
+            found._undersides.Remove(i);
         }
         return found;
 
@@ -224,6 +230,7 @@ internal sealed class PackageInsides
     /// <summary>The cell's port each of those is.</summary>
     private readonly Dictionary<int, List<int>> _portsOf = [];
     private readonly Dictionary<int, CopperPieces?> _insideOf = [];
+    private readonly Dictionary<int, List<(long X, long Y, int Port, int Partition, int Inside)>> _nodesOf = [];
     private readonly Dictionary<int, LayoutInstance> _placementOf = [];
 
     // A part's own interconnect in its own frame, its lines and spirals taken out as its own comparison takes them.
@@ -238,6 +245,52 @@ internal sealed class PackageInsides
         return _insideOf[chip] = CopperPieces.Build([.. LayoutDesignFlatten.FlattenTagged(cell, dir, own.Tech, null, null).Shapes
             .Where(t => !bodies.Paths.Contains(t.InstancePath)).Select(t => t.Shape)], own.Tech);
     }
+
+    private (long X, long Y) Local(int chip, CopperPieces inside, long gx, long gy)
+    {
+        var inst = _placementOf[chip];
+        for (int r = 0; r < Math.Max(1, inst.Rows); r++)
+            for (int c = 0; c < Math.Max(1, inst.Cols); c++)
+                if (LayoutInstanceTransform.InverseTransformPoint(gx, gy, inst, r, c) is var (ax, ay)
+                    && (inst.Rows * inst.Cols <= 1 || inside.IndexAt((long)Math.Round(ax), (long)Math.Round(ay), null) >= 0))
+                    return ((long)Math.Round(ax), (long)Math.Round(ay));
+        return (long.MinValue, long.MinValue);
+    }
+
+    // The pins of a chip, each with the partition its pad is in and the net its metal is on inside the chip, -1 for none.
+    private List<(long X, long Y, int Port, int Partition, int Inside)> PinsInside(int chip)
+    {
+        if (_nodesOf.TryGetValue(chip, out var pins)) return pins;
+        _nodesOf[chip] = pins = [];
+        if (!_chips.TryGetValue(chip, out var own)) return pins;
+        var inside = InsideOf(chip);
+        foreach (var ((x, y, layer), port) in (_pinsOf.GetValueOrDefault(chip) ?? []).Zip(_portsOf.GetValueOrDefault(chip) ?? []))
+        {
+            int pad = LayoutRead.IndexAtPin(own.Pieces, x, y, layer, own.Tech), met = -1;
+            if (inside is not null && Local(chip, inside, x, y) is var (lx, ly)) met = LayoutRead.IndexAtPin(inside, lx, ly, layer, own.Tech);
+            pins.Add((x, y, port, pad < 0 ? -1 : own.Pieces.NetOfPiece(pad), met < 0 ? -1 : inside!.NetOfPiece(met)));
+        }
+        return pins;
+    }
+
+    // What a point of a chip's metal is, of the pins that metal has: the nearest one's terminal. The pads of one terminal are one when they are
+    // joined inside the chip. Two terminals never are, whatever joins them there: the ends of a line, whose one shape is in the partition, are two.
+    private (int Chip, int Partition)? TerminalAt(int chip, long x, long y, Func<(long X, long Y, int Port, int Partition, int Inside), bool> on)
+    {
+        var pins = PinsInside(chip);
+        int near = -1;
+        double Away(int k) => Math.Pow(pins[k].X - x, 2) + Math.Pow(pins[k].Y - y, 2);
+        for (int k = 0; k < pins.Count; k++) if (on(pins[k]) && (near < 0 || Away(k) < Away(near))) near = k;
+        if (near < 0) return null;
+        var pin = pins[near];
+        return (chip, InsideNode + (pin.Port > 0 && pin.Inside >= 0 ? pins.FindIndex(p => p.Port == pin.Port && p.Inside == pin.Inside) : near));
+    }
+
+    private (int Chip, int Partition) NodeOf(int chip, int partition, long x, long y)
+        => chip >= 0 && TerminalAt(chip, x, y, p => p.Partition == partition) is { } terminal ? terminal : (chip, partition);
+
+    private const int InPackages = -3;
+    private const int InsideNode = 1_000_000;   // above any partition's number
 
     /// <summary>What is wrong with them.</summary>
     public IEnumerable<(string Text, bool Fault)> BumpProblems(int dbuPerMicron) => Bumps.Problems(_standing, dbuPerMicron);
@@ -265,9 +318,10 @@ internal sealed class PackageInsides
         {
             if (!_chips.TryGetValue(chip, out var part)) continue;
             string name = NameOf(chip);
-            var devices = asDevices is { Count: > 0 } ? _pinsOf[chip].Zip(_portsOf[chip]).Where(p => asDevices.Contains((name, p.Second)))
-                .Select(p => LayoutRead.IndexAtPin(part.Pieces, p.First.X, p.First.Y, p.First.Layer, part.Tech)).Where(i => i >= 0)
-                .Select(i => (chip, part.Pieces.NetOfPiece(i))).ToHashSet() : [];
+            HashSet<(int, int)> NodesOf(int sign) => asDevices is { Count: > 0 } ? _pinsOf[chip].Zip(_portsOf[chip]).Where(p => asDevices.Contains((name, sign * p.Second)))
+                .Select(p => (At: p.First, Piece: LayoutRead.IndexAtPin(part.Pieces, p.First.X, p.First.Y, p.First.Layer, part.Tech))).Where(p => p.Piece >= 0)
+                .Select(p => NodeOf(chip, part.Pieces.NetOfPiece(p.Piece), p.At.X, p.At.Y)).ToHashSet() : [];
+            var (devices, across) = (NodesOf(1), NodesOf(-1));
             var ideal = new List<double>();
             foreach (var j in joints.Where(j => j.Touches))
             {
@@ -292,7 +346,7 @@ internal sealed class PackageInsides
                     _devices.Add((j, ends[0], ends[1]));
                     first = 2;
                 }
-                else if (ends.Count > 1) ideal.Add((j.ToNm - j.FromNm) / 1000.0);
+                else if (ends.Count > 1 && !ends.Any(across.Contains)) ideal.Add((j.ToNm - j.FromNm) / 1000.0);
                 for (int k = first; k < ends.Count; k++) Join(ends[first - 1], ends[k]);
             }
             if (ideal.Count > 0) IdealBumps.Add((name, ideal.Count, ideal.Average()));
@@ -314,25 +368,12 @@ internal sealed class PackageInsides
         (int, int)? NodeOn(int chip, long x, long y, StackupLayer? layer)
         {
             if (!_chips.TryGetValue(chip, out var own)) return null;
-            if (On(own.Pieces, x, y, layer) is >= 0 and var piece) return (chip, own.Pieces.NetOfPiece(piece));
+            if (On(own.Pieces, x, y, layer) is >= 0 and var piece) return NodeOf(chip, own.Pieces.NetOfPiece(piece), x, y);
             if (InsideOf(chip) is not { } inside) return null;
-            var (lx, ly) = Local(x, y);
+            var (lx, ly) = Local(chip, inside, x, y);
             if (On(inside, lx, ly, layer) is not (>= 0 and var met)) return null;
             int net = inside.NetOfPiece(met);
-            foreach (var pin in _pinsOf.GetValueOrDefault(chip) ?? [])
-                if (Local(pin.X, pin.Y) is var (px, py) && LayoutRead.IndexAtPin(inside, px, py, pin.Layer, own.Tech) is >= 0 and var at && inside.NetOfPiece(at) == net
-                    && LayoutRead.IndexAtPin(own.Pieces, pin.X, pin.Y, pin.Layer, own.Tech) is >= 0 and var pad) return (chip, own.Pieces.NetOfPiece(pad));
-            return (chip, 1_000_000 + net);
-
-            (long, long) Local(long gx, long gy)
-            {
-                var inst = _placementOf[chip];
-                for (int r = 0; r < Math.Max(1, inst.Rows); r++)
-                    for (int c = 0; c < Math.Max(1, inst.Cols); c++)
-                        if (LayoutInstanceTransform.InverseTransformPoint(gx, gy, inst, r, c) is var (ax, ay) && (inst.Rows * inst.Cols <= 1 || inside.IndexAt((long)Math.Round(ax), (long)Math.Round(ay), null) >= 0))
-                            return ((long)Math.Round(ax), (long)Math.Round(ay));
-                return (long.MinValue, long.MinValue);
-            }
+            return TerminalAt(chip, x, y, p => p.Partition >= 0 && p.Inside == net) ?? (chip, 2 * InsideNode + net);
         }
 
         static int On(CopperPieces pieces, long x, long y, StackupLayer? layer)
@@ -401,7 +442,7 @@ internal sealed class PackageInsides
             if (LayoutRead.IndexAtPin(own.Pieces, x, y, layer, own.Tech) is >= 0 and var piece
                 && (!_faceDown.Contains(chip) || TopPieceAt(own.Pieces, own.Tech, x, y) is >= 0 and var met && own.Pieces.NetOfPiece(met) == own.Pieces.NetOfPiece(piece))
                 && NetUnder(chip, x, y, nets) is >= 0 and var under)
-                _partNets.TryAdd(Root((chip, own.Pieces.NetOfPiece(piece))), under);
+                _partNets.TryAdd(Root(NodeOf(chip, own.Pieces.NetOfPiece(piece), x, y)), under);
     }
 
     /// <summary>The board's own copper, which the chips outside a package stand on.</summary>
@@ -451,7 +492,8 @@ internal sealed class PackageInsides
     {
         if (piece < 0) return -1;
         int partition = pieces.NetOfPiece(piece);
-        if (Root((chip, partition)) is var root && root.Chip == -1) return nets.Of(root.Partition);
+        // The parts that share one partition of their own number it from 0, as the board does its own.
+        if ((chip < 0 ? (Chip: InPackages, Partition: partition) : Root(NodeOf(chip, partition, x, y))) is var root && root.Chip == -1) return nets.Of(root.Partition);
         if (root.Chip == -2) return NetOfSpot(_spots[root.Partition].Package, _spots[root.Partition].Port, nets);
         bool onBack = !_faceDown.Contains(chip) && !_joints.ContainsKey(chip);   // what a die grounds through its back is on what it stands on, unless its back is its top
         if (onBack && package is null && pieces.IsGround(partition) && (NetUnder(chip, x, y, nets) is >= 0 and var under ? under

@@ -1,0 +1,25 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Um",
+	"SnapDbu": 1000,
+	"TechRef": "../../tech/pcb-4layer_FR-4_62mil_1oz.ctech",
+	"Objects": [],
+	"Instances": [
+		{
+			"Name": "U1",
+			"CellRef": "..",
+			"View": "Layout"
+		}
+	],
+	"Look": {
+		"ShowEdges": true,
+		"ShowGrid": true,
+		"ShowOverlays": true,
+		"ShowAirBox": true,
+		"ShowPorts": true,
+		"ShowBoundaries": true,
+		"ShowImages": true,
+		"ShowProbes": true
+	}
+}

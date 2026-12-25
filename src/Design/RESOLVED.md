@@ -35950,3 +35950,26 @@ Nothing drawn tells a second die from a sub-cell, so the placement says it: `Lay
 - A picture's data writes the flag on the placement and rebuilds it: the cell's layer numbers are the drawing's own.
 
 Gates: `MixedTechnologyLayoutTests.ADieOfTheSameTechnologyIsSeparateWhenItsPlacementSaysSo`, `StackedDieIsOfThePlacement_NotOfTheCell`.
+
+## Packages on balls, and a die with a line in it (2026-12-25)
+
+A package on balls needed nothing new in the lands or 3D: its bump type is built on its bottom metal. Placing an ordinary die, a line between
+ground pads with vias to its back, on bumps in a parent layout showed these faults in LVS.
+
+- **A part face up on its own bumps was joined by its pins, not by its bumps.** A part was held apart only when it was face down, stacked, or had a pin
+  above its underside, so a package on balls passed LVS with a ball moved to another net. `PackageInsides.Find` works out the joints first and holds
+  every part that has one.
+- **A chip's pads are read by terminal.** A parent's view of a chip has its pads without its vias, and a line's body as plain copper. Five ground pads read as
+  five nets, and a line's two ends as one. `PackageInsides.TerminalAt` takes the nearest pin on that metal: pads of one terminal are one when they are
+  joined inside the chip, and two terminals never are. Pads that nothing joins inside are still reported.
+- **A bump with both ends on one net is no device** (`LvsNetlist.BumpedAcross`). Ground wired on both sides of a `BUMPS`, as its help says, left a device in
+  the schematic that the layout cannot have. Its layout bumps join, and are not in the "read as ideal" note.
+- **The parts that share a package's partition** number its nets from 0, as the board does. Keyed by chip −1 they met the board's own, and a foot on a
+  package's die read as on a board net.
+- **A generated cell with no technology of its own is read in the one that places it** (`LayoutDesignFlatten`), not in the workspace's default. A GaAs
+  die's line in a workspace whose default is a laminate was drawn on the laminate's layers.
+- A drawn circle is a polygon some nm off the circle, so `Bump.AcrossM` within 0.02 µm of its type's diameter is that diameter.
+
+A line inside a placed cell of the *same* technology, two levels down, still reads as a short between its ends.
+
+Gates: `FlipChipTests.APackageOnAPackage`, `BallsOnAPackage`; `FlipChipExampleTests`.

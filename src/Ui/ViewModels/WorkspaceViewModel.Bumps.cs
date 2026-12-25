@@ -40,14 +40,14 @@ public partial class WorkspaceViewModel
             return null;
         }
         string? Refusal(string clay, string? tech) => ReadOnlyPathReason(clay) ?? (tech is null ? "It has no technology file." : ReadOnlyPathReason(tech));
-        var here = new BumpHome(die is null ? Path.GetFileNameWithoutExtension(hostPath) : "This layout, under the die", host, Refusal(hostPath, vm.ResolvedTechPath));
+        var here = new BumpHome(die is null ? Path.GetFileNameWithoutExtension(hostPath) : "This layout, under the part", host, Refusal(hostPath, vm.ResolvedTechPath));
         if (die is null) return new AddBumpsPlan(vm.Model, hostPath, [here]);
 
         if (LayoutHierarchyResolver.ResolvePrimaryPath(die.CellRef, vm.InstanceBaseDir) is not { } clay
             || CellLayoutResolver.Resolve(die, vm.InstanceBaseDir, host) is not { SourceView: { } cell, ResolvedCellDir: { } dir }
             || ChipCells.OwnTechnologyOfChip(die, cell, dir, host) is not { } own) return null;
         var inDie = new BumpHome(Path.GetFileName(dir), own, Refusal(clay, ResolveTechFor(cell.TechRef, clay).ResolvedPath));
-        return new AddBumpsPlan(cell, clay, die.FaceDown ? [inDie, here] : [inDie]);
+        return new AddBumpsPlan(cell, clay, [inDie, here], die.FaceDown ? PlacementSide.Top : PlacementSide.Bottom);
     }
 
     internal void DrawBumps(LayoutEditorViewModel vm, LayoutInstance? die, AddBumpsPlan plan, AddBumpsDialog.Choice choice)
@@ -58,7 +58,7 @@ public partial class WorkspaceViewModel
         var target = inDie ? GetOrCreateLayoutSession(clay) : vm;
         if (target.ResolvedTechPath is not { } techPath) return;
         // A type lies on the pads' metal in a die, and on the copper that faces the die in the layout under it.
-        var metal = die is null || inDie ? plan.MetalFor(choice.Home, choice.Type)?.Name : null;
+        var metal = die is null || inDie ? plan.MetalFor(choice.Home, choice.Type, choice.On)?.Name : null;
         if (BumpTypeIn(techPath, choice.Type.Name, die is null || inDie ? PlacementSide.Top : die.Side, metal) is not { } added) return;
         var (tech, type) = added;
 

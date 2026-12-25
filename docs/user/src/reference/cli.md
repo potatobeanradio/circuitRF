@@ -2660,7 +2660,7 @@ you.
 
 ## `import bump-map` — a table of bumps, onto a die {#import-bump-map}
 
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf import bump-map &lt;table&gt; --into &lt;cell | file.clay&gt; [--type T] [--units um|mm|mil|nm|in]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf import bump-map &lt;table&gt; --into &lt;cell | file.clay&gt; [--type T] [--on &lt;metal&gt;] [--units um|mm|mil|nm|in]</code></pre>
 
 Draws a bump for each row of a table that has a name, an x, a y and a net, separated by commas, semicolons, tabs or spaces. It says which
 column it took for which, and lists every net that matches no pin of the die, every bump on another net's metal, and every row with no position.
@@ -2668,6 +2668,8 @@ Bumps that are already there are left as they are.
 
 - `--units` is needed when the header does not state a unit, as `X (mm)` and `x_um` do. It is not guessed.
 - `--type` is the bump type. Without it: the technology's first, or `Cu pillar 75`, which is then added to the technology.
+- `--on` is the metal the bumps are built on. Without it: the topmost metal with pins. For a package's balls name its bottom metal; the
+  type is then `Package ball 300` unless you say otherwise.
 
 `convert` writes the same table from a layout:
 

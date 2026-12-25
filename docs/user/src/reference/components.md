@@ -1775,7 +1775,8 @@ number itself is printed under it.
 many pins. A 3 × 3 array on one ground pad is a single `BUMP` with `N = 9`; with the middle bump on an RF pad
 it is two, `N = 8` and `N = 1`. **Update Schematic from Layout** makes them and sets `N`.
 
-A die needs no `BUMP` at all: without one its bumps join the nets directly, and LVS says so.
+A die needs no `BUMP` at all: without one its bumps join the nets directly, and LVS says so. See
+[Flip Chip, Bumps and Stacks](flip-chip.html).
 
 {{table: components/Bump}}
 

@@ -141,8 +141,11 @@ would change meaning. The message names the layer.
 The part comes down until the first bump touches. Each bump then joins the pad to the metal under it, in LVS and in 3D. One that does not reach
 its land is reported with the distance.
 
+See [Flip Chip, Bumps and Stacks](flip-chip.html) for the board's ground under the die, bump sizes and stacks.
+
 **Draw in** says which cell gets the bumps. In the die, every placement of it has them. For a die that must not be changed, draw them in this
-layout under it. **Design ▸ Add Bumps…** does the same for the open layout.
+layout under it. **Design ▸ Add Bumps…** does the same for the open layout. **On** is the metal the bumps are built on: for a package that
+stands face up, its bottom metal, with *Package ball 300*.
 
 **Lands.** *Automatic* puts copper and a solder mask opening under each bump. They belong to the part, move with it, and are in the
 Gerber files, LVS and planar EM. For a land pattern of your own choose *None*, or press **To Shapes** and edit what it drew.

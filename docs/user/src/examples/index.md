@@ -299,6 +299,12 @@ An MMIC die in a lidded ceramic package, drawn entirely in circuitRF's 3D editor
 
 *Folder:* `3D Package` · *Topics:* 3D editor, MMIC package, bond wires, cell instance, cell parameters, cavity resonance, eigenmode, driven sweep, Palace, PEC air box, element order
 
+### [Flip Chip (bumps, interposer, package)](flip-chip/index.html) {#ex-flip-chip}
+
+One GaAs die mounted twice on a laminate: wire-bonded face up, and turned over on copper pillars. Simulating the bench gives S21 of both from the circuit models, with the bond wires and every bump under the die in it; the layout's 3D view solves the same board in EMerge from 1 to 40 GHz. Both show the wires failing above about 20 GHz and the flipped die going on. Only the 3D solve sees the board's ground under the flipped die lower the impedance of the die's line, and the README shows what cutting that ground out does. A second bench stacks four technologies: a die face down on a silicon interposer with through-silicon vias, in a package on solder balls with a second die beside it, on a four-layer board. Every part's height comes from its bumps, the lands are drawn automatically, and LVS matches each level. The README ends with the three steps that mount a die, to try yourself.
+
+*Folder:* `Flip Chip` · *Topics:* flip chip, face down, copper pillar, solder bump, package ball, BGA, bump, land, interposer, through-silicon via, TSV, chiplet, stacked dies, bond wires, wBond, BUMPS, mixed technologies, GaAs, laminate, LVS, EMerge, 3D EM
+
 ### [3D Connector (booleans, fillets, STEP)](3d-connector/index.html) {#ex-3d-connector}
 
 A coaxial connector launching onto a 50 Ω microstrip at a board edge, built from the 3D editor's geometry-kernel operations. The housing has its bore removed with Boolean ▸ Subtract… and the bore kept as the PTFE fill; a flange is exported from its own cell with File ▸ Export ▸ STEP…, imported back with File ▸ Import ▸ STEP… (its material matched by colour) and joined with Boolean ▸ Unite…; the centre pin's tip is rounded with Fillet… in Edge mode. OpenCASCADE builds all of it. Palace and openEMS each solve the launch with the fillet enabled and disabled, asking whether each solver sees a 0.1 mm rounding at all. Palace meshes it as a curved surface and finds it negligible up to 18 GHz; openEMS's grid cell is twice the radius, so it solves the edge as sharp, and `check` warns of that before the run. The example also tabulates what element order and grid density cost, and why the two solvers' |S11| and |S21| differ.

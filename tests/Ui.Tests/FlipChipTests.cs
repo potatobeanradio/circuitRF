@@ -628,6 +628,78 @@ public sealed class FlipChipTests : IDisposable
         }
     }
 
+    /// <summary>A package with balls on its bottom metal, a die face down on its top, and another package on the pads around that die, on a board:
+    /// each joint in height and plan, the lands the board gets, the nets through three levels, and the same stack on the board's bottom.</summary>
+    [Fact]
+    public void APackageOnAPackage()
+    {
+        Bumped("Die", Pillar(60, cap: 20), Pillar(60, cap: 20), 25);
+        var module = ShippedTechnologies.Load("module-4layer_laminate_0.3mm");
+        Assert.NotNull(BumpTypes.Install(module, "Package ball 300", PlacementSide.Bottom));
+        Assert.Equal("Metal 4 (Pads)", module.Bumps[0].On);
+        TechPersistence.SaveToFile(Path.Combine(_root, "module.ctech"), module);
+        int ball = module.Bumps[0].Layer.Layer;
+        (long X, long Y)[] balls = [(-1500, 1000), (1500, 1000), (1500, -1000)];   // no turn or mirror of the three is itself
+        LayoutShape[] Balls() => [.. balls.SelectMany(b => new LayoutShape[] { Square(4, b.X, b.Y, 150), new CircleShape { Layer = new LayerKey(ball, 0), Cx = b.X * 1000, Cy = b.Y * 1000, R = 150_000 } })];
+        LayoutPin[] Pins(int layer, string of) => [.. balls.Select((b, i) => Pin($"{of}{i + 1}", b.X, b.Y, layer))];
+        LayoutShape[] body = [Rect(2, -2000, -1500, 2000, 1500)];
+        Cell("Upper", "module", [.. Balls(), .. body], Pins(4, "U"));
+        Cell("Lower", "module", [.. Balls(), .. body, .. balls.Select(b => Square(1, b.X, b.Y, 150)), .. Lands(1, [.. Pads.Select(p => (-p.X, p.Y))])],
+             [.. Pins(4, "L"), .. Pins(1, "T")], Place("Die", "D1", mirror: true, faceDown: true));
+
+        (double, double)[] at = [.. balls.Select(b => (5000.0 - b.Y, (double)b.X))];   // a quarter turn
+        foreach (bool bottom in new[] { false, true })
+        {
+            string board = bottom ? "Under" : "Board";
+            LayoutInstance On(string cell, string name) => Place(cell, name, x: 5000, turn: 90, mirror: bottom, bottom: bottom);
+            string clay = Cell(board, "pcb", [], [], On("Lower", "A"), On("Upper", "B"));
+            var view = LayoutPersistence.LoadFromFile(clay);
+            var parts = PackageBonds.WithParts(view, clay, _pcb).Parts.Parts;
+            Assert.All(parts, p => Assert.Equal((3, true), (p.Joints.Count, p.Joints.All(j => j.End == BumpEnd.Joined))));
+            Assert.Equal([null, "A", "A", "A"], [parts[0].Joints[0].Under, .. parts[1].Joints.Select(j => j.Under)]);
+            Assert.Equal(220_000, parts[0].RestsNm - (bottom ? 0 : (long)Math.Round(BoardTop * 1e9)));
+            Assert.Equal(220_000, parts[1].Joints[0].ToNm - parts[1].Joints[0].FromNm);
+
+            // The board gets three lands, all of the lower package's balls; the upper one's are the lower one's pads.
+            var copper = BumpLands.Of(view.Instances, Path.GetDirectoryName(clay)!, _pcb).OfType<CircleShape>().Where(c => c.Layer.Layer == (bottom ? BottomCopper : 1)).ToList();
+            if (!bottom) Assert.Equal(at.Order(), copper.Select(c => (Math.Round(c.Cx / 1000.0), Math.Round(c.Cy / 1000.0))).Order());
+            Assert.Equal(3, copper.Count);
+
+            var (a, b) = (Nets(clay, "A"), Nets(clay, "B"));
+            foreach (int n in new[] { 1, 2, 3 }) Assert.Equal(a[$"T{n}"], b[$"U{n}"]);
+            Assert.Equal(6, a.Values.Distinct().Count());
+        }
+        Assert.Equal(4, View3d("Lower").Solids.Count(s => s.Name.Contains("/bump/", StringComparison.Ordinal) && s.Name.EndsWith("cap", StringComparison.Ordinal)));
+    }
+
+    /// <summary>Add Bumps… on a package that stands face up offers its bottom metal and a package ball, in the package or on the board under it.</summary>
+    [Fact]
+    public void BallsOnAPackage()
+    {
+        string board = Cell("Board", "pcb", [], [], Place("Package", "A", x: 5000));
+        TechPersistence.SaveToFile(Path.Combine(_root, "module.ctech"), ShippedTechnologies.Load("module-4layer_laminate_0.3mm"));
+        (long X, long Y)[] pads = [(-1500, 1000), (1500, 1000), (1500, -1000)];
+        Cell("Package", "module", [.. pads.SelectMany(p => new[] { Square(1, p.X, p.Y, 100), Square(4, p.X, p.Y, 200) }), Rect(2, -2000, -1500, 2000, 1500)],
+             [.. pads.Select((p, i) => Pin($"T{i + 1}", p.X, p.Y, 1)), .. pads.Select((p, i) => Pin($"B{i + 1}", p.X, p.Y, 4))]);
+        var shell = new CircuitRF.Ui.ViewModels.WorkspaceViewModel();
+        var vm = shell.GetOrCreateLayoutSession(board);
+        vm.SelectInstance(0);
+        foreach (int home in new[] { 1, 0 })
+        {
+            Assert.True(vm.CanAddBumps(0));
+            var plan = shell.PlanBumps(vm, vm.Model.Instances[0])!;
+            Assert.Equal(["Metal 1", "Metal 4 (Pads)"], plan.Metals.Select(m => m.Name));
+            Assert.Equal(("Metal 4 (Pads)", "Package ball 300"), (plan.Metal!.Name, plan.FirstType(plan.Homes[home])));
+            var type = plan.Types(plan.Homes[home]).Single(t => t.Name == "Package ball 300");
+            shell.DrawBumps(vm, vm.Model.Instances[0], plan, new(plan.Homes[home], type, plan.Pads(plan.Homes[home], type)));
+            var part = PackageBonds.WithParts(vm.Model, board, vm.Technology!).Parts.Parts.Single();
+            Assert.Equal((3, true, (long)Math.Round(BoardTop * 1e9) + 220_000), (part.Joints.Count, part.Joints.All(j => j.End == BumpEnd.Joined), part.RestsNm));
+            if (home == 1) vm.UndoRedo.Undo();
+        }
+        Assert.Empty(vm.Model.Shapes);
+        Assert.Equal("Metal 4 (Pads)", TechPersistence.LoadFromFile(Path.Combine(_root, "module.ctech")).Bumps.Single().On);
+    }
+
     private IReadOnlyList<string> Notes(string clay)
         => [.. LayoutRead.Read(LayoutPersistence.LoadFromFile(clay), clay, CellOf(clay), _pcb).Notes.Select(n => n.Render())];
 

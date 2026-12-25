@@ -1,0 +1,23 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "IsTestBench": false,
+  "Terminals": [
+    {
+      "Port": 1,
+      "Name": "IN",
+      "LayoutPin": "IN"
+    },
+    {
+      "Port": 2,
+      "Name": "OUT",
+      "LayoutPin": "OUT"
+    },
+    {
+      "Port": 3,
+      "Name": "GND",
+      "LayoutPin": "GND"
+    }
+  ],
+  "NumPorts": 3
+}

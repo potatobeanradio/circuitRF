@@ -1332,3 +1332,13 @@ in `Dividers and Couplers` are the older model's. At 2.4 GHz the present one rea
 
 Re-recording the pages needs their Planar, EMerge and Palace results again, since each picture holds all of them.
 `MMIC Wilkinson` and `RFIC Branch-Line` are to be checked with them.
+
+## Flip Chip: how the EMerge setup was checked (2026-12-25)
+
+- **Standard with the iterative solver** is what ships: 73,019 elements, 6.7 GB, 98 s. The flipped half alone was solved on three meshes. |S11| at 10 GHz
+  read −13.9 dB at Draft, −14.8 dB at Standard and −16.0 dB with the edges twice as fine; |S21| there read −0.32, −0.28 and −0.25 dB. At 40 GHz Standard
+  and the finest agree within 0.5 dB and 0.01 dB.
+- **The flipped die's reflection is the board's ground.** At 30 GHz the circuit reads −36.8 dB and 3D −16.4 dB; with an 800 × 600 µm window in the plane
+  under the die, −27.5 dB. VSWR between circuit and 3D there: 1.32 with the plane, 1.06 without.
+- The wire-bonded half's circuit and 3D curves part above 15 GHz: the fall-off starts some 3 GHz lower in 3D.
+- `Compare EM.cdd` names the EM result as its source. A display whose source is a bench's `.npy` must carry the bench's name.

@@ -159,7 +159,8 @@ public static class LayoutDesignFlatten
             if (inst.IsOwnDie && Footprints.ChipCells.IsChip(inst, res.SourceView!, res.ResolvedCellDir!, rootTech)) { LeftOut(res.ResolvedCellDir!); continue; }
 
             string subCellLayoutDir = CellHierarchy.LayoutBaseDirOf(res.ResolvedCellDir!);
-            var subTech = resolveTechAt?.Invoke(res.View!.TechRef, subCellLayoutDir).Tech;
+            // A generated part that names no technology was drawn in this layout's, not in the workspace's default.
+            var subTech = res.View is { PCellOrigin: not null, TechRef: null or "" } ? null : resolveTechAt?.Invoke(res.View!.TechRef, subCellLayoutDir).Tech;
 
             IReadOnlyList<LayerMappingRow>? resolvedRows = null;
             if (subTech is not null)

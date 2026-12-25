@@ -1,6 +1,6 @@
 # Brief FC — bumps, pillars and face-down dies
 
-**Status (2026-12-25): FC-1 to FC-5 are built. FC-6 and FC-7 are not started.** The design is `docs/design/flip-chip.md`: read it first. It
+**Status (2026-12-25): FC-1 to FC-6 are built. FC-7 is not started.** The design is `docs/design/flip-chip.md`: read it first. It
 holds the reasons, the circuit numbers and the decisions. This brief says what to build, in what order, and how to tell that it works.
 
 ## What is missing

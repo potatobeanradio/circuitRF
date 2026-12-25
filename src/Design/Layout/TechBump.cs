@@ -66,13 +66,16 @@ public static class BumpTypes
     /// <summary>What a part that names no type is, in a technology with none.</summary>
     public const string Usual = "Cu pillar 75";
 
+    /// <summary>The same for a package's balls.</summary>
+    public const string UsualBall = "Package ball 300";
+
     public static IReadOnlyList<TechBump> BuiltIn { get; } =
     [
         Pillar("Cu micro-pillar 25", 25, 30, 10, 30),
         Pillar(Usual, 75, 60, 20, 90),
         new() { Name = "Solder bump 100", Shape = TechBumpShape.Ball, DiameterDbu = Um(100), HeightDbu = Um(70), Material = Solder, LandDbu = Um(100) },
         new() { Name = "Gold stud 75", DiameterDbu = Um(75), HeightDbu = Um(40), Material = "Gold", LandDbu = Um(100) },
-        new() { Name = "Package ball 300", Shape = TechBumpShape.Ball, DiameterDbu = Um(300), HeightDbu = Um(220), Material = Solder, LandDbu = Um(300) },
+        new() { Name = UsualBall, Shape = TechBumpShape.Ball, DiameterDbu = Um(300), HeightDbu = Um(220), Material = Solder, LandDbu = Um(300) },
     ];
 
     private static TechBump Pillar(string name, int diameter, int height, int cap, int land)

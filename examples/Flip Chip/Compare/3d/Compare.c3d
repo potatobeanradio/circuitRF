@@ -1,0 +1,140 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Um",
+	"SnapDbu": 10000,
+	"TechRef": "../../tech/module-4layer_laminate_0.3mm.ctech",
+	"Objects": [],
+	"Instances": [
+		{
+			"Name": "U1",
+			"CellRef": "..",
+			"View": "Layout"
+		}
+	],
+	"Ports": [
+		{
+			"Number": 1,
+			"Name": "P1",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": -2000000,
+			"Rect": {
+				"Min": [
+					845000,
+					216000
+				],
+				"Size": [
+					110000,
+					60000
+				]
+			},
+			"Z0": "50"
+		},
+		{
+			"Number": 2,
+			"Name": "P2",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 2000000,
+			"Rect": {
+				"Min": [
+					845000,
+					216000
+				],
+				"Size": [
+					110000,
+					60000
+				]
+			},
+			"Z0": "50"
+		},
+		{
+			"Number": 3,
+			"Name": "P3",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": -2000000,
+			"Rect": {
+				"Min": [
+					-955000,
+					216000
+				],
+				"Size": [
+					110000,
+					60000
+				]
+			},
+			"Z0": "50"
+		},
+		{
+			"Number": 4,
+			"Name": "P4",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 2000000,
+			"Rect": {
+				"Min": [
+					-955000,
+					216000
+				],
+				"Size": [
+					110000,
+					60000
+				]
+			},
+			"Z0": "50"
+		}
+	],
+	"Setups": [
+		{
+			"FormatVersion": 1,
+			"Name": "EMerge",
+			"Frequency": {
+				"StartExpr": "1",
+				"StopExpr": "40",
+				"StepExpr": "1",
+				"Mode": "StepSize",
+				"Kind": "Linear",
+				"StartUnit": "GHz",
+				"StopUnit": "GHz",
+				"StepUnit": "GHz"
+			},
+			"Solver3D": "Emerge",
+			"AirBox": {
+				"XMin": {
+					"PaddingUm": 800
+				},
+				"XMax": {
+					"PaddingUm": 800
+				},
+				"YMin": {
+					"PaddingUm": 800
+				},
+				"YMax": {
+					"PaddingUm": 800
+				},
+				"ZMin": {
+					"PaddingUm": 800
+				},
+				"ZMax": {
+					"PaddingUm": 800
+				}
+			},
+			"EMerge": {
+				"Quality": "Standard",
+				"LinearSolver": "Iterative"
+			}
+		}
+	],
+	"Look": {
+		"ShowEdges": true,
+		"ShowGrid": true,
+		"ShowOverlays": true,
+		"ShowAirBox": true,
+		"ShowPorts": true,
+		"ShowBoundaries": true,
+		"ShowImages": true,
+		"ShowProbes": true
+	}
+}

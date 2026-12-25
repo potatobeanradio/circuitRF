@@ -1,6 +1,6 @@
 # circuitRF — Bumps, Pillars, Flip-Chip and Stacked Dies
 
-**Status:** agreed (rev 2). Built through FC-5 (§11); §2 says what exists · **Date:** 2026-12-25 ·
+**Status:** agreed (rev 2). Built through FC-6 (§11); §2 says what exists · **Date:** 2026-12-25 ·
 **Reads with:** `workspace-and-project-tree.md` R47j (a cell of another technology is a part), [`package-library.md`](package-library.md),
 [`wbond.md`](wbond.md), [`lvs.md`](lvs.md) §4.6 and §4.8, [`em-3d.md`](em-3d.md) §6
 
@@ -29,6 +29,7 @@ So the answer to "a component, or something in the `.ctech`?" is both: the type 
 | Bumps put on a die's pads | Yes: **Add Bumps…**, in the die or in the layout under it |
 | Board lands under a die | Automatic, in copper and mask, on every reader of the layout. **Lands** turns them off |
 | Bumps in the schematic | Optional: `BUMP`, one for each net, `N` in parallel, or `BUMPS`, one for each die with its coupling and C |
+| Balls under a package | Yes: **Add Bumps…** offers the metals with pins; for a part that stands face up it opens on the bottom one |
 | Bump maps | `import bump-map` draws a table's bumps on a die; `convert` writes the table |
 | Dies stacked in drawing order (Bring to Front) | Yes, in 3D and, since this note, in LVS |
 | Two dies of the **same** technology stacked in a layout of that technology | Yes, with **Stacked die** ticked on each. Without it both are artwork of one die, and `check` and the 3D view warn |
@@ -215,10 +216,10 @@ Every stack is a combination of what stands on what, which way it faces, and wha
 | Wire-bonded pyramid | Place both; the front one stands on the back one. **Works today** |
 | Overhanging or staggered | The same, offset. **Works today** |
 | With a spacer or film | **Gap** works today; **Fill** gives it a material |
-| Face to face, on micro-bumps | Upper die: Mount face down |
-| Dies on an interposer | Each face down on it; the interposer has bumps of its own on its back metal, joined through its through-vias |
-| Package with balls | Balls on the package's bottom metal; the board gets the lands |
-| Package on package | The same again, one level up |
+| Face to face, on micro-bumps | Upper die: Mount face down. **Works today** |
+| Dies on an interposer | Each face down on it; the interposer has bumps of its own on its back metal, joined through its through-vias. **Works today** |
+| Package with balls | Balls on the package's bottom metal; the board gets the lands. **Works today** |
+| Package on package | The same again, one level up. **Works today** |
 
 **Same technology.** A placement has a **Stacked die** box (`StackedDie` in the `.clay`). A cell of another technology is a part of its own without it, and does not show the box. There is no
 "treat as artwork" for one of those: its layer numbers mean other layers, and **Flatten** already asks where each goes. Mounting face down will imply it.
@@ -262,13 +263,14 @@ Each step is useful by itself. The requirements and gates are in `docs/briefs/br
 | **FC-3** | Built. Bump types, bumps read from the layer, joints, automatic height, bumps in 3D and thermal |
 | **FC-4** | Built. `BUMP`, **Add Bumps…**, automatic lands, Update Layout. *The beginner's path is complete here* |
 | **FC-5** | Built. 3D calibration, `BUMPS`, bump maps in and out |
-| **FC-6** | Balls on packages, the example and the help page |
+| **FC-6** | Built. Balls on packages, `examples/Flip Chip` and the help page `reference/flip-chip.html` |
 | **FC-7** | Side View. Planar spike. Assembly rules in `.wasm` |
 
 **Acceptance:** one design with four technologies, two of them face down, that passes LVS, fails it when any one bump is moved to the wrong net, and has the right height for every part in 3D. For the model, a ground–signal–ground bump transition solved by two
 3D solvers, compared by the VSWR between the answers.
 
-**The example** (FC-6): a GaAs die on a board twice, wire-bonded and flipped, S21 of both on one plot.
+**The example** (`examples/Flip Chip`): a GaAs die on a laminate twice, wire-bonded and flipped, with S21 of both from the circuit and from a 3D solve; and
+`Stack`, the acceptance design. `FlipChipExampleTests` moves each of its 18 bumps in turn.
 
 ## 12. Decisions
 

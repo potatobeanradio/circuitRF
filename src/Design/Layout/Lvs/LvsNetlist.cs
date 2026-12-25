@@ -231,6 +231,10 @@ public sealed record LvsNetlist(
     IReadOnlyList<int> BoundaryNets,
     IReadOnlyList<Diagnostic> Notes)
 {
+    /// <summary>The nets a bump of the schematic has both its ends on: a die's ground tied to the board's. It joins what it touches, as a bump
+    /// with nothing in the schematic does, and is no device.</summary>
+    internal IReadOnlySet<int> BumpedAcross { get; init; } = new HashSet<int>();
+
     /// <summary>Nothing extracted, and <paramref name="notes"/> says why — the over-the-ceiling
     /// answer (R-lvs3-2c), which is deliberately not a confident netlist over geometry the run
     /// never saw.</summary>

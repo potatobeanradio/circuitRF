@@ -6,10 +6,10 @@ using CircuitRF.Ui.Layout;
 
 namespace CircuitRF.Ui.Views.Dialogs;
 
-/// <summary>Design ▸ Add Bumps…: the type, and the cell it is drawn in.</summary>
+/// <summary>Design ▸ Add Bumps…: the type, the metal it is built on, and the cell it is drawn in.</summary>
 public static class AddBumpsDialog
 {
-    public sealed record Choice(BumpHome Home, TechBump Type, IReadOnlyList<BumpPlacer.Pad> Pads);
+    public sealed record Choice(BumpHome Home, TechBump Type, IReadOnlyList<BumpPlacer.Pad> Pads, StackupLayer? On = null);
 
     /// <summary>Asks; null when cancelled.</summary>
     public static async Task<Choice?> AskAsync(Window owner, AddBumpsPlan plan)
@@ -27,6 +27,7 @@ public static class AddBumpsDialog
             CanResize = false, ShowInTaskbar = false,
         };
         var type = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 12 };
+        var on = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 12, ItemsSource = plan.Metals.Select(m => m.Name).ToList(), SelectedItem = plan.Metal?.Name };
         var home = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 12, IsEnabled = plan.Homes.Count(h => h.Refusal is null) > 1 };
         foreach (var h in plan.Homes)
         {
@@ -40,10 +41,21 @@ public static class AddBumpsDialog
         cancel.Click += (_, _) => dialog.Close();
 
         Choice? now = null;
+        var chosenMetal = plan.Metal;   // what On goes back to when a type leaves it open
+        bool reading = false;
         void Read()
         {
-            now = home.SelectedIndex >= 0 && type.SelectedItem is string name && plan.Homes[home.SelectedIndex] is { Refusal: null } h
-                  && plan.Types(h).First(t => t.Name == name) is { } picked ? new Choice(h, picked, plan.Pads(h, picked)) : null;
+            if (reading) return;
+            now = null;
+            if (home.SelectedIndex >= 0 && type.SelectedItem is string name && plan.Homes[home.SelectedIndex] is { Refusal: null } h
+                && plan.Types(h).First(t => t.Name == name) is { } picked)
+            {
+                now = new Choice(h, picked, plan.Pads(h, picked, chosenMetal), chosenMetal);
+                reading = true;
+                on.IsEnabled = !plan.Settled(h, picked) && plan.Metals.Count > 1;
+                on.SelectedItem = plan.MetalFor(h, picked, chosenMetal)?.Name;
+                reading = false;
+            }
             says.Text = now is null ? "" : AddBumpsPlan.Summary(now.Pads);
             ok.IsEnabled = now?.Pads.Any(p => p.Fits) == true;
         }
@@ -54,14 +66,20 @@ public static class AddBumpsDialog
             string? had = type.SelectedItem as string;
             var names = plan.Types(h).Select(t => t.Name).ToList();
             type.ItemsSource = names;
-            type.SelectedItem = had is not null && names.Contains(had) ? had : h.Tech.Bumps.Count > 0 ? h.Tech.Bumps[0].Name : BumpTypes.Usual;
+            type.SelectedItem = had is not null && names.Contains(had) ? had : plan.FirstType(h);
         }
         home.SelectionChanged += (_, _) => { List(); Read(); };
         type.SelectionChanged += (_, _) => Read();
+        on.SelectionChanged += (_, _) =>
+        {
+            if (reading) return;
+            chosenMetal = plan.Metals.FirstOrDefault(m => m.Name == on.SelectedItem as string) ?? plan.Metal;
+            Read();
+        };
         ok.Click += (_, _) => { if (now is not null) chosen(now); dialog.Close(); };
         home.SelectedIndex = Math.Max(0, plan.Homes.ToList().FindIndex(h => h.Refusal is null));
 
-        var rows = new Grid { ColumnDefinitions = new("70,*"), RowDefinitions = new("Auto,Auto"), RowSpacing = 8 };
+        var rows = new Grid { ColumnDefinitions = new("70,*"), RowDefinitions = new("Auto,Auto,Auto"), RowSpacing = 8 };
         void Row(int r, string label, Control c)
         {
             var text = new TextBlock { Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
@@ -69,7 +87,8 @@ public static class AddBumpsDialog
             rows.Children.Add(text); rows.Children.Add(c);
         }
         Row(0, "Type", type);
-        Row(1, "Draw in", home);
+        Row(1, "On", on);
+        Row(2, "Draw in", home);
         dialog.Content = new StackPanel
         {
             Margin = new Avalonia.Thickness(20, 16), Spacing = 10,

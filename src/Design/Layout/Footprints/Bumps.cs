@@ -20,8 +20,14 @@ namespace CircuitRF.Design.Layout.Footprints;
 /// <param name="Net">The name of that metal's net, when something names it.</param>
 public sealed record Bump(string Path, TechBump Type, Technology Tech, Paths64 Plan, bool Up, long BaseNm, Paths64 Pad, string? Net)
 {
-    /// <summary>How wide it is, m: the mean of its outline's width and height, which is what its diameter is stated against.</summary>
-    public double AcrossM(int dbuPerMicron) => Clipper.GetBounds(Plan) is var box ? (box.Width + box.Height) / 2.0 / dbuPerMicron * 1e-6 : 0;
+    /// <summary>How wide it is, m: the mean of its outline's width and height, which is what its diameter is stated against.
+    /// A circle's outline is a polygon on the layout's grid, some nm off it: within that of the type's size, it is the type's size.</summary>
+    public double AcrossM(int dbuPerMicron)
+    {
+        var box = Clipper.GetBounds(Plan);
+        double um = (box.Width + box.Height) / 2.0 / dbuPerMicron, stated = Type.DiameterDbu / (double)LayoutUnits.DefaultDbuPerMicron;
+        return (Math.Abs(um - stated) < 0.02 ? stated : um) * 1e-6;
+    }
 
     /// <summary>The middle of its outline.</summary>
     public (long X, long Y) At { get; } = Clipper.GetBounds(Plan) is var b ? ((b.left + b.right) / 2, (b.top + b.bottom) / 2) : default;

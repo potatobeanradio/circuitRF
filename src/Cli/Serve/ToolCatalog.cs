@@ -1386,8 +1386,9 @@ internal static class ToolCatalog
                 new("bump-map", ["import", "bump-map"],
                     [new("path", true, "A table with a name, x, y and net for each bump: comma, semicolon, tab or space separated.")],
                     [
-                        new("into",  "--into",  OptKind.Path, "The die: its cell folder or its .clay."),
+                        new("into",  "--into",  OptKind.Path, "The die or package: its cell folder or its .clay."),
                         new("type",  "--type",  OptKind.Str,  "The bump type. Default: the technology's first, or Cu pillar 75, which is added to it."),
+                        new("on",    "--on",    OptKind.Str,  "The metal they are built on. Default: the topmost with pins. A package's balls: its bottom metal, where the default type is Package ball 300."),
                         new("units", "--units", OptKind.Str,  "um, mm, mil, nm or in, when the table's header does not say."),
                     ],
                     "Draws a bump for each row on the die, says which columns it took, and lists each net that matches no pin. "

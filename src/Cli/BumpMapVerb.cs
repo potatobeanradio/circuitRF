@@ -12,17 +12,18 @@ namespace CircuitRF.Cli;
 internal static class BumpMapVerb
 {
     public const string UsageText =
-        "       circuitrf import bump-map <table> --into <cell | file.clay> [--type T] [--units um|mm|mil|nm|in]";
+        "       circuitrf import bump-map <table> --into <cell | file.clay> [--type T] [--on <metal>] [--units um|mm|mil|nm|in]";
 
     public static int Import(string[] args)
     {
-        string? source = null, into = null, typeName = null, units = null;
+        string? source = null, into = null, typeName = null, onName = null, units = null;
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--into" when i + 1 < args.Length: into = args[++i]; break;
                 case "--type" when i + 1 < args.Length: typeName = args[++i]; break;
+                case "--on" when i + 1 < args.Length: onName = args[++i]; break;
                 case "--units" when i + 1 < args.Length: units = args[++i]; break;
                 default:
                     if (args[i].StartsWith('-')) { JsonRun.Report(CliDiagnostics.ImportUnknownOption(args[i])); return Usage(); }
@@ -45,7 +46,15 @@ internal static class BumpMapVerb
             return Refuse($"{Path.GetFileName(source)}: {why}{(why!.Contains("unit") && units is null ? " Say --units um, mm, mil, nm or in." : "")}");
 
         bool had = tech.Bumps.Count > 0 && (typeName is null || BumpTypes.Find(tech, typeName) is not null);
-        var type = typeName is null && had ? tech.Bumps[0] : BumpTypes.Install(tech, typeName ?? BumpTypes.Usual, metal: BumpPlacer.MetalOf(view, clay, tech));
+        var metal = onName is null ? BumpPlacer.MetalOf(view, clay, tech)
+                                   : tech.Stackup.Layers.FirstOrDefault(l => l.Kind == StackupKind.Conductor && string.Equals(l.Name, onName, StringComparison.OrdinalIgnoreCase));
+        if (onName is not null && metal is null)
+            return Refuse($"there is no metal '{onName}'. Known: {string.Join(", ", tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor).Select(l => l.Name))}.");
+        string usual = onName is not null && ReferenceEquals(metal, BumpTypes.OuterConductor(tech, PlacementSide.Bottom)) ? BumpTypes.UsualBall : BumpTypes.Usual;
+        had &= typeName is not null || onName is null || tech.Bumps.Any(b => b.On == metal!.Name);
+        var type = typeName is null && had ? tech.Bumps.First(b => onName is null || b.On == metal!.Name) : BumpTypes.Install(tech, typeName ?? usual, metal: metal);
+        if (type is not null && onName is not null && type.On != metal!.Name)
+            return Refuse($"{type.Name} is built on {type.On} in {Path.GetFileName(techPath)}, not on {metal.Name}. Name another --type, or change it in the technology's Bumps tab.");
         if (type is null) return Refuse($"there is no bump type '{typeName}'. Known: {string.Join(", ", BumpTypes.Offered(tech).Select(t => t.Name))}.");
 
         var done = table.Draw(view, clay, tech, type);

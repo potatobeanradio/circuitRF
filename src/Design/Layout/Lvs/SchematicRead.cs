@@ -176,6 +176,7 @@ public static class SchematicRead
         notes.AddRange(interior.Crossings.Select(LvsDiagnostics.PackageCrossed));
 
         var under = new List<(EditableComponent Bumps, string Net, int On)>();
+        var across = new HashSet<int>();
         foreach (var inst in tb.Instances)
         {
             if (interior.Parts.ContainsKey(inst.InstanceName) && placedParts?.Contains(inst.InstanceName) != true) continue;
@@ -197,11 +198,12 @@ public static class SchematicRead
                 for (int k = 0; k < bumped.Nets.Count && 2 * k + 1 < inst.NetBindings.Count; k++)
                 {
                     int[] on = [nets.Of(inst.NetBindings[2 * k]), nets.Of(inst.NetBindings[2 * k + 1])];
+                    under.Add((comp, bumped.Nets[k].Net, on[0]));
+                    if (on[0] == on[1]) { across.Add(on[0]); continue; }
                     for (int t = 0; t < 2; t++) nets.Attach(on[t], devices.Count, t);
                     var own = new Dictionary<string, object?>(StringComparer.Ordinal) { ["N"] = (double)bumped.Nets[k].Count };
                     foreach (string size in new[] { BumpInjection.DiameterParam, BumpInjection.HeightParam }) if (values.TryGetValue(size, out object? v)) own[size] = v;
                     string named = $"{inst.InstanceName}.{bumped.Nets[k].Net}";
-                    under.Add((comp, bumped.Nets[k].Net, on[0]));
                     devices.Add(new LvsDevice(named, comp.InstanceName, type, [new LvsTerminal(1, "A", on[0]), new LvsTerminal(2, "B", on[1])], own,
                                               new LvsProvenance(document, inst.InstanceName, (long)Math.Round(comp.X), (long)Math.Round(comp.Y)))
                     {
@@ -210,6 +212,8 @@ public static class SchematicRead
                 }
                 continue;
             }
+
+            if (type.Kind == DeviceKind.Bump && inst.NetBindings.Select(nets.Of).Distinct().Count() == 1) { across.Add(nets.Of(inst.NetBindings[0])); continue; }
 
             int deviceIndex = devices.Count;
             var terminals = new List<LvsTerminal>(inst.NetBindings.Count + 1);
@@ -283,7 +287,7 @@ public static class SchematicRead
         if (isTestBenchCell && !includeFixture && fixtures.Count > 0)
             notes.Add(LvsDiagnostics.TestBenchExcluded(document, fixtures.Count));
 
-        return new LvsNetlist(devices, nets.Build(), boundary, notes);
+        return new LvsNetlist(devices, nets.Build(), boundary, notes) { BumpedAcross = across };
     }
 
     // ── Boundary (R-lvs4-4a/b/c) ─────────────────────────────────────────────────────────────
@@ -381,7 +385,7 @@ public static class SchematicRead
     }
 
     /// <summary>The pins of <paramref name="parts"/> that a <c>BUMP</c> is on. One between two such parts belongs to the one on the net with the
-    /// fewer devices, its own pin's; between equals, to the one at its A.</summary>
+    /// fewer devices, its own pin's; between equals, to the one at its A. A pin whose bump has both ends on its net has its port negated.</summary>
     internal static IReadOnlySet<(string Part, int Port)> BumpedPins(LvsNetlist schematic, IReadOnlySet<string> parts)
     {
         var found = new HashSet<(string, int)>();
@@ -390,6 +394,9 @@ public static class SchematicRead
                 .Where(pins => pins.Any(p => parts.Contains(schematic.Devices[p.Device].Path))).OrderBy(pins => pins.Count(p => schematic.Devices[p.Device].Type.Kind != DeviceKind.Bump)).FirstOrDefault() is { } own)
                 foreach (var (device, terminal) in own)
                     if (parts.Contains(schematic.Devices[device].Path)) found.Add((schematic.Devices[device].Path, schematic.Devices[device].Terminals[terminal].Port));
+        foreach (int net in schematic.BumpedAcross)
+            foreach (var (device, terminal) in schematic.Nets[net].Pins)
+                if (parts.Contains(schematic.Devices[device].Path)) found.Add((schematic.Devices[device].Path, -schematic.Devices[device].Terminals[terminal].Port));
         return found;
     }
 

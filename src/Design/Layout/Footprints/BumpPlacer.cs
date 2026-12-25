@@ -11,15 +11,20 @@ public static class BumpPlacer
     /// <summary>A pad: its name, its middle, and whether a bump of the type fits on it.</summary>
     public readonly record struct Pad(string Name, long X, long Y, bool Fits);
 
-    /// <summary>The conductor a cell's pads are on: the outermost its pins are on, else the outermost it draws.</summary>
-    public static StackupLayer? MetalOf(LayoutView cell, string clayPath, Technology tech)
+    /// <summary>The conductors a cell's pads can be on, from the top down: those its pins are on, else those it draws.</summary>
+    public static IReadOnlyList<StackupLayer> MetalsOf(LayoutView cell, string clayPath, Technology tech)
     {
         var metal = tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor && l.DrawingLayers.Count > 0).ToList();
         var pins = CellPins.Resolve(cell, tech).Select(p => p.Layer).ToHashSet();
-        if (metal.FirstOrDefault(l => l.DrawingLayers.Any(pins.Contains)) is { } pinned) return pinned;
+        if (metal.Where(l => l.DrawingLayers.Any(pins.Contains)).ToList() is { Count: > 0 } pinned) return pinned;
         var drawn = EmGeometry.Flatten(cell, clayPath, tech).Shapes.Select(s => s.Layer).ToHashSet();
-        return metal.FirstOrDefault(l => l.DrawingLayers.Any(drawn.Contains));
+        return [.. metal.Where(l => l.DrawingLayers.Any(drawn.Contains))];
     }
+
+    /// <summary>The outermost of them.</summary>
+    /// <param name="side">The cell's own top, or its underside: where a package has its balls.</param>
+    public static StackupLayer? MetalOf(LayoutView cell, string clayPath, Technology tech, PlacementSide side = PlacementSide.Top)
+        => MetalsOf(cell, clayPath, tech) is var metals && side == PlacementSide.Bottom ? metals.LastOrDefault() : metals.FirstOrDefault();
 
     /// <summary>The pads of a cell that have no bump yet, on one conductor.</summary>
     /// <param name="tech">The technology the cell is drawn in.</param>
@@ -32,7 +37,7 @@ public static class BumpPlacer
         var faces = new InsideParts.BoardFaces(tech, EmGeometry.Flatten(cell, clayPath, tech).Shapes, cell.DbuPerMicron);
         Paths64 On(IEnumerable<LayerKey> layers) => Clipper.Union([.. layers.SelectMany(faces.Each).SelectMany(p => p)], FillRule.NonZero);
         var metal = On(on.DrawingLayers);
-        var bumped = On(tech.Bumps.Select(b => b.Layer).Distinct());
+        var bumped = On(tech.Bumps.Where(b => b.On == on.Name).Select(b => b.Layer).Distinct());
         double radius = diameterDbu / (double)LayoutUnits.DefaultDbuPerMicron * cell.DbuPerMicron / 2;
         var pins = CellPins.Resolve(cell, tech).Where(p => on.DrawingLayers.Contains(p.Layer)).ToList();
 
