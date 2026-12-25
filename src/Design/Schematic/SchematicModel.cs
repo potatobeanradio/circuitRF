@@ -841,6 +841,9 @@ public enum SymbolKind
     /// <summary>A solder bump, copper pillar or ball under a part mounted face down (engine "BUMP"): a series R and L. Pin A the part's
     /// side, B what it stands on.</summary>
     Bump,
+    /// <summary>Every bump under one part mounted face down (engine "BUMPS"): two pins for each net of its <c>Map</c>, the part's above and the
+    /// board's below (<see cref="BumpsFrame"/>).</summary>
+    Bumps,
 }
 
 public enum PortConnectionState { Unconnected, Connected }

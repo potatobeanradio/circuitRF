@@ -175,6 +175,7 @@ public static class SchematicRead
             notes.Add(LvsDiagnostics.PackageInside(package, parts));
         notes.AddRange(interior.Crossings.Select(LvsDiagnostics.PackageCrossed));
 
+        var under = new List<(EditableComponent Bumps, string Net, int On)>();
         foreach (var inst in tb.Instances)
         {
             if (interior.Parts.ContainsKey(inst.InstanceName) && placedParts?.Contains(inst.InstanceName) != true) continue;
@@ -188,6 +189,27 @@ public static class SchematicRead
 
             // R-lvs4-4c. Excluded, and REMEMBERED: their nets are what the boundary is made of.
             if (!includeFixture && type.Kind == DeviceKind.Fixture) { fixtures.Add(inst); continue; }
+
+            // A BUMPS is a BUMP for each net it lists: the layout has bumps, and does not know which part of the schematic models them.
+            if (comp?.BumpsGlyph() is { } bumped)
+            {
+                var values = ParametersOf(inst, resolved);
+                for (int k = 0; k < bumped.Nets.Count && 2 * k + 1 < inst.NetBindings.Count; k++)
+                {
+                    int[] on = [nets.Of(inst.NetBindings[2 * k]), nets.Of(inst.NetBindings[2 * k + 1])];
+                    for (int t = 0; t < 2; t++) nets.Attach(on[t], devices.Count, t);
+                    var own = new Dictionary<string, object?>(StringComparer.Ordinal) { ["N"] = (double)bumped.Nets[k].Count };
+                    foreach (string size in new[] { BumpInjection.DiameterParam, BumpInjection.HeightParam }) if (values.TryGetValue(size, out object? v)) own[size] = v;
+                    string named = $"{inst.InstanceName}.{bumped.Nets[k].Net}";
+                    under.Add((comp, bumped.Nets[k].Net, on[0]));
+                    devices.Add(new LvsDevice(named, comp.InstanceName, type, [new LvsTerminal(1, "A", on[0]), new LvsTerminal(2, "B", on[1])], own,
+                                              new LvsProvenance(document, inst.InstanceName, (long)Math.Round(comp.X), (long)Math.Round(comp.Y)))
+                    {
+                        Generator = nameof(SymbolKind.Bump), ParameterFacts = FactsOf(comp, own),
+                    });
+                }
+                continue;
+            }
 
             int deviceIndex = devices.Count;
             var terminals = new List<LvsTerminal>(inst.NetBindings.Count + 1);
@@ -234,6 +256,18 @@ public static class SchematicRead
                 ParameterFacts = FactsOf(comp, parameters),
                 Generator = comp is { CellRef: null or "" } ? comp.Symbol.ToString() : type.Generator ?? "",
             });
+        }
+
+        // A bump is any other bump to the comparison, so two nets of a BUMPS exchanged would match, and be modelled in each other's places.
+        foreach (var (bumps, net, on) in under)
+        {
+            string part = bumps.Parameters.FirstOrDefault(p => p.Name == BumpInjection.PartParam)?.Expression.Trim().Trim('"') ?? "";
+            // The map has the layout pins' names, which are the symbol's; the cell's ports may have others.
+            var symbol = components.TryGetValue(part, out var die) && die.CellRef is { Length: > 0 } cell && model.SchematicDirectory is { } from
+                ? CellSymbolResolver.Resolve(cell, from).Symbol?.Pins : null;
+            bool Named(LvsTerminal t) => Core.Devices.BumpMap.Clean(symbol?.FirstOrDefault(p => p.PortIndex == t.Port)?.Name is { Length: > 0 } drawn ? drawn : t.Name ?? "") == net;
+            var pins = devices.FirstOrDefault(d => d.Designator == part)?.Terminals.Where(Named).ToList();
+            if (pins is { Count: > 0 } && pins.All(t => t.NetIndex != on)) notes.Add(LvsDiagnostics.BumpsMiswired(bumps.InstanceName, net, part));
         }
 
         // ── A planned passive's sites: a part on a site whose span the passive's Footprint sets must have that

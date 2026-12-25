@@ -387,6 +387,92 @@ public sealed class FlipChipTests : IDisposable
         }
     }
 
+    /// <summary>A BUMPS under a die: Update Schematic fills its map in the die's own frame, so moving or turning the die leaves it as it was and moving a
+    /// bump does not; LVS reads it as a BUMP on each net, and refuses two nets exchanged.</summary>
+    [Fact]
+    public void ABumpsFollowsTheDie()
+    {
+        Bumped("Die", Pillar(60, cap: 20), Pillar(60, cap: 20), 25);
+        string clay = Cell("Board", "pcb", Lands(1, [.. Pads.Select(p => (-p.X, p.Y))]), [], Place("Die", "D1", mirror: true, faceDown: true));
+        var inside = new SchematicEditModel();
+        for (int port = 1; port <= 5; port++)
+        {
+            var pin = new EditableComponent { InstanceName = $"P{port}", Symbol = SymbolKind.Pin, X = 400 * port };
+            pin.Parameters.Add(new EditableParameter { Name = "Num", Expression = $"{port}" });
+            inside.Components.Add(pin);
+        }
+        Schematic("Die", inside);
+        var model = new SchematicEditModel();
+        var bumps = new EditableComponent { InstanceName = "BS1", Symbol = SymbolKind.Bumps, X = 0, Y = 1000 };
+        foreach (var p in ComponentTypeRegistry.DefaultParameters(SymbolKind.Bumps, 4)) bumps.Parameters.Add(new EditableParameter { Name = p.Name, Expression = p.Expression, Unit = p.Unit });
+        model.Components.Add(bumps);
+        Schematic("Board", model);
+
+        string csch = SchematicFromLayout.Run(clay).SchematicPath;
+        EditableComponent Filled() => SchematicPersistence.LoadFromFile(csch).Item1.Components.Single(c => c.Symbol == SymbolKind.Bumps);
+        string Value(string name) => Filled().Parameters.Single(p => p.Name == name).Expression;
+        const string map = "1:-400,200;2:300,250;3:350,-200;4:-100,-250";
+        Assert.Equal((map, "X1", "P60 40"), (Value("Map"), Value("Part"), Value("Type")));
+        Assert.Equal(["1", "1.board", "2", "2.board", "3", "3.board", "4", "4.board"], SymbolPortDefs.For(Filled()).Select(p => p.Name));
+        string dir = Path.GetDirectoryName(csch)!;
+        Assert.Null(MountedBumps.Unsynced(Filled(), dir));
+
+        // Another place and another way round, on lands that follow it.
+        Cell("Board", "pcb", Lands(1, [.. Pads.Select(p => (p.X + 1000, -p.Y))]), [], Place("Die", "X1", x: 1000, turn: 180, mirror: true, faceDown: true));
+        Assert.Null(MountedBumps.Unsynced(Filled(), dir));
+        string die = Path.Combine(_root, "Die", "layout", "Die.clay");
+        var view = LayoutPersistence.LoadFromFile(die);
+        var moved = view.Shapes.OfType<RectShape>().First(r => r.Layer.Layer == 40);
+        (moved.X1, moved.X2) = (moved.X1 + 5000, moved.X2 + 5000);
+        LayoutPersistence.SaveToFile(die, view);
+        CellLayoutResolver.InvalidateUnder(_root);
+        Assert.StartsWith("BS1: the layout's bumps under X1 are not these (Map)", MountedBumps.Unsynced(Filled(), dir), StringComparison.Ordinal);
+
+        // Its pins on the die's, then with two exchanged.
+        List<string> Errors(params int[] order)
+        {
+            var wired = SchematicPersistence.LoadFromFile(csch).Item1;
+            wired.SchematicDirectory = dir;
+            var part = wired.Components.Single(c => c.Symbol == SymbolKind.Bumps);
+            var die1 = wired.Components.Single(c => c.InstanceName == "X1");
+            var pins = SymbolPortDefs.For(part);
+            for (int k = 0; k < 4; k++)
+            {
+                var wire = new EditableWire();
+                wire.Points.AddRange([(die1.X + 400 * k - 200, die1.Y), (part.X + pins[2 * order[k]].LocalX, part.Y + pins[2 * order[k]].LocalY)]);
+                wired.Wires.Add(wire);
+            }
+            var run = LvsRun.Run(LayoutPersistence.LoadFromFile(clay), clay, CellOf(clay), _pcb, wired, csch);
+            return [.. run.Findings.Where(f => f.Severity is CircuitRF.Diagnostics.DiagnosticSeverity.Error).Select(f => f.Diagnostic.Render())];
+        }
+        Assert.Equal([], Errors(0, 1, 2, 3));
+        Assert.NotEmpty(Errors(1, 0, 2, 3));
+    }
+
+    /// <summary>A bump map read into a die, whichever columns it has, and written again is the same map; a net that is no pin and a bump on another
+    /// net's metal are named.</summary>
+    [Fact]
+    public void ABumpMapComesBack()
+    {
+        Bumped("Die", Pillar(60, cap: 20), Pillar(45), 25);
+        string die = Cell("Bare", "mmic", [.. Pads.Select(p => Square(1, p.X, p.Y, 40))], [.. Pads.Select(p => Pin(p.Name, p.X, p.Y, 1))]);
+        var view = LayoutPersistence.LoadFromFile(die);
+        const string table = "Signal;Ball;Pos X (mm);Pos Y (mm)\n1;A1;-0.4;0.2\n2;A2;0.3;0.25\n3;B1;0.35;-0.2\nRF9;B2;-0.1;-0.25\n";
+        var read = BumpTable.Read(table, null, out _)!;
+        Assert.Equal("name from \"Ball\", x from \"Pos X (mm)\", y from \"Pos Y (mm)\", net from \"Signal\"", read.Columns);
+        var drawn = read.Draw(view, die, _mmic, _mmic.Bumps[0]);
+        Assert.Equal((4, "RF9 matches no pin (1 bump)."), (drawn.Shapes.Count, Assert.Single(drawn.Said)));
+
+        string written = BumpTable.Write(BumpTable.Of(view, die, _mmic));
+        Assert.Equal("name,x_um,y_um,net\nA1,-400,200,1\nA2,300,250,2\nB1,350,-200,3\nB2,-100,-250,4\n", written);
+        var again = BumpTable.Read(written, null, out _)!;
+        Assert.Equal((0, 4), (again.Draw(view, die, _mmic, _mmic.Bumps[0]).Shapes.Count, again.Rows.Count));
+        Assert.Equal(written, BumpTable.Write(again.Rows));
+
+        Assert.Null(BumpTable.Read("name,x,y,net\nA1,-400,200,1\n", null, out string? why));
+        Assert.Contains("unit", why, StringComparison.Ordinal);
+    }
+
     private void Schematic(string cell, SchematicEditModel model)
     {
         string dir = CellFolder.SubFolderPath(Path.Combine(_root, cell), ViewType.Schematic);

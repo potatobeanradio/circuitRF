@@ -51,16 +51,19 @@ internal static class BumpArrays
         return [.. counts.Values];
     }
 
-    /// <summary>The dies a schematic's bumps are on, each with whether bumps are drawn in it, and which die each <c>BUMP</c> is on.</summary>
+    /// <summary>The dies a schematic's bumps are on, each with whether bumps are drawn in it, and which die each <c>BUMP</c> or <c>BUMPS</c> is on.</summary>
     public static (IReadOnlyDictionary<string, bool> Dies, IReadOnlyDictionary<string, string> On) OnDies(
         IReadOnlyList<EditableComponent> parts, NetExtractor.ExtractionResult extraction, Func<EditableComponent, LayoutInstance?> placementOf,
         string baseDir, Technology? technology)
     {
         var dies = new Dictionary<string, bool>(StringComparer.Ordinal);
         var on = new Dictionary<string, string>(StringComparer.Ordinal);
-        var bumps = parts.Where(p => p.Symbol == SymbolKind.Bump).Select(p => p.InstanceName).ToHashSet(StringComparer.Ordinal);
+        var bumps = parts.Where(p => BumpInjection.IsBumpKind(p.Symbol)).Select(p => p.InstanceName).ToHashSet(StringComparer.Ordinal);
         if (bumps.Count == 0) return (dies, on);
         var netsOf = extraction.TestBench.Instances.GroupBy(i => i.InstanceName).ToDictionary(g => g.Key, g => g.First().NetBindings);
+        // Only the die's side of a BUMPS, every other pin: a part on the board's is what the die stands beside.
+        foreach (var all in parts.Where(p => p.Symbol == SymbolKind.Bumps))
+            if (netsOf.TryGetValue(all.InstanceName, out var both)) netsOf[all.InstanceName] = [.. both.Where((_, k) => k % 2 == 0)];
         foreach (var part in parts)
         {
             if (bumps.Contains(part.InstanceName) || !netsOf.TryGetValue(part.InstanceName, out var nets)) continue;

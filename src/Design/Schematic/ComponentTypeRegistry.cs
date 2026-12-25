@@ -610,6 +610,11 @@ public static class ComponentTypeRegistry
             SearchTerms: ["BUMP", "bump", "solder bump", "copper pillar", "pillar", "ball", "solder ball", "stud", "flip chip", "flip-chip",
                           "face down", "C4", "BGA", "inductance"],
             IsCommon: false),
+        [SymbolKind.Bumps]         = new(CircuitRF.Core.Devices.BumpsModel.TypeName, "BS",
+            Category: ComponentCategory.Other,
+            SearchTerms: ["BUMPS", "bumps", "bump map", "solder bumps", "copper pillars", "flip chip", "flip-chip", "face down", "ground bumps", "GSG",
+                          "C4", "BGA", "inductance", "coupling"],
+            IsCommon: false),
         [SymbolKind.NonlinearC]    = new("NonlinearC",   "C",
             Category: ComponentCategory.Lumped,
             SearchTerms: ["NLC", "NonlinearC", "nonlinear capacitor", "nonlinear", "varactor", "varicap", "CV", "C(V)"],
@@ -1230,6 +1235,8 @@ public static class ComponentTypeRegistry
         SymbolKind.MShape                                    => "PinX[k]",
         // Two pins per lead and for the pad, outside and inside: the package type says how many.
         SymbolKind.Package                                   => CircuitRF.Core.Devices.PackageModel.PackageParameter,
+        // Two for each net its map lists.
+        SymbolKind.Bumps                                     => CircuitRF.Core.Devices.BumpsModel.MapParameter,
         _                                                    => null,
     };
 
@@ -1337,6 +1344,10 @@ public static class ComponentTypeRegistry
 
         SymbolKind.Bump =>
             "Interchangeable. A is drawn at the top for the part's side, and B for what it stands on.",
+
+        SymbolKind.Bumps =>
+            "Two for each net, in the map's order: the die's side, then the board's (named .board). Wire every ground bump's net to ground: "
+          + "that is the return.",
 
         SymbolKind.ViaGnd =>
             "One terminal, A, on FromLayer. The far end is ground: the via lands on GroundLayer.",
@@ -1664,6 +1675,7 @@ public static class ComponentTypeRegistry
         SymbolKind.Via           => "VIA",
         SymbolKind.ViaGnd        => "VIAGND",
         SymbolKind.Bump          => CircuitRF.Core.Devices.BumpModel.TypeName,
+        SymbolKind.Bumps         => CircuitRF.Core.Devices.BumpsModel.TypeName,
         SymbolKind.TestPad       => "TESTPAD",
         SymbolKind.GsgPad        => "GSGPAD",
         SymbolKind.BondPad       => "BONDPAD",
@@ -1881,7 +1893,7 @@ public static class ComponentTypeRegistry
         or SymbolKind.MRadial
         or SymbolKind.CLine or SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.MCLineN
         or SymbolKind.Cpw or SymbolKind.Coax or SymbolKind.Sclin or SymbolKind.Cpwgclin or SymbolKind.Cpwclin or SymbolKind.Gslin or SymbolKind.Gsclin
-        or SymbolKind.Via or SymbolKind.ViaGnd or SymbolKind.Bump or SymbolKind.WBond or SymbolKind.Match
+        or SymbolKind.Via or SymbolKind.ViaGnd or SymbolKind.Bump or SymbolKind.Bumps or SymbolKind.WBond or SymbolKind.Match
         or SymbolKind.MimCap or SymbolKind.Spiral or SymbolKind.OctSpiral or SymbolKind.Tfr or SymbolKind.Airbridge
         or SymbolKind.TestPad or SymbolKind.GsgPad or SymbolKind.BondPad or SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc
         or SymbolKind.Mclc or SymbolKind.Midc or SymbolKind.Mcbl or SymbolKind.Mgpd or SymbolKind.Mbpd or SymbolKind.Mtpd
@@ -2383,6 +2395,16 @@ public static class ComponentTypeRegistry
         (SymbolKind.Bump, "Diameter") => "Empty: the type's.",
         (SymbolKind.Bump, "Height")   => "Metal to metal, the solder cap included. Empty: the type's.",
         (SymbolKind.Bump, "Material") => "What it is made of, a material's name. Empty: the type's.",
+        (SymbolKind.Bump, "L")        => "What one bump adds to lines drawn to its center. May be negative. Empty: 0.",
+        (SymbolKind.Bumps, "Map")      => "Its bumps: net:x,y in µm for each, separated by semicolons. A third number is that bump's diameter.",
+        (SymbolKind.Bumps, "Part")     => "The die it is under. Update Schematic from Layout fills the map from it. Empty: the only one.",
+        (SymbolKind.Bumps, "Type")     => "The bump type, from the technology or from that of a cell placed here. Empty: the technology's first.",
+        (SymbolKind.Bumps, "Diameter") => "Empty: the type's.",
+        (SymbolKind.Bumps, "Height")   => "Metal to metal, the solder cap included. Empty: the type's.",
+        (SymbolKind.Bumps, "Material") => "What they are made of, a material's name. Empty: the type's.",
+        (SymbolKind.Bumps, "LineW")    => "Width of the lines that end at the bumps. Empty: 1.1 diameters.",
+        (SymbolKind.Bumps, "Er")       => "Relative permittivity between the bumps: the underfill's, or 1.",
+        (SymbolKind.Bumps, "WarnUnsynced") => "Warn when the layout's bumps are not these.",
         (SymbolKind.Package, "Package") => "The package type. Its leads, its symbol and its land pattern follow it.",
         (SymbolKind.Package, "Density") => "Land size on the board: Nominal, Most or Least solder.",
         (SymbolKind.Package, "Flange") => "DFN and QFN: thickness of the exposed pad and contacts. Check your part's drawing.",
@@ -2644,9 +2666,13 @@ public static class ComponentTypeRegistry
           + "dielectric loss from the film's tanD; the bottom plate's capacitance through the substrate to "
           + "ground. Lumped while the longer side is under a twentieth of a wavelength in the film.",
         SymbolKind.Bump =>
-            "AN ESTIMATE. The resistance of its metal and of its solder cap, with skin effect, in series with the partial "
-          + "inductance of a round rod of its height (Grover). The return path, which the ground bumps carry, is not in it, nor is "
-          + "coupling between bumps. N bumps are N in parallel.",
+            "The resistance of its metal and of its solder cap, with skin effect, in series with L. L is 0 unless typed: a line drawn "
+          + "to the bump's center already holds about as much inductance as the bump. N bumps are N in parallel.",
+        SymbolKind.Bumps =>
+            "What the joint adds to lines that end under the bumps' centers: R with skin effect, the coupled inductance of short round rods "
+          + "at the map's positions less that of the line each stands in place of, and the capacitance between them. Checked against 3D solves of rows "
+          + "of bumps, ground-signal, ground-signal-ground and two signals, to a VSWR of 1.011 at 3000/diameter-in-µm GHz: height 0.35 to 1.8, pitch 1.33 to 3.5 and "
+          + "line width 0.6 to 2 diameters. Outside that it warns.",
         SymbolKind.TestPad =>
             "AN ESTIMATE. The pad's capacitance to the nearest plane on each side, as a disc over a plane (Kirchhoff), "
           + "C = ε0εr·πr²/h + ε0εr·r·[ln(16πr/h) − 1], with h the dielectric between them and the layers combined in "
@@ -5188,7 +5214,18 @@ public static class ComponentTypeRegistry
                         new("N",                         "1", "",   true,  UnitDimension.None),
                         new(BumpInjection.DiameterParam, "",  "µm", false, UnitDimension.Length),
                         new(BumpInjection.HeightParam,   "",  "µm", false, UnitDimension.Length),
-                        new(BumpInjection.MaterialParam, "",  "",   false, UnitDimension.None)];
+                        new(BumpInjection.MaterialParam, "",  "",   false, UnitDimension.None),
+                        new("L",                         "",  "pH", false, UnitDimension.Inductance)];
+            case SymbolKind.Bumps:
+                return [new(CircuitRF.Core.Devices.BumpsModel.MapParameter, CircuitRF.Core.Devices.BumpMap.Default, "", false, UnitDimension.None),
+                        new(BumpInjection.PartParam,     "",  "",   true,  UnitDimension.None),
+                        new(BumpInjection.TypeParam,     "",  "",   true,  UnitDimension.None),
+                        new(BumpInjection.DiameterParam, "",  "µm", false, UnitDimension.Length),
+                        new(BumpInjection.HeightParam,   "",  "µm", false, UnitDimension.Length),
+                        new(BumpInjection.MaterialParam, "",  "",   false, UnitDimension.None),
+                        new("LineW",                     "",  "µm", false, UnitDimension.Length),
+                        new("Er",                        "1", "",   false, UnitDimension.None),
+                        new(BumpInjection.WarnParam,     "true", "", false, UnitDimension.None)];
             case SymbolKind.ViaGnd:
                 return [new(ViaSubstrateInjection.FromLayerParam,   "", "", false, UnitDimension.None),
                         new(ViaSubstrateInjection.GroundLayerParam, "", "", false, UnitDimension.None),
@@ -5589,6 +5626,7 @@ public static class ComponentTypeRegistry
             case "CPC":      kind = SymbolKind.Cpwclin;      return true;
             case "VIA":      kind = SymbolKind.Via;          return true;
             case "BUMP":     kind = SymbolKind.Bump;         return true;
+            case "BUMPS":    kind = SymbolKind.Bumps;        return true;
             case "VIAGND":   kind = SymbolKind.ViaGnd;       return true;
             case "TESTPAD":  kind = SymbolKind.TestPad;      return true;
             case "PACKAGE":
@@ -6189,7 +6227,7 @@ public static class ComponentTypeRegistry
         if (kind == SymbolKind.Tfr)
             return paramName == MmicPassiveInjection.FilmParam ? LayerChoiceKind.Film : null;
         // A bump's type, and what it is made of.
-        if (kind == SymbolKind.Bump)
+        if (BumpInjection.IsBumpKind(kind))
             return paramName switch { BumpInjection.TypeParam => LayerChoiceKind.Bump, BumpInjection.MaterialParam => LayerChoiceKind.Metal, _ => null };
         // A via's two ends take any conductor; its GroundLayer only a ground-designated one, as a
         // microstrip's GroundReference does.

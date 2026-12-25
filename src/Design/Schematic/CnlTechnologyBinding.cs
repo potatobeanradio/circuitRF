@@ -121,7 +121,7 @@ public static class CnlTechnologyBinding
 
         if (MmicPassiveInjection.IsMmicKind(kind)) return BindMmic(inst, kind, context);
         if (kind == SymbolKind.TestPad) return BindTestPad(inst, context);
-        if (kind == SymbolKind.Bump) return BindBump(inst, context);
+        if (BumpInjection.IsBumpKind(kind)) return BindBump(inst, context);
         if (PlanarLineSubstrateInjection.IsPlanarLineKind(kind)) return BindPlanarLine(inst, kind, context);
         if (kind == SymbolKind.Coax) return BindCoax(inst, context);
 

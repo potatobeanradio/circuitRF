@@ -7,11 +7,11 @@ namespace CircuitRF.Core.Devices;
 /// <summary>One bump, resolved (SI): a solid round rod <paramref name="Height"/> long, the last <paramref name="CapHeight"/> of it of another metal.</summary>
 /// <param name="Count">How many carry the current side by side.</param>
 /// <param name="MaxCurrent">Amps in one bump above which a DC run warns; null when its type states none.</param>
-public sealed record BumpGeometry(double Diameter, double Height, double Sigma, double CapHeight, double CapSigma, double Count, double? MaxCurrent)
+/// <param name="Added">Henries one bump adds to lines that end under its middle. May be negative.</param>
+public sealed record BumpGeometry(double Diameter, double Height, double Sigma, double CapHeight, double CapSigma, double Count, double? MaxCurrent, double Added = 0)
 {
-    /// <summary>All of them together. The higher of the two closed forms, <see cref="ViaFormulas.GroverTubeInductance"/>: a bump is shorter
-    /// than it is wide, where the two part. No coupling between the <see cref="Count"/> bumps is counted.</summary>
-    public double Inductance => ViaFormulas.GroverTubeInductance(Height, Diameter / 2) / Count;
+    /// <summary>All of them together.</summary>
+    public double Inductance => Added / Count;
 
     public double Resistance(double freqHz)
     {
@@ -23,7 +23,8 @@ public sealed record BumpGeometry(double Diameter, double Height, double Sigma, 
 
 /// <summary>
 /// <c>BUMP</c> — a solder bump, copper pillar or ball between a part mounted face down and what it stands on (docs/design/flip-chip.md §6.2):
-/// its series R(f) + jωL. The return is elsewhere, through the ground bumps, so this is the inductance of the bump by itself.
+/// its series R(f) + jωL. L is what is typed and 0 otherwise: a line that ends under the bump's middle already holds about as much inductance as
+/// the bump, and what is left over depends on the pitch, the line and the ground bumps, which a part with two pins cannot know (§6.1).
 /// </summary>
 public sealed class BumpModel(BumpGeometry geometry) : ComponentModel
 {
@@ -53,6 +54,10 @@ public sealed class BumpModel(BumpGeometry geometry) : ComponentModel
     {
         foreach (var c in nl.Components)
         {
+            if (c.Model is BumpsModel { Bump.MaxCurrent: { } limit } all)
+                for (int k = 0; k < all.NetCount; k++)
+                    if (Math.Abs(V(c.Nodes[2 * k]) - V(c.Nodes[2 * k + 1])) / all.Resistance(k, 0) / all.Count(k) is var one && one > limit)
+                        nl.AddWarningOnce($"bump.current:{c.InstancePath}.{k}", $"{c.InstancePath}: {one:G3} A in each bump of {all.Map.Nets[k]}, more than its type's {limit:G3} A.");
             if (c.Model is not BumpModel { Geometry: { MaxCurrent: { } most } g }) continue;
             double each = Math.Abs(V(c.Nodes[0]) - V(c.Nodes[1])) / Math.Max(g.Resistance(0), 1e-9) / g.Count;
             if (each > most)

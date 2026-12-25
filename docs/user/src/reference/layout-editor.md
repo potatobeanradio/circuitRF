@@ -148,7 +148,8 @@ layout under it. **Design ▸ Add Bumps…** does the same for the open layout.
 Gerber files, LVS and planar EM. For a land pattern of your own choose *None*, or press **To Shapes** and edit what it drew.
 
 The bump types are in the technology's **Bumps** tab: diameter, height, metal, solder cap and land. To make many bumps at once, place a cell or a
-[BUMP](components.html#bump) as an array; every element is a bump of its own in LVS and 3D.
+[BUMP](components.html#bump) as an array; every element is a bump of its own in LVS and 3D. A bump map from a table is read by
+[`import bump-map`](cli.html#import-bump-map). To simulate a die's bumps with their coupling, use [BUMPS](components.html#bumps).
 
 Two starter technologies ship. They differ **only in data**, never in code path:
 

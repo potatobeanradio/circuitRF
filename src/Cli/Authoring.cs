@@ -764,6 +764,7 @@ public static class Authoring
         if (noun == "pdk") return ImportPdk.Run(args[1..]);
         if (noun == "model") return ImportModel.Run(args[1..]);
         if (noun == "netlist") return ImportNetlist.Run(args[1..]);
+        if (noun == "bump-map") return BumpMapVerb.Import(args[1..]);
         if (noun != "part")
         {
             JsonRun.Report(CliDiagnostics.ImportUnknownNoun(noun));
@@ -1169,6 +1170,7 @@ public static class Authoring
             + ImportPdk.UsageText + "\n"
             + ImportModel.UsageText + "\n"
             + ImportNetlist.UsageText + "\n"
+            + BumpMapVerb.UsageText + "\n"
             + AnatomyImportVerb.UsageText);
         return 1;
     }

@@ -379,7 +379,7 @@ public static class DeviceTypes
         // A test pad is a via ending on a pad: two terminals joined by a barrel, so the same kind.
         SymbolKind.Via or SymbolKind.ViaGnd or SymbolKind.TestPad => DeviceKind.Via,
 
-        SymbolKind.Bump => DeviceKind.Bump,
+        SymbolKind.Bump or SymbolKind.Bumps => DeviceKind.Bump,
 
         SymbolKind.Diode => DeviceKind.Diode,
 

@@ -158,6 +158,17 @@ public static class Bumps
         return found;
     }
 
+    /// <summary>The pin a point of a cell is joined to by its copper, the nearest where the net has several; null for metal with no pin.</summary>
+    /// <remarks>Its second argument is the conductor to look on first: outermost otherwise.</remarks>
+    internal static Func<(long X, long Y), string?, string?> PinsAt(LayoutView cell, string clayPath, Technology own)
+    {
+        var copper = Extraction.CopperPieces.Build(EmGeometry.Flatten(cell, clayPath, own).Shapes, own);
+        var pins = CellPins.Resolve(cell, own).Where(p => p.Name.Length > 0).Select(p => (p.Name, p.X, p.Y, Net: copper.PieceAt(p.X, p.Y, p.Layer))).Where(p => p.Net >= 0).ToList();
+        var metal = own.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor).ToList();
+        return (at, first) => metal.OrderBy(l => l.Name == first ? 0 : 1).SelectMany(l => l.DrawingLayers).Select(k => copper.PieceAt(at.X, at.Y, k)).FirstOrDefault(n => n >= 0, -1) is >= 0 and var net
+            ? pins.Where(p => p.Net == net).OrderBy(p => Math.Pow(p.X - at.X, 2) + Math.Pow(p.Y - at.Y, 2)).Select(p => p.Name).FirstOrDefault() : null;
+    }
+
     /// <summary>Where a bump can touch metal at its far end: under a pillar, under the flat of a ball, and as far as loose solder can wet.</summary>
     internal static Paths64 Reach(Bump bump, int dbuPerMicron)
     {

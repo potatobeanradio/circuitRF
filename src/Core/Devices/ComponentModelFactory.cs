@@ -132,7 +132,7 @@ public static class ComponentModelFactory
             // The two vias (brief-via-component.md): a signal via changing layers, and a via to ground.
             "VIA", "VIAGND",
             // A bump, pillar or ball under a part mounted face down.
-            BumpModel.TypeName,
+            BumpModel.TypeName, BumpsModel.TypeName,
             // A round test-point pad off a line, through a via or fed from a side (brief-dfr26-7).
             "TESTPAD",
             // A ground-signal-ground probe pad and its line, MLIN under the hood (brief-review-6 follow-up).
@@ -364,6 +364,8 @@ public static class ComponentModelFactory
             return CreateViaGroundModel(parameters);
         if (typeName.Equals(BumpModel.TypeName, StringComparison.OrdinalIgnoreCase))
             return new BumpModel(ReadBumpGeometry(parameters));
+        if (typeName.Equals(BumpsModel.TypeName, StringComparison.OrdinalIgnoreCase))
+            return CreateBumpsModel(parameters);
         if (typeName.Equals("TESTPAD", StringComparison.OrdinalIgnoreCase))
             return new TestPadModel(ReadTestPadGeometry(parameters));
         if (typeName.Equals("GSGPAD", StringComparison.OrdinalIgnoreCase))
@@ -3027,15 +3029,29 @@ public static class ComponentModelFactory
     // A 75 µm copper pillar, for a line that states nothing.
     public const double DefaultBumpDiameterMeters = 75e-6, DefaultBumpHeightMeters = 60e-6;
 
-    private static BumpGeometry ReadBumpGeometry(IReadOnlyDictionary<string, Value> parameters)
+    private static BumpsModel CreateBumpsModel(IReadOnlyDictionary<string, Value> parameters)
+    {
+        string name = MicrostripInstanceName(parameters, BumpsModel.TypeName);
+        var map = BumpMap.Parse(parameters.TryGetValue(BumpsModel.MapParameter, out var text) && text.Kind == ValueKind.String ? text.AsString() : BumpMap.Default, out string? wrong)
+                  ?? throw new ArgumentException(BumpsModel.BadMap(name, wrong!).Render());
+        var bump = ReadBumpGeometry(parameters, BumpsModel.TypeName);
+        if (BumpsModel.Fault(map, bump.Diameter) is { } fault) throw new ArgumentException(BumpsModel.BadMap(name, fault).Render());
+        double? line = parameters.ContainsKey("LineW") ? GetReal(parameters, "LineW", 0) : null;
+        double er = GetReal(parameters, "Er", 1);
+        if (line is <= 0) throw new ArgumentException(BumpModel.NotPositive(name, "LineW").Render());
+        if (er <= 0) throw new ArgumentException(BumpModel.NotPositive(name, "Er").Render());
+        return new BumpsModel(map, bump, line, er);
+    }
+
+    private static BumpGeometry ReadBumpGeometry(IReadOnlyDictionary<string, Value> parameters, string typeName = BumpModel.TypeName)
     {
         double sigma = Above("Sigma", DefaultSubstrateSigmaSPerM);
         return new BumpGeometry(Above("Diameter", DefaultBumpDiameterMeters), Above("Height", DefaultBumpHeightMeters), sigma,
             Math.Max(GetReal(parameters, "CapHeight", 0), 0), Above("CapSigma", sigma), Above("N", 1),
-            parameters.ContainsKey("MaxCurrent") ? GetReal(parameters, "MaxCurrent", 0) : null);
+            parameters.ContainsKey("MaxCurrent") ? GetReal(parameters, "MaxCurrent", 0) : null, GetReal(parameters, "L", 0));
 
         double Above(string name, double otherwise) => GetReal(parameters, name, otherwise) is > 0 and var v ? v
-            : throw new ArgumentException(BumpModel.NotPositive(MicrostripInstanceName(parameters, BumpModel.TypeName), name).Render());
+            : throw new ArgumentException(BumpModel.NotPositive(MicrostripInstanceName(parameters, typeName), name).Render());
     }
 
     // ── TESTPAD (brief-dfr26-7) ─────────────────────────────────────────────────────────────────

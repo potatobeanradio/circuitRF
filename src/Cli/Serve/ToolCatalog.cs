@@ -1383,6 +1383,15 @@ internal static class ToolCatalog
                         Summary,
                     ],
                     "A new cell with its own schematic, and the connectivity check against the source."),
+                new("bump-map", ["import", "bump-map"],
+                    [new("path", true, "A table with a name, x, y and net for each bump: comma, semicolon, tab or space separated.")],
+                    [
+                        new("into",  "--into",  OptKind.Path, "The die: its cell folder or its .clay."),
+                        new("type",  "--type",  OptKind.Str,  "The bump type. Default: the technology's first, or Cu pillar 75, which is added to it."),
+                        new("units", "--units", OptKind.Str,  "um, mm, mil, nm or in, when the table's header does not say."),
+                    ],
+                    "Draws a bump for each row on the die, says which columns it took, and lists each net that matches no pin. "
+                  + "convert writes the same table from a layout to a .csv."),
                 new("voxels", ["import", "voxels"],
                     [new("path", true, "The label volume: .nii, .nii.gz, .h5 (DiscMaterial), a raw file, or a .node/.ele mesh.")],
                     [
@@ -1415,7 +1424,7 @@ internal static class ToolCatalog
 
         new("convert",
             "Convert artwork from one format to another, in either direction: export a layout (.clay) to "
-          + "GDSII, OASIS, Gerber, DXF, a .kicad_pcb board, STEP or glTF, or import the interchange formats, and IPC-2581, which is import only, to .clay. An ABL library is imported as cells with schematics, and schematics of a cell, .csch or workspace are exported with to=abl. Formats come from the paths; "
+          + "GDSII, OASIS, Gerber, DXF, a .kicad_pcb board, STEP or glTF, its bump map to .csv, or import the interchange formats, and IPC-2581, which is import only, to .clay. An ABL library is imported as cells with schematics, and schematics of a cell, .csch or workspace are exported with to=abl. Formats come from the paths; "
           + "from and to override. OASIS, and GDSII with engine gdstk, go through the gdstk worker. "
           + "A STEP product of several solids imports as one object per solid, gathered in a group named after the file. "
           + "A picture of a layout (png, jpeg, bmp, gif, webp) is traced onto layers at a stated scale, then written as any "

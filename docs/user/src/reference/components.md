@@ -1759,13 +1759,16 @@ replaces.
 {{symbol: bump}}
 
 The solder bump, copper pillar or ball that joins a die mounted face down to what it stands on: a series
-resistance and inductance. The symbol is a side view: the die on top, the bumps, and the
+resistance, and an inductance if you give one. The symbol is a side view: the die on top, the bumps, and the
 board below, hatched. The top pin is the die side. Its size and
 metal come from the bump type it names, from the technology's **Bumps** tab.
 
+**`L` is zero unless you type one.** Draw the lines on the die and on the board to the center of the bump, and the line models
+already hold about as much inductance as the joint has: for a 75 µm pillar 60 µm high between ground bumps 150 µm away, a 3D
+solve puts the joint 4 pH *below* the two lines. For the inductance and capacitance of the real arrangement use [BUMPS](#bumps).
+
 `N` is the number of identical bumps in parallel **on one net**: the resistance and inductance are one
-bump's divided by `N`. The magnetic coupling between them is not counted, so a tight group has somewhat
-more inductance than this. The symbol shows one, two or three bumps for `N` of 1, 2, and 3 or more; the
+bump's divided by `N`. The symbol shows one, two or three bumps for `N` of 1, 2, and 3 or more; the
 number itself is printed under it.
 
 **An array of bumps is one `BUMP` for each net it touches**, not one for each bump and not a part with
@@ -1775,6 +1778,32 @@ it is two, `N = 8` and `N = 1`. **Update Schematic from Layout** makes them and 
 A die needs no `BUMP` at all: without one its bumps join the nets directly, and LVS says so.
 
 {{table: components/Bump}}
+
+### Bumps under a Die (BUMPS) {#bumps}
+
+{{symbol: bumps}}
+
+Every bump under one die: the resistance, the coupled inductance and the capacitance of the whole joint, from where the bumps
+are. It has two pins for each net, the die's above and the board's below.
+
+1. Place a `BUMPS` in a schematic whose layout has the die mounted on its bumps.
+2. Run **Update Schematic from Layout**. It fills `Map`, `Type` and the pins. With more than one die, set `Part` to the one it is under first.
+3. Wire the upper pins to the die and the lower ones to the board. **Wire the ground net on both sides**: its bumps are the return.
+
+`Map` is also yours to write: `RF:0,0;GND:-150,0;GND:150,0` is a signal between two grounds, in µm. A third number is that bump's own
+diameter. A run warns when the saved layout's bumps are no longer those in the map; `WarnUnsynced` turns that off. LVS compares it as a
+`BUMP` on each net, and reports a pin wired to another pin of the die.
+
+**What it assumes.** Lines end under the bumps' centers, and are 1.1 bump diameters wide unless `LineW` says otherwise. `Er` is the
+underfill's, 1 for none.
+
+**How good it is.** Compared with 3D solves of bumps in a row, with metal of no loss, in air, at 40 GHz for a 75 µm bump and in proportion for
+other sizes, the reflection agrees to a VSWR of 1.011 between the two answers; leaving the joint out gives up to 1.12. That covers a height of 0.35 to
+1.8 diameters, a pitch of 1.33 to 3.5 and a line width of 0.6 to 2. Outside it the run warns. Two neighboring signals couple by about
+1 pH more in the part than in the solve, for a 75 µm bump: small, but do not read crosstalk through the bumps from it. An underfill, a two-dimensional
+array and a ground plane closer than a diameter are extensions of the same formulas, not compared with a solve.
+
+{{table: components/Bumps}}
 
 ### Test Point Pad (TESTPAD) {#testpad}
 

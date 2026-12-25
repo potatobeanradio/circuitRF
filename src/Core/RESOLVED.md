@@ -5,6 +5,19 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## A bump's inductance is not that of the bump by itself (2026-12-25, FC-5)
+
+The partial inductance of a rod in space is far too high for a bump in a circuit whose lines end under its centre: 75 µm across, 60 µm high, 150 µm apart,
+two 3D solvers say a ground-signal-ground joint adds −4.3 pH where such rods in the signal and grounds add 12.5. The bump replaces a length of strip with
+more inductance than its own. So `BUMP` has R and only a typed L, and `BUMPS` subtracts the strip. Formulas, range and gaps: `docs/design/flip-chip.md` §6.3.
+
+- **Subtract the strip after reducing the rods to nets.** Taken off each bump first, the matrix turns indefinite for dense arrays.
+- **C uses a logarithm for its kernel.** The two-cylinder acosh is exact for one pair and gives negative eigenvalues for an array.
+- **Measuring it:** two heights alone hide the sign; solve the height with no bump too. A strip drawn past the pad's edge adds its own C. With a ground plane
+  below, each side needs its own reference line, since the die's line is higher over the plane. EMerge's default edge mesh is far wider than such a strip.
+- **LVS cannot see two nets of a `BUMPS` exchanged**: one bump is like another to the comparison. `lvs.schematic.bumps-miswired` compares the pin names.
+- **`Bump.Net` is a label's name only.** `Bumps.PinsAt` finds the pin through the copper, a second bump on the same pad included.
+
 ## Stacked pairs solved as a field, CPWCLIN, and heat over an opening (2026-12-23)
 
 - **MBCLIN's two strips are unlike**, so its field solve stamps through its own two modes (`FieldSolvedStackedPairModel`, `CLineModel.GeneralBlocks`).

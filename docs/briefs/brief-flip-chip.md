@@ -1,6 +1,6 @@
 # Brief FC — bumps, pillars and face-down dies
 
-**Status (2026-12-25): not started, apart from the parts of FC-1 marked built.** The design is `docs/design/flip-chip.md`: read it first. It
+**Status (2026-12-25): FC-1 to FC-5 are built. FC-6 and FC-7 are not started.** The design is `docs/design/flip-chip.md`: read it first. It
 holds the reasons, the circuit numbers and the decisions. This brief says what to build, in what order, and how to tell that it works.
 
 ## What is missing
@@ -111,7 +111,7 @@ Gerber, LVS and rail analysis all see them. Properties row **Lands**: Automatic 
 sets None.
 
 **R-fc4-3 — `BUMP`.** A two-pin component: `Type`, `N`, `Diameter`, `Height`, `Material`. Series R(f) and L, from the type unless typed. Formulas:
-`ViaFormulas`, whose two closed forms differ for a part this short; use the higher until FC-5 calibrates it. Its artwork is a bump on its layer.
+`ViaFormulas`, whose two closed forms differ for a part this short (superseded by FC-5: L is zero unless typed). Its artwork is a bump on its layer.
 It takes a symbol, a help entry, a place in the palette, and the netlist and `check` support any part has.
 
 **R-fc4-4 — LVS.** With no `BUMP` in the schematic the bumps join nets and LVS says once per die that they are ideal, and how large they are. With them,
@@ -128,9 +128,13 @@ files hold the lands and their mask openings. Moving the die moves them.
 either side. Compare every pair as the complex VSWR between the two answers, with |ΔS| beside it, and `BUMP` against both. Fit a correction only if it
 is needed, and record its range. Outside the range the part warns.
 
+*State, 2026-12-25:* done. The reference is the bump's centre. `BUMP` is a resistance with an optional typed L; the fit is in `BUMPS`. The formulas, the range
+and what is not covered are in the design's §6.3.
+
 **R-fc5-2 — `BUMPS`.** One part for a mounted die, two pins per net: R, L with coupling, and C, from the real positions, with the ground bumps as the
 return. The symbol, the reduction and the way geometry is carried are wBond's (`WBondSymbolProvider`). The inductances are those of short
-cylinders, which wBond's formulas do not cover. **Update Schematic from Layout** makes it, and a run warns when it no longer matches the layout.
+cylinders, which wBond's formulas do not cover. **Update Schematic from Layout** fills one that is
+placed, and a run warns when it no longer matches the layout. It does not place one: that command draws no wires, and a schematic with no bumps is complete.
 
 **R-fc5-3 — Bump maps.** `import bump-map` reads name, x, y and net, and says which columns it took for which. `convert` writes the same table. A name that
 matches no pin is listed.

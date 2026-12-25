@@ -106,7 +106,7 @@ the same documents.
 | `check` | `check` |
 | `explain` | `explain`, including `--cells`, `--layers`, `--extents` and `--footprints` |
 | `create` | `new workspace` or `new cell`; [`filter`](cli.html#filter) (`what=filter`) — a filter from its specification, as a netlist |
-| `import` | `import part` — a component, as a cell; `import netlist` (`what=netlist`) — a SPICE, ngspice or VACASK netlist, as a cell; `import schematic` (`what=schematic`) — a schematic design, as a cell |
+| `import` | `import part` — a component, as a cell; `import netlist` (`what=netlist`) — a SPICE, ngspice or VACASK netlist, as a cell; `import bump-map` (`what=bump-map`) — a table of bumps, onto a die; `import schematic` (`what=schematic`) — a schematic design, as a cell |
 | `convert` | `convert` — artwork between formats, in either direction, so exporting a layout is a `convert` |
 | `render` | `render` — one tool over every document kind, as the verb is |
 | `read` | `read` |

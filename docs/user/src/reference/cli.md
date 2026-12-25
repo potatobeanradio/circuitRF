@@ -28,6 +28,7 @@ keywords: CLI, CL, command line, command-line, terminal, shell, console, headles
 <li><a href="#new"><code>new</code> — a workspace or a cell</a></li>
 <li><a href="#import"><code>import part</code> — a footprint and its symbol</a></li>
 <li><a href="#import-netlist"><code>import netlist</code> — a SPICE, ngspice or VACASK netlist, as a cell</a></li>
+<li><a href="#import-bump-map"><code>import bump-map</code> — a table of bumps, onto a die</a></li>
 <li><a href="#import-schematic"><code>import schematic</code> — another editor's schematic, as a cell</a></li>
 <li><a href="#export-part"><code>export part</code> — a cell as a model in a model library</a></li>
 <li><a href="#import-model"><code>import model</code> — a library model, as a workspace cell</a></li>
@@ -162,6 +163,7 @@ convention behind both.</p>
 | `new cell` | a workspace + a name | The same code **New Cell** runs | A cell folder and one empty-but-valid file per view |
 | `import part` | a component file or folder | The same code **Import Component** runs | A cell folder holding the land patterns and the symbol |
 | `import netlist` | a SPICE, ngspice, VACASK, `.cnl` or `define … end` netlist | The same code **File ▸ Import ▸ Netlist…** runs | A cell folder with a drawn schematic, and a folder of the cells it calls beside it |
+| `import bump-map` | a table of bumps: name, x, y, net | The same bump types **Add Bumps…** draws | Bumps in a die's layout |
 | `import model` | a library model folder | The same code **Copy to Workspace…** runs | A cell folder: the model as an ordinary, editable cell |
 | `sign` | a model library folder | The same signing `check` and the library rows verify with | `library.sums` and `library.sig` in the library; `--new-key` writes a key file |
 | `import schematic` | a `.kicad_sch`, EDIF 2.0.0 or binary `.DSN` design, or an ABL library | The same code **File ▸ Import ▸ Schematic…** runs | A cell folder with its schematic, and a folder of symbol cells beside it |
@@ -2655,6 +2657,21 @@ the library, a library whose `library.clib` names no `Publisher`, or a library t
 you.
 
 ---
+
+## `import bump-map` — a table of bumps, onto a die {#import-bump-map}
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf import bump-map &lt;table&gt; --into &lt;cell | file.clay&gt; [--type T] [--units um|mm|mil|nm|in]</code></pre>
+
+Draws a bump for each row of a table that has a name, an x, a y and a net, separated by commas, semicolons, tabs or spaces. It says which
+column it took for which, and lists every net that matches no pin of the die, every bump on another net's metal, and every row with no position.
+Bumps that are already there are left as they are.
+
+- `--units` is needed when the header does not state a unit, as `X (mm)` and `x_um` do. It is not guessed.
+- `--type` is the bump type. Without it: the technology's first, or `Cu pillar 75`, which is then added to the technology.
+
+`convert` writes the same table from a layout:
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf convert Die/layout/Die.clay -o bumps.csv</code></pre>
 
 ## `import netlist` — a netlist, as a cell with a drawn schematic {#import-netlist}
 

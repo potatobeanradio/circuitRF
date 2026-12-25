@@ -295,7 +295,7 @@ public static class LayoutRead
         // ── The devices ────────────────────────────────────────────────────────────────────────
         var nets = new NetTable(pieces);
         foreach (var (a, b) in bodies.PartitionJoins.Concat(insides.JoinedByBumps(schematicBumps, view))) nets.Join(a, b);
-        foreach (var (part, count, henries) in insides.IdealBumps) notes.Add(LvsDiagnostics.BumpsIdeal(part, count, henries * 1e12));
+        foreach (var (part, count, micrometres) in insides.IdealBumps) notes.Add(LvsDiagnostics.BumpsIdeal(part, count, micrometres));
         var bumpTips = new List<(Bbox Over, int Net)>();
         var devices = new List<LvsDevice>();
 

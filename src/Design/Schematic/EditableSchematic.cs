@@ -106,6 +106,7 @@ public static class SymbolPortDefs
             // and a grid step shorter than MLIN, pin to pin 300 rather than 400.
             // The default type's pins: a part's own come from its type, For(EditableComponent), which its pin count cannot name.
             case SymbolKind.Package: return PackageFrame.Of(PackageTypes.Default).Pins();
+            case SymbolKind.Bumps:   return BumpsFrame.Default.Pins;
             case SymbolKind.GsgPad:  return [("1", -200f, 0f), ("2", 100f, 0f)];
             // BONDPAD: its one pin is the pad's centre, where the wire lands.
             case SymbolKind.BondPad: return [("1", 0f, 0f)];
@@ -644,6 +645,7 @@ public static class SymbolPortDefs
     public static (string Name, float LocalX, float LocalY)[] For(EditableComponent comp)
         => comp.LumpedLayout() is { } lumped ? LumpedPins(lumped)
          : comp.PackageType() is { } package ? PackageFrame.Of(package).Pins()
+         : comp.BumpsGlyph() is { } bumps ? bumps.Pins
          : For(comp.Symbol, comp.PortCount);
 
     /// <summary>
@@ -1074,6 +1076,9 @@ public sealed class EditableComponent
         => Symbol != SymbolKind.Package ? null
          : PackageTypes.WithFlange(PackageTypes.Find(ParamText(CircuitRF.Core.Devices.PackageModel.PackageParameter)) ?? PackageTypes.Default, PackageFlangeMil());
 
+    /// <summary>What a BUMPS draws for its map; null for every other kind.</summary>
+    public BumpsFrame? BumpsGlyph() => Symbol == SymbolKind.Bumps ? BumpsFrame.Of(ParamText(CircuitRF.Core.Devices.BumpsModel.MapParameter)) : null;
+
     /// <summary>The frame thickness a Package part states, in mils; null where it follows the type, or does not read.</summary>
     private int? PackageFlangeMil()
         => PackageFlange.TryParse(ParamText(CircuitRF.Core.Devices.PackageModel.FlangeParameter), out int? mil) ? mil : null;
@@ -1325,6 +1330,7 @@ public sealed class EditableComponent
         SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc or SymbolKind.Mcbl or SymbolKind.Mrpad
             when LumpedLayout() is { } lumped => BuiltInSymbols.PrimitivesForLumped(Symbol, lumped),
         SymbolKind.Package    => BuiltInSymbols.PrimitivesForPackage(PackageType()!),
+        SymbolKind.Bumps      => BuiltInSymbols.PrimitivesForBumps(BumpsGlyph()!),
         SymbolKind.VerilogA   => BuiltInSymbols.PrimitivesForVerilogA(
             PortCount,
             VerilogAModelIntrospection.CachedTerminalLabels(
@@ -1450,6 +1456,9 @@ public sealed class EditableComponent
 
             // A package's leads and its pad, outside and inside.
             if (PackageType() is { } package) return package.PinCount;
+
+            // Two pins for each net a BUMPS lists.
+            if (BumpsGlyph() is { } bumps) return bumps.Pins.Length;
 
             // A Phased Antenna Array in Elements mode draws one pin per element, Rows × Cols of them.
             if (Symbol is SymbolKind.PhasedArray) return ArrayGlyph().PinCount;

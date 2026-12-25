@@ -292,7 +292,7 @@ internal sealed class PackageInsides
                     _devices.Add((j, ends[0], ends[1]));
                     first = 2;
                 }
-                else if (ends.Count > 1) ideal.Add(Core.Devices.ViaFormulas.GroverTubeInductance((j.ToNm - j.FromNm) * 1e-9, j.Bump.AcrossM(view.DbuPerMicron) / 2));
+                else if (ends.Count > 1) ideal.Add((j.ToNm - j.FromNm) / 1000.0);
                 for (int k = first; k < ends.Count; k++) Join(ends[first - 1], ends[k]);
             }
             if (ideal.Count > 0) IdealBumps.Add((name, ideal.Count, ideal.Average()));
@@ -353,8 +353,8 @@ internal sealed class PackageInsides
 
     private readonly List<(BumpJoint Joint, (int, int) Part, (int, int) Other)> _devices = [];
 
-    /// <summary>For each part, how many of its bumps join two nets with nothing in the schematic for them, and the mean inductance of one, H.</summary>
-    public List<(string Part, int Count, double Henries)> IdealBumps { get; } = [];
+    /// <summary>For each part, how many of its bumps join two nets with nothing in the schematic for them, and the mean height, µm.</summary>
+    public List<(string Part, int Count, double Micrometres)> IdealBumps { get; } = [];
 
 
     /// <summary>Whether a bump of the layout at a point is one a part stands on.</summary>

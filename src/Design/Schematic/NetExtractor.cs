@@ -3892,6 +3892,11 @@ public static class NetExtractor
             var bump = BumpInjection.Build(microstripTech, comp.Parameters, () => BumpInjection.PlacedIn(model, microstripTech));
             overrides2.AddRange(bump.Overrides);
             if (bump.Message is { } said) warningsOut?.Add($"{comp.InstanceName}: {said}");
+            if (comp.Symbol == SymbolKind.Bumps && warningsOut is not null && Layout.SchematicSync.MountedBumps.Unsynced(comp, model.SchematicDirectory) is { } moved) warningsOut.Add(moved);
+            // The map is text with commas in it: quoted.
+            for (int i = 0; i < overrides2.Count; i++)
+                if (overrides2[i].Name == Core.Devices.BumpsModel.MapParameter && !overrides2[i].Expression.StartsWith('"'))
+                    overrides2[i] = new ParameterAssignment(overrides2[i].Name, "\"" + overrides2[i].Expression.Trim() + "\"", null);
         }
 
         // The test pad (brief-dfr26-7): D, Drill and ClearD reach the engine as typed; every other row is a resolution

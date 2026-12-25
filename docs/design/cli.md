@@ -70,6 +70,7 @@ Fourteen verbs run no analysis, so none of §3-§6 applies to them and §7's exi
 | `new schematic` | a cell folder or `.clay` + `--from-layout` | `SchematicFromLayout.Run` | the cell's `.csch`, as Update Schematic from Layout writes it — §49 |
 | `import part` | a component file or folder | `ComponentRead` + `ComponentImport.Import` | a cell folder holding the land patterns and the symbol |
 | `import netlist` | a SPICE, ngspice, VACASK, `.cnl` or `define … end` netlist + `--into` | `NetlistImport.Read` + `NetlistImport.Import` (`ImportDefinitions` for a file of definitions only, picked with `--cell`) | a cell folder with a drawn schematic, and `<name>_parts/` beside it |
+| `import bump-map` | a table of name, x, y and net + `--into` a cell or a `.clay` | `BumpTable.Read` + `BumpTable.Draw`; `convert <.clay> -o <.csv>` is `BumpTable.Of` + `Write` | bumps in that layout, and the bump type in its technology when it had none |
 | `import schematic` | a schematic design file (`.kicad_sch`, EDIF 2.0.0, a binary `.DSN`, or an ABL library, §3) + `--into` | `SchematicImport.Read` + `SchematicImport.Import` | a cell folder with its schematic, and a `<stem>_parts/` folder of symbol cells beside it — §30 |
 | `import pdk` | a kit folder + `--into <workspace>` | `PdkWorkspaceImport.Import` | the `.cws` kit reference, and the kit's parametric-cell declaration when it ships one — §34 |
 | `import voxels` | a label volume (`.nii[.gz]`, DiscMaterial `.h5`, raw, or a `.node`/`.ele` mesh voxelised) + `--into x.c3d` | `AnatomyImport.PlanVoxels` + `ApplyVoxels` | the volume copied beside the `.c3d` and one `VoxelBody` (sar.md §13) |
@@ -1660,7 +1661,7 @@ be found by its name.
 | `check` | `check` |
 | `explain` | `explain`, including RND-3's `--cells` / `--layers` / `--extents`, `--nets`, `--footprints` and `--tunables` |
 | `create` | `new workspace` / `new cell` / `new view3d` (`what=view3d fromLayout=true`) |
-| `import` | `import part` / `import model` / `import pdk` / `import netlist` / `import schematic` / `import voxels` / `import surfaces`, selected by `what` (brief-sar-11, brief-schimp-5, brief-gdf-1): every mode brings something in, so an export still never lands here |
+| `import` | `import part` / `import model` / `import pdk` / `import netlist` / `import bump-map` / `import schematic` / `import voxels` / `import surfaces`, selected by `what` (brief-sar-11, brief-schimp-5, brief-gdf-1): every mode brings something in, so an export still never lands here |
 | `convert` | `convert` — one import and one export between any two formats, so an export is a `convert` |
 | `render` | `render` — **one tool over every document kind**, as the verb is (R-rnd0-4/R-rnd5-2). The kind comes from the path, so there is no selector; making the view type one would advertise three modes where there is one verb |
 | `netlist` | `netlist` — the extraction Simulate performs, as a document |

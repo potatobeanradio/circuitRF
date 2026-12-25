@@ -290,7 +290,7 @@ public static class EnvelopeSnpFit
     private static bool NotAffine(ElaboratedComponent ec, double[] ws, double bandHz)
     {
         if (ws.Length == 0 || ec.IsNonlinear || ec.Model is IDcShortedTerminals
-                || ec.Model is ModSourceModel or RationalSnpModel or DelayLineModel or IInductiveBranch or WBondModel
+                || ec.Model is ModSourceModel or RationalSnpModel or DelayLineModel or IInductiveBranch or WBondModel or BumpsModel
                 || ec.Model is PropagationChannelModel   // brief-pch-6: stepped by EnvelopeChannel, never fitted
                 // brief-pch-10b R-pch10b-1 — a Phased Antenna Array keeps its value and slope at each harmonic: its coupling varies smoothly
                 // across an envelope band, a rational fit of an N-port array is never wanted, and the measure alone is a dense inversion per

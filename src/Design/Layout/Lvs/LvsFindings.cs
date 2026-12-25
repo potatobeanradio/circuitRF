@@ -205,6 +205,7 @@ public static class LvsFindingIds
         // chasing a device count will look for it.
         "lvs.property.mismatch",
         "lvs.property.site-footprint",
+        "lvs.schematic.bumps-miswired",
         "lvs.property.derived-differs",
         "lvs.property.unread-differs",
         "lvs.property.layout-silent",

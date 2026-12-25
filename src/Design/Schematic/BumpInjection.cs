@@ -16,9 +16,13 @@ public static class BumpInjection
     public const string TypeParam = "Type", MaterialParam = "Material", DiameterParam = "Diameter", HeightParam = "Height";
 
     /// <summary>The words of a BUMP, consumed here: no numeric layer reads one.</summary>
-    public static readonly IReadOnlySet<string> Words = new HashSet<string>(StringComparer.Ordinal) { TypeParam, MaterialParam };
+    public static readonly IReadOnlySet<string> Words = new HashSet<string>(StringComparer.Ordinal) { TypeParam, MaterialParam, "Part", "WarnUnsynced" };
 
-    public static bool IsBumpKind(SymbolKind kind) => kind == SymbolKind.Bump;
+    public static bool IsBumpKind(SymbolKind kind) => kind is SymbolKind.Bump or SymbolKind.Bumps;
+
+    /// <summary>Of a BUMPS: the mounted part it stands for, and whether a run says when the layout's bumps are no longer the ones it lists. Neither
+    /// reaches the engine.</summary>
+    public const string PartParam = "Part", WarnParam = "WarnUnsynced";
 
     /// <param name="Type">The type its rows follow, null when it names one nothing has.</param>
     public sealed record Injection(IReadOnlyList<ParameterAssignment> Overrides, string? Message, TechBump? Type);

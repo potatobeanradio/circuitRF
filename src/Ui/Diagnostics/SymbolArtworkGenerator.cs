@@ -153,6 +153,7 @@ public static class SymbolArtworkGenerator
         (SymbolKind.ViaGnd,          "via-gnd",           1),
         (SymbolKind.TestPad,         "testpad",           2),
         (SymbolKind.Bump,            "bump",              2),
+        (SymbolKind.Bumps,           "bumps",             4),
         (SymbolKind.GsgPad,          "gsgpad",            2),
         (SymbolKind.BondPad,         "bondpad",           1),
         (SymbolKind.Package,         "package",           42),

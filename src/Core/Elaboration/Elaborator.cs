@@ -1891,7 +1891,8 @@ public sealed partial class Elaborator
         {
             // A test pad's ClearNames is the cleared conductors' names, for its notes (brief-dfr27-1): text, not an
             // expression, so it is kept verbatim as an enum name is.
-            if (ov.Name == "ClearNames" && inst.Reference.Equals("TESTPAD", StringComparison.OrdinalIgnoreCase))
+            if (ov.Name == "ClearNames" && inst.Reference.Equals("TESTPAD", StringComparison.OrdinalIgnoreCase)
+                || ov.Name == Devices.BumpsModel.MapParameter && inst.Reference.Equals(Devices.BumpsModel.TypeName, StringComparison.OrdinalIgnoreCase))
             {
                 result[ov.Name] = new Value(Unquote(ov.Expression));
                 continue;

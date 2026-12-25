@@ -382,6 +382,9 @@ public static class LayoutConvert
         bool gltfTarget = o.To == Fmt.Gltf || (o.To is null && o.Output is not null && IsGltf(o.Output));
         if (gltfTarget) return ExportGltf(o);
 
+        // A bump map: the table `import bump-map` reads.
+        if (o.To is null && BumpMapVerb.IsTarget(o.Output)) return BumpMapVerb.Export(o.Input!, o.Output!);
+
         // HZN-4 R-hzn4-4 — a Hertzon project target: a new .hzn by extension, or a design added to an existing one by --into.
         bool hznTarget = o.HznInto is not null || (o.To is null && o.Output is not null
                                                    && string.Equals(Path.GetExtension(o.Output), ".hzn", StringComparison.OrdinalIgnoreCase));

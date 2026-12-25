@@ -567,6 +567,30 @@ public static partial class SchematicFromLayout
             }
         }
 
+        // A BUMPS takes the bumps of the part it stands for. One is placed by hand: a schematic without one is complete, its bumps ideal.
+        if (schematic.Components.Any(c => c.Symbol == SymbolKind.Bumps))
+        {
+            var mounted = MountedBumps.Of(source, Path.Combine(layoutBaseDir, "layout.clay"), technology);
+            foreach (var bumps in schematic.Components.Where(c => c.Symbol == SymbolKind.Bumps))
+            {
+                if (MountedBumps.For(bumps, mounted) is not { } on)
+                {
+                    lines.Add(new SchematicLayoutPlanner.ReportLine(bumps.InstanceName, mounted.Count == 0
+                        ? $"{bumps.InstanceName} — nothing in the layout stands on bumps" : $"{bumps.InstanceName} — set Part to one of {string.Join(", ", mounted.Select(m => m.Part))}",
+                        SchematicLayoutPlanner.ReportSeverity.Warning));
+                    continue;
+                }
+                var changes = on.Differences(bumps).ToList();
+                if (changes.Count == 0) { unchanged++; continue; }
+                bool pins = !on.Map.Nets.SequenceEqual(BumpsFrame.Of(bumps.Parameters.FirstOrDefault(p => p.Name == Core.Devices.BumpsModel.MapParameter)?.Expression ?? "").Nets.Select(n => n.Net));
+                foreach (var (row, expression, unit) in changes) chain.Add(new SchematicEdit.EditParameter(row, expression, unit));
+                updated++;
+                lines.Add(new SchematicLayoutPlanner.ReportLine(bumps.InstanceName,
+                    $"{bumps.InstanceName} — {on.Map.Bumps.Count} bumps of {on.Part} on {on.Map.Nets.Count} nets{(pins ? "; its pins changed, check its wires" : "")}",
+                    pins ? SchematicLayoutPlanner.ReportSeverity.Warning : SchematicLayoutPlanner.ReportSeverity.Info));
+            }
+        }
+
         static EditableParameter? CountOf(EditableComponent bump) => bump.Parameters.FirstOrDefault(p => p.Name == BumpArrays.CountParam);
 
         void RecordCount(EditableComponent bump, LayoutInstance placed, int count)

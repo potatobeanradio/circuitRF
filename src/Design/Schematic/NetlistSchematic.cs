@@ -782,7 +782,7 @@ public static partial class NetlistSchematic
                 expr = expr.Trim('"');
             // A layer NAME is stored bare in a schematic — the extraction reads it raw and quotes it as it writes the
             // .cnl — so the .cnl's quotes are its line syntax, not part of the name ("Top Copper (1 oz)").
-            if ((IsLayerName(o.Name) || kind == SymbolKind.Bump && BumpInjection.Words.Contains(o.Name)) && expr.Length >= 2 && expr[0] == '"' && expr[^1] == '"')
+            if ((IsLayerName(o.Name) || BumpInjection.IsBumpKind(kind) && (BumpInjection.Words.Contains(o.Name) || o.Name == CircuitRF.Core.Devices.BumpsModel.MapParameter)) && expr.Length >= 2 && expr[0] == '"' && expr[^1] == '"')
                 expr = expr[1..^1];
             // A footprint is drawn by its own third label as the case code (FootprintLabelText), never as a row.
             bool show = o.Name.Equals(ArtworkParameters.FootprintName, StringComparison.OrdinalIgnoreCase) ? false
@@ -890,7 +890,7 @@ public static partial class NetlistSchematic
         // the symbol has no other way to know how many pins to draw.
         if (ComponentTypeRegistry.PortCountParameter(kind) is { } countParam
             && kind is not (SymbolKind.Switch or SymbolKind.SwitchD or SymbolKind.WBond or SymbolKind.PhasedArray or SymbolKind.Mlad
-                            or SymbolKind.Mcla or SymbolKind.PropagationChannel or SymbolKind.MShape or SymbolKind.Package)
+                            or SymbolKind.Mcla or SymbolKind.PropagationChannel or SymbolKind.MShape or SymbolKind.Package or SymbolKind.Bumps)
             && !comp.Parameters.Any(p => p.Name == countParam))
         {
             int n = kind is SymbolKind.Sdd or SymbolKind.ZPort ? nets.Count / 2
@@ -1437,7 +1437,7 @@ public static partial class NetlistSchematic
     /// </summary>
     private static void Orient(Item it, int a, int b, bool horizontal)
     {
-        if (it.Comp.Symbol == SymbolKind.Bump) horizontal = false;   // seen from the side: a die above, a board below
+        if (it.Comp.Symbol is SymbolKind.Bump or SymbolKind.Bumps) horizontal = false;   // seen from the side: a die above, a board below
         SymbolRotation best = SymbolRotation.R0;
         double bestScore = double.MaxValue;
         foreach (var rot in new[] { SymbolRotation.R0, SymbolRotation.R90, SymbolRotation.R270, SymbolRotation.R180 })

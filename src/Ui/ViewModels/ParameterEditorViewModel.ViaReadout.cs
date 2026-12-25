@@ -24,7 +24,7 @@ public partial class ParameterEditorViewModel
     /// stackup rather than from its own rows.</summary>
     public bool ShowsTechnologyPicker => IsMicrostripTarget || IsViaTarget || IsBumpTarget;
 
-    public bool IsBumpTarget => _target is { Symbol: SymbolKind.Bump };
+    public bool IsBumpTarget => _target is { } bump && BumpInjection.IsBumpKind(bump.Symbol);
 
     /// <summary>A via or a bump: what it is simulated as is listed.</summary>
     public bool ShowsModelReadout => IsViaTarget || IsBumpTarget;
@@ -48,8 +48,9 @@ public partial class ParameterEditorViewModel
             var host = _schematicVm is { } svmBump ? SchematicTechnology.Of(svmBump.EditModel) : null;
             var bump = BumpInjection.Evaluate(host, _target!.Parameters,
                 () => _schematicVm is { } svm ? BumpInjection.PlacedIn(svm.EditModel, host) : [], out string? said);
-            ViaReadoutText = bump is null ? "" : Describe(bump);
-            ViaReadoutNote = said ?? "";
+            string? wrong = null;
+            ViaReadoutText = bump is null ? "" : _target!.Symbol == SymbolKind.Bumps ? Describe(bump, _target.Parameters, out wrong) : Describe(bump);
+            ViaReadoutNote = wrong ?? said ?? "";
             NotifyViaReadout();
             return;
         }
@@ -71,6 +72,16 @@ public partial class ParameterEditorViewModel
         if (note is not null) notes.Add(note);
         ViaReadoutNote = string.Join("\n", notes);
         NotifyViaReadout();
+    }
+
+    /// <summary>A BUMPS: how many bumps each net has.</summary>
+    internal static string Describe(CircuitRF.Core.Devices.BumpGeometry b, IEnumerable<EditableParameter> rows, out string? wrong)
+    {
+        string text = rows.FirstOrDefault(p => p.Name == CircuitRF.Core.Devices.BumpsModel.MapParameter)?.Expression ?? "";
+        if (CircuitRF.Core.Devices.BumpMap.Parse(text, out wrong) is not { } map) return "";
+        wrong = CircuitRF.Core.Devices.BumpsModel.Fault(map, b.Diameter);
+        return string.Create(CultureInfo.InvariantCulture, $"{map.Bumps.Count} bumps, {b.Diameter * 1e6:0.#} µm across, {b.Height * 1e6:0.#} µm high\n")
+             + string.Join(" · ", map.Nets.Select(n => $"{n} {map.Bumps.Count(m => m.Net == n)}"));
     }
 
     internal static string Describe(CircuitRF.Core.Devices.BumpGeometry b) => string.Create(CultureInfo.InvariantCulture,

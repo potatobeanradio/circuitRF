@@ -323,6 +323,7 @@ public static class BuiltInSymbols
             case SymbolKind.Mklopf:     return _mklopf;
             case SymbolKind.Via:        return _via;
             case SymbolKind.Bump:       return _bumps[0];
+            case SymbolKind.Bumps:      return PrimitivesForBumps(BumpsFrame.Default);
             case SymbolKind.ViaGnd:     return _viaGnd;
             case SymbolKind.TestPad:    return _testPad;
             case SymbolKind.GsgPad:     return _gsgPad;
@@ -3059,6 +3060,29 @@ public static class BuiltInSymbols
     /// <summary>BUMP, seen from the side: the die above, the board below with its hatching, and the bumps that hold it, one, two, or three for
     /// three and more.</summary>
     public static Symbol PrimitivesForBump(int count) => _bumps[Math.Clamp(count, 1, 3) - 1];
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Symbol> _bumpsCache = new(StringComparer.Ordinal);
+
+    /// <summary>BUMPS, BUMP's side view with a bump for each net, its name under the die and how many there are where it is more than one.</summary>
+    public static Symbol PrimitivesForBumps(BumpsFrame frame) => _bumpsCache.GetOrAdd(frame.Key, _ => BuildBumps(frame));
+
+    private static Symbol BuildBumps(BumpsFrame f)
+    {
+        const double r = 45, thick = 50, middle = r + thick / 2, outer = r + thick;
+        double half = f.HalfWidth;
+        List<SymbolPrimitive> prims = [RRect(0, -middle, 2 * half, thick, 0), RRect(0, middle, 2 * half, thick, 0), Txt("die", 0, -middle, 34)];
+        for (double x = -half; x + thick / 2 <= half; x += thick / 2) prims.Add(Thin(PLine(x, outer, x + thick / 2, r)));
+        foreach (var (net, count, x) in f.Nets)
+        {
+            prims.Add(Circ(x, 0, r, filled: true));
+            prims.Add(L(x, -BumpsFrame.PinY, x, -outer));
+            prims.Add(L(x, outer, x, BumpsFrame.PinY));
+            prims.Add(Txt(net, x + 12, -outer - 40, MixerPortFontSize, SymbolTextAlign.Left));
+            prims.Add(Txt(net, x + 12, outer + 40, MixerPortFontSize, SymbolTextAlign.Left));
+            if (count > 1) prims.Add(Txt($"\u00d7{count}", x + r + 8, 0, MixerPortFontSize, SymbolTextAlign.Left));
+        }
+        return Sym(prims, SymbolKind.Bumps, defs: f.Pins);
+    }
 
     private static Symbol BuildBump(int drawn)
     {
