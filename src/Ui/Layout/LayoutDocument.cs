@@ -66,6 +66,8 @@ public sealed class LayoutDocument : Document, IUndoableDocument, IActivatableDo
     public event Action? ExportBoardRequested;
     public void RequestExportGdsii(StreamRoute route = StreamRoute.Gdsii) => ExportGdsiiRequested?.Invoke(route);
     public void RequestExportDxf() => ExportDxfRequested?.Invoke();
+    public event Action? ExportPictureRequested;
+    public void RequestExportPicture() => ExportPictureRequested?.Invoke();
     public void RequestExportGerber() => ExportGerberRequested?.Invoke();
     public void RequestExportBoard() => ExportBoardRequested?.Invoke();
 

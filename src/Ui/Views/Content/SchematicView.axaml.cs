@@ -100,6 +100,7 @@ public partial class SchematicView : UserControl
             _subscribedDoc.ActiveViewModelChanged   -= OnActiveViewModelChanged;
             _subscribedDoc.ActivationFocusRequested -= OnActivationFocusRequested;
             _subscribedDoc.ZoomToFitRequested       -= OnZoomToFitRequestedFromMenu;
+            _subscribedDoc.ExportPictureRequested   -= OnExportPictureRequested;
             _subscribedDoc.ZoomToWorldRectRequested -= OnZoomToWorldRectRequested;
             _subscribedDoc.PlaceCellInstanceRequested -= OnPlaceCellInstanceRequestedFromMenu;
             _subscribedDoc.PropertyChanged          -= OnDocPropertyChanged;
@@ -115,6 +116,7 @@ public partial class SchematicView : UserControl
             doc.ActiveViewModelChanged   += OnActiveViewModelChanged;
             doc.ActivationFocusRequested += OnActivationFocusRequested;
             doc.ZoomToFitRequested       += OnZoomToFitRequestedFromMenu;
+            doc.ExportPictureRequested   += OnExportPictureRequested;
             doc.ZoomToWorldRectRequested += OnZoomToWorldRectRequested;
             doc.PlaceCellInstanceRequested += OnPlaceCellInstanceRequestedFromMenu;
             doc.PropertyChanged          += OnDocPropertyChanged;
@@ -759,7 +761,8 @@ public partial class SchematicView : UserControl
         // Designer are the inverse.
         foreach (var entry in ComponentContextMenu.Items)
         {
-            if (ReferenceEquals(entry, CtxPopOut) || ReferenceEquals(entry, CtxFilterDesigner) || IsImageRow(entry)) continue;
+            if (ReferenceEquals(entry, CtxPopOut) || ReferenceEquals(entry, CtxFilterDesigner) || IsImageRow(entry)
+                || ReferenceEquals(entry, CtxExportPicture)) continue;   // on both menus
             if (entry is Control control) control.IsVisible = hasTarget;
         }
         CtxPopOut.IsVisible = CtxFilterDesigner.IsVisible = !hasTarget;
@@ -1255,6 +1258,25 @@ public partial class SchematicView : UserControl
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard is null) return;
         await CopySelectionToClipboardAsync(doc, clipboard, cut: false);
+    }
+
+    private void OnCtxExportPicture(object? sender, RoutedEventArgs e) => OnExportPictureRequested();
+
+    /// <summary>File ▸ Export ▸ Picture… and the canvas menu's row: what the canvas shows, drawn as Copy draws a selection.</summary>
+    private async void OnExportPictureRequested()
+    {
+        if (DataContext is SchematicDocument doc && TopLevel.GetTopLevel(this) is Window owner)
+            await BuildPictureExport(doc).SaveAsync(owner, doc.ActiveViewModel.MessageSink);
+    }
+
+    internal PictureExport BuildPictureExport(SchematicDocument doc)
+    {
+        var (variant, transparent) = Theming.ClipboardRenderPolicy.Resolve();
+        var (panX, panY, zoom) = SchematicCanvasCtrl.CurrentView;
+        return PictureExport.OfSchematic(
+            doc.FilePath is { Length: > 0 } saved ? Path.GetFileNameWithoutExtension(saved) : "schematic",
+            doc.ActiveViewModel.EditModel, panX, panY, zoom, SchematicCanvasCtrl.Bounds.Width, SchematicCanvasCtrl.Bounds.Height,
+            SchematicRenderTheme.FromTheme(ThemeService.Active, variant), transparent);
     }
 
     private void OnCtxDelete(object? sender, RoutedEventArgs e) =>

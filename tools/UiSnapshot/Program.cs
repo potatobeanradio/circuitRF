@@ -166,6 +166,7 @@ string? figureId = null;
 string? netsFilter = null;
 bool netsDim = false, netsZoom = false;
 bool planarMemoryDialog = false;
+string? pictureChooser = null;     // --picture-chooser <document>: File > Import > Drawing from Picture's choice between a document's pictures
 string? readme = null;            // --readme <file.md>: a README as the workspace opens it, pictures included
 string? dxfMappingDialog = null;     // brief DFR38-1: the Layer Mapping dialog and its preview on a DXF
 string? dxfMappingTech = null, dxfMappingMap = null;
@@ -225,6 +226,7 @@ int cmcMarkers = 0;
 var libraryPress = new List<string>();   // with --manage-libraries: press these buttons of it, in order
 bool kitMissing = false;               // with --settings-technology: the kit's folder has since gone
 string? settingsTechKit = null;
+string? exportPicture = null;   // --export-picture: with --clay or --schematic
 string? palette = null, paletteCategory = null, paletteSearch = null, schematic = null, select = null;
 double inspectorWidth = 360;   // --inspector-width: the Parameter Editor column beside --schematic
 bool parameterDialog = false;
@@ -373,6 +375,7 @@ for (int i = 0; i < args.Length; i++)
         case "--nets-dim": netsDim = true; break;
         case "--nets-zoom": netsZoom = true; break;
         case "--planar-memory-dialog": planarMemoryDialog = true; break;
+        case "--picture-chooser" when i + 1 < args.Length: pictureChooser = Path.GetFullPath(args[++i]); break;
         case "--readme" when i + 1 < args.Length: readme = Path.GetFullPath(args[++i]); break;
         case "--dxf-mapping-dialog" when i + 1 < args.Length: dxfMappingDialog = Path.GetFullPath(args[++i]); break;
         case "--dxf-mapping-tech" when i + 1 < args.Length: dxfMappingTech = args[++i]; break;
@@ -504,6 +507,7 @@ for (int i = 0; i < args.Length; i++)
         case "--run-messages" when i + 1 < args.Length: i++; break;
         case "--category" when i + 1 < args.Length: paletteCategory = args[++i]; break;
         case "--search" when i + 1 < args.Length: paletteSearch = args[++i]; break;
+        case "--export-picture" when i + 1 < args.Length: exportPicture = Path.GetFullPath(args[++i]); break;
         case "--schematic" when i + 1 < args.Length: schematic = Path.GetFullPath(args[++i]); break;
         case "--select" when i + 1 < args.Length: select = args[++i]; break;
         case "--inspector-width" when i + 1 < args.Length: inspectorWidth = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
@@ -703,6 +707,20 @@ if (readme is not null && output is not null)
     if (dark && Application.Current is { } darkApp) darkApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     return ShowReadme(readme, output, sizeGiven ? width : 1000, sizeGiven ? height : 1400);
 }
+if (pictureChooser is not null && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    var read = CircuitRF.Design.PictureData.PictureDataReader.ReadFile(pictureChooser);
+    if (read.Refusal is not null) { Console.WriteLine(read.Refusal); return 1; }
+    var chooser = new CircuitRF.Ui.Views.Dialogs.PictureChooserDialog(read.Pictures);
+    chooser.Show();
+    for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); chooser.UpdateLayout(); }
+    chooser.CaptureRenderedFrame()!.Save(output);
+    Console.WriteLine($"wrote {output}");
+    return 0;
+}
+
 if (planarMemoryDialog && output is not null)
 {
     AppBuilder.Configure<SnapshotApp>().UseSkia()
@@ -2577,6 +2595,15 @@ void Capture(string path)
     Pump();
     SnapshotSave.Save(host, path);
     Console.WriteLine($"wrote {path}");
+    // --export-picture: Export Picture… of the layout or schematic shown, without the file dialog, with the metadata Settings gives.
+    if (exportPicture is not null)
+    {
+        var metadata = CircuitRF.Ui.Clipboard.PictureMetadata.ForFile();
+        if (host.GetVisualDescendants().OfType<LayoutEditorView>().FirstOrDefault() is { } layoutView)
+            layoutView.BuildPictureExport(layoutVm!).Write(exportPicture, metadata, new ConsoleSink());
+        else if (host.GetVisualDescendants().OfType<CircuitRF.Ui.Views.Content.SchematicView>().FirstOrDefault() is { DataContext: CircuitRF.Ui.Schematic.SchematicDocument shown } schematicView)
+            schematicView.BuildPictureExport(shown).Write(exportPicture, metadata, new ConsoleSink());
+    }
     if (TopDialog() is { } dialog)
     {
         string d = Path.ChangeExtension(path, ".dialog.png");

@@ -591,11 +591,11 @@ public static class C3dHierarchy
         static string Flat(string n) => n.Replace("/", "_").Replace("[", "_").Replace("]", "").Replace(",", "_");
     }
 
-    private static bool SameValues(Em3dMaterial a, Em3dMaterial b)
+    internal static bool SameValues(Em3dMaterial a, Em3dMaterial b)
         => a.Epsr == b.Epsr && a.TanD == b.TanD && a.Mur == b.Mur && Math.Abs(a.SigmaSm - b.SigmaSm) <= 1e-9 * Math.Abs(b.SigmaSm)
            && (a.EpsrTensor ?? []).SequenceEqual(b.EpsrTensor ?? []);
 
-    private static string Describe(Em3dMaterial m) => m.SigmaSm > 0
+    internal static string Describe(Em3dMaterial m) => m.SigmaSm > 0
         ? string.Create(CultureInfo.InvariantCulture, $"σ {m.SigmaSm:G6} S/m")
         : string.Create(CultureInfo.InvariantCulture, $"εr {m.Epsr:G6}, tanδ {m.TanD:G6}");
 
@@ -633,7 +633,7 @@ public static class C3dHierarchy
     }
 
     /// <summary>A material holding exactly <paramref name="values"/>, as <see cref="C3dElaborator.MaterialValues"/> reads it back.</summary>
-    private static TechMaterial MaterialOf(string name, Em3dMaterial values) => new()
+    internal static TechMaterial MaterialOf(string name, Em3dMaterial values) => new()
     {
         Name = name,
         Epsr = values.Epsr,
@@ -650,7 +650,8 @@ public static class C3dHierarchy
     private static string List(IReadOnlyList<string> items)
         => items.Count <= 1 ? string.Join("", items) : $"{string.Join(", ", items.Take(items.Count - 1))} and {items[^1]}";
 
-    private static C3dObject? FromSolid(Em3dSolid s, double per, ref int rounded, ref int tessellated)
+    /// <summary><paramref name="s"/> as an object of a document whose DBU is <paramref name="per"/> metres.</summary>
+    internal static C3dObject? FromSolid(Em3dSolid s, double per, ref int rounded, ref int tessellated)
     {
         int r = 0;
         long D(double m)
@@ -725,7 +726,8 @@ public static class C3dHierarchy
         static long DrawingGet(C3dPoint3 p, C3dAxis axis) => axis switch { C3dAxis.X => p.X, C3dAxis.Y => p.Y, _ => p.Z };
     }
 
-    private static C3dSheet? FromSheet(Em3dSheet sh, double per, ref int rounded)
+    /// <summary>A sheet likewise; null for one in no drawing plane.</summary>
+    internal static C3dSheet? FromSheet(Em3dSheet sh, double per, ref int rounded)
     {
         int r = 0;
         long D(double m)

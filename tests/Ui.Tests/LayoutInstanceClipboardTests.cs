@@ -115,6 +115,11 @@ public sealed class LayoutInstanceClipboardTests : IDisposable
         destVm.PasteInstancesInPlace(rebased);
         Assert.Single(destVm.Model.Instances);
         Assert.Equal(0, destVm.Model.Instances[0].X); // Paste in Place — original coordinates
+
+        // A layout of another resolution: the same distance, in this one's database units.
+        payload.Instances[0].X = 30;
+        payload.DbuPerMicron = destVm.Model.DbuPerMicron * 10;
+        Assert.Equal(3, destVm.RebaseFragmentInstances(payload)[0].X);
     }
 
     // ── brief-layout-testing-fixes.md item 2/R-fix-2 — a NEVER-SAVED destination has no base dir ────

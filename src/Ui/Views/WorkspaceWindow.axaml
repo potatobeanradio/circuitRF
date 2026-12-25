@@ -122,6 +122,7 @@
                                             </NativeMenu>
                                         </NativeMenuItem.Menu>
                                     </NativeMenuItem>
+                                    <NativeMenuItem Header="Drawing from Picture…" Command="{Binding ImportPictureDrawingCommand}" CommandParameter="{Binding $parent[Window]}" ToolTip="Rebuild the layout or schematic in a picture exported or copied from circuitRF: an SVG, a PDF, or a saved document that holds one. Requires an open workspace."/>
                                     <NativeMenuItem Header="GDSII…" Command="{Binding ImportGdsiiLibraryCommand}" CommandParameter="{Binding $parent[Window]}"/>
                                     <!-- brief-oasis-gdstk.md §7a: the second GDSII route and OASIS, through the gdstk worker; disabled with the reason when this build has none. -->
                                     <NativeMenuItem Header="GDSII (gdstk)…" ToolTip="{Binding GdstkImportGdsiiTip}" Command="{Binding ImportGdsiiGdstkCommand}" CommandParameter="{Binding $parent[Window]}"/>
@@ -151,6 +152,7 @@
                             <NativeMenuItem.Menu>
                                 <NativeMenu>
                                     <NativeMenuItem Header="Data"   Command="{Binding ExportDataCommand}"/>
+                                    <NativeMenuItem Header="Picture…" Command="{Binding ExportPictureCommand}" ToolTip="What the active layout or schematic shows, as SVG, PDF or PNG. Requires an active layout or schematic."/>
                                     <NativeMenuItem Header="Technology Sections…" Command="{Binding ExportTechnologySectionsCommand}" CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="GDSII"  Command="{Binding ExportGdsiiCommand}"/>
                                     <NativeMenuItem Header="GDSII (gdstk)" ToolTip="{Binding GdstkExportGdsiiTip}" Command="{Binding ExportGdsiiGdstkCommand}"/>
@@ -1028,6 +1030,10 @@
                             <MenuItem.Icon><mi:MaterialIcon Kind="ChartBellCurve" Width="16" Height="16"/></MenuItem.Icon>
                         </MenuItem>
                     </MenuItem>
+                    <MenuItem Header="Drawing _from Picture…"
+                              Command="{Binding ImportPictureDrawingCommand}"
+                              CommandParameter="{Binding $parent[Window]}"
+                              ToolTip.Tip="Rebuild the layout or schematic in a picture exported or copied from circuitRF: an SVG, a PDF, or a saved document that holds one. Requires an open workspace."/>
                     <MenuItem Header="_GDSII…"
                               Command="{Binding ImportGdsiiLibraryCommand}"
                               CommandParameter="{Binding $parent[Window]}"/>
@@ -1111,6 +1117,9 @@
                     <MenuItem Header="_Data"
                               Command="{Binding ExportDataCommand}"
                               ToolTip.Tip="No data to export."/>
+                    <MenuItem Header="Pi_cture…"
+                              Command="{Binding ExportPictureCommand}"
+                              ToolTip.Tip="What the active layout or schematic shows, as SVG, PDF or PNG. Requires an active layout or schematic."/>
                     <MenuItem Header="Technology _Sections…"
                               Command="{Binding ExportTechnologySectionsCommand}"
                               CommandParameter="{Binding $parent[Window]}"

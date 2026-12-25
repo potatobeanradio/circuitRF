@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
+using CircuitRF.Design.PictureData;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Schematic;
 using CircuitRF.Design.Symbol;
@@ -107,6 +108,8 @@ internal static class Render
         /// <c>&lt;text&gt;</c>, so a viewer without IBM Plex Sans draws it as circuitRF did instead of
         /// substituting a face of its own (see <see cref="SvgTextOutliner"/>). svg only.</summary>
         public bool         OutlineText;
+        /// <summary><c>--no-metadata</c>: an SVG or PDF without its data block (brief-vector-picture-data).</summary>
+        public bool         NoMetadata;
 
         // ── .cdd only (RND-4) ────────────────────────────────────────────────
         /// <summary>Files bound with <c>--data</c>, in the order given. R-rnd4-4: the FIRST binds the
@@ -240,6 +243,7 @@ internal static class Render
             "  a .clay also takes:   [--component-ports setup.cem [--solver-geometry]] (the setup's component ports and cut\n" +
             "                        instances as the EM panel marks them; with --solver-geometry, the geometry its run solves)\n" +
             "                        [--outline-text] (svg: text as glyph outlines, so no viewer substitutes a font)\n" +
+            "                        [--no-metadata] (svg, pdf: leave out the shapes, GDS layer numbers, cells, components and 3D camera the file carries)\n" +
             "  a .cdd adds:          [--data file]... [--tab name|n] [--plot n] [--all-tabs]\n" +
             "  a 3D .cem takes:      --section z=<len> | --section xz@y=<len> | --section yz@x=<len> | --iso\n" +
             "                        [--axes] [--scale-bar]\n" +
@@ -386,6 +390,7 @@ internal static class Render
                 case "--component-ports" when i + 1 < args.Length: o.ComponentPorts = args[++i]; continue;
                 case "--solver-geometry": o.SolverGeometry = true; continue;
                 case "--outline-text": o.OutlineText = true; continue;
+                case "--no-metadata": o.NoMetadata = true; continue;
 
                 // ── .cdd only (RND-4) ─────────────────────────────────────────
                 case "--data" when i + 1 < args.Length: o.Data.Add(args[++i]); continue;
@@ -691,6 +696,7 @@ internal static class Render
             themeOf: path => { var (theme, name, from, refusal) = ResolveTheme(o, path); return (theme, name, from, refusal); },
             emit: (w, h, draw) => Emit(o, w, h, draw))
         {
+            WithMetadata = (bytes, build) => WithMetadata(o, bytes, build),
             Field = o.Field, ListFields = o.ListFields, Phase = o.Phase, Mip = o.Mip, NoLegend = o.NoLegend, NoThin = o.NoThin,
             Labels = o.Labels, Tight = o.Tight, Smooth = o.Smooth, Axes = o.Axes, ScaleBar = o.ScaleBar,
             ViewDir = o.ViewDir, Region = o.Region, NoMirror = o.NoMirror, Transparency = o.Transparency,
@@ -862,6 +868,7 @@ internal static class Render
         LayoutRenderResult result = default;
         byte[] bytes = Emit(o, pxW, pxH,
             canvas => result = LayoutRenderer.Draw(canvas, view, drawTech, vp, opts));
+        bytes = WithMetadata(o, bytes, () => LayoutPictureData.Build(view, drawTech, baseDir, vp, includeRulers: !o.NoRulers));
 
         foreach (var missing in result.MissingInstanceCellRefs ?? [])
             Note(CliDiagnostics.RenderResolverNote(t.File, $"instance reference '{missing}' did not resolve"));
@@ -1226,6 +1233,7 @@ internal static class Render
         byte[] bytes = Emit(o, pxW, pxH, canvas =>
             SchematicRenderer.Draw(canvas, (pxW, pxH), rm, idx, pan.X, pan.Y, zoom, rt,
                 overlay: null, useTransparentBackground: o.Transparent, excludeGrid: !o.Grid));
+        bytes = WithMetadata(o, bytes, () => SchematicPictureData.Build(model, rm, pan.X, pan.Y, zoom, pxW, pxH));
 
         return Publish(o, t, DocumentKind.Schematic, bytes,
             ScreenSenseViewportJson(o, pan, zoom, pxW, pxH, letterboxed),
@@ -1564,6 +1572,23 @@ internal static class Render
         _          => o.OutlineText ? VectorPage.OutlineText(VectorPage.Svg(pxW, pxH, draw), "render")
                                         : VectorPage.Svg(pxW, pxH, draw),
     };
+
+    /// <summary>The finished picture with the drawing's data block added (brief-vector-picture-data VPD-1). Not built for a
+    /// PNG, which carries none, or with <c>--no-metadata</c>.</summary>
+    private static byte[] WithMetadata(Options o, byte[] bytes, Func<PictureDataBlock> build)
+    {
+        if (o.NoMetadata || o.Format == Format.Png || bytes.Length == 0) return bytes;
+        var block = build();
+        if (block.Omitted)
+        {
+            var d = CliDiagnostics.RenderMetadataTooLarge(PictureDataBlock.FileLimitBytes / 1_000_000);
+            Console.Error.WriteLine("warning: " + d.Render());
+            JsonRun.Note(d);
+        }
+        return o.Format == Format.Pdf
+            ? PictureDataCarrier.AddToPdf(bytes, block.Json)
+            : Encoding.UTF8.GetBytes(PictureDataCarrier.AddToSvg(Encoding.UTF8.GetString(bytes), block.Json));
+    }
 
     private static int Publish(
         Options o, Target t, DocumentKind kind, byte[] bytes,

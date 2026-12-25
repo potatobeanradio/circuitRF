@@ -309,6 +309,15 @@ src/Design/Layout/PCells/Wire/PCellWireHostServices.cs|Unknown clip rule '{reque
 src/Design/Layout/PCells/Wire/PCellWorkerProvider.cs|it asked circuitRF to perform more than {PCellWireHostServices.MaxServiceCallsPerExchange} 
 src/Design/Layout/PCells/Wire/PCellWorkerTransport.cs|The PCell generator '{scriptPath}' could not be started with '{interpreter}': {ex.Message}
 src/Design/Layout/PCells/Wire/PCellWorkerTransport.cs|The PCell generator '{scriptPath}' could not be started.
+src/Design/PictureData/PictureDataCarrier.cs|the picture has no SVG root element to add its data to.
+src/Design/PictureData/PictureDataCarrier.cs|the picture is not a PDF its data can be attached to.
+src/Design/PictureData/PictureDataCarrier.cs|the picture's PDF catalog is not one its data can be attached to.
+src/Design/PictureData/PictureDataCarrier.cs|the picture's PDF trailer is not one its data can be attached to.
+# The reason a file was not read, which the reader's one refusal finishes its sentence with; and a shape the reader has already refused.
+src/Design/PictureData/PictureDataReader.cs|it holds too many files
+src/Design/PictureData/PictureDataReader.cs|it is too large when decompressed
+src/Design/PictureData/PictureLayoutImport.cs|'{r.Type}' is not a shape.
+src/Design/PictureData/PictureThreeDImport.cs|'{r.Type}' is not a solid.
 src/Design/RailRf/RailDocumentIo.cs|.crail format_version {file.FormatVersion} is newer than expected 
 src/Design/RailRf/RailDocumentIo.cs|Failed to deserialize .crail file.
 src/Design/RailRf/PartLibraryIo.cs|.crlib format_version {file.FormatVersion} is newer than expected 

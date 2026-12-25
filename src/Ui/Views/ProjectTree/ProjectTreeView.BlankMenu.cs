@@ -52,6 +52,8 @@ public partial class ProjectTreeView
             "Convert a netlist to a new cell with a drawn schematic: .cnl, SPICE (ngspice included), VACASK, or a 'define … end' netlist. A component circuitRF does not recognise is drawn as a placeholder cell, with a warning. Requires an open workspace."),
         // File ▸ Import nests this under Image ▸; the menu below does the same.
         ("As _Touchstone…", nameof(WorkspaceViewModel.ImportImageAsTouchstoneCommand), null),
+        ("Drawing _from Picture…", nameof(WorkspaceViewModel.ImportPictureDrawingCommand),
+            "Rebuild the layout or schematic in a picture exported or copied from circuitRF: an SVG, a PDF, or a saved document that holds one. Requires an open workspace."),
         ("_GDSII…", nameof(WorkspaceViewModel.ImportGdsiiLibraryCommand), null),
         ("GDSII (gdstk)…", nameof(WorkspaceViewModel.ImportGdsiiGdstkCommand), "{Binding " + nameof(WorkspaceViewModel.GdstkImportGdsiiTip) + "}"),
         ("OASIS (gdstk)…", nameof(WorkspaceViewModel.ImportOasisGdstkCommand), "{Binding " + nameof(WorkspaceViewModel.GdstkImportOasisTip) + "}"),

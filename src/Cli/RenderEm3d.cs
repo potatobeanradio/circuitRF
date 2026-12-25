@@ -33,6 +33,9 @@ internal static class RenderEm3d
         Func<string, (ColorTheme Theme, string Name, string From, int? Refusal)> themeOf,
         Func<int, int, Action<SKCanvas>, byte[]> emit)
     {
+        /// <summary>A finished SVG or PDF with its data block, unless <c>--no-metadata</c> (brief-vector-picture-data VPD-6).</summary>
+        public Func<byte[], Func<CircuitRF.Design.PictureData.PictureDataBlock>, byte[]> WithMetadata { get; init; } = (bytes, _) => bytes;
+
         // brief-em3d-84 — a .c3d's field plot.
         public string? Field { get; init; }
         /// <summary>brief-em3d-111 — `convert … .glb --gltf-field`: the Surfaces or Faces plot resolved exactly as a realistic picture
@@ -231,6 +234,14 @@ internal static class RenderEm3d
             pxH = (int)Math.Clamp(Math.Round(pxW * fh / fw), 16, 16 * pxW);
         }
         byte[] bytes = req.emit(pxW, pxH, canvas => Em3dSectionRenderer.Draw(canvas, pxW, pxH, scene, style, layer));
+        var page = Em3dSectionRenderer.Layout(pxW, pxH, scene, req.Margin, req.Tight);
+        // How it was looked at and never the objects: they are the stackup, which this verb writes for no document.
+        if (Em3dPictureData.ViewOf(scene, page) is { } looked)
+        {
+            var (unit, dbu) = DisplayUnit(path);
+            bytes = req.WithMetadata(bytes, () => CircuitRF.Design.PictureData.ThreeDPictureData.Build(
+                new(problem, new HashSet<string>(), dbu, unit), [looked], includeObjects: false));
+        }
 
         // ── write and report ─────────────────────────────────────────────────
         RunHost.Cancellation.ThrowIfCancellationRequested();
@@ -247,7 +258,6 @@ internal static class RenderEm3d
         }
         catch (Exception ex) { return JsonRun.Fail(CliDiagnostics.RenderWriteFailed(req.Output, ex.Message)); }
 
-        var page = Em3dSectionRenderer.Layout(pxW, pxH, scene, req.Margin, req.Tight);
         var (boxLo, boxHi) = Projected(problem.Boundary, view);
         string unitKind = req.Format == "png" ? "device-pixels" : "points";
         bool isIso = view.Kind == Em3dViewKind.Iso;

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
+using CircuitRF.Design.PictureData;
 using CircuitRF.Ui.Diagnostics;
 using CircuitRF.Ui.Layout;
 using CircuitRF.Ui.Renderers;
@@ -96,7 +97,8 @@ public static class LayoutClipboard
         try
         {
             var ctx = new ExportContext(payload, tech, renderTheme, transparent, baseDir, planarMesh,
-                                        currentDensity, drcMarkers, railMap, railTheme);
+                                        currentDensity, drcMarkers, railMap, railTheme,
+                                        Metadata: PictureMetadata.ForCopy());
             pdf = TryRenderToPdf(ctx);
             svg = TryRenderToSvg(ctx);
             bmp = TryRenderToAvaloniaImage(ctx);
@@ -159,7 +161,13 @@ public static class LayoutClipboard
         IReadOnlyList<DrcMarker>? DrcMarkers = null,
         RailMapScene? RailMap = null,
         RailMapTheme? RailTheme = null,
-        IReadOnlyList<RailPartHighlight>? RailNotFitted = null);
+        IReadOnlyList<RailPartHighlight>? RailNotFitted = null,
+        PictureMetadata? Metadata = null)
+    {
+        /// <summary>The drawing's data, for the picture <paramref name="vp"/> frames.</summary>
+        internal PictureDataBlock DataFor(PictureMetadata m, LayoutView view, LayoutViewport vp)
+            => LayoutPictureData.Build(view, Tech, BaseDir, vp, includeStackup: m.Stackup, limitBytes: m.LimitBytes);
+    }
 
     /// <summary>
     /// The page a clipboard picture is offered to Windows at, from the SVG flavour's own pixel size.
@@ -426,6 +434,19 @@ public static class LayoutClipboard
         RailNotFitted = ctx.RailNotFitted,
     };
 
+    /// <summary>
+    /// <paramref name="view"/> as <paramref name="vp"/> shows it, for Export Picture…: what a copy draws, and the bond wires over it,
+    /// which <paramref name="wires"/> draws. Rulers go over the wires, as on the canvas.
+    /// </summary>
+    internal static void DrawView(SKCanvas canvas, LayoutView view, LayoutViewport vp, ExportContext ctx, WBondLayoutOverlay? wires)
+    {
+        var opts = ExportOptions(ctx);
+        LayoutRenderer.Draw(canvas, view, ctx.Tech, vp, opts with { DeferRulers = wires is not null });
+        if (wires is null) return;
+        wires.DrawPicture(canvas, vp, ctx.Theme);
+        LayoutRenderer.DrawRulersOnTop(canvas, view, vp, opts);
+    }
+
     /// <summary>Test seam: build the same context <see cref="CopyAsync"/> builds, so a gate can drive
     /// the real export path rather than a simplified stand-in.</summary>
     internal static ExportContext MakeExportContext(
@@ -434,9 +455,9 @@ public static class LayoutClipboard
         Engine.Mom.PlanarCurrentDensityMap? currentDensity = null,
         IReadOnlyList<DrcMarker>? drcMarkers = null,
         RailMapScene? railMap = null, RailMapTheme? railTheme = null,
-        IReadOnlyList<RailPartHighlight>? railNotFitted = null)
+        IReadOnlyList<RailPartHighlight>? railNotFitted = null, PictureMetadata? metadata = null)
         => new(payload, tech, theme, transparent, baseDir, planarMesh, currentDensity, drcMarkers,
-               railMap, railTheme, railNotFitted);
+               railMap, railTheme, railNotFitted, metadata);
 
     /// <summary>Test seam over <see cref="ComputeSelectionBounds"/> — the page-framing rule is the
     /// thing the cropped-ports report was about, and it is worth asserting directly rather than
@@ -495,7 +516,8 @@ public static class LayoutClipboard
             LayoutRenderer.Draw(canvas, view, tech, vp, opts);
             doc.EndPage();
             doc.Close();
-            return stream.DetachAsData().ToArray();
+            byte[] pdf = stream.DetachAsData().ToArray();
+            return ctx.Metadata?.AddTo(pdf, m => ctx.DataFor(m, view, vp)) ?? pdf;
         }
         catch { return null; }
     }
@@ -527,8 +549,8 @@ public static class LayoutClipboard
             // reads as invalid and drops - putting every run a line above its baseline, where the
             // clip eats it. Correct in Illustrator, Inkscape, Chrome and Safari; unreadable in
             // Firefox. See SvgFontNormalizer.RepairPositionLists.
-            return (SvgFontNormalizer.RepairPositionLists(Encoding.UTF8.GetString(stream.DetachAsData().ToArray())),
-                    (float)pxW, (float)pxH);
+            string svg = SvgFontNormalizer.RepairPositionLists(Encoding.UTF8.GetString(stream.DetachAsData().ToArray()));
+            return (ctx.Metadata?.AddTo(svg, m => ctx.DataFor(m, view, vp)) ?? svg, (float)pxW, (float)pxH);
         }
         catch { return null; }
     }

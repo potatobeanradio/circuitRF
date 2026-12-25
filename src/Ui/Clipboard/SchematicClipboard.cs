@@ -4,6 +4,7 @@ using System.Text;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
+using CircuitRF.Design.PictureData;
 using CircuitRF.Ui.Diagnostics;
 using CircuitRF.Ui.Renderers;
 using CircuitRF.Ui.Schematic;
@@ -57,8 +58,9 @@ public static class SchematicClipboard
         Bitmap?                          bmp = null;
         try
         {
-            pdf = TryRenderToPdf(components, wires, canvasObjects, renderTheme, transparent, excludeGrid, netLabels, schematicDirectory);
-            svg = TryRenderToSvg(components, wires, canvasObjects, renderTheme, transparent, excludeGrid, netLabels, schematicDirectory);
+            var metadata = PictureMetadata.ForCopy();
+            pdf = TryRenderToPdf(components, wires, canvasObjects, renderTheme, transparent, excludeGrid, netLabels, schematicDirectory, metadata);
+            svg = TryRenderToSvg(components, wires, canvasObjects, renderTheme, transparent, excludeGrid, netLabels, schematicDirectory, metadata);
             bmp = TryRenderToAvaloniaImage(components, wires, canvasObjects, renderTheme, transparent, excludeGrid, netLabels, schematicDirectory);
         }
         catch { /* best-effort */ }
@@ -219,7 +221,7 @@ public static class SchematicClipboard
     /// their rects into the bbox so bitmap-only selections produce a correctly-sized page.
     /// </summary>
     private static (SchematicModel Rm, SchematicSpatialIndex Idx,
-                    double WorldW, double WorldH, double BbMinX, double BbMinY)?
+                    double WorldW, double WorldH, double BbMinX, double BbMinY, SchematicEditModel Model)?
         BuildSelectionModel(
             IReadOnlyList<EditableComponent>    components,
             IReadOnlyList<EditableWire>         wires,
@@ -277,7 +279,7 @@ public static class SchematicClipboard
         double worldW = bbMaxX - bbMinX;
         double worldH = bbMaxY - bbMinY;
         if (worldW < 1 || worldH < 1) return null;
-        return (rm, idx, worldW, worldH, bbMinX, bbMinY);
+        return (rm, idx, worldW, worldH, bbMinX, bbMinY, tmp);
     }
 
     /// <summary>
@@ -293,13 +295,14 @@ public static class SchematicClipboard
         bool                                useTransparentBackground,
         bool                                excludeGrid,
         IReadOnlyList<EditableNetLabel>?    netLabels = null,
-        string?                             schematicDirectory = null)
+        string?                             schematicDirectory = null,
+        PictureMetadata?                    metadata = null)
     {
         try
         {
             var m = BuildSelectionModel(components, wires, canvasObjects, netLabels, schematicDirectory);
             if (m is null) return null;
-            var (rm, idx, worldW, worldH, bbMinX, bbMinY) = m.Value;
+            var (rm, idx, worldW, worldH, bbMinX, bbMinY, model) = m.Value;
 
             const double pad = 0.15;
             double zoom = Math.Min(720.0 / (worldW * (1 + 2 * pad)), 540.0 / (worldH * (1 + 2 * pad)));
@@ -308,9 +311,9 @@ public static class SchematicClipboard
             double panX = bbMinX - worldW * pad;
             double panY = bbMinY - worldH * pad;
 
-            var metadata = new SKDocumentPdfMetadata { Creator = "circuitRF" };
+            var pdfInfo = new SKDocumentPdfMetadata { Creator = "circuitRF" };
             using var stream = new SKDynamicMemoryWStream();
-            using var doc    = SKDocument.CreatePdf(stream, metadata);
+            using var doc    = SKDocument.CreatePdf(stream, pdfInfo);
             var canvas = doc.BeginPage(pxW, pxH);
             SchematicRenderer.Draw(canvas, ((int)pxW, (int)pxH), rm, idx, panX, panY, zoom,
                 theme,
@@ -318,7 +321,8 @@ public static class SchematicClipboard
                 excludeGrid: excludeGrid);
             doc.EndPage();
             doc.Close();
-            return stream.DetachAsData().ToArray();
+            byte[] pdf = stream.DetachAsData().ToArray();
+            return metadata?.AddTo(pdf, d => SchematicPictureData.Build(model, rm, panX, panY, zoom, pxW, pxH, d.HiddenParameters, d.LimitBytes)) ?? pdf;
         }
         catch { return null; }
     }
@@ -332,13 +336,14 @@ public static class SchematicClipboard
         bool                                useTransparentBackground,
         bool                                excludeGrid,
         IReadOnlyList<EditableNetLabel>?    netLabels = null,
-        string?                             schematicDirectory = null)
+        string?                             schematicDirectory = null,
+        PictureMetadata?                    metadata = null)
     {
         try
         {
             var m = BuildSelectionModel(components, wires, canvasObjects, netLabels, schematicDirectory);
             if (m is null) return null;
-            var (rm, idx, worldW, worldH, bbMinX, bbMinY) = m.Value;
+            var (rm, idx, worldW, worldH, bbMinX, bbMinY, model) = m.Value;
 
             const double pad = 0.15;
             double zoom = Math.Min(800.0 / (worldW * (1 + 2 * pad)), 800.0 / (worldH * (1 + 2 * pad)));
@@ -357,8 +362,8 @@ public static class SchematicClipboard
             // reads as invalid and drops - putting every run a line above its baseline, where the
             // clip eats it. Correct in Illustrator, Inkscape, Chrome and Safari; unreadable in
             // Firefox. See SvgFontNormalizer.RepairPositionLists.
-            return (SvgFontNormalizer.RepairPositionLists(Encoding.UTF8.GetString(stream.DetachAsData().ToArray())),
-                    (float)pxW, (float)pxH);
+            string svg = SvgFontNormalizer.RepairPositionLists(Encoding.UTF8.GetString(stream.DetachAsData().ToArray()));
+            return (metadata?.AddTo(svg, d => SchematicPictureData.Build(model, rm, panX, panY, zoom, pxW, pxH, d.HiddenParameters, d.LimitBytes)) ?? svg, (float)pxW, (float)pxH);
         }
         catch { return null; }
     }
@@ -382,7 +387,7 @@ public static class SchematicClipboard
         {
             var m = BuildSelectionModel(components, wires, canvasObjects, netLabels, schematicDirectory);
             if (m is null) return null;
-            var (rm, idx, worldW, worldH, bbMinX, bbMinY) = m.Value;
+            var (rm, idx, worldW, worldH, bbMinX, bbMinY, _) = m.Value;
 
             const double pad   = 0.15;
             const int    maxPx = 1200;

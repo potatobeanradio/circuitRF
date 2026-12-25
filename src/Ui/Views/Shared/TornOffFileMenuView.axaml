@@ -139,6 +139,10 @@
                           Command="{Binding ImportSchematicCommand}"
                           CommandParameter="{Binding $parent[Window]}"
                           ToolTip.Tip="Read a schematic design file and write it as a new cell with its own schematic: two-pin resistors, capacitors and inductors become native components, every other part a cell holding the design's own symbol, and the connectivity is checked against the source. Requires an open workspace."/>
+                <MenuItem Header="Drawing _from Picture…"
+                          Command="{Binding ImportPictureDrawingCommand}"
+                          CommandParameter="{Binding $parent[Window]}"
+                          ToolTip.Tip="Rebuild the layout or schematic in a picture exported or copied from circuitRF: an SVG, a PDF, or a saved document that holds one. Requires an open workspace."/>
                 <MenuItem Header="_GDSII…"
                           Command="{Binding ImportGdsiiLibraryCommand}"
                           CommandParameter="{Binding $parent[Window]}"/>
@@ -190,6 +194,9 @@
                 <MenuItem Header="_Data"
                           Command="{Binding ExportDataCommand}"
                           ToolTip.Tip="No data to export."/>
+                <MenuItem Header="Pi_cture…"
+                          Command="{Binding ExportPictureCommand}"
+                          ToolTip.Tip="What the active layout or schematic shows, as SVG, PDF or PNG. Requires an active layout or schematic."/>
                 <MenuItem Header="_GDSII"
                           Command="{Binding ExportGdsiiCommand}"
                           ToolTip.Tip="Requires an active layout document."/>

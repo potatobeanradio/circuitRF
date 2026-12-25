@@ -2250,7 +2250,22 @@ across frames — which is what every existing export already passes.
 --theme <name|path.ccolor>   --variant light|dark   --background opaque|transparent
 --grid                   default off      --no-rulers   default: whatever the document says
 --outline-text           svg only: text as glyph outlines (also on plot); refused on png and pdf
+--no-metadata            svg and pdf of a layout, schematic or 3D view: without the drawing's data block
 ```
+
+**An SVG or PDF of a layout or schematic carries the drawing's data** (brief-vector-picture-data VPD-1, 2): the visible
+shapes, their GDS numbers and the cells, or the components, pins, wires and net labels, as JSON in the SVG's `<metadata>` or attached to the PDF as `circuitrf.json`.
+`LayoutPictureData.Build`, `SchematicPictureData.Build` and `PictureDataCarrier` (`src/Design/PictureData`) make it, after the picture is finished, so
+the drawing's own bytes are the ones `--no-metadata` writes. Over 10 MB it is left out whole
+(`render.metadata.too-large`, a warning), and the file keeps the head marked `"omitted":"size"`.
+A 3D view's block (`ThreeDPictureData`, VPD-6) is the camera and the page's scale only: its objects are its stackup, which `render` never writes.
+
+**`convert picture.svg -o <target>` reads it back** (VPD-4), from an SVG, a PDF or a ZIP document holding either; `--picture <name>` chooses when
+a document holds several, and without it that is a refusal listing them. A layout is an import like any other source, its bond wires a `.wBond`
+in the cell (a warning when the target is not cells). A schematic goes only to a folder, its cells linked by name from the workspace around it.
+A 3D view goes to a folder too; outside any workspace its materials get a `.ctech` of their own beside the cell, and inside one those the
+technology lacks are a warning.
+`PictureDataReader`, `PictureLayoutImport`, `PictureSchematicImport` and `PictureThreeDImport` do it, as File ▸ Import ▸ Drawing from Picture… does.
 
 **`--outline-text` replaces each `<text>` with the outlines of the glyphs it names**
 (`SvgTextOutliner`, in `src/Render`, beside `SvgFontNormalizer`). Skia's SVG device writes live

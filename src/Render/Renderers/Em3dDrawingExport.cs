@@ -185,6 +185,12 @@ public static class Em3dDrawingExport
     /// <summary>The drawing sheet as bytes (SVG text as UTF-8, or PDF).</summary>
     public static byte[] Sheet(Em3dProblem problem, IReadOnlyDictionary<string, SKColor> colours, ColorTheme theme,
                                Em3dDrawingRequest request, out IReadOnlyList<string> notes, out Em3dSheetLayout layout)
+        => Sheet(problem, colours, theme, request, out notes, out layout, out _);
+
+    /// <param name="views">Where each view is on the page, for the picture's data block.</param>
+    public static byte[] Sheet(Em3dProblem problem, IReadOnlyDictionary<string, SKColor> colours, ColorTheme theme,
+                               Em3dDrawingRequest request, out IReadOnlyList<string> notes, out Em3dSheetLayout layout,
+                               out IReadOnlyList<CircuitRF.Design.PictureData.ThreeDPictureView> views)
     {
         var said = new List<string>();
         var panels = Panels(problem, request, said);
@@ -202,6 +208,7 @@ public static class Em3dDrawingExport
         var (w, h) = request.PageSize();
         var l = Em3dDrawingSheet.Layout(w, h, panels, style);
         layout = l;
+        views = Em3dPictureData.ViewsOf(l, panels);
         notes = said;
         void Draw(SKCanvas c) => Em3dDrawingSheet.Draw(c, l, panels, style);
         return request.Format == Em3dDrawingFormat.Svg

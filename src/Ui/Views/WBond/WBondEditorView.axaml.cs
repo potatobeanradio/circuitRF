@@ -473,11 +473,11 @@ public partial class WBondEditorView : UserControl
         if (!LayoutFragment.TryDeserialize(json, out var payload) || payload is null) return 0;
 
         // The SAME displacement the wire half took — the two must arrive on top of each other or a
-        // mixed paste comes apart. (nm and DBU coincide at the 1,000 DBU/µm default this editor
-        // works at; see WBondSnap for why that bridge is restated wherever it is crossed.)
-        var shapes = LayoutFragment.Translate(payload.Shapes, dxNm, dyNm);
+        // mixed paste comes apart. The wires are in nanometres and the geometry in database units.
+        long dx = WBondSnap.ToDbu(dxNm, layout.Model.DbuPerMicron), dy = WBondSnap.ToDbu(dyNm, layout.Model.DbuPerMicron);
+        var shapes = LayoutFragment.Translate(layout.RescaleFragment(payload).Shapes, dx, dy);
         var instances = layout.RebaseFragmentInstances(payload);
-        if (instances.Count > 0) instances = LayoutFragment.Translate(instances, dxNm, dyNm);
+        if (instances.Count > 0) instances = LayoutFragment.Translate(instances, dx, dy);
 
         if (shapes.Count == 0 && instances.Count == 0) return 0;
 

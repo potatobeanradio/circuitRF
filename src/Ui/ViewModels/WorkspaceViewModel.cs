@@ -453,6 +453,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         ImportComponentCommand.NotifyCanExecuteChanged();
         ImportSchematicCommand.NotifyCanExecuteChanged();
         ImportNetlistCommand.NotifyCanExecuteChanged();
+        ImportPictureDrawingCommand.NotifyCanExecuteChanged();
         ImportDataCommand.NotifyCanExecuteChanged();
         ImportPdkCommand.NotifyCanExecuteChanged();
         ImportModelCardCommand.NotifyCanExecuteChanged();
@@ -4997,6 +4998,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         vm.Model.Changed += (_, _) => NotifyEmSetupsLayoutChanged(vm.CurrentLayoutPath);
         vm.PropertyChanged += OnLayoutUnitChanged;
         vm.RequestAddLayerToTechnology += OnLayoutRequestAddLayerToTechnology;
+        vm.CellsCreated = () => _factory.ProjectTreeTool?.Refresh();
         vm.WireSidecarRemoved += OnWireSidecarRemoved;
         vm.OpenSiblingSchematicNames = OpenSchematicNamesFor;
         vm.OpenSiblingSchematic = OpenSchematicFor;
@@ -10794,6 +10796,17 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
     private void ExportDxf() => (ResolveActiveDocumentForCommands() as LayoutDocument)?.RequestExportDxf();
 
+    /// <summary>File ▸ Export ▸ Picture…: the active layout or schematic as its editor shows it. The view runs it, as every
+    /// export here is run.</summary>
+    [RelayCommand(CanExecute = nameof(CanExportPicture))]
+    private void ExportPicture()
+    {
+        if (ResolveActiveDocumentForCommands() is LayoutDocument layout) layout.RequestExportPicture();
+        else (ResolveActiveDocumentForCommands() as SchematicDocument)?.RequestExportPicture();
+    }
+
+    private bool CanExportPicture() => ResolveActiveDocumentForCommands() is LayoutDocument or SchematicDocument;
+
     /// <summary>R-menu-4: reads the PER-WINDOW active document (<see cref="ResolveActiveDocumentForCommands"/>),
     /// not the shell's own <c>DocumentDock.ActiveDockable</c> directly — so this stays correct while a
     /// torn-off layout window has focus.</summary>
@@ -13424,6 +13437,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         vm.Model.Changed += (_, _) => NotifyEmSetupsLayoutChanged(vm.CurrentLayoutPath);
         vm.PropertyChanged += OnLayoutUnitChanged;
         vm.RequestAddLayerToTechnology += OnLayoutRequestAddLayerToTechnology;
+        vm.CellsCreated = () => _factory.ProjectTreeTool?.Refresh();
         vm.WireSidecarRemoved += OnWireSidecarRemoved;
         vm.OpenSiblingSchematicNames = OpenSchematicNamesFor;
         vm.OpenSiblingSchematic = OpenSchematicFor;
@@ -14135,7 +14149,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// schematic never had. Called from every path that opens one.
     /// </summary>
     private void HookSchematicCanvasFocus(SchematicDocument doc)
-        => doc.CanvasInteracted += () => OnSchematicCanvasInteracted(doc);
+    {
+        doc.ViewModel.CellsCreated = () => _factory.ProjectTreeTool?.Refresh();
+        doc.CanvasInteracted += () => OnSchematicCanvasInteracted(doc);
+    }
 
     /// <summary>The user just clicked into this schematic's own canvas. It must say which document
     /// PANE is current, because with a side-by-side split that is not something any dock's
@@ -17943,6 +17960,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         ImportIntoTechnologyCommand.NotifyCanExecuteChanged();
         ExportTechnologySectionsCommand.NotifyCanExecuteChanged();
         ExportDxfCommand.NotifyCanExecuteChanged();
+        ExportPictureCommand.NotifyCanExecuteChanged();
         // Gerber was missing from BOTH fan-outs since L4c, so File > Export > Gerber has been greyed
         // out permanently — the exact failure the comment above warns about, found while adding Board.
         ExportGerberCommand.NotifyCanExecuteChanged();
@@ -18295,6 +18313,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         ImportIntoTechnologyCommand.NotifyCanExecuteChanged();
         ExportTechnologySectionsCommand.NotifyCanExecuteChanged();
         ExportDxfCommand.NotifyCanExecuteChanged();
+        ExportPictureCommand.NotifyCanExecuteChanged();
         // Gerber was missing from BOTH fan-outs since L4c, so File > Export > Gerber has been greyed
         // out permanently — the exact failure the comment above warns about, found while adding Board.
         ExportGerberCommand.NotifyCanExecuteChanged();

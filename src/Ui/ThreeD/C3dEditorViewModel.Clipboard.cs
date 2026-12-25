@@ -130,7 +130,7 @@ public sealed partial class C3dEditorViewModel
     {
         C3dFragment.Payload? payload = null;
         bool ok = !IsViewOnly && C3dFragment.TryDeserialize(ClipboardText, out payload);
-        return new Viewer3DMenuItem(PasteHeader, () => Paste(ClipboardText), Enabled: ok, Gesture: Viewer3DMenuItem.Command(Key.V),
+        return new Viewer3DMenuItem(PasteHeader, () => { if (Paste(ClipboardText) is null) ReportPicture(ClipboardNotes); }, Enabled: ok, Gesture: Viewer3DMenuItem.Command(Key.V),
             Tip: ok ? $"Paste {C3dFragment.Describe(payload!)} where it was copied from, renamed where a name is taken."
                     : IsViewOnly ? "A setup's view shows the design; paste into the design itself." : NothingCopied);
     }
@@ -205,6 +205,12 @@ public sealed partial class C3dEditorViewModel
         PasteReported?.Invoke(result.Report);
         return null;
     }
+
+    /// <summary>What there is to say about <see cref="ClipboardText"/> when it was read from a picture.</summary>
+    public IReadOnlyList<string> ClipboardNotes { get; set; } = [];
+
+    /// <summary>What reading a picture's drawing had to say, in Messages beside the paste's own lines (whose first is the status line's).</summary>
+    public void ReportPicture(IReadOnlyList<string> lines) { if (lines.Count > 0) PasteReported?.Invoke(["", .. lines]); }
 
     /// <summary>Starts the Move of what <see cref="PasteToPlace"/> pasted, once the scene has it to draw.</summary>
     private void PlacePasted()

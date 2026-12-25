@@ -166,7 +166,8 @@ internal static class RailGraphicExport
             baseDir: "",
             railMap: request.Map,
             railTheme: RailMapTheme.FromTheme(ThemeService.Active, variant),
-            railNotFitted: request.NotFitted);
+            railNotFitted: request.NotFitted,
+            metadata: PictureMetadata.ForCopy());
     }
 
     /// <summary>

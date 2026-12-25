@@ -360,7 +360,8 @@ internal static class WindowsClipboard
         try
         {
             SvgDocument svgDoc;
-            try { svgDoc = SvgDocument.FromSvg<SvgDocument>(svg); }
+            // The metafile is drawn from the picture alone; its data would only be parsed and skipped.
+            try { svgDoc = SvgDocument.FromSvg<SvgDocument>(CircuitRF.Design.PictureData.PictureDataCarrier.RemoveFromSvg(svg)); }
             catch { return IntPtr.Zero; }
 
             // Frame in points (1 unit = 1/72 inch) so receiving apps get sane physical dimensions.

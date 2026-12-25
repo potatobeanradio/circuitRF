@@ -601,6 +601,24 @@ internal static class CliDiagnostics
         "Could not tell what '{fileName}' is from its name or its content. " +
         "Name it with --from clay|gdsii|oasis|dxf|gerber|board|step.", ("fileName", fileName));
 
+    public static Diagnostic ConvertDrawingRefused(string why) => Diagnostic.Create(
+        "convert.drawing.refused", DiagnosticSeverity.Error, "{why}", ("why", why));
+
+    public static Diagnostic ConvertDrawingChoose(string pictures) => Diagnostic.Create(
+        "convert.drawing.choose", DiagnosticSeverity.Error,
+        "Say which picture with --picture <name>: {pictures}.", ("pictures", pictures));
+
+    public static Diagnostic ConvertDrawingFlag() => new(
+        "convert.drawing.flag", DiagnosticSeverity.Error,
+        "--picture chooses a picture in an SVG, a PDF or a document; this source is none of them.");
+
+    public static Diagnostic ConvertDrawnCellTarget(string kind) => Diagnostic.Create(
+        "convert.drawing.cell-target", DiagnosticSeverity.Error,
+        "The picture is of a {kind}, which becomes a cell: give a folder for it with -o.", ("kind", kind));
+
+    public static Diagnostic ConvertDrawingWarning(string warning) => Diagnostic.Create(
+        "convert.drawing.warning", DiagnosticSeverity.Warning, "{warning}", ("warning", warning));
+
     public static Diagnostic ConvertTargetUnrecognised(string output) => Diagnostic.Create(
         "convert.target.unrecognised", DiagnosticSeverity.Error,
         "'{output}' does not name a format. Give it a known extension " +
@@ -3516,6 +3534,13 @@ internal static class CliDiagnostics
         "{verb}: --outline-text left text in '{family}' as text: it is not a face circuitRF embeds, so a viewer "
       + "without that font will substitute one.",
         ("verb", verb), ("family", family.Length == 0 ? "(no family)" : family));
+
+    /// <summary>The drawing's data block is over the size limit, so the file says so instead of carrying part of it.</summary>
+    public static Diagnostic RenderMetadataTooLarge(int limitMb) => Diagnostic.Create(
+        "render.metadata.too-large", DiagnosticSeverity.Warning,
+        "render: the drawing's metadata is over {limit} MB and was left out, so the drawing cannot be rebuilt from this "
+      + "picture. A smaller --window or fewer --layers may fit.",
+        ("limit", limitMb));
 
     public static Diagnostic RenderScaleAndDpi() => new(
         "render.scale.conflict", DiagnosticSeverity.Error,

@@ -18,6 +18,7 @@ using CircuitRF.Ui.Layout;
 using CircuitRF.Ui.Layout.Drc;
 using CircuitRF.Design.Layout.Interchange;
 using CircuitRF.Design.Layout.Interchange.Gdstk;
+using CircuitRF.Design.PictureData;
 using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.Renderers;
 using CircuitRF.WBond;
@@ -801,6 +802,7 @@ public partial class LayoutEditorView : UserControl
             _subscribedDoc.ActiveViewModelChanged    -= OnActiveViewModelChangedForNav;
             _subscribedDoc.ExportGdsiiRequested       -= OnExportGdsiiRequestedFromMenu;
             _subscribedDoc.ExportDxfRequested         -= OnExportDxfRequestedFromMenu;
+            _subscribedDoc.ExportPictureRequested     -= OnExportPictureRequested;
             _subscribedDoc.ExportGerberRequested      -= OnExportGerberRequestedFromMenu;
             _subscribedDoc.ExportBoardRequested       -= OnExportBoardRequestedFromMenu;
             _subscribedDoc.ExportBoardNetlistRequested -= OnExportBoardNetlistRequestedFromMenu;
@@ -820,6 +822,7 @@ public partial class LayoutEditorView : UserControl
             _subscribedDoc.ActiveViewModelChanged    += OnActiveViewModelChangedForNav;
             _subscribedDoc.ExportGdsiiRequested       += OnExportGdsiiRequestedFromMenu;
             _subscribedDoc.ExportDxfRequested         += OnExportDxfRequestedFromMenu;
+            _subscribedDoc.ExportPictureRequested     += OnExportPictureRequested;
             _subscribedDoc.ExportGerberRequested      += OnExportGerberRequestedFromMenu;
             _subscribedDoc.ExportBoardRequested       += OnExportBoardRequestedFromMenu;
             _subscribedDoc.ExportBoardNetlistRequested += OnExportBoardNetlistRequestedFromMenu;
@@ -1083,6 +1086,35 @@ public partial class LayoutEditorView : UserControl
     private void OnExportGdsiiRequestedFromMenu(StreamRoute route) => _ = OnExportGdsiiAsync(route);
     private void OnExportDxfRequestedFromMenu() => _ = OnExportDxfAsync();
     private void OnExportGerberRequestedFromMenu() => _ = OnExportGerberAsync();
+
+    private MenuItem BuildExportPictureItem()
+    {
+        var mi = new MenuItem { Header = PictureExport.Header };
+        mi.Click += (_, _) => OnExportPictureRequested();
+        return mi;
+    }
+
+    /// <summary>File ▸ Export ▸ Picture… and the canvas menu's row: what the canvas shows, drawn as Copy draws a selection, with
+    /// the wires a wirebond cell carries.</summary>
+    private async void OnExportPictureRequested()
+    {
+        if (Vm is { } vm && TopLevel.GetTopLevel(this) is Window owner)
+            await BuildPictureExport(vm).SaveAsync(owner, vm.MessageSink);
+    }
+
+    internal PictureExport BuildPictureExport(LayoutEditorViewModel vm)
+    {
+        var (variant, transparent) = ClipboardRenderPolicy.Resolve();
+        var context = LayoutClipboard.MakeExportContext(
+            new LayoutFragment.Payload(), vm.DrawTechnology, LayoutRenderTheme.FromTheme(ThemeService.Active, variant), transparent,
+            vm.InstanceBaseDir,
+            vm.ShowPlanarMesh ? vm.PlanarMeshReport : null,
+            vm.ShowPlanarMesh ? vm.PlanarCurrentDensity : null,
+            vm.Overlay.DrcMarkers.Count > 0 ? vm.Overlay.DrcMarkers : null);
+        string name = vm.CurrentCellDir is { Length: > 0 } dir ? Path.GetFileName(dir.TrimEnd('/', '\\')) : "layout";
+        return PictureExport.OfLayout(name, vm.Model, LayoutCanvasCtrl.CurrentViewport, context,
+                                      LayoutCanvasCtrl.CanvasOverlay as WBondLayoutOverlay);
+    }
     private void OnExportBoardRequestedFromMenu() => _ = OnExportBoardAsync();
 
     /// <summary>
@@ -1417,7 +1449,9 @@ public partial class LayoutEditorView : UserControl
         // Re-reference Cell… is: moving up a level is a workspace-level operation reached through
         // LayoutDocument.Hierarchy, which LayoutCanvas knows nothing about. Always present, disabled
         // with its reason at the top level rather than hidden.
-        items = [BuildPopOutItem(), new Separator(), .. items];
+        // Export Picture… is beside it: it too is about the view and not about what was clicked, and at the end of this menu
+        // it would be scrolled out of sight.
+        items = [BuildPopOutItem(), BuildExportPictureItem(), new Separator(), .. items];
 
         if (BuildReReferenceItem() is { } reReference)
             items = [reReference, new Separator(), .. items];
@@ -1718,7 +1752,7 @@ public partial class LayoutEditorView : UserControl
         // first (which makes the inductance fill singular; see PasteWiresAtFreePitch). The geometry
         // half rides on the SAME displacement, so a mixed paste arrives together rather than one half
         // following the cursor while the other is already down.
-        if (await PasteWithWiresAsync(clipboard)) return;
+        if (PasteWithWires(await ClipboardRead.TextAsync(clipboard))) return;
 
         var payload = await LayoutClipboard.PasteAsync(clipboard);
         if (payload is null)
@@ -1727,8 +1761,16 @@ public partial class LayoutEditorView : UserControl
             // files. Anything else — no marker, or nothing on the clipboard — is a clean no-op.
             if (await PictureClipboard.SchematicPicturesAsync(clipboard) is { Count: > 0 } pictures
                 && LayoutCanvasCtrl.PasteSchematicPictures(pictures))
+            {
                 LayoutCanvasCtrl.Focus();
-            return;
+                return;
+            }
+            // Nor those: a picture copied in another program can still have its drawing in it.
+            if (await PictureFragmentAsync(clipboard) is not { } drawn) return;
+            // The wires and the geometry together, exactly where they were drawn.
+            if (drawn.WiresJson is not null
+                && PasteWithWires(WBondMixedClipboard.Compose(drawn.WiresJson, LayoutFragment.Serialize(drawn.Fragment)), inPlace: true)) return;
+            payload = drawn.Fragment;
         }
 
         var rescale = vm.RescaleFragment(payload);
@@ -1786,11 +1828,9 @@ public partial class LayoutEditorView : UserControl
     /// skips the layer-mapping dialog, exactly as the wBond editor's does — a ghost that follows the
     /// cursor while the wires are already down is the one outcome a mixed paste must not have.</para>
     /// </summary>
-    private async Task<bool> PasteWithWiresAsync(IClipboard clipboard)
+    private bool PasteWithWires(string? text, bool inPlace = false)
     {
         if (Vm is not { } vm) return false;
-
-        string? text = await ClipboardRead.TextAsync(clipboard);
 
         var (wiresJson, layoutJson) = WBondMixedClipboard.Unwrap(text);
 
@@ -1812,9 +1852,11 @@ public partial class LayoutEditorView : UserControl
                 + "are saved beside it as a .wBond when you save.") is not { } editor)
             return false;
 
-        var (dx, dy) = editor.FreePasteOffset(payload, WBondDefaults.PastePitchNm);
+        // A drawing out of an SVG or PDF lands where it was drawn: any offset takes its wires off the pads already here.
+        var (dx, dy) = inPlace ? (0L, 0L) : editor.FreePasteOffset(payload, WBondDefaults.PastePitchNm);
 
         int pasted = editor.PasteWires(wiresJson, dx, dy);
+        if (inPlace && pasted == 0) vm.MessageSink?.Warning("Bond wires not pasted: the same wires are already there.");
         pasted += PasteLayoutHalf(layoutJson, dx, dy);
 
         if (pasted <= 0) return false;
@@ -1825,18 +1867,61 @@ public partial class LayoutEditorView : UserControl
         return true;
     }
 
+    /// <summary>
+    /// A layout picture on the clipboard, as a copy in this editor would have put its drawing there. The cells it places are
+    /// written into the workspace first, under names of their own. Null when there is none, or its layer mapping was cancelled.
+    /// </summary>
+    private async Task<(LayoutFragment.Payload Fragment, string? WiresJson)?> PictureFragmentAsync(IClipboard clipboard)
+    {
+        if (Vm is not { } vm || await PictureDrawingClipboard.ReadAsync(clipboard) is not { } drawing) return null;
+        if (!drawing.IsLayout)
+        {
+            vm.MessageSink?.Warning($"The copied picture is of a {(drawing.IsThreeD ? "3D view" : "schematic")}: paste it into one.");
+            return null;
+        }
+        try
+        {
+            var tech = vm.Technology;
+            string? root = vm.WorkspaceRootDir;
+            var (fragment, made) = await Task.Run(() => PictureLayoutImport.ToFragment(drawing, root, tech, rows =>
+                tech is null ? LayoutLayerMapping.BuildChoices(rows)
+                : Dispatcher.UIThread.InvokeAsync(() => ResolveLayerMappingAsync("Paste", null, tech, rows)).GetAwaiter().GetResult()
+                      is { } settled ? LayoutLayerMapping.BuildChoices(settled) : null));
+            if (fragment is null) return null;
+            var warnings = made.Warnings.ToList();
+            vm.AddLayersToTechnology(made.LayersToAdd);
+            if (made.CreatedCellDirs.Count > 0)
+            {
+                vm.CellsCreated?.Invoke();
+                vm.MessageSink?.Info($"Pasted cells: {string.Join(", ", made.CreatedCellDirs.Select(Path.GetFileName))}.");
+            }
+
+            string? wires = null;
+            if (PictureLayoutImport.WiresOf(drawing, warnings) is { } design)
+                wires = WBondClipboard.Copy(design, new WireSelection { Wires = [.. Enumerable.Range(0, design.AllWires().Count())] });
+            foreach (string warning in warnings.Distinct()) vm.MessageSink?.Warning(warning);
+            return (fragment, wires);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            vm.MessageSink?.Error($"Paste: {ex.Message}");
+            return null;
+        }
+    }
+
     /// <summary>The geometry half of a mixed paste, in place and displaced to match the wires.</summary>
     private int PasteLayoutHalf(string? json, long dxNm, long dyNm)
     {
         if (Vm is not { } vm) return 0;
         if (!LayoutFragment.TryDeserialize(json, out var payload) || payload is null) return 0;
 
-        // nm and DBU coincide at the 1,000 DBU/µm default these documents work at; see WBondSnap for
-        // why that bridge is restated wherever it is crossed.
-        var shapes = LayoutFragment.Translate(payload.Shapes, dxNm, dyNm);
+        // The wires are in nanometres and the geometry in database units of the layout it was copied from.
+        var rescaled = vm.RescaleFragment(payload);
+        long dx = WBondSnap.ToDbu(dxNm, vm.Model.DbuPerMicron), dy = WBondSnap.ToDbu(dyNm, vm.Model.DbuPerMicron);
+        var shapes = LayoutFragment.Translate(rescaled.Shapes, dx, dy);
         var instances = vm.RebaseFragmentInstances(payload);
-        if (instances.Count > 0) instances = LayoutFragment.Translate(instances, dxNm, dyNm);
-        var rulers = LayoutFragment.Translate(payload.Rulers, dxNm, dyNm);
+        if (instances.Count > 0) instances = LayoutFragment.Translate(instances, dx, dy);
+        var rulers = LayoutFragment.Translate(rescaled.Rulers ?? [], dx, dy);
 
         if (shapes.Count == 0 && instances.Count == 0 && rulers.Count == 0) return 0;
 

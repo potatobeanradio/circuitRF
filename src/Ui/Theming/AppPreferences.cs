@@ -102,6 +102,19 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? CopyTransparentBackground { get; set; }
 
+    // The data block of a copied or exported SVG or PDF (Clipboard.PictureMetadata). Null: on, without hidden parameters or stackup.
+    [JsonPropertyName("picture_metadata")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PictureMetadata { get; set; }
+
+    [JsonPropertyName("picture_hidden_parameters")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PictureHiddenParameters { get; set; }
+
+    [JsonPropertyName("picture_stackup")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PictureStackup { get; set; }
+
     // Settings ▸ General ▸ Theme — light/dark, or follow the OS. Null means the default, which is
     // AppearanceMode.System: following the operating system is what circuitRF did before this setting
     // existed, so an installation that has never touched it behaves exactly as it always has. Per

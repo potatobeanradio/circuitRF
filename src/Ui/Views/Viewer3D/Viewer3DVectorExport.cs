@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using CircuitRF.Design.PictureData;
 using CircuitRF.Engine.Em3d;
 using CircuitRF.Render;
 using CircuitRF.Render.Scene3D;
@@ -61,6 +62,28 @@ public static class Viewer3DVectorExport
         hidden.ExceptWith(shown);
         return hidden;
     }
+
+    /// <summary>What a copy or an export of <paramref name="vm"/> says of itself in its data block. Read on the UI thread.</summary>
+    internal static ThreeDPictureScene? DataOf(Viewer3DViewModel vm)
+        => ProblemOf(vm).Problem is { } p ? new(p, HiddenNames(vm), vm.MeasureDbuPerMicron, vm.MeasureUnit) : null;
+
+    /// <summary>A picture's data, or null when the setting is off. Copy Window draws the same picture and never asks for it.</summary>
+    internal static Func<Em3dVectorPicture, PictureDataBlock>? DataFor(Viewer3DViewModel vm, PictureMetadata? metadata)
+    {
+        if (metadata is null || DataOf(vm) is not { } scene) return null;
+        var clip = Section(vm);
+        return picture => ThreeDPictureData.Build(scene, [Em3dPictureData.ViewOf(picture, clip)], metadata.Stackup, metadata.LimitBytes);
+    }
+
+    /// <summary><paramref name="bytes"/>, an SVG or PDF, with <paramref name="block"/> in it.</summary>
+    private static byte[] With(byte[] bytes, bool pdf, PictureDataBlock? block)
+        => block is null ? bytes
+           : pdf ? PictureDataCarrier.AddToPdf(bytes, block.Json)
+           : Encoding.UTF8.GetBytes(PictureDataCarrier.AddToSvg(Encoding.UTF8.GetString(bytes), block.Json));
+
+    /// <summary>What an export adds to its line when its data was over the limit.</summary>
+    private static string LeftOut(PictureDataBlock? block)
+        => block is { Omitted: true } ? $" Its metadata is over {PictureDataBlock.FileLimitBytes / 1_000_000} MB and was left out." : "";
 
     /// <summary>Each object's colour as the view draws it.</summary>
     internal static IReadOnlyDictionary<string, SKColor> Colours(Scene3DModel scene)
@@ -242,6 +265,8 @@ public static class Viewer3DVectorExport
         Em3dVectorPicture? picture = null;
         string? svg = null; byte[]? pdf = null; Bitmap? bitmap = null; string? why = null;
         var draw = Prepare(vm, pane.Bounds.Width, pane.Bounds.Height, VectorLook.ForCopy(CircuitRF.Ui.Capture.WindowCaptureSettings.Current()), out why);
+        var metadata = PictureMetadata.ForCopy();
+        var data = DataFor(vm, metadata);
         using var work = new Work(pane, "Copying the view as vector", "copying the view", report);
         try
         {
@@ -254,6 +279,7 @@ public static class Viewer3DVectorExport
                     string s = p.Svg();
                     ct.ThrowIfCancellationRequested();
                     byte[] d = p.Pdf();
+                    if (data is not null) (s, d) = (metadata!.AddTo(s, _ => data(p)), metadata.AddTo(d, _ => data(p)));
                     using var ms = new MemoryStream(p.Png(2f));
                     return (p, s, d, new Bitmap(ms));
                 }, ct);
@@ -388,16 +414,19 @@ public static class Viewer3DVectorExport
         });
         if (file?.TryGetLocalPath() is not { } target) return;
         bool pdf = string.Equals(Path.GetExtension(target), ".pdf", StringComparison.OrdinalIgnoreCase);
+        var data = DataFor(vm, PictureMetadata.ForFile());
         using var work = new Work(pane, "Exporting the view as vector", "exporting the view", report);
         Em3dVectorPicture picture;
+        PictureDataBlock? block;
         byte[] bytes;
         try
         {
             var ct = work.Token;
-            (picture, bytes) = await Task.Run(() =>
+            (picture, block, bytes) = await Task.Run(() =>
             {
                 var p = draw(ct);
-                return (p, pdf ? p.Pdf() : Encoding.UTF8.GetBytes(p.Svg()));
+                var b = data?.Invoke(p);
+                return (p, b, With(pdf ? p.Pdf() : Encoding.UTF8.GetBytes(p.Svg()), pdf, b));
             }, ct);
             await File.WriteAllBytesAsync(target, bytes, ct);
         }
@@ -411,8 +440,8 @@ public static class Viewer3DVectorExport
             work.Say(MessageLevel.Warning, "The view could not be exported: " + ex.Message);
             return;
         }
-        string said = $"Exported the view as {Path.GetFileName(target)}." + (picture.Note is { } note ? " " + note : "");
-        work.Say(MessageLevel.Success, said);
+        string said = $"Exported the view as {Path.GetFileName(target)}." + (picture.Note is { } note ? " " + note : "") + LeftOut(block);
+        work.Say(block is { Omitted: true } ? MessageLevel.Warning : MessageLevel.Success, said);
     }
 
     public static MenuItem DrawingItem(Func<Window?> owner, Func<Viewer3DViewModel?> vm, Func<string> documentPath, Action<string> report)
@@ -453,19 +482,23 @@ public static class Viewer3DVectorExport
 
         var colours = Colours(vm.Scene);
         var theme = ThemeService.Active;
+        var metadata = PictureMetadata.ForFile();
+        // The sheet hides what its dialog was told to, which need not be what the view does.
+        var scene = metadata is null ? null : DataOf(vm) is { } d ? d with { Hidden = request.Omit ?? new HashSet<string>() } : null;
         request = request with { ObjectTransparency = Transparencies(vm.Scene), Images = vm.Scene.PlacedImages, FaceImages = vm.Scene.PlacedFaceImages,
                             DeembedArrows = deembedArrows };
         try
         {
-            var (bytes, notes, layout) = await Task.Run(() =>
+            var (bytes, block, notes, layout) = await Task.Run(() =>
             {
-                var b = Em3dDrawingExport.Sheet(problem, colours, theme, request, out var n, out var l);
-                return (b, n, l);
+                var b = Em3dDrawingExport.Sheet(problem, colours, theme, request, out var n, out var l, out var v);
+                var data = scene is null ? null : ThreeDPictureData.Build(scene, v, metadata!.Stackup, metadata.LimitBytes);
+                return (With(b, request.Format == Em3dDrawingFormat.Pdf, data), data, n, l);
             });
             await File.WriteAllBytesAsync(target, bytes);
             int views = request.Views.Count + request.Sections.Count;
             report($"Exported the drawing as {Path.GetFileName(target)}: {views} view{(views == 1 ? "" : "s")} at {layout.ScaleText}." +
-                   (notes.Count > 0 ? " " + string.Join(" ", notes) : ""));
+                   (notes.Count > 0 ? " " + string.Join(" ", notes) : "") + LeftOut(block));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {

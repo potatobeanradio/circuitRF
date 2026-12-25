@@ -137,18 +137,25 @@ public sealed partial class LayoutEditorViewModel
     {
         var result = LayoutFragment.ApplyReconciliation(shapes, fragmentLayers, choices);
 
-        if (result.LayersToAdd.Count > 0 && Technology is { } tech && ResolvedTechPath is { } techPath)
-        {
-            var clone = TechPersistence.Clone(tech);
-            foreach (var def in result.LayersToAdd)
-            {
-                if (clone.Layers.Any(l => l.Key == def.Key)) continue;
-                clone.Layers.Add(def);
-            }
-            RequestAddLayerToTechnology?.Invoke(techPath, clone);
-        }
-
+        AddLayersToTechnology(result.LayersToAdd);
         return result.Shapes;
+    }
+
+    /// <summary>Set by the workspace: a paste has made new cells, which its tree does not list yet.</summary>
+    public Action? CellsCreated { get; set; }
+
+    /// <summary>Installs <paramref name="layers"/> into a live, unsaved clone of the technology, as
+    /// <see cref="ApplyFragmentReconciliation"/> describes.</summary>
+    public void AddLayersToTechnology(IReadOnlyList<LayerDef> layers)
+    {
+        if (layers.Count == 0 || Technology is not { } tech || ResolvedTechPath is not { } techPath) return;
+        var clone = TechPersistence.Clone(tech);
+        foreach (var def in layers)
+        {
+            if (clone.Layers.Any(l => l.Key == def.Key)) continue;
+            clone.Layers.Add(def);
+        }
+        RequestAddLayerToTechnology?.Invoke(techPath, clone);
     }
 
     /// <summary>Fired when a paste's "Add to the technology" reconciliation choice needs to install
@@ -311,18 +318,20 @@ public sealed partial class LayoutEditorViewModel
     /// never-saved document (no stable base directory yet) can still resolve — via the payload's
     /// workspace-relative or absolute cell-dir fallbacks — instead of silently keeping the source's own
     /// relative <c>CellRef</c> string, which resolves against nothing meaningful there.
-    /// <b>Known, narrow gap, named rather than silently accepted:</b> unlike shapes (<see
-    /// cref="RescaleFragment"/>/<see cref="LayoutFragment.Rescale"/>), an instance's X/Y/Rows/Cols/
-    /// PitchX/PitchY are NOT rescaled across a DBU-per-micron mismatch between the source and this
-    /// document — <c>LayoutFragment.Rescale</c> only ever walked <c>Payload.Shapes</c>. A same-
-    /// resolution paste (by far the common case — matching a single technology's own convention) is
-    /// unaffected; a cross-resolution paste of an instance would land at the wrong physical scale.
-    /// Not attempted here — out of brief-L3a-followups.md's stated scope (§1-4 never mention DBU
-    /// rescaling), a future brief's job.</summary>
-    public IReadOnlyList<LayoutInstance> RebaseFragmentInstances(LayoutFragment.Payload payload) =>
-        LayoutFragment.RebaseInstances(
+    /// Positions and pitches are rescaled to this document's resolution, as <see cref="RescaleFragment"/>
+    /// does the shapes'.</summary>
+    public IReadOnlyList<LayoutInstance> RebaseFragmentInstances(LayoutFragment.Payload payload)
+    {
+        var rebased = LayoutFragment.RebaseInstances(
             payload.Instances, payload.InstanceCellDirs, payload.InstanceWorkspaceRelativeDirs,
             InstanceBaseDir, WorkspaceRootDir);
+        if (payload.DbuPerMicron <= 0 || payload.DbuPerMicron == Model.DbuPerMicron) return rebased;
+
+        long Scale(long v) => (long)Math.Round((decimal)v * Model.DbuPerMicron / payload.DbuPerMicron, MidpointRounding.AwayFromZero);
+        foreach (var inst in rebased)
+            (inst.X, inst.Y, inst.PitchX, inst.PitchY) = (Scale(inst.X), Scale(inst.Y), Scale(inst.PitchX), Scale(inst.PitchY));
+        return rebased;
+    }
 
     /// <summary>Paste in Place for an instance-only selection — original (rebased-CellRef) position,
     /// immediate, one undo entry. Kept as a direct, single-kind entry point (gate 11's own tests call

@@ -109,6 +109,11 @@ public partial class WorkspaceViewModel
                 Messages.Info($"Added '{name}' to the workspace's Known Files, where a Data Display can read it.", path);
                 return;
 
+            // A vector picture, or a document that may hold one: its drawing, when it has the data.
+            case OpenRoute.Drawing:
+                Import(ImportPictureDrawingCommand, Path.GetExtension(path).TrimStart('.').ToUpperInvariant(), () => ImportPictureDrawingAsync(null, path));
+                return;
+
             case OpenRoute.Picture:
                 Messages.Info($"'{name}' is a picture. Tools ▸ Digitise Image… reads a plot or a board from one, and "
                             + "File ▸ Import ▸ Image turns one into a Touchstone file.");
@@ -128,7 +133,7 @@ public partial class WorkspaceViewModel
     }
 
     /// <summary>Where a file that is not a circuitRF document goes from File ▸ Open File….</summary>
-    internal enum OpenRoute { Touchstone, Import, Step, Data, Picture, Unknown }
+    internal enum OpenRoute { Touchstone, Import, Step, Data, Picture, Drawing, Unknown }
 
     /// <summary>
     /// Where <paramref name="path"/> goes when <see cref="OpenDocumentByPath"/> has no editor for it — decided
@@ -148,7 +153,8 @@ public partial class WorkspaceViewModel
 
         // A picture whose extension is missing or wrong, by its signature — after the interchange formats,
         // as `circuitrf check` orders it.
-        return RasterImage.DetectFormat(path) is not null ? (OpenRoute.Picture, null) : (OpenRoute.Unknown, null);
+        if (RasterImage.DetectFormat(path) is not null) return (OpenRoute.Picture, null);
+        return (Design.PictureData.PictureDataReader.CouldHold(path) ? OpenRoute.Drawing : OpenRoute.Unknown, null);
     }
 
     /// <summary>A STEP file imports into the ACTIVE 3D view; with none, the sentence says how to get one.</summary>

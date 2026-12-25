@@ -467,6 +467,9 @@ internal static class ToolCatalog
             "svg only: write the text as glyph outlines instead of live text, so a viewer or importer "
           + "without IBM Plex Sans draws the letters circuitRF drew rather than substituting a font. "
           + "The text is no longer editable as text. Refused on png and pdf."),
+        new("noMetadata", "--no-metadata", OptKind.Flag,
+            "Leave out the data an svg or pdf of a layout, schematic or 3D view carries by default: the visible shapes with "
+          + "exact coordinates and GDS layer numbers and the cells by name, or the components, pins and wires, so the drawing can be rebuilt from the picture; of a 3D view, only the camera and scale."),
     ];
 
     private static readonly ToolOption PictureUnderlay = new("underlay", "--underlay", OptKind.Str,
@@ -1416,7 +1419,8 @@ internal static class ToolCatalog
           + "from and to override. OASIS, and GDSII with engine gdstk, go through the gdstk worker. "
           + "A STEP product of several solids imports as one object per solid, gathered in a group named after the file. "
           + "A picture of a layout (png, jpeg, bmp, gif, webp) is traced onto layers at a stated scale, then written as any "
-          + "target; result.convert says how it was read. To correct a reading, pin the colours with layerMap.",
+          + "target; result.convert says how it was read. To correct a reading, pin the colours with layerMap. "
+          + "An svg or pdf circuitRF wrote, or a document holding one, has its drawing in it: converted to a folder it becomes cells again, bond wires included, and a schematic becomes a schematic; a 3D view does too if its picture was made with Settings ▸ Copy / Image Export ▸ Stackup on.",
             null, null,
             [
                 new("", ["convert"],
@@ -1428,6 +1432,7 @@ internal static class ToolCatalog
                         new("cell",       "--cell",        OptKind.Str,  "Which cell, when the source holds several."),
                         new("name",       "--name",        OptKind.Str,  "What to call the written file set (gerber)."),
                         new("listCells",  "--list-cells",  OptKind.Flag, "Report what the input holds and write nothing."),
+                        new("picture",    "--picture",     OptKind.Str,  "A document holding several of circuitRF's pictures: which one. Without it they are listed."),
                         new("map",        "--map",         OptKind.StrMap, "An ABL source: what a part becomes, {\"FET\": \"VCCS\"}, or symbol for one with no model."),
                         new("step",       "--step",        OptKind.Str,  "An IPC-2581 source: the step to import. A file holding several is refused until one is named."),
                         new("listSteps",  "--list-steps",  OptKind.Flag, "An IPC-2581 source: every step with its layer and net counts, writing nothing."),

@@ -1,4 +1,7 @@
 using Avalonia.Input.Platform;
+using CircuitRF.Design.Layout;
+using CircuitRF.Design.PictureData;
+using CircuitRF.Design.ThreeD;
 
 namespace CircuitRF.Ui.Clipboard;
 
@@ -18,5 +21,18 @@ public static class C3dClipboard
     }
 
     /// <summary>The clipboard's text, or null when it holds none (or cannot be read).</summary>
-    public static Task<string?> ReadAsync(IClipboard? clipboard) => ClipboardRead.TextAsync(clipboard);
+    /// <summary>The clipboard's 3D copy. A picture that has 3D objects in its data (Copy as Vector, from any program that kept them) reads
+    /// as the copy of them, for a view whose technology is <paramref name="tech"/>, with what there is to say about it.</summary>
+    public static async Task<(string? Text, IReadOnlyList<string> Notes)> ReadAsync(IClipboard? clipboard, Technology? tech)
+    {
+        string? text = await ClipboardRead.TextAsync(clipboard);
+        if (clipboard is null || C3dFragment.TryDeserialize(text, out _)) return (text, []);
+        if (await PictureDrawingClipboard.ReadAsync(clipboard) is not { } drawing) return (text, []);
+        if (!drawing.IsThreeD) return (text, [$"The copied picture is of a {drawing.Kind}: paste it into one."]);
+        return await Task.Run(() =>
+        {
+            var (fragment, notes, warnings) = PictureThreeDImport.ToFragment(drawing, tech);
+            return (C3dFragment.Serialize(fragment), (IReadOnlyList<string>)[.. notes, .. warnings]);
+        });
+    }
 }

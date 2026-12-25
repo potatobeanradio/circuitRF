@@ -240,8 +240,10 @@ public partial class C3dEditorView : UserControl
         if (context is C3dTreeItem row && !(_vm.SelectedTreeItems.Count > 1 && _vm.SelectedTreeItems.Contains(row)))
             _vm.SelectedTreeItem = row;
         // Paste is enabled from what the clipboard holds: read it before the menu is built
-        _vm.ClipboardText = await C3dClipboard.ReadAsync(TopLevel.GetTopLevel(this)?.Clipboard) ?? _vm.ClipboardText;
+        var (copied, notes) = await C3dClipboard.ReadAsync(TopLevel.GetTopLevel(this)?.Clipboard, _vm.Elaboration?.Technology);
         if (_vm is null) return;
+        _vm.ClipboardText = copied ?? _vm.ClipboardText;
+        _vm.ClipboardNotes = notes;
         // brief-em3d-83 R-em3d83-3 — a group's header: the Field Plots group adds a plot.
         if (context is C3dTreeGroup group)
             Viewer3DContextMenu.Fill(_treeMenu, _vm.TreeEmptyMenuItems(_vm.TreeGroupMenuItems(group)), []);
@@ -288,8 +290,9 @@ public partial class C3dEditorView : UserControl
     /// after a toolbar click, so a second Ctrl/Cmd+V, or G to move what was pasted, is heard.</summary>
     private async Task PasteFromClipboardAsync()
     {
-        string? text = await C3dClipboard.ReadAsync(TopLevel.GetTopLevel(this)?.Clipboard) ?? _vm?.ClipboardText;
-        _vm?.Paste(text);
+        var (text, notes) = await C3dClipboard.ReadAsync(TopLevel.GetTopLevel(this)?.Clipboard, _vm?.Elaboration?.Technology);
+        _vm?.Paste(text ?? _vm.ClipboardText);
+        _vm?.ReportPicture(notes);
         // Not while the Paste dialog (a paste that must ask) has the keys.
         if (TopLevel.GetTopLevel(this) is not { } top || top is Window { OwnedWindows.Count: > 0 }) return;
         var focused = top.FocusManager?.GetFocusedElement() as Visual;

@@ -608,11 +608,16 @@ public partial class WorkspaceViewModel
         var vm = doc.ViewModel;
         if (vm.Elaboration?.Technology is not { } tech || vm.Elaboration.TechnologyPath is not { } techPath)
             return "This 3D design resolves no technology, so a new material has nowhere to go.";
-        if (MaterialSeeds(tech, techPath).FirstOrDefault(s => s.ReadOnlyReason is null) is not { } seed)
-            return $"'{Path.GetFileName(techPath)}' cannot take a new material: {ReadOnlyPathReason(techPath) ?? "it and its libraries are read-only"}.";
-        if (CommitMaterialList(techPath, seed, [.. seed.Materials, .. materials]) is { } refused) return refused;
+        if (AddMaterialsTo(tech, techPath, materials) is { } refused) return refused;
         ActivateIfOpen(doc.Key);
         return null;
+    }
+
+    private string? AddMaterialsTo(Technology tech, string techPath, IReadOnlyList<TechMaterial> materials)
+    {
+        if (MaterialSeeds(tech, techPath).FirstOrDefault(s => s.ReadOnlyReason is null) is not { } seed)
+            return $"'{Path.GetFileName(techPath)}' cannot take a new material: {ReadOnlyPathReason(techPath) ?? "it and its libraries are read-only"}.";
+        return CommitMaterialList(techPath, seed, [.. seed.Materials, .. materials]);
     }
 
     /// <summary>Whether <paramref name="tech"/> already names a library of that file name (the technology editor's test for

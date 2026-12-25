@@ -195,6 +195,10 @@ public partial class SettingsView : Window
             CopyColorCombo.SelectedIndex = (int)(prefs.CopyColorMode ?? CopyColorMode.FollowSystem);
 
             TransparentBgCheck.IsChecked = prefs.CopyTransparentBackground ?? true;
+            PictureMetadataCheck.IsChecked = prefs.PictureMetadata ?? true;
+            PictureHiddenParametersCheck.IsChecked = prefs.PictureHiddenParameters ?? false;
+            PictureStackupCheck.IsChecked = prefs.PictureStackup ?? false;
+            PictureHiddenParametersCheck.IsEnabled = PictureStackupCheck.IsEnabled = prefs.PictureMetadata ?? true;
 
             // brief-wsc — Text's index == its enum ordinal; Format and 3D views have their own row order.
             var capture = CircuitRF.Ui.Capture.WindowCaptureSettings.From(prefs);
@@ -412,6 +416,18 @@ public partial class SettingsView : Window
     {
         if (_updatingGeneral) return;
         AppPreferencesIo.Update(p => p.CopyTransparentBackground = TransparentBgCheck.IsChecked);
+    }
+
+    private void OnPictureMetadataChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_updatingGeneral) return;
+        AppPreferencesIo.Update(p =>
+        {
+            p.PictureMetadata = PictureMetadataCheck.IsChecked;
+            p.PictureHiddenParameters = PictureHiddenParametersCheck.IsChecked;
+            p.PictureStackup = PictureStackupCheck.IsChecked;
+        });
+        PictureHiddenParametersCheck.IsEnabled = PictureStackupCheck.IsEnabled = PictureMetadataCheck.IsChecked == true;
     }
 
     private void OnCheckDrcOnExportChanged(object? sender, RoutedEventArgs e)

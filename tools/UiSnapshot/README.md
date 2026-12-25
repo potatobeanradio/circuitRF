@@ -187,6 +187,12 @@ Don't Simulate), with the verdict `PlanarMemoryCheck` gives a de-embedded 36,000
 dotnet run --project tools/UiSnapshot --no-build -- --planar-memory-dialog -o out.png
 ```
 
+**The choice between a document's pictures** (File ▸ Import ▸ Drawing from Picture…), for a file holding several:
+
+```
+dotnet run --project tools/UiSnapshot --no-build -- --picture-chooser slides.pptx -o out.png
+```
+
 **A README as a workspace opens it** (`MarkdownDocument` in its view), pictures included. Default 1000 × 1400; `--size`
 makes the window taller for a long one, `--dark` the dark variant:
 
@@ -350,6 +356,7 @@ Messages print as they are posted. Besides the steps below:
 | `--layer-list` | Opens the Layers list beside the canvas. |
 | `--inspector` | Docks the Properties Inspector (`LayoutShapePropertiesView`) to the canvas's right, on the editor's own selection: click a shape with a step to fill it. |
 | `@x,y` | Any step's point in the layout's micrometres instead of window DIPs, through the canvas's viewport. |
+| `--export-picture <file>` | Writes **Export Picture…** of the view (`.svg`, `.pdf` or `.png`) without its file dialog, with the metadata Settings gives. Works with `--schematic` too. |
 | `--rclick x,y` | Right press and release: the canvas's context menu opens. It is drawn in the window's own frame. |
 | `--menu <header>` | Clicks the open context menu's item whose header starts with this (submenus searched), then closes it. A miss lists the headers. |
 | `--type <text>` | Types into the open dialog's first text box, replacing what is there. `--type Name=text` sets the text box of that `x:Name` instead (an inline box such as `SizeInput`); with `--cem` and no dialog open it types into the EM Setup editor (`--type SnpOutputPathBox=out.s2p --key Enter`), and `--button Mesh` presses a toolbar button by its label. |

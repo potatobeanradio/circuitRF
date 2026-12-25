@@ -290,14 +290,14 @@
 
                         <Border Grid.Row="0" Grid.Column="0" Classes="group">
                             <StackPanel>
-                                <TextBlock Classes="groupTitle" Text="Copied Pictures"/>
-                                <TextBlock Classes="groupNote" Text="Edit ▸ Copy in a schematic, symbol or layout, and copied diagrams."/>
+                                <TextBlock Classes="groupTitle" Text="Copied and Exported Pictures"/>
+                                <TextBlock Classes="groupNote" Text="Edit ▸ Copy, Export Picture…, and copied diagrams."/>
                                 <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="6">
                                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Colors:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left"
                                           Name="CopyColorCombo" FontSize="12" MinWidth="180"
                                           SelectionChanged="OnCopyColorChanged"
-                                          ToolTip.Tip="The colours a copied picture is drawn in. As on Screen: light or dark, as circuitRF is showing now. Light and Dark: always that one, whatever circuitRF is showing — Light for pasting into a white document."/>
+                                          ToolTip.Tip="The colours a copied or exported picture is drawn in. As on Screen: light or dark, as circuitRF is showing now. Light and Dark: always that one, whatever circuitRF is showing — Light for pasting into a white document."/>
                                     <CheckBox Grid.Row="1" Grid.Column="1" Name="TransparentBgCheck"
                                           Content="Transparent background" FontSize="12"
                                           IsCheckedChanged="OnTransparentBgChanged"
@@ -341,6 +341,24 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- brief-vector-picture-data VPD-3. The two below the first are greyed while it is off, not hidden. -->
+                        <Border Grid.Row="2" Grid.Column="2" Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="Metadata"/>
+                                <TextBlock Classes="groupNote" Text="In the SVG and PDF of a copied or exported layout, schematic or 3D view."/>
+                                <StackPanel Spacing="4">
+                                <CheckBox Name="PictureMetadataCheck" Content="Include metadata" FontSize="12"
+                                          IsCheckedChanged="OnPictureMetadataChanged"
+                                          ToolTip.Tip="Adds the drawing's shapes, GDS layer numbers, cell names and components to the picture, so the drawing can be rebuilt from it. Turn off for smaller files, or to share only the picture."/>
+                                <CheckBox Name="PictureHiddenParametersCheck" Content="Hidden parameters" FontSize="12" Margin="20,0,0,0"
+                                          IsCheckedChanged="OnPictureMetadataChanged" ToolTip.ShowOnDisabled="True"
+                                          ToolTip.Tip="Also adds the values of parameters the schematic does not show. Off, the metadata only says how many there are."/>
+                                <CheckBox Name="PictureStackupCheck" Content="Stackup" FontSize="12" Margin="20,0,0,0"
+                                          IsCheckedChanged="OnPictureMetadataChanged" ToolTip.ShowOnDisabled="True"
+                                          ToolTip.Tip="Also adds a layout's stackup, and a 3D view's objects, with their materials. A process kit's stackup may be confidential."/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
                     </Grid>
                 </ScrollViewer>

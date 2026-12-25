@@ -237,6 +237,9 @@ public sealed class SchematicCanvas : Control
     public double CurrentZoom => _zoom;
 
     private const double ZoomFactor = 1.15;
+
+    /// <summary>What the canvas shows: the world point at its top left, and the zoom.</summary>
+    internal (double PanX, double PanY, double Zoom) CurrentView => (_panX, _panY, _zoom);
     private const double MinZoom    = 0.0005;
     private const double MaxZoom    = 50.0;
 

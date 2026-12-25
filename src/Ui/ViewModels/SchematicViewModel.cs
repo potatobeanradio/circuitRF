@@ -6161,7 +6161,10 @@ public sealed partial class SchematicViewModel : ObservableObject
         var result = await SchematicClipboard.PasteAsync(clipboard, destinationDirectory: EditModel.SchematicDirectory);
         if (result is null)
         {
-            // Not schematic content: a parts table copied from a spreadsheet or a PDF places its
+            // Not schematic content, but a picture copied in another program can still have its drawing in it.
+            if (await PictureDrawingClipboard.ReadAsync(clipboard) is { } drawing) { PastePictureDrawing(drawing); return; }
+
+            // Nor that: a parts table copied from a spreadsheet or a PDF places its
             // parts. Any other text is left alone, exactly as before.
             string? text = null;
             try { text = await clipboard.TryGetTextAsync(); }
@@ -6171,6 +6174,29 @@ public sealed partial class SchematicViewModel : ObservableObject
         }
         var (comps, wires, cobjs, srcGrid, netLabels, _) = result.Value;
         PasteFragment(comps, wires, cobjs, srcGrid, netLabels);
+    }
+
+    /// <summary>Set by the workspace: a paste has made new cells, which its tree does not list yet.</summary>
+    public Action? CellsCreated { get; set; }
+
+    /// <summary>A schematic picture's drawing, pasted as a copy of it would be. A cell this workspace does not have is made first.</summary>
+    internal void PastePictureDrawing(CircuitRF.Design.PictureData.PictureDrawing drawing)
+    {
+        if (drawing.IsLayout || drawing.IsThreeD)
+        {
+            _messageSink?.Warning($"The copied picture is of a {(drawing.IsLayout ? "layout" : "3D view")}: paste it into one.");
+            return;
+        }
+        string? root = KitWorkspaceRoot;
+        try
+        {
+            var (model, made) = CircuitRF.Design.PictureData.PictureSchematicImport.ToModel(drawing, EditModel.SchematicDirectory, root, root);
+            foreach (string warning in made.Warnings) _messageSink?.Warning(warning);
+            if (made.CreatedCellDirs.Count > 0) CellsCreated?.Invoke();
+            if (model.Dots.Count > 0) _messageSink?.Warning($"{model.Dots.Count} joined wire crossing(s) are not joined in a paste: join them again.");
+            PasteFragment(model.Components, model.Wires, model.CanvasObjects, model.GridSize, model.NetLabels);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _messageSink?.Error($"Paste: {ex.Message}"); }
     }
 
     /// <summary>

@@ -797,6 +797,17 @@
                                 <mi:MaterialIcon Kind="Delete" Width="14" Height="14"/>
                             </MenuItem.Icon>
                         </MenuItem>
+
+                        <Separator/>
+
+                        <!-- On both menus, a component's and the canvas's: it draws the view, not the part clicked. -->
+                        <MenuItem x:Name="CtxExportPicture"
+                                  Header="Export Picture…"
+                                  Click="OnCtxExportPicture">
+                            <MenuItem.Icon>
+                                <mi:MaterialIcon Kind="FileExportOutline" Width="14" Height="14"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
                     </ContextMenu>
                 </ctrl:SchematicCanvas.ContextMenu>
             </ctrl:SchematicCanvas>

@@ -1156,6 +1156,13 @@ An object given a [transparency](#transparency) above 0 **hides nothing** in a v
 behind it are drawn as solid lines, as seeing through it means on paper, while it keeps its own edges. A section fills
 it at its transparency.
 
+The SVG and PDF can also carry the model, so that someone who has only the picture can rebuild it. Turn on **Stackup** in
+[Settings ▸ Copy / Image Export](settings.html#picture-metadata) first; without it the picture carries only where it was
+seen from and its scale. What the data holds is every object that is shown and reaches the page, whole, even if another
+object is in front of it, with its material's electrical properties. Hidden objects and what a clip plane has cut away are
+not in it. **File ▸ Import ▸ Drawing from Picture…** makes a cell of it, and pasting the picture into a 3D view adds the
+objects. Bond wires and balls come back as faceted solids. Ports have to be drawn again.
+
 *Copy as Vector* and *Export as Vector…* also draw what the view shows of a solved model:
 
 - **Field plots**, surface and clip-plane alike, as **32 bands of colour**, each the colour map's colour at the middle

@@ -371,9 +371,10 @@ Everything that decides what a copied or exported picture looks like. There are 
 which is which: **Edit ▸ Copy** puts what you selected on the clipboard as a picture, and **Edit ▸ Copy Window**
 copies a whole window as it is on screen.
 
-### Copied Pictures
+### Copied and Exported Pictures
 
-How **Edit ▸ Copy** draws a selection copied from a schematic, a symbol or a layout, and the pictures the stackup,
+How **Edit ▸ Copy** draws a selection copied from a schematic, a symbol or a layout, how **File ▸ Export ▸ Picture…**
+draws a schematic or a layout, and the pictures the stackup,
 RF chain, railRF and phased-array windows copy and export.
 
 | Control | What it does |
@@ -416,6 +417,25 @@ How a 3D view is drawn by **Copy Window**, and by the 3D view's own **Copy as Ve
 |---|---|
 | **Draw as** | *Filled Lines*, the default, draws a 3D view as vector lines with hidden edges removed and each object filled in its colour where it shows, shaded by the way each face is turned, with its field plots as bands of colour, its mesh as thin lines and its drawing grid when the grid is showing. *Lines* draws the same without the fills, the same drawing as the 3D view's **Copy as Vector**. *Bitmap* puts a 3D view in the copy as it looks on screen, with shading, transparency, field plots and mesh, as an image inside the vector picture. The 3D view's **Copy as Vector** and **Export as Vector…** are always vector: they draw *Lines* when *Lines* is chosen and *Filled Lines* otherwise, *Bitmap* included. A field the view shows with no field plot is left out, and the message after the copy says so. The rest of the window is vector either way. |
 | **Field bands** | How many bands of colour a field plot is drawn in when a 3D view is copied as lines: *16*, *32* (the default), *64*, *128* or *256*. More bands follow the colour map more smoothly and make a larger file. It applies to **Copy as Vector** and **Export as Vector…** too, and to the electric field in the [Line Calculator](line-calculator.html). |
+
+### Metadata {#picture-metadata}
+
+A copied or exported SVG or PDF of a layout, schematic or 3D view can carry the drawing's data beside the picture, so that someone
+who has only the picture can rebuild the drawing. It never holds layer names, the technology's name or a folder on your
+computer. **Copy Window** never carries it.
+
+| Control | What it does |
+|---|---|
+| **Include metadata** | On by default. A layout's picture carries its shapes in exact units, their GDS layer and datatype numbers, its cells by name, and its bond wires with their heights. A schematic's carries its components, instance names, pins, shown parameters, wires and net labels. A 3D view's carries where it was seen from and its scale. Turn it off for smaller files, or to share only the picture. |
+| **Hidden parameters** | Off by default: the metadata only says how many parameters the schematic does not show. On, it holds their values too. |
+| **Stackup** | Off by default. On, a layout's metadata holds the thickness and material of each stackup layer, and a 3D view's holds its objects and their materials. A process kit's stackup may be confidential. |
+
+**File ▸ Import ▸ Drawing from Picture…** rebuilds the drawing from an SVG, a PDF, or a saved document that holds one. Pasting
+such a picture into a layout, a schematic or a 3D view does too, when the program it was copied from kept its data. A 3D
+view can be rebuilt only from a picture made with **Stackup** on.
+
+The metadata is left out when it is larger than 1 MB in a copy, or 10 MB in an exported file. An export then says so in
+the Messages panel.
 
 ## Layout {#layout}
 

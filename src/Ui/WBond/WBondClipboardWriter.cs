@@ -11,6 +11,7 @@ using CircuitRF.Ui.Diagnostics;
 using CircuitRF.Ui.Clipboard;
 using CircuitRF.Ui.Layout;
 using CircuitRF.Ui.Renderers;
+using CircuitRF.Design.PictureData;
 using CircuitRF.WBond;
 using SkiaSharp;
 
@@ -81,7 +82,8 @@ internal static class WBondClipboardWriter
         try
         {
             var ctx = new ExportContext(wires, layout, technology, instanceBaseDir,
-                                        wireTheme, layoutTheme, thickness, dbuPerMicron);
+                                        wireTheme, layoutTheme, thickness, dbuPerMicron,
+                                        PictureMetadata.ForCopy());
             pdf = TryRenderToPdf(ctx);
             svg = TryRenderToSvg(ctx);
             bmp = TryRenderToBitmap(ctx);
@@ -181,7 +183,13 @@ internal static class WBondClipboardWriter
         WBondRenderTheme WireTheme,
         LayoutRenderTheme LayoutTheme,
         WireThicknessMode Thickness,
-        int DbuPerMicron);
+        int DbuPerMicron,
+        PictureMetadata? Metadata = null);
+
+    /// <summary>The copied geometry's and the copied wires' data. Wires alone are a layout with nothing else in it.</summary>
+    private static PictureDataBlock DataOf(ExportContext ctx, PictureMetadata m, LayoutViewport vp)
+        => LayoutPictureData.Build(ctx.Layout ?? new LayoutView { DbuPerMicron = ctx.DbuPerMicron }, ctx.Tech, ctx.BaseDir ?? "", vp,
+                                   includeStackup: m.Stackup, wires: new(ctx.Design), limitBytes: m.LimitBytes);
 
     /// <summary>
     /// Bounds of what will actually be PAINTED, in layout database units — the wires and the
@@ -318,7 +326,8 @@ internal static class WBondClipboardWriter
             Compose(canvas, ctx, f.Vp);
             doc.EndPage();
             doc.Close();
-            return stream.DetachAsData().ToArray();
+            byte[] pdf = stream.DetachAsData().ToArray();
+            return ctx.Metadata is { } m ? m.AddTo(pdf, x => DataOf(ctx, x, f.Vp)) : pdf;
         }
         catch { return null; }
     }
@@ -337,8 +346,8 @@ internal static class WBondClipboardWriter
             // reads as invalid and drops - putting every run a line above its baseline, where the
             // clip eats it. Correct in Illustrator, Inkscape, Chrome and Safari; unreadable in
             // Firefox. See SvgFontNormalizer.RepairPositionLists.
-            return (SvgFontNormalizer.RepairPositionLists(Encoding.UTF8.GetString(stream.DetachAsData().ToArray())),
-                    f.W, f.H);
+            string svg = SvgFontNormalizer.RepairPositionLists(Encoding.UTF8.GetString(stream.DetachAsData().ToArray()));
+            return (ctx.Metadata is { } m ? m.AddTo(svg, x => DataOf(ctx, x, f.Vp)) : svg, f.W, f.H);
         }
         catch { return null; }
     }

@@ -1005,6 +1005,13 @@ through an explicit name↔pair mapping held in the technology; one shared mappi
 import that needs it. Gerber has no layer concept at all — one file per layer — so the mapping
 is declared on the way out and reconstructed on the way in.
 
+### Picture {#picture}
+
+**File ▸ Export ▸ Picture…**, or **Export Picture…** on the canvas's right-click menu, writes what the canvas shows as SVG,
+PDF or PNG. Zoom to fit first for the whole layout. The grid and the selection are left out; bond wires, rulers, and an EM
+mesh or design-rule markers that are showing are drawn. The colours, and whether an SVG or PDF also carries the drawing's
+data, are set in [Settings ▸ Copy / Image Export](settings.html#copy-export).
+
 ### GDSII {#gdsii}
 
 Import and export. **Hierarchy is preserved** — one structure per cell, instances stay instances, and a

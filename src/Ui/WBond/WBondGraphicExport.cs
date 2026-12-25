@@ -1,6 +1,8 @@
 using System;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using CircuitRF.Design.PictureData;
+using CircuitRF.Ui.Clipboard;
 using CircuitRF.Ui.DataDisplay;
 using CircuitRF.Ui.Layout;
 using CircuitRF.Ui.Renderers;
@@ -167,6 +169,15 @@ internal static class WBondGraphicExport
         byte[] pdf = PlotExporter.BuildPdfBytes(Compose);
         string svg = PlotExporter.BuildSvgString(Compose);
         var bitmap = BuildBitmap(Compose);
+
+        if (PictureMetadata.ForCopy() is { } metadata)
+        {
+            PictureDataBlock DataOf(PictureMetadata m) => LayoutPictureData.Build(
+                layout ?? new LayoutView { DbuPerMicron = dbuPerMicron }, technology, instanceBaseDir ?? "",
+                FitViewport(design, layout, PlotExporter.PageW, PlotExporter.PageH, dbuPerMicron),
+                includeStackup: m.Stackup, wires: new(design), limitBytes: m.LimitBytes);
+            (pdf, svg) = (metadata.AddTo(pdf, DataOf), metadata.AddTo(svg, DataOf));
+        }
 
         await PlotExporter.SetClipboardDataAsync(anchor, pdf, svg, json: string.Empty, bitmap);
     }

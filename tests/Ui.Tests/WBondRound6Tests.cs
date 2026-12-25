@@ -394,7 +394,7 @@ public class WBondRound6Tests
 
         // PASTE: likewise, and BOTH halves move by the wire half's own free-pitch displacement, or a
         // mixed paste comes apart.
-        Assert.Contains("if (await PasteWithWiresAsync(clipboard)) return;", code, StringComparison.Ordinal);
+        Assert.Contains("if (PasteWithWires(await ClipboardRead.TextAsync(clipboard))) return;", code, StringComparison.Ordinal);
         Assert.Contains("editor.FreePasteOffset(payload, WBondDefaults.PastePitchNm)", code, StringComparison.Ordinal);
         Assert.Contains("pasted += PasteLayoutHalf(layoutJson, dx, dy);", code, StringComparison.Ordinal);
 
@@ -2404,7 +2404,7 @@ public class WBondRound6Tests
     {
         var code = Read("src", "Ui", "Views", "Layout", "LayoutEditorView.axaml.cs");
 
-        int at = code.IndexOf("private async Task<bool> PasteWithWiresAsync", StringComparison.Ordinal);
+        int at = code.IndexOf("private bool PasteWithWires(", StringComparison.Ordinal);
         Assert.True(at >= 0);
 
         string body = code[at..(at + 2000)];

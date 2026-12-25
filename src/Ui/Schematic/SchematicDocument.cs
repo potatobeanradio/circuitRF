@@ -55,6 +55,10 @@ public sealed class SchematicDocument : Document, IUndoableDocument, IActivatabl
     public event Action? ZoomToFitRequested;
     public void RequestZoomToFit() => ZoomToFitRequested?.Invoke();
 
+    /// <summary>File ▸ Export ▸ Picture…, which draws what the canvas shows, so the view runs it.</summary>
+    public event Action? ExportPictureRequested;
+    public void RequestExportPicture() => ExportPictureRequested?.Invoke();
+
     // ── Frame a world rectangle — ZoomToFitRequested's shape, carrying the rectangle. The Instances
     // panel's double-click (brief-find-instance-panel.md R-fi-10) is the first caller: it FRAMES the
     // component, where Sort Placement's RevealWorldRect only pans. Coordinates are schematic world units.

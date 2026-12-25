@@ -22,6 +22,7 @@ using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Interchange;
 using CircuitRF.Design.Layout.Interchange.Gdstk;
 using CircuitRF.Design.Layout.Recognition.Image;
+using CircuitRF.Design.PictureData;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Design.ThreeD.Occ;
 using CircuitRF.Design.ThreeD.Step;
@@ -38,7 +39,7 @@ public static class LayoutConvert
     /// second rule for it — an interchange file they could not name would read as a file circuitRF
     /// does not handle, when in fact `convert` handles it.
     /// </summary>
-    internal enum Fmt { Clay, Gdsii, Dxf, Gerber, Board, Step, Gltf, Oasis, Image, Ipc2581, Abl }
+    internal enum Fmt { Clay, Gdsii, Dxf, Gerber, Board, Step, Gltf, Oasis, Image, Ipc2581, Abl, Drawing }
 
     private sealed class Options
     {
@@ -72,6 +73,8 @@ public static class LayoutConvert
         // defaults are the dialog's defaults, not anyone's remembered preference: headless there is no user.
         public OasisWriteOptions Oasis = OasisWriteOptions.Default;
         public bool OasisFlags;
+        /// <summary>Which of a document's pictures; null for the only one.</summary>
+        public string? DrawingName;
 
         // DXF
         public DxfAcadVersion AcadVersion = DxfAcadVersion.R2018;
@@ -159,6 +162,7 @@ public static class LayoutConvert
                 case "--map" when i + 1 < args.Length: o.PartMap.Add(args[++i]); break;
                 case "--step" when i + 1 < args.Length: o.Ipc2581Step = args[++i]; break;
                 case "--list-steps": o.ListSteps = true; break;
+                case "--picture" when i + 1 < args.Length: o.DrawingName = args[++i]; break;
                 case "--tech" when i + 1 < args.Length: o.TechPath = args[++i]; break;
                 case "--into-tech" when i + 1 < args.Length: o.IntoTech = args[++i]; break;
                 case "--workspace" when i + 1 < args.Length: o.Cws = args[++i]; break;
@@ -411,6 +415,17 @@ public static class LayoutConvert
         if (stepTarget) return ExportStep(o);
         if (o.StepExportFlags) return JsonRun.Fail(CliDiagnostics.ConvertStepExportFlagsWithoutStep());
 
+        // brief-vector-picture-data VPD-4: a picture with its drawing in it, or a document that holds one. Asked here and not in
+        // DetectSource, which find and check ask of every file they pass.
+        if (o.From is null && DetectSource(o.Input) is null && File.Exists(o.Input) && PictureDataReader.CouldHold(o.Input))
+        {
+            if (ReadDrawing(o) is { } drawingRefusal) return drawingRefusal;
+            o.From = Fmt.Drawing;
+            // Cells are what a drawing becomes, so a plain folder name is enough; other sources must say --to clay.
+            if (o.Output is { } folder && Path.GetExtension(folder).Length == 0) o.To ??= Fmt.Clay;
+        }
+        else if (o.DrawingName is not null) return JsonRun.Fail(CliDiagnostics.ConvertDrawingFlag());
+
         Fmt from = o.From ?? DetectSource(o.Input) ?? Fmt.Clay;
         if (o.From is null && DetectSource(o.Input) is null)
             return JsonRun.Fail(CliDiagnostics.ConvertSourceUnrecognised(Path.GetFileName(o.Input)));
@@ -444,6 +459,7 @@ public static class LayoutConvert
         // works only for the flat case is a rule that fails silently on the other one.
         if (to == Fmt.Clay && ClayDirectoryRefusal(o.Output!) is { } clayRefusal)
             return clayRefusal;
+        if (from == Fmt.Drawing && !_drawing!.Drawing.IsLayout) return ImportDrawnCell(o, to.Value);
 
         Console.Error.WriteLine($"[circuitRF] {RouteName(o, from)} -> {RouteName(o, to.Value)}");
 
@@ -900,6 +916,7 @@ public static class LayoutConvert
                 Fmt.Board => ImportBoard(o, staging, destTech, name),
                 Fmt.Ipc2581 => ImportIpc2581(o, staging, destTech, name),
                 Fmt.Gerber => ImportGerber(o, staging, destTech),
+                Fmt.Drawing => ImportDrawnLayout(o, staging, destTech, name, wiresLost: to != Fmt.Clay),
                 _ => null,
             };
         }
@@ -975,6 +992,85 @@ public static class LayoutConvert
 
         var tech = MintTechnology(staging, name, destTech, r.LayersToAdd, stackup: null, r.CreatedCellDirs);
         return Finish(cellDir, tech, r.CreatedCellDirs);
+    }
+
+    // ── a picture with its drawing in it (brief-vector-picture-data VPD-4) ────────────────────────
+
+    /// <summary>The picture this run converts, once <see cref="ReadDrawing"/> has read it.</summary>
+    private static PictureWithData? _drawing;
+
+    /// <summary>Reads the one picture <paramref name="o"/> means, or refuses, listing them when there are several.</summary>
+    private static int? ReadDrawing(Options o)
+    {
+        var read = PictureDataReader.ReadFile(o.Input!);
+        if (read.Refusal is { } why) return JsonRun.Fail(CliDiagnostics.ConvertDrawingRefused(why));
+        _drawing = read.Pictures.Count == 1 && o.DrawingName is null ? read.Pictures[0] : read.Pictures.FirstOrDefault(p => p.Name == o.DrawingName);
+        return _drawing is not null ? null
+            : JsonRun.Fail(CliDiagnostics.ConvertDrawingChoose(string.Join("; ", read.Pictures.Select(p => $"{p.Name} ({p.Summary})"))));
+    }
+
+    private static Source? ImportDrawnLayout(Options o, string staging, Technology? destTech, string name, bool wiresLost)
+    {
+        var made = PictureLayoutImport.Import(_drawing!.Drawing, staging, o.DrawingName is null ? name : _drawing.Name, destTech);
+        Report([.. made.Notes]);
+        Warn(made.Warnings);
+        if (wiresLost && _drawing.Drawing.BondWires.Count > 0) Warn(["The picture's bond wires are in the cell and not in this format."]);
+
+        string? cellDir = PickCell(o.Cell, made.CreatedCellDirs, made.CellDir, "cell");
+        if (cellDir is null) return null;
+        return Finish(cellDir, MintTechnology(staging, name, destTech, made.LayersToAdd, stackup: null, made.CreatedCellDirs), made.CreatedCellDirs);
+    }
+
+    /// <summary>A schematic or a 3D view becomes a cell in the folder named: a schematic linked to the cells already in it or in the
+    /// workspace around it, a 3D view with the technology it resolves there, or a new one beside it when it resolves none.</summary>
+    private static int ImportDrawnCell(Options o, Fmt to)
+    {
+        var drawing = _drawing!.Drawing;
+        if (to != Fmt.Clay) return JsonRun.Fail(CliDiagnostics.ConvertDrawnCellTarget(drawing.IsThreeD ? "3D view" : "schematic"));
+        string parent = Path.GetFullPath(o.Output!), name = o.DrawingName is null ? ImportName(o.Input!) : _drawing.Name;
+        try
+        {
+            Directory.CreateDirectory(parent);
+            string? root = WorkspaceRootFinder.WorkspaceDirOf(parent);
+            var made = drawing.IsThreeD ? ImportDrawnThreeD(drawing, parent, name, root)
+                                        : PictureSchematicImport.Import(drawing, parent, name, root ?? parent);
+            Report([.. made.Notes]);
+            Warn(made.Warnings);
+            foreach (string dir in made.CreatedCellDirs) { Console.WriteLine(dir); JsonRun.AddOutput("cell", dir); }
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return JsonRun.Fail(CliDiagnostics.ConvertFailed(ex.Message)); }
+    }
+
+    private static PictureImportResult ImportDrawnThreeD(PictureDrawing drawing, string parent, string name, string? root)
+    {
+        // As the new view itself will resolve it: a view that names none takes its workspace's.
+        var tech = TechnologyResolver.ResolveForDocument(null, Path.Combine(parent, name, "3d", name + C3dPersistence.Extension), null, new TechnologyCache())
+                                     .Resolution.Tech;
+        var made = PictureThreeDImport.Import(drawing, parent, name, tech, root);
+        if (made.MaterialsToAdd.Count == 0) return made;
+        if (tech is not null)
+            return made with { Warnings = [.. made.Warnings, "The technology has no material named " + string.Join(", ", made.MaterialsToAdd.Select(m => m.Name)) + "."] };
+
+        // Nothing here has a technology, so the materials get one of their own, named by the view as an imported layout names its.
+        string cell = Path.GetFileName(made.CellDir!), techPath = Path.Combine(parent, cell + ".ctech");
+        for (int n = 2; File.Exists(techPath); n++) techPath = Path.Combine(parent, $"{cell}_{n}.ctech");
+        TechPersistence.SaveToFile(techPath, new Technology { Name = Path.GetFileNameWithoutExtension(techPath), Materials = [.. made.MaterialsToAdd] });
+        var view = C3dPersistence.LoadFromFile(made.ViewPath!);
+        view.TechRef = CircuitRF.Core.RefPath.ToStored(Path.GetRelativePath(Path.GetDirectoryName(made.ViewPath!)!, techPath));
+        C3dPersistence.SaveToFile(made.ViewPath!, view);
+        Console.Error.WriteLine($"[circuitRF] technology: {techPath} ({made.MaterialsToAdd.Count} material(s))");
+        JsonRun.AddOutput("technology", techPath);
+        return made;
+    }
+
+    private static void Warn(IEnumerable<string> warnings)
+    {
+        foreach (string w in warnings)
+        {
+            Console.Error.WriteLine($"warning: {w}");
+            JsonRun.Note(CliDiagnostics.ConvertDrawingWarning(w));
+        }
     }
 
     private static Source? ImportDxf(Options o, string staging, Technology? destTech, string name)
@@ -1541,7 +1637,7 @@ public static class LayoutConvert
     internal static string Name(Fmt f) => f switch
     {
         Fmt.Clay => "clay", Fmt.Gdsii => "GDSII", Fmt.Oasis => "OASIS", Fmt.Dxf => "DXF",
-        Fmt.Gerber => "Gerber", Fmt.Step => "STEP", Fmt.Gltf => "glTF", Fmt.Image => "picture", Fmt.Ipc2581 => "IPC-2581", Fmt.Abl => "ABL", _ => "board",
+        Fmt.Gerber => "Gerber", Fmt.Step => "STEP", Fmt.Gltf => "glTF", Fmt.Image => "picture", Fmt.Ipc2581 => "IPC-2581", Fmt.Abl => "ABL", Fmt.Drawing => "drawing from a picture", _ => "board",
     };
 
     /// <summary>The source format, by <see cref="InterchangeDetect"/> — the rule File ▸ Open File… uses too.</summary>
@@ -1567,6 +1663,8 @@ public static class LayoutConvert
     {
         Console.Error.WriteLine("Usage: circuitrf convert <input> -o <output> [--from f] [--to f] [--cell name]");
         Console.Error.WriteLine("       formats: clay | gdsii | oasis | dxf | gerber | board | step | gltf | ipc2581 (a source only) | abl (schematics)");
+        Console.Error.WriteLine("       an .svg or .pdf circuitRF wrote, or a document holding one, is a source too: its drawing, bond wires included");
+        Console.Error.WriteLine("              --picture <name>  which one, when a document holds several");
         Console.Error.WriteLine("       --engine native|gdstk  the GDSII reader or writer for a gdsii source or target (default native)");
         Console.Error.WriteLine("       oasis target:  --oas-compression 0-9  --oas-validation none|crc32|checksum32  --oas-standard-properties");
         Console.Error.WriteLine("       step source (-o <new>.c3d):  --material <part>=<name> (repeatable)  --part <path>[#<solid>] (repeatable)  --tech <path.ctech>");

@@ -73,8 +73,9 @@ public sealed class RenderCliVerbTests(ITestOutputHelper output) : IDisposable
         var ws = BuildWorkspace();
         string outPath = Path.Combine(_root, "cli.svg");
 
+        // --no-metadata: the picture itself is compared here; LayoutPictureDataTests holds that the data changes none of it.
         var (exit, stdout, stderr) = RunCli(
-            "render", ws.Clay, "-o", outPath,
+            "render", ws.Clay, "-o", outPath, "--no-metadata",
             "--window", "0nm,0nm,160000nm,120000nm", "--size", "1600x1200");
         output.WriteLine(stdout + stderr);
         Assert.Equal(0, exit);
@@ -92,7 +93,7 @@ public sealed class RenderCliVerbTests(ITestOutputHelper output) : IDisposable
         string outPath = Path.Combine(_root, "sch.svg");
 
         var (exit, stdout, stderr) = RunCli(
-            "render", ws.Csch, "-o", outPath,
+            "render", ws.Csch, "-o", outPath, "--no-metadata",
             "--window", "0,0,1600,1200", "--size", "1600x1200");
         output.WriteLine(stdout + stderr);
         Assert.Equal(0, exit);
@@ -150,7 +151,7 @@ public sealed class RenderCliVerbTests(ITestOutputHelper output) : IDisposable
         SchematicPersistence.SaveToFile(csch, m, "arrays");
         string outPath = Path.Combine(dir, "arrays.svg");
 
-        var (exit, stdout, stderr) = RunCli("render", csch, "-o", outPath, "--window", "0,0,1600,1200", "--size", "1600x1200");
+        var (exit, stdout, stderr) = RunCli("render", csch, "-o", outPath, "--no-metadata", "--window", "0,0,1600,1200", "--size", "1600x1200");
         output.WriteLine(stdout + stderr);
         Assert.Equal(0, exit);
 
@@ -206,7 +207,7 @@ public sealed class RenderCliVerbTests(ITestOutputHelper output) : IDisposable
         string outPath = Path.Combine(_root, "cli.pdf");
 
         var (exit, _, stderr) = RunCli(
-            "render", ws.Clay, "-o", outPath,
+            "render", ws.Clay, "-o", outPath, "--no-metadata",
             "--window", "0nm,0nm,160000nm,120000nm", "--size", "1600x1200");
         output.WriteLine(stderr);
         Assert.Equal(0, exit);

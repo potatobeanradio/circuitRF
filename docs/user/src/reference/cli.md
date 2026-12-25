@@ -2229,6 +2229,25 @@ reader is at fault:
 gdstk runs as a separate program shipped beside circuitRF. On an installation without it, a conversion
 with an OASIS end, or with `--engine gdstk`, is refused before anything is read, and says why.
 
+### A drawing from a picture {#convert-picture}
+
+An SVG or PDF of a layout or schematic that circuitRF wrote [carries the drawing's data](#render), and `convert` rebuilds the
+drawing from it:
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf convert amp.svg -o cells/
+<span class="prompt">$ </span>circuitrf convert amp.pdf -o amp.gds
+<span class="prompt">$ </span>circuitrf convert slides.pptx -o cells/ --picture image3</code></pre>
+
+A layout becomes a cell and one for each cell it places, or any other layout format. Its bond wires come back at their real
+heights when the target is cells. A schematic becomes a cell in the folder you name: the cells it uses are linked if the
+workspace has them, and otherwise made with the picture's symbol and no contents. A 3D view becomes a cell with a 3D view, if the picture was
+copied or exported with **Stackup** on in Settings; its bond wires and balls come back as faceted solids, and its ports are
+not in the picture. An existing cell is never overwritten.
+
+The source can also be a saved presentation, word-processor document or spreadsheet, if the program kept the picture as it was
+pasted. When it holds several, `--picture <name>` says which; without it they are listed. **File ▸ Import ▸ Drawing from
+Picture…** does the same in the application.
+
 ### STEP, both ways {#convert-step}
 
 A STEP file is a solid model, so it goes **into a 3D view**, and anything circuitRF can draw in 3D comes
@@ -2855,6 +2874,7 @@ you check an override landed — a colour change is the one thing a picture alon
 | `--grid` | Draw the grid. Off by default, as every export is. |
 | `--no-rulers` | Leave the rulers out. |
 | `--outline-text` | `.svg` only: write every label as glyph outlines instead of live text. Refused on `.png` and `.pdf`. |
+| `--no-metadata` | `.svg` and `.pdf` of a layout, schematic or 3D view: leave out the drawing's data (below). |
 | `--component-ports <setup.cem>` | A `.clay` only: draw that EM setup's component ports and cut cell instances as the EM panel marks them on the open layout — each port at its face, each cut instance hatched, each pin's class. The setup must be this layout's; another layout's is refused. |
 | `--solver-geometry` | With `--component-ports`: also draw the geometry that setup's run hands the solver, over the layout. |
 
@@ -2866,6 +2886,18 @@ position, so the file looks identical in any viewer. Nothing else in the file ch
 the text can no longer be edited or searched as text, and the file is larger. Text in a face circuitRF
 does not ship (a platform font used for a symbol neither shipped font covers) stays as text, with a
 warning naming the face. A PDF already embeds its fonts and a PNG has no text, so neither needs it.
+
+**An SVG or PDF of a layout or schematic also carries the drawing's data**, so that someone who has only the
+picture can rebuild it. For a layout that is the visible shapes in exact database units, their GDS layer and
+datatype numbers, and the sub-cells by name with their placements. A picture exported from the layout editor also has its
+bond wires, with the height of every point. For a schematic it is the components with
+their instance names, pins and shown parameters, the wires and the net labels; parameters the schematic does
+not show are only counted. It is JSON, in the SVG's `<metadata>` element or attached to the
+PDF as `circuitrf.json`. Whatever reaches into the page is written whole, not cut at its edge.
+Layer names, the technology's name, the stackup and file paths are never in it. GDS numbers and cell names
+can identify a process to someone who knows it, so use `--no-metadata` when only the picture should be
+shared. Data over 10 MB is left out, with a warning. For a 3D view it is only the camera
+and the scale, never the objects or their materials.
 
 **Rulers are on by default and everything else is off.** A ruler is *document content* — it is in the
 `.clay` and the layout editor treats it that way — so an export that dropped it would be showing you a

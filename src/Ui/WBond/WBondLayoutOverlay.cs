@@ -508,6 +508,26 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
         finally { canvas.Restore(); }
     }
 
+    /// <summary>The wires as they stand, for a picture: no selection, marquee, ghost or bond spots.</summary>
+    internal void DrawPicture(SKCanvas canvas, LayoutViewport viewport, LayoutRenderTheme layoutTheme)
+    {
+        if (PictureWires is not { } wires) return;
+        canvas.Save();
+        canvas.ClipRect(new SKRect(0, 0, (float)viewport.Width, (float)viewport.Height));   // Draw's reason: wires are not culled
+        try
+        {
+            WBondRenderer.Draw(canvas, wires.Design, viewport, Theme, selection: null, thickness: Thickness,
+                               frameTransform: wires.ToFrame,
+                               opacity: IsAtDepth ? WBondDescent.DimmedAlpha : (byte)255, dbuPerMicron: DbuPerMicron);
+        }
+        finally { canvas.Restore(); }
+    }
+
+    /// <summary>The wires <see cref="DrawPicture"/> draws, for the picture's data; null when it draws none.</summary>
+    internal CircuitRF.Design.PictureData.PictureWires? PictureWires
+        => IsAtDepth && !CanPlaceAtDepth || !_vm.Design.AllWires().Any()
+            ? null : new(_vm.Design, WBondDescent.FrameTransform(DescentChain, DbuPerMicron));
+
     // ---------------------------------------------------------------- pointer
 
     public bool OnPointerPressed(long worldX, long worldY, long tolDbu, KeyModifiers modifiers, int clickCount)

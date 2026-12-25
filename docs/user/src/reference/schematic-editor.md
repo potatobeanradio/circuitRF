@@ -167,6 +167,10 @@ imported schematic arrives as its own symbol rather than a box. A net label sitt
 comes with it; deleting a part takes the net label that sits on its pin, unless another pin or a wire
 also meets it there.
 
+**File ▸ Export ▸ Picture…**, or **Export Picture…** on the right-click menu, writes what the canvas shows as SVG, PDF or
+PNG. The colours, and whether an SVG or PDF also carries the drawing's data, are set in
+[Settings ▸ Copy / Image Export](settings.html#copy-export).
+
 <div class="callout note">
 <span class="label">The ghost is the real symbol, not a stand-in</span>
 <p>For a part from an imported kit the ghost is built by resolving the cell's own primary symbol, not

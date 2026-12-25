@@ -1,5 +1,37 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## An SVG or PDF of a layout or schematic carries its drawing's data (2026-12-24)
+
+Brief VPD-1 to VPD-4, `src/Design/PictureData` and `src/Ui/Clipboard/PictureExport.cs`.
+
+- **A picture's coordinates are not good enough to rebuild from.** Skia writes six significant digits to an SVG, so past 10 mm a path is only
+  good to about 0.1 um. The block holds the database integers.
+- **The records are a list of what may leave**, filled in field by field. `LayoutFragment` was the obvious thing to reuse and carries the
+  technology's name, its layer definitions and absolute cell folders.
+- **The PDF's block is an incremental update**: Skia exposes no attachments, and appending needs only the trailer and the catalog. A `0 1` entry
+  heads the new cross-reference section because strict readers warn without it.
+- **`System.Text.Json`'s default encoder output is already XML text** (`<`, `>`, `&` and all non-ASCII are escaped), so the SVG needs no CDATA.
+- **Windows' metafile is made from the SVG without its block** (`RemoveFromSvg`): the converter would only parse it and skip it.
+- **Bond wires are drawn over a layout and are not in it**, so an export draws them through the canvas's overlay and hands the block their
+  `WBondDesign`. They are written in nanometres with every point's height, which no plan view shows; `render` draws none and writes none.
+- **A schematic wire's centreline is only in the block.** The drawing keeps `DrawWire`'s filled outline; see `src/Render/RESOLVED.md`.
+- **Hidden parameters are counted, less those at their default**, or every tone source would report its two zero phases.
+- **A bottom placement's cell is a cell of its own** (`_B`): its artwork is the swapped view the renderer draws.
+- **Reading back, a cell name from the block is never a path.** A layout's `CellRef` is one, so a placement whose cell the block has no contents
+  for is dropped and counted, and every new cell gets a legal name nothing in the folder has.
+- **A schematic's junctions are mostly automatic**, so the import draws the wires first and adds a dot only where the block has one and they do not.
+- **A block's parameters come first and a new part's defaults after them**, hidden: label offsets are counted in the order the text is drawn.
+- **A picture's drawing with wires pastes with no offset**, unlike an ordinary wire paste, and says so when the same wires are already there, since
+  the wire editor refuses a duplicate. A fragment from a layout of another resolution now has its cells rescaled too, not only its shapes.
+- **A PDF is read by scanning for objects, not through its cross-reference table**, since another program may have renumbered them, packed them
+  into object streams and re-encoded the attachment's name.
+- **`convert` asks `CouldHold` and `DetectSource` does not**, or `find` and `check` would call every PDF in a folder a design.
+- **A 3D view's block (VPD-6) holds the elaborated problem's solids, not the `.c3d`'s objects**, so placed cells and wires are already in
+  world coordinates and nothing names a file. It goes back through `C3dFragment`, which already settles names, resolution and materials.
+- **An object's bounding box decides whether it reaches the page**, so one near a corner can be in the data and not in the picture.
+- **Materials added on import were reported missing**: an open technology's edits reach the cache in a background post, and the new 3D view
+  was elaborated before it ran. The import flushes it before opening the view.
+
 ## A zipped process kit was imported as a foundry PDK (2026-12-23)
 
 An archive zipped on macOS holds `__MACOSX/` beside the kit's folder. `KitArchive.UnwrapSelfNamedFolder` looked inside a wrapper only when it was
