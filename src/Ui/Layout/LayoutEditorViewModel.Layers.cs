@@ -272,6 +272,7 @@ public sealed partial class LayoutEditorViewModel
         _applyingLayerView = true;
         try { SelectCurrentLayerOnly = stored?.CurrentLayerOnly ?? false; }
         finally { _applyingLayerView = false; }
+        SideViewHeight = stored?.SideViewHeight is { } h ? Math.Max(h, MinSideViewHeight) : null;
         LayerListWidth = stored?.ListWidth is { } w ? Math.Clamp(w, MinLayerListWidth, MaxLayerListWidth) : DefaultLayerListWidth;
         LayerViewStateChanged();
     }
@@ -281,7 +282,7 @@ public sealed partial class LayoutEditorViewModel
     internal CwsLayoutLayerView? LayerViewToPersist()
     {
         bool widthIsDefault = LayerListWidth == DefaultLayerListWidth;
-        if (!HasLayerOverrides && !SelectCurrentLayerOnly && widthIsDefault) return null;
+        if (!HasLayerOverrides && !SelectCurrentLayerOnly && widthIsDefault && SideViewHeight is null) return null;
         static List<LayerKey>? Sorted(HashSet<LayerKey> set) =>
             set.Count == 0 ? null : [.. set.OrderBy(k => k.Layer).ThenBy(k => k.Datatype)];
         return new CwsLayoutLayerView
@@ -292,6 +293,7 @@ public sealed partial class LayoutEditorViewModel
             PortsHidden = _portsHidden,
             PortsLocked = _portsLocked,
             ListWidth = widthIsDefault ? null : LayerListWidth,
+            SideViewHeight = SideViewHeight,
         };
     }
 

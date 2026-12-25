@@ -4,6 +4,7 @@
              xmlns:ctrl="using:CircuitRF.Ui.Controls"
              xmlns:converters="using:CircuitRF.Ui.Converters"
              xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:views="using:CircuitRF.Ui.Views.Layout"
              xmlns:shared="using:CircuitRF.Ui.Views.Shared"
              x:Class="CircuitRF.Ui.Views.Layout.LayoutEditorView"
              x:DataType="lay:LayoutDocument"
@@ -644,6 +645,12 @@
                                     ToolTip.Tip="Layers (L) — show, hide and lock drawing layers in this view. Saved for you, not in the .ctech or the layout.">
                                 <mi:MaterialIcon Kind="LayersSearchOutline" Width="16" Height="16"/>
                             </Button>
+                            <Button x:Name="SideViewBtn" Padding="6,3"
+                                    Classes.ToolActive="{Binding ActiveViewModel.ShowSideView}"
+                                    Command="{Binding ActiveViewModel.ToggleSideViewCommand}"
+                                    ToolTip.Tip="Side View (V) — a cut through the layout: dies, bumps, fills and bond wires at their heights.">
+                                <mi:MaterialIcon Kind="ViewAgendaOutline" Width="16" Height="16"/>
+                            </Button>
                         </StackPanel>
 
                         <Border Width="1" VerticalAlignment="Stretch" Margin="2,3"
@@ -892,7 +899,7 @@
              already use, kept here for consistency. See the L1b post-ship-fix-2 note in
              src/Ui/CLAUDE.md for what is and is not confirmed about the reported toolbar-visibility
              issue — the Grid-vs-DockPanel choice was never actually shown to matter. -->
-        <DockPanel>
+        <DockPanel x:Name="CanvasHost">
 
             <!-- ── Layers list (brief-layout-layers-panel.md R-lyr-2) ───────────────────────
                  Docked right of the canvas and declared FIRST, so it claims the full height and
@@ -1034,6 +1041,9 @@
             </Border>
 
             <!-- Top row: corner box + horizontal ruler -->
+            <!-- The side view, under the canvas and its rulers and as wide as they are: the Layers list keeps its full height. -->
+            <views:SideViewPane x:Name="SideViewStrip" DockPanel.Dock="Bottom" DataContext="{Binding ActiveViewModel}" IsVisible="False"/>
+
             <DockPanel x:Name="RulerRow" DockPanel.Dock="Top" Height="22">
                 <Border DockPanel.Dock="Left" Width="26"
                         Background="{DynamicResource SystemChromeMediumLowColor}"
@@ -1057,6 +1067,7 @@
                         <ContextMenu Opening="OnLayoutContextMenuOpening"/>
                     </ctrl:LayoutCanvas.ContextMenu>
                 </ctrl:LayoutCanvas>
+                <ctrl:SideCutOverlay x:Name="SideCutLine" IsVisible="False" ClipToBounds="True"/>
             </Panel>
 
         </DockPanel>

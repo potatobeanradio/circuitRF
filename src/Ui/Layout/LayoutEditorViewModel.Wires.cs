@@ -251,6 +251,7 @@ public sealed partial class LayoutEditorViewModel
             if (_publishingPadPreview || _padFollowOriginals is not null) return;
             _wireDirty = true;
             RefreshDirty();
+            SideViewChanged();
 
             // A wire drawn, dragged or pasted onto a bond pad sticks to it; one dragged off lets go. Bind only — a follow
             // here would pull the foot the user has just moved back to the pad it was on.
@@ -292,6 +293,7 @@ public sealed partial class LayoutEditorViewModel
         // before it fires. Attaching a session that is already ON SCREEN is the ordinary case now that
         // Update Layout from Schematic seeds the sidecar into an open document (wbond.md §9.5).
         WireDesign = design;
+        SideViewChanged();
     }
 
     private PackageBonds? _bonds;
@@ -379,6 +381,7 @@ public sealed partial class LayoutEditorViewModel
         _bondPads = null;
         WireEditor?.UpdatePlanes();
         SyncWiresToPads(markDirty: true);
+        SideViewChanged();
     }
 
     // ── Wire ends stuck to bond pads (BondPads) ─────────────────────────────────────────────────────

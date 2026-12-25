@@ -105,6 +105,10 @@ public sealed class CwsLayoutLayerView
     /// default width, so a list nobody resized writes nothing.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? ListWidth { get; set; }
+
+    /// <summary>How tall the user dragged the Side View. Null is the default, a third of the tab.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? SideViewHeight { get; set; }
 }
 
 public sealed class CwsCamera3D

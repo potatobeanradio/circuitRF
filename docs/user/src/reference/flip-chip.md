@@ -133,6 +133,8 @@ Each part keeps its own technology and stands on whatever is under it, so stacks
 - **A die on a die.** Place the upper one over the lower one. When either is drawn in the layout's own technology, tick **Stacked die** on
   it. **Bring to Front** and **Send to Back** set which is on top.
 
+Press **V** to see the stack from the side: the [Side View](layout-editor.html#side-view) opens on a cut through the most bumps.
+
 Properties shows the height of each part's top and bottom. **Stands on** and **Gap** overrule what was found, and **Fill** is the underfill or
 die attach. The example's **Stack** has four technologies in one design.
 

@@ -1,6 +1,6 @@
 # Brief FC — bumps, pillars and face-down dies
 
-**Status (2026-12-25): FC-1 to FC-6 are built. FC-7 is not started.** The design is `docs/design/flip-chip.md`: read it first. It
+**Status (2026-12-25): FC-1 to FC-6 are built. FC-7's Side View is built; its other two items are not started.** The design is `docs/design/flip-chip.md`: read it first. It
 holds the reasons, the circuit numbers and the decisions. This brief says what to build, in what order, and how to tell that it works.
 
 ## What is missing
@@ -154,7 +154,7 @@ die often changes the die's circuits more than the bumps do, and shows a cut-out
 
 ## FC-7 — later, each on its own
 
-- **Side View:** a pane that cuts the layout along a drawn line and shows dies, bumps, fill and wires, with separate scales for height and width.
+- **Side View:** built. A strip under the layout that cuts it along a line and shows dies, bumps, fill and wires, with separate scales for height and width (design §7.1).
 - **Planar spike:** can the planar solver take a flipped die and its board as one layered medium? The result is a written answer, not a user feature.
 - **Assembly rules** in the `.wasm`: smallest gap that can be underfilled, placement accuracy, bump pitch by type.
 

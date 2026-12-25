@@ -1241,17 +1241,20 @@ public static partial class LayoutRenderer
     // ── Grid (screen-space — never touches the path-space float32 path) ────────
 
     private static void DrawGrid(SKCanvas canvas, LayoutView view, LayoutViewport vp, LayoutRenderTheme theme)
+        => DrawGrid(canvas, view.SnapDbu, vp, view.SnapDbu, vp, theme);
+
+    /// <summary>The same grid with a scale of its own across and up: the side view's.</summary>
+    internal static void DrawGrid(SKCanvas canvas, long snapX, LayoutViewport across, long snapY, LayoutViewport up, LayoutRenderTheme theme)
     {
-        var pitch = LayoutGridMath.ComputeGridPitch(view.SnapDbu, vp.Zoom, MinGridPixelSpacing);
-        if (pitch is null) return;
+        if (LayoutGridMath.ComputeGridPitch(snapX, across.Zoom, MinGridPixelSpacing) is not { } pitchX
+            || LayoutGridMath.ComputeGridPitch(snapY, up.Zoom, MinGridPixelSpacing) is not { } pitchY) return;
 
-        long minorPitch = pitch.Value;
-        long majorPitch = minorPitch * LayoutGridMath.MajorGridStepCount;
+        long majorX = pitchX * LayoutGridMath.MajorGridStepCount, majorY = pitchY * LayoutGridMath.MajorGridStepCount;
 
-        long iStart = (long)System.Math.Floor(vp.VisibleMinX / minorPitch);
-        long iEnd   = (long)System.Math.Ceiling(vp.VisibleMaxX / minorPitch);
-        long jStart = (long)System.Math.Floor(vp.VisibleMinY / minorPitch);
-        long jEnd   = (long)System.Math.Ceiling(vp.VisibleMaxY / minorPitch);
+        long iStart = (long)System.Math.Floor(across.VisibleMinX / pitchX);
+        long iEnd   = (long)System.Math.Ceiling(across.VisibleMaxX / pitchX);
+        long jStart = (long)System.Math.Floor(up.VisibleMinY / pitchY);
+        long jEnd   = (long)System.Math.Ceiling(up.VisibleMaxY / pitchY);
 
         const long safetyCap = 4096;
         if (iEnd - iStart > safetyCap || jEnd - jStart > safetyCap) return;
@@ -1261,14 +1264,14 @@ public static partial class LayoutRenderer
 
         for (long i = iStart; i <= iEnd; i++)
         {
-            long wx = i * minorPitch;
-            float sx = (float)vp.WorldToScreenX(wx);
-            bool iMajor = wx % majorPitch == 0;
+            long wx = i * pitchX;
+            float sx = (float)across.WorldToScreenX(wx);
+            bool iMajor = wx % majorX == 0;
             for (long j = jStart; j <= jEnd; j++)
             {
-                long wy = j * minorPitch;
-                float sy = (float)vp.WorldToScreenY(wy);
-                bool jMajor = wy % majorPitch == 0;
+                long wy = j * pitchY;
+                float sy = (float)up.WorldToScreenY(wy);
+                bool jMajor = wy % majorY == 0;
                 (iMajor && jMajor ? majorPts : minorPts).Add(new SKPoint(sx, sy));
             }
         }

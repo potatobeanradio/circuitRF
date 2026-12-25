@@ -227,7 +227,18 @@ Every stack is a combination of what stands on what, which way it faces, and wha
 What is missing beyond bumps:
 
 - **A face-down die as the lower one.** What the next die stands on is then its back.
-- **Seeing the stack.** Properties shows a part's bottom and top height. Later, a **Side View** pane cuts the layout along a drawn line and shows dies, bumps and wires to scale. This is the largest usability gap for stacks: a plan view hides them.
+- **Seeing the stack.** Built: Properties shows a part's bottom and top height, and the **Side View** (§7.1) shows a cut through the layout.
+
+### 7.1 The Side View
+
+A strip under the layout, in the layout's own tab, opened and closed the way the Layers list is.
+
+- **What it cuts is the 3D view's elaboration** of the layout as it is in the editor, unsaved edits and wires included, so it cannot disagree with 3D about a height. It is
+  read once per change, in the background; moving the cut only slices what was read.
+- **It opens on the cut through the most bumps**, then the most wires, then the most parts. The cut is written to the `.clay` (`SideCut`) only once moved.
+- **A left–right cut shares its lengths with the plan**, so the two always line up. Any other cut has its own ruler, pan and zoom.
+- **Heights are stretched to fill the strip, to 3 times at most**, and the picture says by how much. Without the limit a small tall part in a wide board looks like something else.
+- **The cut line is on the layout only while the strip is open.**
 
 ## 8. Checks
 
@@ -264,7 +275,7 @@ Each step is useful by itself. The requirements and gates are in `docs/briefs/br
 | **FC-4** | Built. `BUMP`, **Add Bumps…**, automatic lands, Update Layout. *The beginner's path is complete here* |
 | **FC-5** | Built. 3D calibration, `BUMPS`, bump maps in and out |
 | **FC-6** | Built. Balls on packages, `examples/Flip Chip` and the help page `reference/flip-chip.html` |
-| **FC-7** | Side View. Planar spike. Assembly rules in `.wasm` |
+| **FC-7** | Side View: built. Planar spike. Assembly rules in `.wasm` |
 
 **Acceptance:** one design with four technologies, two of them face down, that passes LVS, fails it when any one bump is moved to the wrong net, and has the right height for every part in 3D. For the model, a ground–signal–ground bump transition solved by two
 3D solvers, compared by the VSWR between the answers.

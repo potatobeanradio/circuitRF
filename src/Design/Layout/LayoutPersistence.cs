@@ -114,6 +114,9 @@ public sealed class ClayFile
     /// omitted when empty.</summary>
     public List<Review.ReviewAcceptance>? ReviewAcceptances { get; set; }
 
+    /// <summary>See <see cref="LayoutView.SideCut"/>. Additive — omitted when null.</summary>
+    public SideView.LayoutSideCut? SideCut { get; set; }
+
     /// <summary>See <see cref="LayoutView.Rulers"/> (docs/design/layout-view.md §9B.7, R-rul-15).
     /// Additive — omitted when empty, so every existing ruler-free <c>.clay</c> re-serializes
     /// byte-for-byte and needs no <see cref="FormatVersion"/> bump.</summary>
@@ -464,6 +467,7 @@ public static class LayoutPersistence
         ReviewAcceptances = view.ReviewAcceptances.Count > 0 ? [.. view.ReviewAcceptances] : null,
         Rulers        = view.Rulers.Count > 0 ? [.. view.Rulers] : null,
         ImageSource   = view.ImageSource,
+        SideCut       = view.SideCut,
         Shapes        = [.. view.Shapes],
         Instances     = [.. view.Instances],
     };
@@ -531,6 +535,7 @@ public static class LayoutPersistence
         if (file.ReviewAcceptances is not null) view.ReviewAcceptances.AddRange(file.ReviewAcceptances);
         if (file.Rulers is not null) view.Rulers.AddRange(file.Rulers);
         view.ImageSource = file.ImageSource;
+        view.SideCut = file.SideCut;
         view.LoadFindings = [.. degenerate.Findings()];
 
         return view;

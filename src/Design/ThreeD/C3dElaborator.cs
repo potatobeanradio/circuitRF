@@ -242,6 +242,9 @@ public sealed record C3dElaboration(
     /// <summary>A layout instance's bond-wire reports, renamed into the parent, and every drawn wire's (brief-em3d-50).</summary>
     public IReadOnlyList<Em3dWireReport> Wires { get; init; } = [];
 
+    /// <summary>The parts a placed layout holds that are built from a layout of their own, at every depth: <c>U1/PKG1/D1</c>.</summary>
+    public IReadOnlyList<string> Parts { get; init; } = [];
+
     /// <summary>brief-em3d-50 — each drawn wire that did not resolve, by its elaborated name: the refusal, which is also in
     /// <see cref="Refusals"/>. What the editor flags in its tree and draws in red.</summary>
     public IReadOnlyDictionary<string, string> WireRefusals { get; init; } = new Dictionary<string, string>();
@@ -430,6 +433,14 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
     /// view is keyed by its own identity, so two points' layouts never share a cache entry. Null reads every file.
     /// </summary>
     public IReadOnlyDictionary<string, LayoutView>? LayoutsInMemory { get; init; }
+
+    /// <summary>The bond wires of a layout in <see cref="LayoutsInMemory"/>, by the layout's full path: an open editor's, with their unsaved
+    /// edits, instead of the <c>.wBond</c> beside it.</summary>
+    public IReadOnlyDictionary<string, WBond.WBondDesign>? WiresInMemory { get; init; }
+
+    /// <summary>An instance whose reference is one of these names a layout FILE, which need not be its cell's primary, or in a cell at all:
+    /// what a picture of an open layout is built through.</summary>
+    internal IReadOnlySet<string>? LayoutFiles { get; init; }
 
     /// <summary>
     /// A <c>.cem</c>'s solve region for a placed layout, by full path: the in-memory view a 3D <c>.cem</c> with component ports
@@ -729,6 +740,8 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             $"layout|{path}|{stamp}|{Stamp(WBondCell.FindFor(path))}|{options.FMaxHz:R}|{options.TempC:R}|{options.RobustMeshing}|{options.SolidVias}|{options.PadsOptional}|{options.Conductors}|{region?.Describe()}");
         if (cut is not null) key += "|cut:" + EmPlanarComponentPorts.SetupKey(cut);
         if (options.BumpSizes is { } sizes) key += "|bumps:" + sizes.Key;
+        var wiresHeld = WiresInMemory?.GetValueOrDefault(Path.GetFullPath(path));
+        if (wiresHeld is not null) key += "|wires:" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(wiresHeld);
         if (_children.TryGetValue(key, out var hit) && hit is ChildLayout c && Stamp(c.Tech.ResolvedPath) == TechStampOf(key)
             && Current(c.Tech) && c.FilesStamp == FilesStamp(c.Files)
             && c.Inside.All(p => ReferenceEquals(ChildLayoutCached(p.Clay, fallbackCws, options with { LayoutCuts = null }), p.Layout)))
@@ -753,7 +766,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             var source = new EmLayoutSource(path, view, t, view.DbuPerMicron);
             var inside = PartsInside(source, cut, region, fallbackCws, options);
             if (inside.Parts.Count > 0) source = source with { Without = inside.Parts.Select(p => p.Part.Path).ToHashSet(StringComparer.Ordinal) };
-            var solids = Em3dLayoutSolids.From(source, t, null,
+            var solids = Em3dLayoutSolids.From(source, t, wiresHeld is null ? null : new Em3dWireSource(wiresHeld, WireBondWorkspace.ForFile(path), null),
                                                new Em3dLayoutSolidsOptions(options.FMaxHz, options.TempC, Instance: true)
                                                { RobustMeshing = options.RobustMeshing, Conductors = options.Conductors, SolidVias = options.SolidVias, PadsOptional = options.PadsOptional,
                                                  RegionSetup = cut ?? (region is null ? null : new EmSetup { SolveRegion = region }),
@@ -1060,6 +1073,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 MaterialOrigins = origins,
                 Origins = _origins,
                 Wires = _wires,
+                Parts = _parts,
                 WireRefusals = _wireRefusals,
                 KernelRefusals = _kernelRefusals,
                 KernelBuilds = _kernelBuilds,
@@ -1747,7 +1761,8 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             if (inst.View == C3dInstanceView.Hertzon) { HertzonInstance(doc, resolution, inst, baseDir, world, prefix, stack, exact, parentTech); return; }
             var viewType = inst.View == C3dInstanceView.Layout ? ViewType.Layout : ViewType.ThreeD;
             string noun = CellFolder.ViewNoun(viewType);
-            string? cellDir = ExternalCellRef.ResolveCellDir(inst.CellRef, baseDir, out _, out bool exists);
+            bool isFile = viewType == ViewType.Layout && owner.LayoutFiles?.Contains(inst.CellRef) == true, exists = true;
+            string? cellDir = isFile ? Path.GetDirectoryName(inst.CellRef) : ExternalCellRef.ResolveCellDir(inst.CellRef, baseDir, out _, out exists);
             if (cellDir is null || !exists)
             {
                 _unresolved.Add((instPath, inst.CellRef));
@@ -1755,7 +1770,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                               (cellDir is null ? " (the reference cannot be worked out from here)." : $" (tried {cellDir})."));
                 return;
             }
-            var primary = CellFolder.ResolvePrimary(cellDir, viewType);
+            var primary = isFile ? new PrimaryResolution { State = PrimaryState.SoleFile, ResolvedName = Path.GetFileName(inst.CellRef) } : CellFolder.ResolvePrimary(cellDir, viewType);
             if (primary.ResolvedName is not { } file)
             {
                 _unresolved.Add((instPath, inst.CellRef));
@@ -1764,7 +1779,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                               $"(tried {CellFolder.SubFolderPath(cellDir, viewType)}).");
                 return;
             }
-            string viewPath = Path.Combine(CellFolder.SubFolderPath(cellDir, viewType), file);
+            string viewPath = isFile ? inst.CellRef : Path.Combine(CellFolder.SubFolderPath(cellDir, viewType), file);
 
             var counts = inst.Array?.Counts ?? [1, 1, 1];
             if (counts.Count != 3 || counts.Any(n => n < 1))
@@ -1917,6 +1932,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                         Know(part.Tech, part.TechName);
                         var stands = at.ToLayout.Then(C3dTransform.Identity with { Tz = -held.StackBottomM }).Then(world);
                         string inside = within + at.Path + "/";
+                        _parts.Add($"{elementPath}/{within}{at.Path}");
                         PartsOf(part, part.Solids!, stands, inside);
                         Layout(part, part.Solids!, part.TechName, viewPath, elementPath, stands, false, inside);
                         if (inst.PackageBodies == C3dPackageBodies.Hidden) HiddenPads(part.Solids!, elementPath, inside);
@@ -2109,6 +2125,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             }
         }
 
+        private readonly List<string> _parts = [];
         private readonly List<C3dPlacedPackage> _packages = [];
         private readonly HashSet<string> _shownPackageSolids = new(StringComparer.Ordinal), _packageMaterials = new(StringComparer.Ordinal);
 

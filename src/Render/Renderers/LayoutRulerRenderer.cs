@@ -61,14 +61,14 @@ public static class LayoutRulerRenderer
     public static void Draw(
         SKCanvas canvas, (double W, double H) size, LayoutRulerOrientation orientation,
         LayoutViewport vp, int dbuPerMicron, LayoutUnit displayUnit, double? cursorWorld,
-        LayoutRenderTheme theme)
+        LayoutRenderTheme theme, bool wholeLabels = false, bool paper = true)
     {
         canvas.Save();
         try
         {
             var clipRect = SKRect.Create(0, 0, (float)size.W, (float)size.H);
             canvas.ClipRect(clipRect);
-            canvas.DrawRect(clipRect, BackgroundPaint(theme.RulerBackground));
+            if (paper) canvas.DrawRect(clipRect, BackgroundPaint(theme.RulerBackground));
 
             if (vp.Zoom <= 0 || dbuPerMicron <= 0) return;
 
@@ -83,7 +83,7 @@ public static class LayoutRulerRenderer
             if (orientation == LayoutRulerOrientation.Horizontal)
                 DrawHorizontal(canvas, size, vp, step, dbuPerMicron, displayUnit, tickPaint, textPaint, font);
             else
-                DrawVertical(canvas, size, vp, step, dbuPerMicron, displayUnit, tickPaint, textPaint, font);
+                DrawVertical(canvas, size, vp, step, dbuPerMicron, displayUnit, tickPaint, textPaint, font, wholeLabels);
 
             if (cursorWorld is { } world)
                 DrawCursorIndicator(canvas, size, orientation, vp, world, theme);
@@ -113,9 +113,10 @@ public static class LayoutRulerRenderer
         }
     }
 
+    // wholeLabels leaves out a label the strip's top edge would cut: in a low strip it is the only thing up there.
     private static void DrawVertical(
         SKCanvas canvas, (double W, double H) size, LayoutViewport vp, long step,
-        int dbuPerMicron, LayoutUnit displayUnit, SKPaint tickPaint, SKPaint textPaint, SKFont font)
+        int dbuPerMicron, LayoutUnit displayUnit, SKPaint tickPaint, SKPaint textPaint, SKFont font, bool wholeLabels)
     {
         long jStart = (long)Math.Floor(vp.VisibleMinY / step);
         long jEnd   = (long)Math.Ceiling(vp.VisibleMaxY / step);
@@ -127,6 +128,7 @@ public static class LayoutRulerRenderer
             float sy = (float)vp.WorldToScreenY(wy);
             if (sy < -20 || sy > size.H + 20) continue;
             canvas.DrawLine((float)(size.W - 8), sy, (float)size.W, sy, tickPaint);
+            if (wholeLabels && sy < 2 + font.Size * 0.8f) continue;
             string label = LayoutUnits.Format(wy, displayUnit, dbuPerMicron);
             canvas.DrawText(label, LabelPadLeft, sy - 2, SKTextAlign.Left, font, textPaint);
         }

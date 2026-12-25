@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lay="using:CircuitRF.Ui.Layout"
+             xmlns:ctrl="using:CircuitRF.Ui.Controls"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="CircuitRF.Ui.Views.Layout.SideViewPane"
+             x:DataType="lay:LayoutEditorViewModel">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SystemChromeLowColor}"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,1,0,1">
+            <DockPanel>
+                <!-- The height grip, over the header as the Layers list's is beside its own. -->
+                <Border x:Name="Grip" DockPanel.Dock="Top" Height="5" Background="Transparent" Cursor="SizeNorthSouth"
+                        PointerPressed="OnGripPressed" PointerMoved="OnGripMoved" PointerReleased="OnGripReleased"
+                        ToolTip.Tip="Drag to resize. Double-click for the default height."/>
+                <Grid ColumnDefinitions="*,Auto" Margin="4,0,6,4">
+                    <StackPanel Orientation="Horizontal" Spacing="4" ClipToBounds="True">
+                        <Button Padding="2" VerticalAlignment="Center" Command="{Binding ToggleSideViewCommand}" ToolTip.Tip="Close the side view (V)">
+                            <mi:MaterialIcon Kind="ChevronDown" Width="14" Height="14"/>
+                        </Button>
+                        <TextBlock Text="Side View" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,4,0"/>
+                        <Button x:Name="FitBtn" Padding="5,3" Click="OnFit" ToolTip.Tip="Fit (F)">
+                            <mi:MaterialIcon Kind="FitToPage" Width="14" Height="14"/>
+                        </Button>
+                        <Button x:Name="ZoomBoxBtn" Padding="5,3" Margin="0,0,10,0" Click="OnZoomBox" ToolTip.Tip="Zoom Box (Z) — drag a box here or on the layout">
+                            <mi:MaterialIcon Kind="MagnifyPlusOutline" Width="14" Height="14"/>
+                        </Button>
+                        <TextBlock Text="Cut:" FontSize="11" VerticalAlignment="Center"/>
+                        <ToggleButton x:Name="AlongX" Padding="5,3" IsChecked="{Binding IsSideCutAlongX, Mode=OneWay}"
+                                      Command="{Binding CutAlongCommand}" CommandParameter="x" ToolTip.Tip="Cut left to right">
+                            <mi:MaterialIcon Kind="ArrowLeftRight" Width="14" Height="14"/>
+                        </ToggleButton>
+                        <ToggleButton x:Name="AlongY" Padding="5,3" IsChecked="{Binding IsSideCutAlongY, Mode=OneWay}"
+                                      Command="{Binding CutAlongCommand}" CommandParameter="y" ToolTip.Tip="Cut bottom to top">
+                            <mi:MaterialIcon Kind="ArrowUpDown" Width="14" Height="14"/>
+                        </ToggleButton>
+                        <ToggleButton x:Name="Drawn" Padding="5,3" IsChecked="{Binding IsSideCutDrawn, Mode=OneWay}"
+                                      Command="{Binding DrawSideCutCommand}" ToolTip.Tip="Draw the cut: drag a line on the layout">
+                            <mi:MaterialIcon Kind="VectorLine" Width="14" Height="14"/>
+                        </ToggleButton>
+                        <TextBlock Text="{Binding SideCutAxisText}" Width="24" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <TextBox x:Name="PositionBox" Text="{Binding SideCutPositionText, Mode=OneWay}" Width="84" FontSize="11" Padding="4,2" MinHeight="0"
+                                 VerticalContentAlignment="Center" LostFocus="OnPositionCommit" KeyDown="OnPositionKeyDown"
+                                 IsEnabled="{Binding !IsSideCutDrawn}"
+                                 ToolTip.Tip="Where the cut is, saved with the layout. Clear it to cut through the most bumps."/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="Height:" FontSize="11" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="ScaleBox" ItemsSource="{x:Static lay:SideHeightScale.All}" SelectedItem="{Binding SideHeightScale, Mode=TwoWay}"
+                                  FontSize="11" Width="72" MinHeight="0" Padding="6,2"
+                                  ToolTip.Tip="Heights against lengths: Auto fills the pane, × 5 draws heights five times as tall"/>
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+        </Border>
+        <ctrl:SideViewCanvas x:Name="Picture">
+            <ctrl:SideViewCanvas.ContextMenu>
+                <ContextMenu x:Name="PictureMenu" Opening="OnMenuOpening">
+                    <MenuItem x:Name="CopyItem" Header="Copy" Click="OnCopyPicture"><MenuItem.Icon><mi:MaterialIcon Kind="ContentCopy"/></MenuItem.Icon></MenuItem>
+                    <MenuItem x:Name="ExportItem" Header="Export…" Click="OnExportPicture"><MenuItem.Icon><mi:MaterialIcon Kind="FileExportOutline"/></MenuItem.Icon></MenuItem>
+                </ContextMenu>
+            </ctrl:SideViewCanvas.ContextMenu>
+        </ctrl:SideViewCanvas>
+    </DockPanel>
+</UserControl>

@@ -1,5 +1,12 @@
 # src/Render — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## The Side View's picture (2026-12-25)
+
+- **Air is taken out of the insulators' outlines** instead of painted over them, so a cavity is clear in a copy with no background.
+- **The grid is the layout's** (`LayoutRenderer.DrawGrid`), given one viewport across and another up. Heights have no snap: their finest step is a round part of the layout's unit.
+- **The height scale is written on the picture whenever it is not 1.** An unlabelled stretched package was not recognised as one.
+- **A dark outline swamps a thin line**: wires are edged in a darker shade of their own color.
+
 ## A line's cross-section is drawn from the geometry that is solved (2026-12-23)
 
 `LineCrossSectionRenderer` draws a `LineCrossSection`: the solver's own problem and the list of dimensions its builder measured on

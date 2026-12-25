@@ -1,5 +1,14 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## The Side View's cut (2026-12-25)
+
+`Layout/SideView/LayoutSideView.cs`; the design is `docs/design/flip-chip.md` §7.1.
+
+- **It slices the 3D elaboration** and has no idea of heights of its own. `C3dElaborator.WiresInMemory` hands it the editor's unsaved wires.
+- **A bond wire is kept as its centerline**, stroked at its width when drawn. Cut as a solid, a wire seen nearly end-on came out as a ribbon with spikes.
+- **A bump is a many-sided solid**, so its width is measured corner to corner and the first cut is rounded: the raw middle read -499.995 um.
+- **A first cut through the middle of a large board can meet nothing**, so it goes through the nearest thing.
+
 ## Dies mounted face down, and bumps (2026-12-25)
 
 Briefs FC-1 to FC-4; the design is `docs/design/flip-chip.md`.

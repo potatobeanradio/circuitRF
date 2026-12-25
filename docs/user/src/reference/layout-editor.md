@@ -224,6 +224,34 @@ changing them never marks anything unsaved, and they never affect an export, a d
 simulation. circuitRF keeps them, and the list's width, per layout in the workspace's `.cwsuser` file, so each layout reopens
 as you left it. A layout opened without a workspace keeps them until circuitRF closes.
 
+## Side View {#side-view}
+
+The **Side View** button beside the **Layers** button, or **V**, or **View ▸ Side View**, opens a strip under the layout
+that shows a cut through it: the board, the parts standing on it, their bumps, and the bond wires. The same three close it again, as does the
+**⌄** button at its left. Drag its top edge to resize it; double-click the edge for the default height.
+
+It opens on the cut that goes through the most bumps, or bond wires where there are none. A dashed line on the layout shows where the cut is, and its
+arrows show which way you are looking. The line is there only while the strip is open.
+
+| To | Do this |
+|---|---|
+| Move the cut | Drag the square on the line, or type a position in the box |
+| Cut the other way | **↔** cuts left to right, **↕** bottom to top |
+| Cut along any line | Click the line button, then drag a line on the layout |
+| Go back to the first cut | Clear the position box |
+| Make heights easier to see | Choose a **Height**. **Auto** fills the strip, to at most 3 times. **1:1** is true to scale |
+| Find out what something is | Rest the pointer on it |
+
+The picture says **Heights × 2.7**, for example, when heights are not drawn to the scale of the lengths. Bond wires that the cut misses are drawn faintly.
+
+**Pan and zoom** work as on the layout: the wheel zooms about the pointer, the middle button drags, **F** fits everything, and **Z** then a box zooms to
+it. The box can be drawn in the strip or on the layout. A left-drag pans too. While the cut runs left to right, the strip stays lined up with the
+layout above it, and moving either moves both.
+
+**A picture of it:** right-click ▸ **Copy** or **Export…**. The copy follows the Copy settings and has its own length ruler.
+
+The cut's position is saved with the layout once you move it. It changes nothing in the design.
+
 ## Drawing and editing {#tools}
 
 **Drawing tools:** Select · Rect · RoundedRect · Circle · Polygon · Curve · Path · Label · Port ·

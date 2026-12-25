@@ -27,6 +27,13 @@ public partial class WorkspaceViewModel
         if (ActiveLayoutDocument?.ActiveViewModel is { } vm) vm.ShowLayerList = !vm.ShowLayerList;
     }
 
+    /// <summary>View ▸ Side View — the same toggle as the layout toolbar's button and the V key.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
+    private void ToggleLayoutSideView()
+    {
+        if (ActiveLayoutDocument?.ActiveViewModel is { } vm) vm.ShowSideView = !vm.ShowSideView;
+    }
+
     private static StringComparer PathComparer =>
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 

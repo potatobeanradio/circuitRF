@@ -1420,6 +1420,10 @@ public sealed class LayoutView
     /// </summary>
     public List<CircuitRF.Design.Layout.Review.ReviewAcceptance> ReviewAcceptances { get; } = [];
 
+    /// <summary>Where the Side View cuts this layout, once the user has moved it there. Null cuts where the most bumps are. Dirty but
+    /// <b>not undoable</b>: a way of looking at the artwork, not artwork.</summary>
+    public SideView.LayoutSideCut? SideCut { get; set; }
+
     public List<LayoutShape> Shapes { get; } = [];
     public List<LayoutInstance> Instances { get; } = [];
 

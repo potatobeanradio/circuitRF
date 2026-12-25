@@ -1,5 +1,12 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## The Side View under the layout (2026-12-25)
+
+- **One magnifier for both views.** `LayoutCanvas` holds whether it is armed; the strip arms, reads and disarms that, so Z, the two buttons and Esc cannot disagree.
+- **A lined-up cut keeps no pan or zoom of its own for lengths**: it writes the plan's viewport, anchored on the cut line, and draws from it.
+- **The cut line takes the pointer only on its grips**, and not while the magnifier is armed, so what lies under it can still be picked.
+- **The cut is saved but is not an undo step**: it marks the layout changed (`MarkBookkeepingDirty`) as a choice of view, not an edit.
+
 ## The workspace tree by last modified (2026-12-23)
 
 `docs/design/workspace-and-project-tree.md` §3.3b.

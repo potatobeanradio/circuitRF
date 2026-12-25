@@ -17958,6 +17958,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // [RelayCommand(CanExecute=...)] gated on the active document is NOT re-evaluated on its own.
         ClearAllRulersCommand.NotifyCanExecuteChanged();
         ToggleLayoutLayerListCommand.NotifyCanExecuteChanged();   // View ▸ Layers List — a layout only
+        ToggleLayoutSideViewCommand.NotifyCanExecuteChanged();
 
         // Export GDSII/DXF (item 8) are enabled only when a layout document is active.
         ExportGdsiiCommand.NotifyCanExecuteChanged();

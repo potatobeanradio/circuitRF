@@ -65,6 +65,8 @@ public partial class LayoutEditorView : UserControl
             ZoomBoxToolBtn.Classes.Set("ToolActive", LayoutCanvasCtrl.ZoomBoxArmed);
 
         DataContextChanged += (_, _) => SyncRulerUnits();
+        SideViewStrip.Attach(LayoutCanvasCtrl, SideCutLine);
+        CanvasHost.SizeChanged += (_, _) => SideViewStrip.ApplyHeight();
         DataContextChanged += OnDataContextChangedForFocus;
 
         // A wirebond cell's overlay resolves its wire palette from the theme, and it is a plain
@@ -174,6 +176,25 @@ public partial class LayoutEditorView : UserControl
         bool focusWasInList = LayerListPanel.IsKeyboardFocusWithin;
         vm.ShowLayerList = !vm.ShowLayerList;
         if (focusWasInList && !vm.ShowLayerList) LayoutCanvasCtrl.Focus();
+        e.Handled = true;
+        return true;
+    }
+
+    /// <summary><b>V</b> opens and closes the side view, on <see cref="TryToggleLayerList"/>'s terms; Escape gives up drawing its cut.</summary>
+    private bool TryToggleSideView(KeyEventArgs e, LayoutDocument doc)
+    {
+        if (e.KeyModifiers != KeyModifiers.None || e.Handled) return false;
+        if (!IsKeyboardFocusWithin || e.Source is TextBox or ComboBox) return false;
+        var vm = doc.ActiveViewModel;
+        if (vm.IsTypingLabel) return false;
+        if (e.Key == Key.Escape && vm.SideCutArmed) vm.SideCutArmed = false;
+        else if (e.Key == Key.V)
+        {
+            bool focusWasInIt = SideViewStrip.IsKeyboardFocusWithin;
+            vm.ShowSideView = !vm.ShowSideView;
+            if (focusWasInIt && !vm.ShowSideView) LayoutCanvasCtrl.Focus();
+        }
+        else return false;
         e.Handled = true;
         return true;
     }
@@ -570,6 +591,7 @@ public partial class LayoutEditorView : UserControl
     private void OnViewKeyDownTunnel(object? sender, KeyEventArgs e)
     {
         if (DataContext is LayoutDocument layersDoc && TryToggleLayerList(e, layersDoc)) return;
+        if (DataContext is LayoutDocument sideDoc && TryToggleSideView(e, sideDoc)) return;
         if (DataContext is LayoutDocument portDoc && TryArmPortTool(e, portDoc)) return;
         if (!LayoutCanvasCtrl.IsKeyboardFocusWithin) return; // a toolbar text field owns its own Escape
         if (DataContext is not LayoutDocument doc) return;

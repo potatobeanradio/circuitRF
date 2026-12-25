@@ -624,6 +624,8 @@
                              layout view handles L itself. -->
                         <NativeMenuItem Header="Layers List" Command="{Binding ToggleLayoutLayerListCommand}"
                                         ToolTip="Open or close the Layers list of the active layout (L in the layout). Requires an active layout."/>
+                        <NativeMenuItem Header="Side View" Command="{Binding ToggleLayoutSideViewCommand}"
+                                        ToolTip="Open or close the side view of the active layout (V in the layout). Requires an active layout."/>
                         <NativeMenuItem Header="Show Ratsnest" Command="{Binding ToggleRatsnestCommand}" ToggleType="CheckBox" IsChecked="{Binding IsRatsnestShown, Mode=OneWay}"
                                         ToolTip="Thin lines between pins that share a net and are not yet joined by copper — a guide, never drawn into the layout. On after Update Layout from Schematic. Requires an active layout."/>
                         <NativeMenuItem Header="Show DC Operating Point" Command="{Binding ToggleDcOperatingPointCommand}" ToggleType="CheckBox" IsChecked="{Binding IsDcOperatingPointShown, Mode=OneWay}"
@@ -1889,6 +1891,12 @@
                           InputGesture="L"
                           ToolTip.Tip="Open or close the Layers list of the active layout. Requires an active layout.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="LayersSearchOutline" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Side _View"
+                          Command="{Binding ToggleLayoutSideViewCommand}"
+                          InputGesture="V"
+                          ToolTip.Tip="Open or close the side view of the active layout. Requires an active layout.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ViewAgendaOutline" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="Show _Ratsnest"
                           Command="{Binding ToggleRatsnestCommand}"
