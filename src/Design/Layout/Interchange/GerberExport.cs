@@ -100,7 +100,7 @@ public static class GerberExport
             flatten = flatten with
             {
                 PendingCrossTechMappings = flatten.PendingCrossTechMappings.Where(p => !chips.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value),
-                Notes = [.. flatten.Notes ?? [], .. chips.Select(c => $"\"{Path.GetFileName(c)}\" has its own technology and is not in the board's files.")],
+                Notes = [.. flatten.Notes ?? [], .. chips.Select(c => $"\"{Path.GetFileName(c)}\" is a separate part and is not in the board's files.")],
             };
 
         var defaultFormat = new GerberFormat(GerberUnits.DefaultIntegerDigits, 6);

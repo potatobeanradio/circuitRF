@@ -194,8 +194,16 @@
                           ToolTip.Tip="Draw the designators of the parts inside this cell. They are exported as well as shown."/>
             </Grid>
 
+            <!-- A die of this layout's own technology, stacked: nothing drawn tells it from a sub-cell. -->
+            <Grid ColumnDefinitions="56,*" ColumnSpacing="4" IsVisible="{Binding ShowInstanceStackedDie}">
+                <CheckBox Grid.Column="1" Content="Stacked die" FontSize="11"
+                          IsChecked="{Binding InstanceStackedDieValue, Mode=TwoWay}"
+                          ToolTip.Tip="On: a die of its own, on top of what is under it. Off: part of this layout's artwork."/>
+            </Grid>
+
             <!-- What a part with its own technology, or in a package, stands on in 3D. ItemsSource before SelectedIndex, as below. -->
-            <Grid ColumnDefinitions="56,*" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="4" IsVisible="{Binding InstanceStands}">
+            <Grid ColumnDefinitions="56,*" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="4"
+                  IsVisible="{Binding ShowInstanceStanding}" IsEnabled="{Binding InstanceStands}">
                 <TextBlock Grid.Column="0" Text="Stands on" VerticalAlignment="Center" FontSize="11"
                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                 <ComboBox Grid.Column="1" ItemsSource="{Binding InstanceStandsOnOptions}" SelectedIndex="{Binding InstanceStandsOnIndex, Mode=TwoWay}"

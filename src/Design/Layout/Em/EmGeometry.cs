@@ -126,7 +126,7 @@ public static class EmGeometry
         }
 
         foreach (string chip in chips)
-            notes.Add($"\"{chip}\" has its own technology and is not in this layout's copper, so it is left out.");
+            notes.Add($"\"{chip}\" is a separate part, not this layout's copper, so it is left out.");
 
         if (unresolved > 0)
             notes.Add($"{unresolved} placed instance(s) could not be resolved and contributed no " +

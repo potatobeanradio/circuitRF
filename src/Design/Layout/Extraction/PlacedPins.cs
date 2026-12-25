@@ -150,7 +150,7 @@ public static class PlacedPins
             }
 
             // A chip's pins are on its own technology's layers, and on the board only where its underside is.
-            var chip = Footprints.ChipCells.OwnTechnologyOfChip(res.SourceView ?? subView, res.ResolvedCellDir!, tech);
+            var chip = Footprints.ChipCells.OwnTechnologyOfChip(inst, res.SourceView ?? subView, res.ResolvedCellDir!, tech);
             var pins = CellPins.Resolve(subView, chip ?? tech);
             if (pins.Count == 0) continue;
             LayerKey LayerOf(LayoutPin pin) => chip is null ? pin.Layer : Footprints.ChipCells.BoardLayerOf(pin.Layer, chip, tech!, inst.Side);

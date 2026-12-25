@@ -152,6 +152,9 @@ public static class LayoutDesignFlatten
                 continue;
             }
 
+            // Said to be a die of its own: never mapped onto this layout's layers, whatever its technology.
+            if (inst.StackedDie && Footprints.ChipCells.IsChip(inst, res.SourceView!, res.ResolvedCellDir!, rootTech)) { LeftOut(res.ResolvedCellDir!); continue; }
+
             string subCellLayoutDir = CellHierarchy.LayoutBaseDirOf(res.ResolvedCellDir!);
             var subTech = resolveTechAt?.Invoke(res.View!.TechRef, subCellLayoutDir).Tech;
 
@@ -183,7 +186,7 @@ public static class LayoutDesignFlatten
             }
 
             // A chip whose layers were mapped onto this technology's is read through its own, and then mapped.
-            bool mapped = resolvedRows is not null && Footprints.ChipCells.IsChip(res.SourceView!, res.ResolvedCellDir!, rootTech);
+            bool mapped = resolvedRows is not null && Footprints.ChipCells.IsChip(inst, res.SourceView!, res.ResolvedCellDir!, rootTech);
             var read = inst;
             if (mapped && inst.Side == PlacementSide.Bottom) { read = LayoutGeometry.Clone(inst); read.Side = PlacementSide.Top; }
             var allLevels = LayoutFlatten.FlattenAllLevels(read, rootLayoutDir, mapped ? subTech : rootTech);

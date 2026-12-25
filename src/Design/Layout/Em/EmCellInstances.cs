@@ -304,13 +304,13 @@ public static class EmCellInstances
     /// </summary>
     private static Lazy<Bbox?> LocalBoxOf(LayoutInstance placed, string rootBaseDir, Technology? tech, IReadOnlySet<LayerKey>? levels)
     {
-        var at = new LayoutInstance { CellRef = placed.CellRef, Side = placed.Side, Mag = 1.0 };
+        var at = new LayoutInstance { CellRef = placed.CellRef, Side = placed.Side, Mag = 1.0, StackedDie = placed.StackedDie && levels is not null };
         return new Lazy<Bbox?>(() =>
         {
             long x0 = long.MaxValue, y0 = long.MaxValue, x1 = long.MinValue, y1 = long.MinValue;
             // Over every drawn shape a chip has its own; over the solved levels it has none.
             var readIn = levels is null && CellLayoutResolver.Resolve(at, rootBaseDir, tech) is { State: CellLayoutState.Resolved, SourceView: { } cell, ResolvedCellDir: { } dir }
-                ? Footprints.ChipCells.ReadIn(cell, dir, tech) : tech;
+                ? Footprints.ChipCells.ReadIn(placed, cell, dir, tech) : tech;
             if (!ReferenceEquals(readIn, tech)) at.Side = PlacementSide.Top;
             foreach (var shape in LayoutFlatten.FlattenAllLevels(at, rootBaseDir, readIn).Shapes)
             {

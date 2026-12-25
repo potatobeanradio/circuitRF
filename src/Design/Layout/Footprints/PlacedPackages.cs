@@ -70,7 +70,7 @@ public static class PlacedPackages
             var body = reference?.Body;
             bool any = body is not null;
             // A cell with its own technology is a part of its own: the packages in it stand on its copper, not on this layout's.
-            if (body is null && ChipCells.IsChip(res.SourceView ?? cell, dir, tech)) { holdsNone.Add(dir); return false; }
+            if (body is null && ChipCells.IsChip(inst, res.SourceView ?? cell, dir, tech)) return false;
             if (body is null && cell.Instances.Count == 0) { holdsNone.Add(dir); return false; }
 
             bool array = inst.Rows > 1 || inst.Cols > 1;

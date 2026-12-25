@@ -1318,6 +1318,13 @@ else if (clay is not null)
         Pump();
         Console.WriteLine($"placed {bar[1]}: {layoutVm.Model.Instances.Count} instance(s), {layoutVm.SelectionStatusText}");
     }
+    if (select is not null)   // --select: a placement by its designator, for --inspector
+    {
+        int chosen = layoutVm.Model.Instances.FindIndex(i => i.DisplayRefDes == select);
+        if (chosen < 0) { Console.Error.WriteLine($"--select: nothing placed is named '{select}'"); return 2; }
+        layoutVm.SelectInstance(chosen);
+        Pump();
+    }
     layoutCanvas.ZoomToFit();
     if (impedance is not null && !RunImpedance(layoutVm, impedance, finding, impedanceLayers)) return 2;
     if (impedancePanel && output is not null) ShowImpedancePanel(layoutVm, Path.ChangeExtension(output, ".impedance.png"));

@@ -65,6 +65,7 @@ public static class LayoutFlatten
                     Side = inst.Side,   // brief-bsp-1 R-bsp1-1: an array of bottom parts is bottom parts
                     Rows = 1, Cols = 1, PitchX = 0, PitchY = 0,
                     CellInterfaceHash = inst.CellInterfaceHash,   // SL3: exploding an array is not a re-placement
+                    StackedDie = inst.StackedDie, StandsOn = inst.StandsOn, StandoffDbu = inst.StandoffDbu,
                 });
             }
             return new OneLevelResult([], expanded, WasArray: true);
@@ -260,7 +261,7 @@ public static class LayoutFlatten
             var oneCell = new LayoutInstance
             {
                 CellRef = inst.CellRef, RotationDegrees = inst.RotationDegrees, MirrorX = inst.MirrorX, Mag = inst.Mag,
-                Side = inst.Side, Rows = 1, Cols = 1,
+                Side = inst.Side, Rows = 1, Cols = 1, StackedDie = inst.StackedDie,
             };
             long perCell = CountRecursive(oneCell, baseDir, visiting, depth + 1, ceiling, accumulatedDeg, tech);
             if (perCell < 0) return -1;
@@ -275,7 +276,7 @@ public static class LayoutFlatten
 
         var res = CellLayoutResolver.Resolve(inst, baseDir, tech);
         if (res.State != CellLayoutState.Resolved) return 0;   // unresolvable → survives, contributes no shapes
-        if (Footprints.ChipCells.IsChip(res.SourceView!, res.ResolvedCellDir!, tech)) return 0;   // left out whole
+        if (Footprints.ChipCells.IsChip(inst, res.SourceView!, res.ResolvedCellDir!, tech)) return 0;   // left out whole
 
         if (!visiting.Add(res.ResolvedCellDir!)) return 0;      // cycle → treated the same as unresolvable
 
@@ -463,7 +464,7 @@ public static class LayoutFlatten
             if (res.Refusal is { } refusal) notes.Add(refusal);
             if (res.State != CellLayoutState.Resolved) { surviving.Add(inst); return; }
             resolvedDir = res.ResolvedCellDir;
-            if (Footprints.ChipCells.IsChip(res.SourceView!, resolvedDir!, tech)) { chips.Add(new LeftOutChip(inst, resolvedDir!)); return; }
+            if (Footprints.ChipCells.IsChip(inst, res.SourceView!, resolvedDir!, tech)) { chips.Add(new LeftOutChip(inst, resolvedDir!)); return; }
             if (!visiting.Add(resolvedDir!)) { surviving.Add(inst); return; }   // cycle — leave in place
         }
 

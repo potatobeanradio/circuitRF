@@ -319,6 +319,20 @@ public sealed partial class LayoutEditorViewModel
         return parts.Unseated.FirstOrDefault(p => p.Path == path) is { } left ? (null, left.Why, left.InPackage) : null;
     }
 
+    /// <summary>Whether an instance is a stacked die. Null where that is no choice: a generated cell never is one, and a cell of another
+    /// technology is always a part of its own.</summary>
+    public bool? StackedDieOf(LayoutInstance inst)
+    {
+        if (Technology is null || CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology) is not
+                { State: CellLayoutState.Resolved, SourceView: { PCellOrigin: null } cell, ResolvedCellDir: { } dir }) return null;
+        var plain = LayoutGeometry.Clone(inst);
+        plain.StackedDie = false;
+        return ChipCells.IsChip(plain, cell, dir, Technology) ? null : inst.StackedDie;
+    }
+
+    public void SetSelectedInstanceStackedDie(bool separate)
+        => ReplaceSelectedInstance(src => { var c = LayoutGeometry.Clone(src); c.StackedDie = separate; return c; });
+
     /// <summary>The selected instance's layer to stand on (null: whatever is under it) and the gap above it, both written.</summary>
     public void SetSelectedInstanceStanding(string? layer, long gap)
         => ReplaceSelectedInstance(src => { var c = LayoutGeometry.Clone(src); (c.StandsOn, c.StandoffDbu) = (layer, gap); return c; });

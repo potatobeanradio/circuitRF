@@ -354,7 +354,7 @@ Messages print as they are posted. Besides the steps below:
 |---|---|
 | `--hide`, `--lock` | Untick a layer's row in the layer list (its own `Visible`/`Selectable`). Repeat for several. `Ports` names the list's Ports row. |
 | `--layer-list` | Opens the Layers list beside the canvas. |
-| `--inspector` | Docks the Properties Inspector (`LayoutShapePropertiesView`) to the canvas's right, on the editor's own selection: click a shape with a step to fill it. |
+| `--inspector` | Docks the Properties Inspector (`LayoutShapePropertiesView`) to the canvas's right, on the editor's own selection: click a shape with a step to fill it, or name a placement with `--select <designator>`. |
 | `@x,y` | Any step's point in the layout's micrometres instead of window DIPs, through the canvas's viewport. |
 | `--export-picture <file>` | Writes **Export Picture…** of the view (`.svg`, `.pdf` or `.png`) without its file dialog, with the metadata Settings gives. Works with `--schematic` too. |
 | `--rclick x,y` | Right press and release: the canvas's context menu opens. It is drawn in the window's own frame. |

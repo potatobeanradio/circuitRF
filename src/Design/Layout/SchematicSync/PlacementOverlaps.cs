@@ -174,7 +174,7 @@ public static class PlacementOverlaps
             if (CellLayoutResolver.Resolve(inst, layoutBaseDir, technology) is not
                     { State: CellLayoutState.Resolved, View: { } cell, ResolvedCellDir: { } cellDir }) return;
             // a chip stands on the board: its own technology's layers are not the board's, whatever their numbers
-            if (Footprints.ChipCells.IsChip(cell, cellDir, technology)) return;
+            if (Footprints.ChipCells.IsChip(inst, cell, cellDir, technology)) return;
             var shapes = LayoutFlatten.FlattenAllLevels(inst, layoutBaseDir, technology).Shapes
                                       .Where(s => s is not (LabelShape or BitmapShape) && conductors.Contains(s.Layer)).ToList();
             if (shapes.Count == 0) return;

@@ -82,7 +82,7 @@ internal static class LayoutReadHierarchy
             // that they do not.
             if (hierarchy.Flat) continue;
 
-            if (tech is not null && placed[i].Source is { } sub && Footprints.ChipCells.IsChip(sub, dir, tech))
+            if (tech is not null && placed[i].Source is { } sub && Footprints.ChipCells.IsChip(view.Instances[i], sub, dir, tech))
             {
                 chips[dir] = (LvsHierarchyContext.NameOf(dir), chips.GetValueOrDefault(dir).Count + 1);
                 continue;

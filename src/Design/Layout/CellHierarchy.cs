@@ -420,8 +420,9 @@ public static class CellHierarchy
             // for a shared sub-cell, not an error: its keys are in the union already.
             if (step.State != InstanceResolutionState.Resolved) continue;
 
+            // Before it is marked as seen: one placement of a cell can be a die of its own and another this cell's artwork.
+            if (Footprints.ChipCells.IsChip(inst, step.SourceView!, step.ResolvedCellDir!, tech)) continue;
             if (!visited.Add(step.ResolvedCellDir!)) continue;
-            if (Footprints.ChipCells.IsChip(step.SourceView!, step.ResolvedCellDir!, tech)) continue;
             CollectOccupiedKeys(step.SubView!, LayoutBaseDirOf(step.ResolvedCellDir!), visited, depth + 1,
                                 keys, ref truncated, tech);
         }

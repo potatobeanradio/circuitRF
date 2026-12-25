@@ -71,7 +71,7 @@ public static class PcbExport
             try { cellView = InterchangeHierarchy.LoadPrimary(targetDir, LoadPrimaryLayout); }
             catch { unresolved++; continue; }
 
-            if (Footprints.ChipCells.IsChip(cellView, targetDir, tech)) { LeftOut(targetDir); continue; }
+            if (Footprints.ChipCells.IsChip(inst, cellView, targetDir, tech)) { LeftOut(targetDir); continue; }
 
             // A cell that draws nothing but two or more pins and their labels (a series gap, MGAP) is drawn by its neighbours: the pins
             // mark where the lines around it end. Written as a footprint, each pin would become a pad of its own
@@ -146,7 +146,7 @@ public static class PcbExport
         var summary = PcbWriter.Write(TextWriter.Null, model);
         // A cell whose layers are another technology's is no artwork of this board.
         if (chips.Count > 0)
-            summary = summary with { Notes = [.. chips.Select(c => $"\"{c}\" has its own technology and is not in this file. Export its own cell."), .. summary.Notes] };
+            summary = summary with { Notes = [.. chips.Select(c => $"\"{c}\" is a separate part and is not in this file. Export its own cell."), .. summary.Notes] };
         return new ExportPlan(model, summary, null, flattenedCells, unresolved);
     }
 

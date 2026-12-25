@@ -6,6 +6,7 @@ using CircuitRF.Design.Layout;
 using CircuitRF.Design.PictureData;
 using CircuitRF.WBond;
 using CircuitRF.Design.Layout.Em3d;
+using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.Layout.Lvs;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Design.Workspace;
@@ -202,6 +203,104 @@ public sealed class MixedTechnologyLayoutTests : IDisposable
         var between = _pcb.Stackup.Layers.SkipWhile(l => l != copper[0]).Skip(1).First(l => l.Kind == StackupKind.Dielectric);
         Set(between.Name, 0);
         Assert.Equal(automatic - copper[0].ThicknessDbu * 1e-9, Underside(), 9);   // under the copper, on the board's laminate
+    }
+
+    /// <summary>A stack is as high as what is under each part there: bare substrate beside the pads, or a die the cell below holds.</summary>
+    [Fact]
+    public void In3D_AStackedPartStandsOnWhatIsUnderIt()
+    {
+        Stack(("IC", 0, 0, "X1"), ("Chip", 0, 0, "S1"), ("Base", 9000, 0, "X2"), ("Chip", 9000, 0, "S2"), ("Chip", 9400, 0, "S3"));
+        var solids = View3d().Solids;
+        double Bottom(string part) => solids.Where(s => s.Name.StartsWith($"U1/{part}/", StringComparison.Ordinal)).Min(s => Em3dProblemBounds(s).Lo);
+        double Substrate(string part) => solids.Where(s => s.Name.StartsWith($"U1/{part}/", StringComparison.Ordinal) && s.Material.Contains("GaAs")).Max(s => Em3dProblemBounds(s).Hi);
+        double Top(string part) => solids.Where(s => s.Name.StartsWith($"U1/{part}/Metal1", StringComparison.Ordinal)).Max(s => Em3dProblemBounds(s).Hi);
+        Assert.Equal(Substrate("X1/U1"), Bottom("S1"), 9);   // on the die inside the package, between its pads
+        Assert.Equal(Substrate("X2"), Bottom("S2"), 9);
+        Assert.Equal(Top("X2"), Bottom("S3"), 9);            // on a pad
+        Assert.True(Top("X2") > Substrate("X2"));
+    }
+
+    /// <summary>The underside of a stacked part, and a wire to its top, are on it and on what it stands on, never on the board under the stack.</summary>
+    [Fact]
+    public void Lvs_AStackedPartIsOnThePartUnderIt()
+    {
+        Stack(("Chip", 8200, 0, "S0"), ("Base", 9000, 0, "X2"), ("Chip", 9000, 0, "S2"), ("Chip", 9400, 0, "S3"));
+        var wires = new WBondDesign();
+        wires.Arrays.Add(new WireArray { Name = "G", Wires = { new Wire { DiameterNm = 25_400, Material = "Gold",
+            Points = { new(9_400_000, 0, 212_000), new(8_800_000, 0, 500_000), new(8_600_000, 0, 106_000) } } } });
+        var read = LayoutRead.Read(LayoutPersistence.LoadFromFile(_board), _board, CellOf(_board), _pcb, out _, out _,
+                                   wbonds: [new AssemblyWBond("W1", wires, false, false)]);
+        int Net(string part, string pin) => read.Devices.Single(d => d.Designator == part).Terminals.Single(t => t.Name == pin).NetIndex;
+        Assert.NotEqual(Net("S0", "B"), Net("S2", "B"));    // S0 is on the board's land; S2 is on bare substrate over it
+        Assert.Equal(Net("X2", "2"), Net("S3", "B"));       // on the die's pad
+        var wire = read.Devices.Single(d => d.Terminals.Any(t => t.Name == "G.i")).Terminals;
+        Assert.Equal([Net("S3", "T"), Net("X2", "1")], wire.Select(t => t.NetIndex));
+    }
+
+    /// <summary>Two dies in a layout of their own process: one die until each is said to be separate, in 3D and in LVS, with a warning.</summary>
+    [Fact]
+    public void ADieOfTheSameTechnologyIsSeparateWhenItsPlacementSaysSo()
+    {
+        Stack(("Pair", 9000, 0, "P"));
+        string clay = Cell("Pair", "chip", [], [], ("Base", 0, 0, "A"), ("Chip", 400, 0, "B"));
+        Assert.Equal(["GaAs"], View3d().Solids.Where(s => s.Name.StartsWith("U1/P/", StringComparison.Ordinal) && s.Material.Contains("GaAs")).Select(s => s.Name.Split('/')[^1]));
+        var chip = TechPersistence.LoadFromFile(Path.Combine(_root, "chip.ctech"));
+        var view = LayoutPersistence.LoadFromFile(clay);
+        Assert.Contains("A and B overlap", Assert.Single(ChipCells.DrawnAsOne(view.Instances, Path.GetDirectoryName(clay)!, chip)));
+
+        foreach (var i in view.Instances) i.StackedDie = true;
+        LayoutPersistence.SaveToFile(clay, view);
+        CellLayoutResolver.InvalidateUnder(_root);
+        view = LayoutPersistence.LoadFromFile(clay);
+        Assert.Empty(ChipCells.DrawnAsOne(view.Instances, Path.GetDirectoryName(clay)!, chip));
+        var solids = View3d().Solids;
+        (double Lo, double Hi) Of(string part, string layer) => Em3dProblemBounds(solids.Single(s => s.Name.StartsWith($"U1/P/{part}/{layer}", StringComparison.Ordinal)));
+        Assert.Equal(Of("A", "GaAs").Hi + 3e-6, Of("B", "Backside Metal").Lo, 9);   // on the pad of the one below
+        var read = LayoutRead.Read(view, clay, CellOf(clay), chip);
+        int Net(string part, string pin) => read.Devices.Single(d => d.Designator == part).Terminals.Single(t => t.Name == pin).NetIndex;
+        Assert.Equal(Net("A", "2"), Net("B", "B"));
+        Assert.NotEqual(Net("A", "2"), Net("B", "T"));
+    }
+
+    /// <summary>One cell can be a stacked die at one placement and artwork at another: the answer is the placement's, wherever a cell's is kept.</summary>
+    [Fact]
+    public void StackedDieIsOfThePlacement_NotOfTheCell()
+    {
+        Stack();
+        string clay = Cell("Pair", "chip", [Rect(1, -900, -900, -800, -800)], [], ("Chip", 0, 0, "A"), ("Chip", 1000, 0, "B"));
+        var chip = TechPersistence.LoadFromFile(Path.Combine(_root, "chip.ctech"));
+        var vm = new LayoutEditorViewModel(LayoutPersistence.LoadFromFile(clay), clay) { Technology = chip };
+        vm.SelectInstance(0);
+        Assert.False(vm.StackedDieOf(vm.Model.Instances[0]));
+        vm.SetSelectedInstanceStackedDie(true);
+        Assert.Equal([true, false], vm.Model.Instances.Select(i => i.StackedDie));
+
+        var flat = LayoutDesignFlatten.Flatten(vm.Model, CellOf(clay), chip, null, null);
+        Assert.Equal(1 + 2, flat.Shapes.Count(s => s is RectShape));   // its own, and B's two
+        Assert.Equal(["Chip"], flat.Chips!.Select(Path.GetFileName));
+        var keys = CellHierarchy.OccupiedLayerKeys(vm.Model, Path.GetDirectoryName(clay)!, chip)!;
+        Assert.Contains(new LayerKey(30, 0), keys);
+
+        var block = LayoutPictureData.Build(vm.Model, chip, Path.GetDirectoryName(clay)!, new LayoutViewport(-20_000_000, -20_000_000, 1e-5, 400, 400));
+        var made = PictureLayoutImport.Import(PictureDataReader.Parse(block.Json).Drawing!, _root, "Again", chip);
+        Assert.Equal([true, false], LayoutPersistence.LoadFromFile(made.ViewPath!).Instances.Select(i => i.StackedDie));
+
+        vm.CommitFlattenAllLevels();
+        Assert.Equal(1 + 2, vm.Model.Shapes.Count(s => s is RectShape));   // flattened, it is artwork after all
+        Assert.Single(vm.Model.Instances);
+    }
+
+    private void Stack(params (string Cell, long X, long Y, string Des)[] placed)
+    {
+        var process = StarterTechnologies.MmicGaAs();   // whose back metal is drawn
+        process.Layers.Add(new LayerDef { Key = new LayerKey(30, 0), Name = "Back" });
+        process.Stackup.Layers.Last(l => l.Kind == StackupKind.Conductor).DrawingLayers = [new LayerKey(30, 0)];
+        TechPersistence.SaveToFile(Path.Combine(_root, "chip.ctech"), process);
+        Cell("Chip", "chip", [Rect(1, -40, -40, 40, 40), Rect(30, -200, -200, 200, 200)], [Pin("T", 0, 0, 1), Pin("B", 0, 0, 30)]);
+        Cell("Base", "chip", [Rect(1, -450, -50, -350, 50), Rect(1, 350, -50, 450, 50), Rect(30, -500, -300, 500, 300)], [Pin("1", -400, 0, 1), Pin("2", 400, 0, 1)]);
+        Cell("IC", "laminate", [Rect(1, -900, -900, 900, 900)], [], ("Base", 0, 0, "U1"));
+        Cell("Board", "pcb", [Rect(1, -6000, -250, -1250, 250), Rect(1, 1250, -250, 6000, 250), Rect(1, 7900, -1000, 10000, 1000)], [], placed);
+        CellLayoutResolver.InvalidateUnder(_root);
     }
 
     private C3dElaboration View3d()

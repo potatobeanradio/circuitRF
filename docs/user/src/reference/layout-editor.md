@@ -120,6 +120,11 @@ lead of the package it is in. To set it yourself, select the part and use Proper
 already. Same number, different name is always asked; a layer you keep as unknown gets a free number, so it never
 becomes one of this layout's. A cell inside it with yet another technology stays an instance.
 
+**A die of the same technology** looks like any other cell, so a layout takes it as artwork of its own. For one that is stacked on the layout,
+or on another die in it, tick **Stacked die** in Properties. It then behaves as above: its own substrate, its own height, its own
+nets. Tick it for each die of a stack. **Check** and the 3D view warn when two dies overlap and neither is ticked. A stack with nothing
+drawn under it stands at the bottom of the 3D view.
+
 The names of the parts inside it are not drawn; to see them, tick **Inside: Show designators** in Properties.
 
 A cell whose metal *is* the layout's, but which draws on a layer the layout uses as another metal or as a drill, is refused: its shapes
@@ -496,7 +501,7 @@ names it. A blind or buried via in the selection is refused the same way.
 
 **Edit ▸ Bring to Front** and **Send to Back** (also on the right-click menu) put the selected cells over or under the other placed
 cells. The one in front is drawn and picked first. Where two dies overlap, the one in front also stands on the other in 3D, which is how to
-stack dies.
+stack dies. Dies of the layout's own technology need [**Stacked die**](#own-technology) as well.
 
 The **Layers** panel controls the bottom layers as it does the top: hiding **Silk Bottom** hides a
 bottom part's designator, and hiding **Bottom Copper** hides its lands.

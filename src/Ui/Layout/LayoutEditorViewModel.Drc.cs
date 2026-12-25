@@ -174,7 +174,7 @@ public sealed partial class LayoutEditorViewModel
                             "technology and its layers have not been mapped onto this one, so it was not " +
                             "checked. Flatten it (or place it once) to resolve the mapping first.");
         foreach (string chip in flat.Chips ?? [])
-            diagnostics.Add($"\"{System.IO.Path.GetFileName(chip)}\" is a chip in its own technology; open it to check its rules.");
+            diagnostics.Add($"\"{System.IO.Path.GetFileName(chip)}\" is a separate part; open it to check its rules.");
 
         // The assembly half rides in the SAME run, so a wire violation lands in the same panel, sorts
         // into the same list and waives through the same store as a die-side one. Null when there are

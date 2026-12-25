@@ -508,8 +508,9 @@ public static class Em3dLayoutSolids
                 "problem. Draw the artwork on a conductor layer, or bind the layer it is on to a " +
                 "conductor entry in the technology editor's Stackup tab.";
             // A picture of wires alone is still a picture: the refusal waits until the wires are known.
-            if (noMetal is not null && !options.PadsOptional) return noMetal;
             _noArtwork = noMetal is not null;
+            if (options.Inside.Count > 0) noMetal = null;   // so is a stack of dies that is nothing else
+            if (noMetal is not null && !options.PadsOptional) return noMetal;
 
             // ── Vias: spans resolved once, geometry after the floor is known ─────────────────
             int unspanned = 0;
@@ -921,7 +922,7 @@ public static class Em3dLayoutSolids
                 long x = LayoutUnits.NmToDbu(foot.X, dbu), y = LayoutUnits.NmToDbu(foot.Y, dbu);
                 var spot = bonds.At(x, y, foot.Z);
                 if (spot is not { IsPad: false } && options.Unseated.FirstOrDefault(p => p.Box.Contains(x, y)) is { } left)
-                    return new Em3dPackageLanding(null, $"lands on {left.Path}, which {(left.InPackage ? "is inside a package" : "has its own technology")} but stays at the board's height: it {left.Why}.");
+                    return new Em3dPackageLanding(null, $"lands on {left.Path}, which {(left.InPackage ? "is inside a package" : "is a separate part")} but stays at the board's height: it {left.Why}.");
                 // A part's pads, where it is higher than the lead or pad beside it. Under the board, wires are refused below.
                 if (spot is not { Package.OnBottom: true } && PartLanding(x, y, spot is { IsPad: false } ? _packageZ.GetValueOrDefault(spot.Package.Path)
                         + (double)((spot.Package.Body.LeadZMm + spot.Package.Body.LeadTMm) / 1000m) : double.NegativeInfinity) is { } onPart)
@@ -970,14 +971,15 @@ public static class Em3dLayoutSolids
         /// picture leaves that one out and says so.</summary>
         private string? PlaceInside()
         {
+            WarningList.AddRange(ChipCells.DrawnAsOne(source.View.Instances, Path.GetDirectoryName(source.AbsolutePath) ?? "", tech));
             foreach (var left in options.Unseated)
                 if (left.Refusal is { } refused && !options.PadsOptional) return $"{left.Path} cannot be put in 3D: {refused}";
                 else if (left.Refusal is { } why) WarningList.Add($"{left.Path} is left out, it cannot be drawn in 3D: {why}");
-                else if (!left.InPackage) WarningList.Add($"{left.Path} has its own technology but {left.Why}, so it is left out.");
+                else if (!left.InPackage) WarningList.Add($"{left.Path} is a separate part but {left.Why}, so it is left out.");
             foreach (var (part, solids) in options.Inside)
             {
                 if (part.Package is null)
-                    Notes.Add($"{part.Path} is drawn in '{part.Tech.Name}', so it stands on {part.Under} as a part, with its own stackup.");
+                    Notes.Add($"{part.Path} stands on {part.Under} as a part, with its own stackup, '{part.Tech.Name}'.");
                 var pads = new List<Em3dWirePad>();
                 foreach (var (path, t) in part.Frames(Datum(part)))
                 {

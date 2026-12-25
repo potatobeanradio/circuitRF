@@ -1,7 +1,7 @@
 // The parts a layout places inside its packages, or on its board as chips of another technology, and how high each one stands.
 //
 // A part is assembled onto the highest solid under it that is neither mold nor a lid: the pad or flange, a lead or a ceramic frame it
-// reaches over, or a part already there. Which of two overlapping parts is the lower one is the layout's own drawing order: the
+// reaches over, or what a part already there has under it, its own face or a part it holds in turn. Which of two overlapping parts is the lower one is the layout's own drawing order: the
 // earlier placement is underneath, as it is drawn.
 //
 // A placement can say otherwise: LayoutInstance.StandsOn names a layer of the board's stackup instead, and StandoffDbu is a gap above
@@ -45,8 +45,34 @@ public sealed record InsidePart(string Path, LayoutInstance Placement, PlacedPac
 
     public bool Covers(long x, long y) => Outline.Any(r => Clipper.PointInPolygon(new Point64(x, y), r) != PointInPolygonResult.IsOutside);
 
-    /// <summary>The top of the part, outward from its datum.</summary>
+    /// <summary>The top of the part, outward from its datum. What stands on it stands on <see cref="HighestUnder"/>.</summary>
     public long TopNm => RestsNm + Extent.TopNm - Extent.BottomNm;
+
+    /// <summary>The highest solid under a region of its cell's own plan, above the bottom of its stackup, and whether that is a part it holds.</summary>
+    internal Func<Paths64, (long Nm, bool Held)?>? FaceUnder { get; init; }
+
+    /// <summary>The highest solid of the part under <paramref name="outline"/>, outward from its datum: its own metal or dielectric there, or a
+    /// part it holds. Null where it has none.</summary>
+    internal long? HighestUnder(Paths64 outline)
+    {
+        if (FaceUnder is null) return TopNm;
+        long? top = null;
+        for (int row = 0; row < Math.Max(1, Placement.Rows); row++)
+            for (int col = 0; col < Math.Max(1, Placement.Cols); col++)
+            {
+                var own = Outline[row * Math.Max(1, Placement.Cols) + col];
+                var over = Clipper.Intersect(outline, [own], FillRule.NonZero);
+                if (Clipper.Area(over) == 0) continue;
+                var local = new Paths64(over.Select(ring => new Path64(ring.Select(q =>
+                {
+                    var (x, y) = LayoutInstanceTransform.InverseTransformPoint(q.X, q.Y, Placement, row, col);
+                    return new Point64(Math.Round(x), Math.Round(y));
+                }))));
+                // Its metal is built as a sheet at its foot in some 3D views, which its extent knows and its stackup does not.
+                if (FaceUnder(local) is { } at && (at.Held ? at.Nm : Math.Min(at.Nm, Extent.TopNm)) is var nm && (top is null || nm > top)) top = nm;
+            }
+        return top is { } t ? RestsNm + t - Extent.BottomNm : null;
+    }
 
     /// <summary>The top of its highest metal at a point, outward from its datum; its own top where there is none. Metal under its substrate
     /// is not a top: a die's back metal lies under the whole die, and a foot beside its pads stood on it, inside the die.</summary>
@@ -149,6 +175,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
                 return null;
             }
             var outline = OutlineOf(f.Inst, baseDir);
+            var face = FaceOf(f.Cell, clay, own);
             long gap = LayoutUnits.DbuToNm(f.Inst.StandoffDbu, dbuPerMicron);
             if (f.Package is null)
             {
@@ -158,22 +185,51 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
                     foreach (var (layer, bottom, top) in Bands(tech!))
                         if (string.Equals(layer.Name, named, StringComparison.OrdinalIgnoreCase))
                             return new InsidePart(f.Path, f.Inst, null, clay, own, outline, extent, (f.Inst.Side == PlacementSide.Bottom ? -bottom : top) + gap, baseDir, dbuPerMicron)
-                                { On = layer, Under = layer.Name };
+                                { On = layer, Under = layer.Name, FaceUnder = face };
                     return null;
                 }
                 why = "has nothing under it";
                 var below = board.Value?.Under(outline, f.Inst.Side == PlacementSide.Bottom);
                 string? under = below?.On.Name;
                 foreach (var part in parts)
-                    if (part.Package is null && part.OnBottom == (f.Inst.Side == PlacementSide.Bottom) && (below is null || part.TopNm > below.Value.Nm) && Overlap(outline, part.Outline))
-                        (below, under) = ((part.TopNm, part.On!), part.Path);
-                return below is { } b ? new InsidePart(f.Path, f.Inst, null, clay, own, outline, extent, b.Nm + gap, baseDir, dbuPerMicron) { On = b.On, Under = under! } : null;
+                    if (part.Package is null && part.OnBottom == (f.Inst.Side == PlacementSide.Bottom) && part.HighestUnder(outline) is { } nm && (below is null || nm > below.Value.Nm))
+                        (below, under) = ((nm, part.On!), part.Path);
+                // A layout that draws nothing has no board in 3D either: a stack of dies alone stands at the bottom.
+                if (below is null && board.Value is { Drawn: false } && Bands(tech!).FirstOrDefault().Layer is { } lowest) (below, under) = ((0, lowest), "the bottom");
+                return below is { } b ? new InsidePart(f.Path, f.Inst, null, clay, own, outline, extent, b.Nm + gap, baseDir, dbuPerMicron) { On = b.On, Under = under!, FaceUnder = face } : null;
             }
             why = $"has nothing under it: {f.Package.Path} has no pad there";
             if (Under(f.Package, outline, parts, dbuPerMicron) is not { } rests) return null;
-            return new InsidePart(f.Path, f.Inst, f.Package, clay, own, outline, extent, rests + gap, baseDir, dbuPerMicron) { Under = f.Package.Path };
+            return new InsidePart(f.Path, f.Inst, f.Package, clay, own, outline, extent, rests + gap, baseDir, dbuPerMicron) { Under = f.Package.Path, FaceUnder = face };
+        }
+
+        // Its face as a layout: the artwork, and the parts it holds in a technology of their own, at any depth. Read only when something stands on it.
+        Func<Paths64, (long Nm, bool Held)?> FaceOf(LayoutView cell, string clay, Technology own)
+        {
+            var read = new Lazy<(BoardFaces Faces, IReadOnlyList<InsidePart> Held)>(() =>
+            {
+                string dir = Path.GetDirectoryName(clay)!;
+                IReadOnlyList<LayoutShape> Shapes(IReadOnlySet<string> without) => EmGeometry.Flatten(cell, clay, own, without).Shapes;
+                var held = Of(cell.Instances, dir, own, PlacedPackages.Of(cell.Instances, dir, own), cell.DbuPerMicron, techAt, Shapes, extentOf, refusalOf).Parts;
+                return (new BoardFaces(own, Shapes(held.Select(p => p.Path).ToHashSet(StringComparer.Ordinal)), cell.DbuPerMicron), held);
+            });
+            return region =>
+            {
+                if (_nesting >= CellHierarchy.MaxDepth) return null;   // cells that hold each other end here
+                _nesting++;
+                try
+                {
+                    (long, bool)? top = read.Value.Faces.Under(region, onBottom: false) is { } face ? (face.Nm, false) : null;
+                    foreach (var part in read.Value.Held)
+                        if (part.Package is null && !part.OnBottom && part.HighestUnder(region) is { } nm && (top is null || nm > top.Value.Item1)) top = (nm, true);
+                    return top;
+                }
+                finally { _nesting--; }
+            };
         }
     }
+
+    [ThreadStatic] private static int _nesting;
 
     private static bool Overlap(Paths64 a, Paths64 b) => Clipper.Area(Clipper.Intersect(a, b, FillRule.NonZero)) != 0;
 
@@ -193,7 +249,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
             string path = prefix + LayoutDesignFlatten.PathOf(inst, i);
             if (packages.Any(p => p.Path == path || p.Path.StartsWith(path + "[", StringComparison.Ordinal) && p.Path.IndexOf('/', path.Length) < 0)) continue;
             if (CellLayoutResolver.Resolve(inst, baseDir, tech) is not { State: CellLayoutState.Resolved, View: { } cell, ResolvedCellDir: { } dir } res) continue;
-            var (chip, holdsChips) = techAt is null || tech is null ? default : ChipsOf(res.SourceView ?? cell, dir, tech, techAt, cells, depth);
+            var (chip, holdsChips) = techAt is null || tech is null ? default : ChipsOf(inst, res.SourceView ?? cell, dir, tech, techAt, cells, depth);
             if (packages.Any(p => p.Path.StartsWith(path + "/", StringComparison.Ordinal)) || holdsChips)
             {
                 string subDir = CellHierarchy.LayoutBaseDirOf(dir);
@@ -224,10 +280,11 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
 
     /// <summary>Whether a cell is a chip on a board of <paramref name="tech"/>, and whether it places one at any depth. A generated cell is drawn in
     /// the technology of the layout it is placed in, so it is neither.</summary>
-    private static (bool Chip, bool HoldsChips) ChipsOf(LayoutView cell, string dir, Technology tech, Func<string?, string, Technology?> techAt,
+    private static (bool Chip, bool HoldsChips) ChipsOf(LayoutInstance placed, LayoutView cell, string dir, Technology tech, Func<string?, string, Technology?> techAt,
                                                         Dictionary<string, (bool, bool)> cells, int depth)
     {
         if (cell.PCellOrigin is not null || depth >= CellHierarchy.MaxDepth) return default;
+        if (placed.StackedDie) return (true, false);   // of this placement: another of the same cell can be artwork
         if (cells.TryGetValue(dir, out var known)) return known;
         cells[dir] = default;   // a cell that places itself ends here
         if (IsChip(cell, dir, tech, techAt)) return cells[dir] = (true, false);
@@ -235,7 +292,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
         bool holds = false;
         foreach (var k in cell.Instances)
             if (CellLayoutResolver.Resolve(k, sub, tech) is { State: CellLayoutState.Resolved, View: { } view, ResolvedCellDir: { } at } r
-                && ChipsOf(r.SourceView ?? view, at, tech, techAt, cells, depth + 1) is { } c && (c.Chip || c.HoldsChips)) { holds = true; break; }
+                && ChipsOf(k, r.SourceView ?? view, at, tech, techAt, cells, depth + 1) is { } c && (c.Chip || c.HoldsChips)) { holds = true; break; }
         return cells[dir] = (false, holds);
     }
 
@@ -252,10 +309,13 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
         private readonly List<(LayoutShape Shape, Bbox Box)> _shapes =
             [.. PlanarExtractor.WithViaPads(shapes, _ => true).Where(s => s is not LabelShape and not BitmapShape).Select(s => (s, LayoutGeometry.BboxOf(s)))];
 
+        public bool Drawn => _shapes.Count > 0;
+
         /// <summary>The outermost solid under <paramref name="outline"/>, outward from the bottom of the stackup, and its layer. Copper is
         /// what is drawn, an undrawn ground plane included: a placed layout has no more in 3D.</summary>
         public (long Nm, StackupLayer On)? Under(Paths64 outline, bool onBottom)
         {
+            if (!Drawn) return null;
             var bands = Bands(tech).Where(b => b.TopNm > b.BottomNm);
             foreach (var (layer, bottom, top) in onBottom ? bands : bands.Reverse())
                 if (layer.Kind == StackupKind.Conductor ? Overlap(outline, On(layer.DrawingLayers, outline)) : layer.Epsr > 1 && Covers(layer, outline))
@@ -350,7 +410,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
         if (b.Family == PackageFamily.Ceramic)
             Solid(b.LeadZMm, Clipper.Difference([Region(p, PackageBodies.Rect(b.BodyXMm, b.BodyYMm), dbuPerMicron)],
                                                 [Region(p, PackageBodies.Rect(b.WindowMm.X, b.WindowMm.Y), dbuPerMicron)], FillRule.NonZero));
-        foreach (var part in placed) if (ReferenceEquals(part.Package, p)) At(part.TopNm, part.Outline);
+        foreach (var part in placed) if (ReferenceEquals(part.Package, p) && part.HighestUnder(outline) is { } nm) At(nm, part.Outline);
         return top;
     }
 }

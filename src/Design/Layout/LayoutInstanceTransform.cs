@@ -216,6 +216,7 @@ public static class LayoutInstanceTransform
             Cols     = inner.Cols,
             PitchX   = (long)Math.Round(inner.PitchX * outer.Mag),
             PitchY   = (long)Math.Round(inner.PitchY * outer.Mag),
+            StackedDie = inner.StackedDie,
             StandsOn = inner.StandsOn,
             StandoffDbu = inner.StandoffDbu,
         };

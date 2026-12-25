@@ -1,4 +1,5 @@
-// Whether a placed cell is a chip: artwork of another technology, which is not this board's whatever layer numbers it shares with it.
+// Whether a placed cell is a chip: artwork of another technology, which is not this board's whatever layer numbers it shares with it, or a
+// die of this technology whose placement says it is one (LayoutInstance.StackedDie): nothing drawn tells such a die from a sub-cell.
 //
 // Asked at every level of a hierarchy, against the technology of the layout that places the cell: a die inside a package that is
 // itself of another technology than the board is a chip there, and what the package's own cells draw is the package's.
@@ -11,23 +12,27 @@ namespace CircuitRF.Design.Layout.Footprints;
 
 public static class ChipCells
 {
-    private sealed record Known(Technology Host, string? Workspace, DateTime WorkspaceStamp, string? TechPath, DateTime TechStamp, string? TechRef, Technology? Own, bool Chip,
+    private sealed record Known(Technology Host, string? Workspace, DateTime WorkspaceStamp, string? TechPath, DateTime TechStamp, string? TechRef, Technology? Own, bool Chip, bool SameTable,
                                 IReadOnlySet<LayerKey>? Differs);
 
     /// <summary>A cell is placed by layouts of more than one technology, so more than one answer is kept: the last few asked for.</summary>
     private const int Keep = 4;
     private static readonly ConditionalWeakTable<LayoutView, Known[]> _known = new();
 
-    /// <summary>Whether <paramref name="cell"/> is a chip where <paramref name="host"/> is the board's technology, its own resolved as opening it
+    /// <summary>Whether <paramref name="placed"/>'s <paramref name="cell"/> is a chip where <paramref name="host"/> is the board's technology, its own resolved as opening it
     /// would. Cheap enough for every frame: the answer is kept with the view until the workspace or the technology file changes.</summary>
-    public static bool IsChip(LayoutView cell, string cellDir, Technology? host) => OwnTechnologyOfChip(cell, cellDir, host) is not null;
+    public static bool IsChip(LayoutInstance placed, LayoutView cell, string cellDir, Technology? host) => OwnTechnologyOfChip(placed, cell, cellDir, host) is not null;
 
-    /// <summary>The chip's own technology when <paramref name="cell"/> is a chip on <paramref name="host"/>, else null: what its layers are drawn in.</summary>
-    public static Technology? OwnTechnologyOfChip(LayoutView cell, string cellDir, Technology? host)
-        => Of(cell, cellDir, host) is { Chip: true, Own: { } own } ? own : null;
+    /// <summary>The chip's own technology when <paramref name="cell"/> is a chip on <paramref name="host"/>, else null: what its layers are drawn in.
+    /// For a die of the same technology it is <paramref name="host"/> itself, so it shows and hides layers as the layout does.</summary>
+    public static Technology? OwnTechnologyOfChip(LayoutInstance placed, LayoutView cell, string cellDir, Technology? host)
+        => host is null || Of(cell, cellDir, host) is not { } known ? null
+         : known is { Chip: true, Own: { } own } ? own
+         : placed.StackedDie ? known.SameTable ? host : known.Own : null;
 
     /// <summary>The technology <paramref name="cell"/>'s shapes, and the cells it places, are read in where <paramref name="host"/> places it.</summary>
-    public static Technology? ReadIn(LayoutView cell, string cellDir, Technology? host) => OwnTechnologyOfChip(cell, cellDir, host) ?? host;
+    public static Technology? ReadIn(LayoutInstance placed, LayoutView cell, string cellDir, Technology? host)
+        => OwnTechnologyOfChip(placed, cell, cellDir, host) ?? host;
 
     /// <summary>The layer a chip's pin that touches nothing of the board is on there: no technology has it.</summary>
     public static readonly LayerKey OffBoard = new(int.MinValue, 0);
@@ -36,11 +41,24 @@ public static class ChipCells
     /// solid material below it in the chip's own stackup, and <see cref="OffBoard"/> for metal above some, which only a wire reaches.</summary>
     public static LayerKey BoardLayerOf(LayerKey pin, Technology own, Technology host, PlacementSide side)
     {
-        var surface = side == PlacementSide.Bottom ? SurfaceRoles.For(host).Bottom : SurfaceRoles.For(host).Top;
-        if (surface.Copper is not { } copper || Em.EmPinConductor.Of(own, pin) is not { } metal) return OffBoard;
+        if (OuterMetal(host, side) is not [var copper, ..] || Em.EmPinConductor.Of(own, pin) is not { } metal) return OffBoard;
         bool solidBelow = own.Stackup.Layers.SkipWhile(l => !ReferenceEquals(l, metal)).Skip(1)
             .Any(l => l.Kind == StackupKind.Conductor || l is { Kind: StackupKind.Dielectric, Epsr: > 1, ThicknessDbu: > 0, OpenWithLayer: null or "" });
         return solidBelow ? OffBoard : copper;
+    }
+
+    /// <summary>The metal a part placed on <paramref name="side"/> can stand on, outermost first: a board's surface copper, and of a process with
+    /// several metals over its substrate each that nothing solid covers.</summary>
+    public static IReadOnlyList<LayerKey> OuterMetal(Technology host, PlacementSide side)
+    {
+        var found = new List<LayerKey>();
+        var roles = SurfaceRoles.For(host);
+        if ((side == PlacementSide.Bottom ? roles.Bottom : roles.Top).Copper is { } copper) found.Add(copper);
+        bool met = false;
+        foreach (var l in side == PlacementSide.Bottom ? host.Stackup.Layers.Reverse<StackupLayer>() : host.Stackup.Layers)
+            if (l.Kind == StackupKind.Conductor) { met = true; found.AddRange(l.DrawingLayers.Where(k => !found.Contains(k))); }
+            else if (met && l is { Kind: StackupKind.Dielectric, Epsr: > 1, ThicknessDbu: > 0, OpenWithLayer: null or "", PresentWithLayer: null or "" }) break;
+        return found;
     }
 
     /// <summary>For a cell that is no chip, its own technology and the layers it draws on that mean something else there than in
@@ -67,11 +85,12 @@ public static class ChipCells
         if (resolved is null)
         {
             var (at, _) = TechnologyResolver.ResolveForDocument(cell.TechRef, clay, null, new TechnologyCache());
-            made = new Known(host, cws, Stamp(cws), at.ResolvedPath, Stamp(at.ResolvedPath), cell.TechRef, Shared(at.ResolvedPath, at.Tech), false, null);
+            made = new Known(host, cws, Stamp(cws), at.ResolvedPath, Stamp(at.ResolvedPath), cell.TechRef, Shared(at.ResolvedPath, at.Tech), false, true, null);
         }
         else made = resolved with { Host = host, Chip = false, Differs = null };
+        made = made with { SameTable = made.Own is null || ReferenceEquals(made.Own, host) || ExternalWorkspaceGate.LayerTableDifference(host, made.Own) is null };
         // Two tables that agree throughout leave nothing to ask what is drawn on: the ordinary cell, at any depth, costs no walk.
-        if (made.Own is { } own && !ReferenceEquals(own, host) && ExternalWorkspaceGate.LayerTableDifference(host, own) is not null && Drawn(cell, cellDir, own) is { } drawn)
+        if (made is { SameTable: false, Own: { } own } && Drawn(cell, cellDir, own) is { } drawn)
             made = IsChip(drawn, host, own) ? made with { Chip = true }
                  : made with { Differs = drawn.Where(key => ExternalWorkspaceGate.LayerTableDifference(host, own, new HashSet<LayerKey> { key }) is not null).ToHashSet() };
         // Replaced whole, never edited: the renderer asks from its own thread.
@@ -120,8 +139,55 @@ public static class ChipCells
         return metal.Count > 0 && ExternalWorkspaceGate.LayerTableDifference(host, own, metal) is not null;
     }
 
+    /// <summary>A sentence for each pair of placements that look like whole dies, overlap, and are read as artwork of one die because neither is
+    /// said to be separate: a stack nobody told apart, whose substrates and metal would merge without a word.</summary>
+    public static IReadOnlyList<string> DrawnAsOne(IReadOnlyList<LayoutInstance> instances, string baseDir, Technology? tech)
+    {
+        if (tech is null || instances.Count < 2) return [];
+        var looks = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var dies = new List<(string Path, Bbox Box)>();
+        for (int i = 0; i < instances.Count; i++)
+            if (CellLayoutResolver.Resolve(instances[i], baseDir, tech) is { State: CellLayoutState.Resolved, View: { } cell, ResolvedCellDir: { } dir } res
+                && (looks.TryGetValue(dir, out bool die) ? die : looks[dir] = LooksLikeADie(cell, dir, tech))
+                && !IsChip(instances[i], res.SourceView ?? cell, dir, tech))
+                dies.Add((LayoutDesignFlatten.PathOf(instances[i], i), CellHierarchy.InstanceBbox(instances[i], baseDir)));
+
+        var found = new List<string>();
+        for (int a = 0; a < dies.Count; a++)
+            for (int b = a + 1; b < dies.Count; b++)
+            {
+                var (p, q) = (dies[a].Box, dies[b].Box);
+                double w = Math.Min(p.MaxX, q.MaxX) - (double)Math.Max(p.MinX, q.MinX), h = Math.Min(p.MaxY, q.MaxY) - (double)Math.Max(p.MinY, q.MinY);
+                if (w > 0 && h > 0 && w * h > Math.Min(Area(p), Area(q)) / 4)
+                    found.Add($"{dies[a].Path} and {dies[b].Path} overlap and are read as one die. If they are stacked, tick Stacked die in the Properties of both.");
+            }
+        return found;
+
+        static double Area(Bbox b) => (b.MaxX - (double)b.MinX) * (b.MaxY - (double)b.MinY);
+    }
+
+    /// <summary>Two bond pads, or two pins and a substrate or back metal drawn over nearly all of it.</summary>
+    private static bool LooksLikeADie(LayoutView cell, string dir, Technology tech)
+    {
+        if (cell.PCellOrigin is not null) return false;
+        if (BondPads.Of(cell.Instances, CellHierarchy.LayoutBaseDirOf(dir), tech).Count >= 2) return true;
+        if (cell.Pins.Count < 2) return false;
+        var rows = tech.Stackup.Layers;
+        int substrate = rows.FindLastIndex(l => l is { Kind: StackupKind.Dielectric, Epsr: > 1, ThicknessDbu: > 0 });
+        if (substrate < 0) return false;
+        var under = rows.Skip(substrate).Where(l => l.Kind != StackupKind.Via).SelectMany(l => l.DrawingLayers).ToHashSet();
+        var (all, back) = (Bbox.Empty, Bbox.Empty);
+        foreach (var s in cell.Shapes)
+        {
+            var box = LayoutGeometry.BboxOf(s);
+            all = all.Union(box);
+            if (under.Contains(s.Layer)) back = back.Union(box);
+        }
+        return !back.IsEmpty && (back.MaxX - (double)back.MinX) * (back.MaxY - (double)back.MinY) >= 0.9 * (all.MaxX - (double)all.MinX) * (all.MaxY - (double)all.MinY);
+    }
+
     /// <summary>Whether the designators of the parts inside <paramref name="inst"/> are drawn: as it says, or else unless its cell is a chip.
     /// What is inside a module is the board's own parts, and what is inside a chip is not.</summary>
     public static bool InnerDesignatorsShown(LayoutInstance inst, LayoutView cell, string cellDir, Technology? host)
-        => inst.ShowInnerRefDes ?? !IsChip(cell, cellDir, host);
+        => inst.ShowInnerRefDes ?? !IsChip(inst, cell, cellDir, host);
 }

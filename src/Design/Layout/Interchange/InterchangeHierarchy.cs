@@ -108,11 +108,11 @@ internal static class InterchangeHierarchy
                     node.Targets.Add(null);
                     continue;
                 }
-                if (Footprints.ChipCells.IsChip(tops.TryGetValue(targetDir, out var known) ? known.View : LoadPrimary(targetDir, loadPrimary), targetDir, tech))
+                if (Footprints.ChipCells.IsChip(inst, tops.TryGetValue(targetDir, out var known) ? known.View : LoadPrimary(targetDir, loadPrimary), targetDir, tech))
                 {
                     node.LeftOut.Add(i);
                     node.Targets.Add(null);
-                    notes.Add($"\"{Path.GetFileName(targetDir)}\" has its own technology and is not in this file. Export its own cell.");
+                    notes.Add($"\"{Path.GetFileName(targetDir)}\" is a separate part and is not in this file. Export its own cell.");
                     continue;
                 }
                 node.Targets.Add(inst.Side == PlacementSide.Bottom ? Bottom(targetDir, inst) : Top(targetDir));

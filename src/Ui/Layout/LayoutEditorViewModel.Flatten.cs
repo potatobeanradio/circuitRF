@@ -180,10 +180,11 @@ public sealed partial class LayoutEditorViewModel
     {
         if (inst.Rows > 1 || inst.Cols > 1) return (inst, Technology);   // an array explodes to placements, which stay as they are
         var res = CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology);
-        if (res.State != CellLayoutState.Resolved || ChipCells.OwnTechnologyOfChip(res.SourceView!, res.ResolvedCellDir!, Technology) is not { } own)
+        if (res.State != CellLayoutState.Resolved || ChipCells.OwnTechnologyOfChip(inst, res.SourceView!, res.ResolvedCellDir!, Technology) is not { } own)
             return (inst, Technology);
         var upright = LayoutGeometry.Clone(inst);
-        upright.Side = PlacementSide.Top;
+        upright.StackedDie = false;   // flattened, it is this layout's artwork
+        if (!ReferenceEquals(own, Technology)) upright.Side = PlacementSide.Top;
         return (upright, own);
     }
 
@@ -383,7 +384,7 @@ public sealed partial class LayoutEditorViewModel
                 $"Flatten All Levels: {shapes.Count} shape(s) created; {result.SurvivingInstances.Count} unresolvable instance(s) left in place.");
         else
             _messageSink?.Success($"Flatten All Levels: replaced instance with {shapes.Count} shape(s)."
-                + (result.Chips.Count > 0 ? $" {result.Chips.Count} instance(s) of another technology were kept." : ""));
+                + (result.Chips.Count > 0 ? $" {result.Chips.Count} separate part(s) were kept." : ""));
         ReportRotationNotes(result.Notes);
     }
 }

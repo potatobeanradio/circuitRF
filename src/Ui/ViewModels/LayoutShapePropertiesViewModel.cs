@@ -1469,6 +1469,20 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     // ── What it stands on in 3D ─────────────────────────────────────────────────────────────────
     /// <summary>Shown for a part that stands on this layout: one with its own technology, or in a package.</summary>
     [ObservableProperty] private bool _instanceStands;
+    /// <summary>Null for a cell that cannot be a die of its own, whose rows are then not there. For one that can they always are, so nothing moves.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowInstanceStackedDie), nameof(ShowInstanceStanding))] private bool? _instanceStackedDieValue;
+    public bool ShowInstanceStackedDie => InstanceStackedDieValue is not null;
+    public bool ShowInstanceStanding => ShowInstanceStackedDie || InstanceStands;
+
+    partial void OnInstanceStandsChanged(bool value) => OnPropertyChanged(nameof(ShowInstanceStanding));
+
+    partial void OnInstanceStackedDieValueChanged(bool? oldValue, bool? newValue)
+    {
+        if (_isRefreshing || newValue is null || oldValue == newValue || _vm is null) return;
+        SelectPinned();
+        _vm.SetSelectedInstanceStackedDie(newValue.Value);
+        RefreshFromVm();
+    }
     /// <summary>Automatic first, naming what was found, then the stackup's layers. In a package there is only Automatic.</summary>
     [ObservableProperty] private IReadOnlyList<string> _instanceStandsOnOptions = [];
     [ObservableProperty] private int _instanceStandsOnIndex = -1;
@@ -1500,7 +1514,13 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     {
         var at = index < _vm!.Model.Instances.Count ? _vm.StandsAt(index) : null;
         InstanceStands = at is not null;
-        if (at is not { } a) return;
+        InstanceStackedDieValue = _vm.StackedDieOf(inst);
+        if (at is not { } a)
+        {
+            if (InstanceStandsOnOptions is not ["Automatic"]) InstanceStandsOnOptions = ["Automatic"];
+            (InstanceStandsOnIndex, InstanceStandsOnTip, InstanceStandoffText, InstanceStandoffError) = (0, "", "", null);
+            return;
+        }
         bool automatic = inst.StandsOn is not { Length: > 0 } || a.InPackage;
         var options = new List<string> { automatic && a.Under is { } under ? $"Automatic: {under}" : "Automatic" };
         if (!a.InPackage)
@@ -1990,7 +2010,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             var locks = indices.Select(i => _vm!.EffectiveInstanceAt(i).Locked).Distinct().ToList();
             InstanceLockedValue = locks.Count == 1 ? locks[0] : null;
             InstanceRefDesText = ""; InstanceRefDesEditable = false; InstanceRefDesHint = "";
-            InstanceShowRefDesValue = null; InstanceShowInnerRefDesValue = null; InstanceStands = false; InstanceDesignatorIsManual = false;
+            InstanceShowRefDesValue = null; InstanceShowInnerRefDesValue = null; InstanceStands = false; InstanceStackedDieValue = null; InstanceDesignatorIsManual = false;
             InstanceMagText = ""; InstanceRowsText = ""; InstanceColsText = "";
             InstancePitchXText = ""; InstancePitchYText = ""; InstanceArrayCountText = "";
             if (InstanceFootprintOptions.Count > 0) InstanceFootprintOptions.Clear();

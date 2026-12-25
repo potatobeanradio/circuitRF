@@ -231,13 +231,13 @@ public static partial class LayoutRenderer
 
         /// <summary>Each distinct cell placed directly in this one that could be a chip, whose layers were folded in here, and whose technology
         /// it was then: what a kept compile is checked against, since that answer depends on the layout placing this one.</summary>
-        public readonly List<(LayoutView View, string Dir, (Technology? Tech, bool Chip) Own, CompiledCellGeometry Compiled)> Inner = [];
+        public readonly List<(LayoutInstance Placed, LayoutView View, string Dir, (Technology? Tech, bool Chip) Own, CompiledCellGeometry Compiled)> Inner = [];
 
         /// <summary>Whether what was folded in is still what <paramref name="tech"/>, placing this cell, would have it be.</summary>
         public bool StillReadIn(Technology? tech)
         {
-            foreach (var (view, dir, own, compiled) in Inner)
-                if (OwnerOf(view, dir, tech) is var now && (!ReferenceEquals(now.Tech, own.Tech) || now.Chip != own.Chip)
+            foreach (var (placed, view, dir, own, compiled) in Inner)
+                if (OwnerOf(placed, view, dir, tech) is var now && (!ReferenceEquals(now.Tech, own.Tech) || now.Chip != own.Chip)
                     || !compiled.StillReadIn(own.Chip ? own.Tech : tech)) return false;
             return true;
         }
@@ -414,8 +414,8 @@ public static partial class LayoutRenderer
 
     /// <summary>Whose layers a placed cell's are, where <paramref name="host"/> places it: its own technology's when it is a chip, or when
     /// some layer it draws on means something else there; null when they are the host's.</summary>
-    private static (Technology? Tech, bool Chip) OwnerOf(LayoutView cell, string cellDir, Technology? host)
-        => ChipCells.OwnTechnologyOfChip(cell, cellDir, host) is { } chip ? (chip, true)
+    private static (Technology? Tech, bool Chip) OwnerOf(LayoutInstance placed, LayoutView cell, string cellDir, Technology? host)
+        => ChipCells.OwnTechnologyOfChip(placed, cell, cellDir, host) is { } chip ? (chip, true)
          : ChipCells.OwnLayers(cell, cellDir, host) is { } some ? (some.Own, false) : (null, false);
 
     /// <summary>One primitive queued for chunk assignment during a compile — either one of this cell's
@@ -502,12 +502,12 @@ public static partial class LayoutRenderer
             long childDetail = detailDbu > 0 && nestedScale > 0
                 ? Math.Max(1, (long)(detailDbu / nestedScale))
                 : 0;
-            var owner = OwnerOf(step.SourceView!, step.ResolvedCellDir!, tech);
+            var owner = OwnerOf(nested, step.SourceView!, step.ResolvedCellDir!, tech);
             var ownLayers = owner is { Tech: not null, Chip: false } ? ChipCells.OwnLayers(step.SourceView!, step.ResolvedCellDir!, tech)?.Layers : null;
             var child = CompileCell(step.SubView!, owner.Chip ? owner.Tech : tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, depth + 1, counters, childDetail);
             visiting.Remove(step.ResolvedCellDir!);
-            if ((step.SourceView!.PCellOrigin is null || child.Inner.Count > 0) && !compiled.Inner.Any(i => ReferenceEquals(i.View, step.SourceView)))
-                compiled.Inner.Add((step.SourceView!, step.ResolvedCellDir!, owner, child));
+            if ((step.SourceView!.PCellOrigin is null || child.Inner.Count > 0) && !compiled.Inner.Any(i => ReferenceEquals(i.View, step.SourceView) && i.Placed.StackedDie == nested.StackedDie))
+                compiled.Inner.Add((nested, step.SourceView!, step.ResolvedCellDir!, owner, child));
 
             double a = na, b = nb, c = nc, d = nd;
             int rows = Math.Max(1, nested.Rows), cols = Math.Max(1, nested.Cols);
@@ -878,8 +878,8 @@ public static partial class LayoutRenderer
             => chipLayerMaps.TryGetValue(own, out var map) ? map : chipLayerMaps[own] = LayerCanvasContrast.DrawnLayerMap(own, opts.Theme.Background);
 
         // One answer per distinct cell per frame, for frameResolutions' reason: each costs a file stat or two.
-        var frameOwners = new Dictionary<LayoutView, (Technology? Tech, bool Chip, IReadOnlySet<LayerKey>? Layers)>(ReferenceEqualityComparer.Instance);
-        var frameCompiled = new Dictionary<(LayoutView View, long Detail), CompiledCellGeometry>();
+        var frameOwners = new Dictionary<(LayoutView View, bool StackedDie), (Technology? Tech, bool Chip, IReadOnlySet<LayerKey>? Layers)>();
+        var frameCompiled = new Dictionary<(LayoutView View, long Detail, Technology? Tech), CompiledCellGeometry>();
 
         // Built on first broken instance and shared by every one after it, so a workspace that has
         // lost a whole library pays for one set of paints rather than one per placement — and a
@@ -977,15 +977,15 @@ public static partial class LayoutRenderer
             var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { step.ResolvedCellDir! };
             // A chip (a cell of another technology) is drawn in its OWN layer table: by the board's, its metal 1 took
             // the board's top copper colour and every other layer whatever the board numbers that layer.
-            if (!frameOwners.TryGetValue(step.SourceView!, out var cellOwner))
+            if (!frameOwners.TryGetValue((step.SourceView!, inst.StackedDie), out var cellOwner))
             {
-                var (own, chip) = OwnerOf(step.SourceView!, step.ResolvedCellDir!, tech);
-                frameOwners[step.SourceView!] = cellOwner =
+                var (own, chip) = OwnerOf(inst, step.SourceView!, step.ResolvedCellDir!, tech);
+                frameOwners[(step.SourceView!, inst.StackedDie)] = cellOwner =
                     (own, chip, own is null || chip ? null : ChipCells.OwnLayers(step.SourceView!, step.ResolvedCellDir!, tech)?.Layers);
             }
             var cellTech = cellOwner.Chip ? cellOwner.Tech : null;
-            if (!frameCompiled.TryGetValue((subView, cellDetailDbu), out var compiled))
-                frameCompiled[(subView, cellDetailDbu)] = compiled =
+            if (!frameCompiled.TryGetValue((subView, cellDetailDbu, cellTech), out var compiled))
+                frameCompiled[(subView, cellDetailDbu, cellTech)] = compiled =
                     CompileCell(subView, cellTech ?? tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, 1, counters, cellDetailDbu);
 
             // Resolved once per candidate instance, reused across every placement (R-L3a-3's "N matrix
@@ -1681,7 +1681,7 @@ public static partial class LayoutRenderer
         }
 
         visiting.Add(step.ResolvedCellDir!);
-        var compiled = CompileCell(step.SubView!, ChipCells.ReadIn(step.SourceView!, step.ResolvedCellDir!, tech), CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, 1, counters);
+        var compiled = CompileCell(step.SubView!, ChipCells.ReadIn(pending.Instance, step.SourceView!, step.ResolvedCellDir!, tech), CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, 1, counters);
         visiting.Remove(step.ResolvedCellDir!);
 
         var (a, b, c, d) = LayoutInstanceTransform.PathSpaceLinearCoefficients(pending.Instance);

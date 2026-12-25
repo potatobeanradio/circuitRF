@@ -1106,6 +1106,11 @@ public sealed class LayoutInstance
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ShowInnerRefDes { get; set; }
 
+    /// <summary>The cell is a die of its own, not artwork of the layout that places it, though it is drawn in the same technology: it keeps its
+    /// own substrate and stands on what is under it. A cell of another technology is one without being told (<c>ChipCells</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StackedDie { get; set; }
+
     /// <summary>In 3D, the layer of this layout's stackup a part with its own technology stands on. Null finds what is under it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StandsOn { get; set; }

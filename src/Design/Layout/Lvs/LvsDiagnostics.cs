@@ -791,7 +791,7 @@ public static class LvsDiagnostics
     public static Diagnostic ChipLeaf(string cellName, int placements)
         => Diagnostic.Create(
             "lvs.hierarchy.chip", DiagnosticSeverity.Info,
-            "'{cellName}' ({placements} placement(s)) is a chip in its own technology: its pins were compared here. "
+            "'{cellName}' ({placements} placement(s)) is a part of its own: its pins were compared here. "
             + "Run LVS on its cell to compare its inside.",
             ("cellName", cellName), ("placements", placements));
 

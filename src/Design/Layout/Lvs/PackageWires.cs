@@ -58,6 +58,7 @@ internal sealed class PackageInsides
     private readonly Dictionary<int, PlacedPackage?> _packageOf = [];
     private readonly Dictionary<int, Bbox> _boxOf = [];
     private readonly Dictionary<int, PlacementSide> _sideOf = [];
+    private readonly HashSet<int> _onNamedLayer = [];   // set to stand on a layer of the board, whatever part it is drawn over
     private readonly Dictionary<(string Package, int Port), int> _spotNets = [];
     private readonly Dictionary<(int Chip, int Partition), int> _partNets = [];
     private readonly Dictionary<int, PlacedCell> _cellOf = [];
@@ -73,12 +74,15 @@ internal sealed class PackageInsides
     public bool Holds(int instance) => _packageOf.ContainsKey(instance);
 
     /// <summary>A part is inside when it is on the package's side of the board and every one of its pins is within the body. A chip of another
-    /// technology is held apart too, wherever it stands, when a pin of it is above its underside: what is under that pin is not its copper.</summary>
+    /// technology is held apart too, wherever it stands, when a pin of it is above its underside: what is under that pin is not its copper. So is
+    /// one stacked with another: the upper one's underside is on the lower one's top.</summary>
+    /// <param name="cellDir">The layout's cell folder.</param>
     public static PackageInsides Find(LayoutView view, IReadOnlyList<PlacedCell> placed, IReadOnlyList<PlacedPin> pads,
-                                      IReadOnlyList<PlacedPinOrigin> origins, PackageWires wires, Technology? tech)
+                                      IReadOnlyList<PlacedPinOrigin> origins, PackageWires wires, Technology? tech, string cellDir)
     {
         var found = new PackageInsides(wires);
-        if (!wires.Any && !origins.Any(o => o.Layer == ChipCells.OffBoard)) return found;
+        var stacked = Stacked(view, pads, origins, cellDir, tech);
+        if (!wires.Any && stacked.Count == 0 && !origins.Any(o => o.Layer == ChipCells.OffBoard)) return found;
         var pins = new Dictionary<int, List<(long X, long Y)>>();
         for (int p = 0; p < origins.Count; p++)
             (pins.TryGetValue(origins[p].Instance, out var own) ? own : pins[origins[p].Instance] = []).Add((pads[p].X, pads[p].Y));
@@ -98,7 +102,7 @@ internal sealed class PackageInsides
                 found.Paths.Add(LayoutDesignFlatten.PathOf(inst, i));
             }
         }
-        foreach (int i in origins.Where(o => o.Layer == ChipCells.OffBoard).Select(o => o.Instance).Distinct())
+        foreach (int i in origins.Where(o => o.Layer == ChipCells.OffBoard).Select(o => o.Instance).Concat(stacked).Distinct())
             if (!found.Holds(i))
             {
                 found._undersides[i] = [.. Enumerable.Range(0, origins.Count).Where(p => origins[p].Instance == i && origins[p].Layer != ChipCells.OffBoard)
@@ -124,6 +128,24 @@ internal sealed class PackageInsides
         }
     }
 
+    /// <summary>The chips with a pin over another chip on the same side, and those chips. And every chip on a side with more than one metal to
+    /// stand on, since a pin's own record names one layer.</summary>
+    private static HashSet<int> Stacked(LayoutView view, IReadOnlyList<PlacedPin> pads, IReadOnlyList<PlacedPinOrigin> origins, string cellDir, Technology? tech)
+    {
+        var stacked = new HashSet<int>();
+        var chips = origins.Where(o => o.ChipLayer is not null).Select(o => o.Instance).Distinct().ToList();
+        if (tech is not null) stacked.UnionWith(chips.Where(i => ChipCells.OuterMetal(tech, view.Instances[i].Side).Count > 1));
+        if (chips.Count < 2) return stacked;
+        string dir = CellHierarchy.LayoutBaseDirOf(cellDir);
+        var box = chips.ToDictionary(i => i, i => CellHierarchy.InstanceBbox(view.Instances[i], dir));
+        for (int p = 0; p < origins.Count; p++)
+            if (origins[p].ChipLayer is not null)
+                foreach (int under in chips)
+                    if (under < origins[p].Instance && view.Instances[under].Side == view.Instances[origins[p].Instance].Side && box[under].Contains(pads[p].X, pads[p].Y))
+                        stacked.UnionWith([under, origins[p].Instance]);
+        return stacked;
+    }
+
     /// <summary>Their copper, partitioned apart from the board's.</summary>
     /// <param name="drawn">Everything they draw, for a foot that is on one and on none of its pads.</param>
     /// <param name="copper">What of it a wire can reach.</param>
@@ -141,10 +163,11 @@ internal sealed class PackageInsides
             string path = LayoutDesignFlatten.PathOf(view.Instances[i], i);
             var box = Bbox.Empty;
             foreach (var shape in shapes[path]) box = box.Union(LayoutGeometry.BboxOf(shape));
-            if (box.IsEmpty && _cellOf[i] is { Source: { } cell, CellDir: { } dir } && ChipCells.OwnTechnologyOfChip(cell, dir, tech) is { } own)
+            if (box.IsEmpty && _cellOf[i] is { Source: { } cell, CellDir: { } dir } && ChipCells.OwnTechnologyOfChip(view.Instances[i], cell, dir, tech) is { } own)
             {
                 var one = new LayoutView { DbuPerMicron = view.DbuPerMicron };
                 var upright = LayoutGeometry.Clone(view.Instances[i]);
+                upright.StackedDie = false;         // read from the inside
                 upright.Side = PlacementSide.Top;   // its layers have no other side: its placement's mirror is all that turns it over
                 one.Instances.Add(upright);
                 var ownShapes = LayoutDesignFlatten.FlattenTagged(one, cellDir, own, null, null).Shapes
@@ -154,6 +177,7 @@ internal sealed class PackageInsides
             }
             _boxOf[i] = box;
             _sideOf[i] = view.Instances[i].Side;
+            if (view.Instances[i].StandsOn is { Length: > 0 }) _onNamedLayer.Add(i);
         }
         (_pieces, _tech) = (CopperPieces.Build(copper, tech, []), tech);
     }
@@ -179,13 +203,32 @@ internal sealed class PackageInsides
     /// <summary>The board's own copper, which the chips outside a package stand on.</summary>
     public void StandOn(CopperPieces board) => _board = board;
 
-    /// <summary>The net of the board's surface copper at a point under a chip, or -1 where it has none there.</summary>
+    /// <summary>The part a part stands on at a point: the last one placed before it there, as it is drawn and as it stands in 3D. -1 for none.</summary>
+    private int PartUnder(int part, long x, long y)
+    {
+        if (_onNamedLayer.Contains(part)) return -1;
+        int under = -1;
+        foreach (var (i, box) in _boxOf)
+            if (i < part && i > under && ReferenceEquals(_packageOf[i], _packageOf[part]) && _sideOf[i] == _sideOf[part] && box.Contains(x, y)) under = i;
+        return under;
+    }
+
+    /// <summary>The net on a part's top at a point, or -1 where it has no metal there.</summary>
+    private int NetOnTop(int part, long x, long y, LayoutRead.NetTable nets)
+    {
+        Solder(part, nets);
+        var (pieces, chip, own) = _chips.TryGetValue(part, out var c) ? (c.Pieces, part, c.Tech) : (_pieces, -1, _tech);
+        return NetOfPiece(pieces, chip, TopPieceAt(pieces, own, x, y), _packageOf[part], x, y, nets);
+    }
+
+    /// <summary>The net under a chip at a point: the top of the part it is stacked on, else the board's surface copper. -1 where there is no metal.</summary>
     private int NetUnder(int chip, long x, long y, LayoutRead.NetTable nets)
     {
+        if (PartUnder(chip, x, y) is >= 0 and var part) return NetOnTop(part, x, y, nets);
         if (_tech is null) return -1;
-        var roles = SurfaceRoles.For(_tech);
-        var copper = (_sideOf.GetValueOrDefault(chip) == PlacementSide.Bottom ? roles.Bottom : roles.Top).Copper;
-        return copper is { } key && _board.IndexAt(x, y, key) is >= 0 and var piece ? nets.Of(_board.NetOfPiece(piece)) : -1;
+        foreach (var key in ChipCells.OuterMetal(_tech, _sideOf.GetValueOrDefault(chip)))
+            if (_board.IndexAt(x, y, key) is >= 0 and var piece) return nets.Of(_board.NetOfPiece(piece));
+        return -1;
     }
 
     /// <summary>The net of an inside part's pin at a point of its own copper, or -1 where it has none there.</summary>
@@ -206,7 +249,12 @@ internal sealed class PackageInsides
                 : _boxOf.TryGetValue(chip, out var box) ? NetUnder(chip, (box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2, nets) : -1) is >= 0 and var back)
             return back;
         // What a die grounds through its back is on what it stands on.
-        if (package is not null && pieces.IsGround(partition) && PackageTypes.Find(package.Body.Name) is { PadName: not null } type)
+        if (package is not null && pieces.IsGround(partition) && chip >= 0 && _boxOf.TryGetValue(chip, out var stood)
+            && ((stood.MinX + stood.MaxX) / 2, (stood.MinY + stood.MaxY) / 2) is var (cx, cy) && PartUnder(chip, cx, cy) is >= 0 and var lower)
+        {
+            if (NetOnTop(lower, cx, cy, nets) is >= 0 and var on) return on;
+        }
+        else if (package is not null && pieces.IsGround(partition) && PackageTypes.Find(package.Body.Name) is { PadName: not null } type)
             return NetOfSpot(package, type.PinCount, nets);
         return _partNets.TryGetValue((chip, partition), out int net) ? net : _partNets[(chip, partition)] = nets.Open();
     }
@@ -215,8 +263,10 @@ internal sealed class PackageInsides
     /// and the first piece found at a point was the back, which put every foot on that die on one net.</summary>
     private static int TopPieceAt(CopperPieces pieces, Technology? tech, long x, long y)
     {
+        var substrate = tech?.Stackup.Layers.LastOrDefault(l => l is { Kind: StackupKind.Dielectric, Epsr: > 1, ThicknessDbu: > 0 });
         foreach (var layer in tech?.Stackup.Layers ?? [])
-            if (layer.Kind == StackupKind.Conductor)
+            if (ReferenceEquals(layer, substrate)) return -1;   // bare: the metal under the substrate is not on top of it (InsidePart.TopAt)
+            else if (layer.Kind == StackupKind.Conductor)
                 foreach (var key in layer.DrawingLayers)
                     if (pieces.IndexAt(x, y, key) is var piece and >= 0) return piece;
         return pieces.IndexAt(x, y, layer: null);
@@ -231,12 +281,10 @@ internal sealed class PackageInsides
         if (!_wires.Bonds.Any && _packageOf.Count == 0) return false;
         var spot = _wires.Bonds.At(x, y, zNm);
         int over = -1;
-        foreach (var (i, box) in _boxOf)
+        foreach (var (i, box) in _boxOf.OrderByDescending(b => b.Key))   // of stacked parts, the one on top
             if (box.Contains(x, y))
             {
-                Solder(i, nets);
-                var (pieces, chip, own) = _chips.TryGetValue(i, out var c) ? (c.Pieces, i, c.Tech) : (_pieces, -1, _tech);
-                net = NetOfPiece(pieces, chip, TopPieceAt(pieces, own, x, y), _packageOf[i], x, y, nets);
+                net = NetOnTop(i, x, y, nets);
                 if (net < 0) net = nearestBodyPinNet(i);
                 if (net >= 0) return true;
                 over = i;

@@ -1109,6 +1109,7 @@ internal static class Check
         IReadOnlySet<string>? alreadySaid = null)
     {
         string cellDir = CellDirOf(fullPath);
+        foreach (string merged in ChipCells.DrawnAsOne(view.Instances, Path.GetDirectoryName(fullPath) ?? "", tech)) f.Add(CliDiagnostics.CheckDrcNote(path, merged));
 
         LayoutDesignFlatten.FlattenResult flat;
         try
@@ -1142,7 +1143,7 @@ internal static class Check
                 "layers have not been mapped onto this one, so it was not checked."));
         foreach (string chip in flat.Chips ?? [])
             f.Add(CliDiagnostics.CheckDrcInfo(path,
-                $"\"{Path.GetFileName(chip)}\" is a chip in its own technology; its own layout's check covers its rules."));
+                $"\"{Path.GetFileName(chip)}\" is a separate part; its own layout's check covers its rules."));
 
         DrcRunResult result;
         try { result = DrcEngine.Run(flat.Shapes, tech, view.DrcWaivers); }

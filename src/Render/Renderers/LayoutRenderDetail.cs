@@ -328,7 +328,7 @@ internal static class LayoutRenderDetail
         var step = CellHierarchy.ResolveForWalk(inst, baseDir, visiting, depth, tech);
         if (step.State != InstanceResolutionState.Resolved || step.SubView is not { } sub) return 0;
 
-        if (Design.Layout.Footprints.ChipCells.OwnTechnologyOfChip(step.SourceView!, step.ResolvedCellDir!, tech) is { } chip) (tech, hidden) = (chip, HiddenLayers(chip));
+        if (Design.Layout.Footprints.ChipCells.OwnTechnologyOfChip(inst, step.SourceView!, step.ResolvedCellDir!, tech) is { } chip) (tech, hidden) = (chip, HiddenLayers(chip));
         var census = CensusOf(sub);
         long own = 0;
         foreach (var (key, n) in census.PerLayer)

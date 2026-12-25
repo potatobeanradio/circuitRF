@@ -1,0 +1,227 @@
+# circuitRF — Bumps, Pillars, Flip-Chip and Stacked Dies
+
+**Status:** agreed (rev 2). Stacking dies of one technology is built (§7); the rest of §3 onward is not. §2 says what exists · **Date:** 2026-12-25 ·
+**Reads with:** `workspace-and-project-tree.md` R47j (a cell of another technology is a part), [`package-library.md`](package-library.md),
+[`wbond.md`](wbond.md), [`lvs.md`](lvs.md) §4.6 and §4.8, [`em-3d.md`](em-3d.md) §6
+
+Numbers marked **[run]** came from running circuitRF for this note. Numbers marked **[calc]** are closed-form arithmetic, not a field solve.
+
+## 1. Recommendation
+
+1. **A bump type is defined in the `.ctech`** of whatever carries the bumps: the die's process, or the package's or board's technology. It is data: shape, size, height, materials.
+2. **A bump is a shape on that type's drawing layer.** A placed `BUMP` part draws one, and so does an imported die that already has its bump layer. Both are read the same way.
+3. **A placement gets one new choice, *Mount*: Face up or Face down.** Height, lands and connections then follow from the bumps.
+4. **The circuit model is optional and comes in steps**: ideal, one bump, the whole joint with its ground return, then EM. A beginner's schematic has no bump in it and still passes LVS.
+5. **Every cell is read in its own technology, at any depth.** A joint is found where metal meets metal in height and plan. Layer numbers of two technologies are never compared.
+6. **Die stacking uses the same rules.** Most of it exists; §7 lists what is left.
+
+So the answer to "a component, or something in the `.ctech`?" is both: the type is the process's, and the placed bump is a component that names it, as a via already is.
+
+## 2. What exists today
+
+| Need | Today |
+|---|---|
+| A die of another technology on a board or in a package, at any depth | Yes: drawn, LVS'd and built in 3D with its own stackup |
+| Face-down mounting | **No.** Mirroring a top-side die draws a mirror image of it still standing face up, which cannot be made **[run]** |
+| Bumps or pillars | **No.** In a `.c3d` they can be drawn by hand from cylinders and spheres |
+| Height of a part | Automatic, or **Stands on** and **Gap** |
+| Material in the gap (die attach, underfill) | **No.** A gap is air, so heat does not cross it either |
+| Board lands under a die | Drawn by hand |
+| Dies stacked in drawing order (Bring to Front) | Yes, in 3D and, since this note, in LVS |
+| Two dies of the **same** technology stacked in a layout of that technology | Yes, with **Stacked die** ticked on each. Without it both are artwork of one die, and `check` and the 3D view warn |
+| A stack with no board under it | Yes. It stands at zero |
+
+**Fixed while writing this** (`src/Design/RESOLVED.md`, "Stacked parts" and "Stacked die"):
+
+- A stacked part stood at the height of the highest metal anywhere on the part below. Over bare substrate it floated by the metal's thickness (3 µm), which also breaks the heat path.
+- Parts held inside the lower cell were not counted, so a die placed over a module that held a die was built **inside** that die.
+- LVS joined a stacked die's underside to the board copper under the whole stack, and read a wire's foot on the upper die as being on the lower one.
+- LVS looked for the metal under a part on the layout's topmost metal layer only. It takes every metal that nothing solid covers.
+
+## 3. The bump type
+
+A new list, `Bumps`, in the `.ctech`. Omitted when empty, so an existing file is unchanged.
+
+| Field | Meaning |
+|---|---|
+| `Name` | "Cu pillar 75" |
+| `Shape` | `Pillar` (straight sides, any outline) or `Ball` (a sphere flattened at both ends) |
+| `Layer` | The drawing layer whose shapes are bumps of this type. The shape is the bump's plan size |
+| `On` | The conductor it is built on, by name. Top metal gives bumps on the face, back metal gives bumps on the back |
+| `Height` | Metal to metal **when mounted**, in the technology's units |
+| `Material` | The body: copper, gold, solder |
+| `CapMaterial`, `CapHeight` | A pillar's solder tip, part of `Height` |
+| `BallDiameter` | Optional, for a ball: its size before reflow. `Height` is then computed from the solder volume and the two pads |
+| `Land` | Diameter of the land drawn for it, and its mask opening |
+| `MaxCurrent` | Optional; a DC run warns above it |
+
+Example of the volume rule: a 100 µm ball between two 80 µm pads settles at 69 µm, 106 µm across its middle **[calc]**. It ignores the die's weight, and `Height` can always be typed instead.
+
+**Built-in types**, offered in any technology and copied into it on first use. Rounded, generic and to be reviewed: copper micro-pillar 25 × 30 µm, copper pillar 75 × 60, solder bump
+100 × 70, gold stud 75 × 40, package ball 300 × 220.
+
+**Why not a stackup row?** A stackup row is a band across the whole plane, and a via row must join two conductors of the *same* technology. A bump is neither: it ends on metal of another technology.
+Keeping bumps out of the stackup also leaves every existing reader of it alone.
+
+**Why the `.ctech` and not the assembly rules (`.wasm`)?** The same split as for bond pads: the technology says what the bump *is*, and the assembly file says what a house can *do* with it (smallest gap it can underfill, placement
+accuracy). Those rules come later and need no change here.
+
+## 4. Placing a die face down
+
+### 4.1 For a beginner
+
+1. Drag the die onto the board.
+2. In **Properties**, set **Mount** to **Face down**.
+3. If the die has no bumps, the row offers **Add Bumps…**: pick a type, press OK. One lands on every pad.
+
+The die is mirrored, stands on its bumps at the right height, and its lands appear in the board's copper. **New 3D View from Layout**, LVS and Update Layout work with nothing else to set. No layer is ever mapped by hand.
+
+### 4.2 The Properties rows
+
+| Row | Default | For experts |
+|---|---|---|
+| **Mount** | Face up | Face down |
+| **Stands on** | Automatic (exists) | Any stackup layer, for a cavity |
+| **Gap** | Automatic: the bumps' height, or 0 | Any length |
+| **Fill** | None | A material: underfill under a bumped die, die attach under a face-up one |
+| **Lands** | Automatic | None, when the land pattern is drawn by hand |
+
+Rows are always present for such a part, so nothing moves when Mount changes.
+
+### 4.3 Which cell holds the bumps
+
+**Whichever cell they are drawn in.** Normally the die, so each placement of it has them. A die from a kit that must not be edited, or one bumped at assembly, takes its bumps in the *board's* layout, under the die,
+with a type from the board's technology and `On` = top copper. **Add Bumps…** asks which when the die can be edited.
+
+### 4.4 Height
+
+The part comes down until the first bump touches the metal under it. A bump that then does not reach its land is an open joint, and is reported with its distance. This one rule covers unequal bumps, a land on a different layer, and a
+capacitor under the die that is taller than the gap.
+
+### 4.5 Lands
+
+Automatic lands belong to the placement and are real copper of the layout that holds it: seen by DRC, planar EM, Gerber and the mask, on whichever side the die is. They move with the die. **Convert to Shapes** makes them editable.
+A die with no bumps draws none, so existing designs do not change.
+
+### 4.6 On the canvas
+
+Face-down dies are drawn see-through and mirrored, bumps on top, with a dashed outline to tell them from face-up ones.
+
+## 5. Sub-cells of differing technologies
+
+The case to design for is a chiplet on an interposer, in a package, on a board: four technologies, some face down. The rules:
+
+1. **A bump is described only by the technology of the cell it is drawn in.** Its layer, height and materials are looked up there.
+2. **A joint is metal touching metal in one height frame**, in nanometres. Each side is read in its own technology, and in its own resolution.
+3. **`Mount` is stored on the placement, in the cell that places it, and composes.** A module mounted face down carries everything in it over, its own face-down dies included, which then face up. `Side` (top or bottom of a board) already composes this
+   way; the two are separate, so a die can be face down on the bottom of a board.
+4. **What a part stands on includes what the lower cell holds**, at any depth. Fixed in this round for parts on top; bumps, balls and parts on the *underside* must count in the same way.
+5. **A bump that lands on nothing in its own cell is a pin of that cell.** That is how a die's bumps become the pins the board sees, one level at a time, and how LVS stays a level-by-level comparison.
+6. **Automatic lands take their layers from the technology that receives them**: the board's copper and mask roles, or an interposer's top metal, which has no mask.
+
+A part must be mirrored exactly when it is face down or on the bottom, but not both. Any other combination cannot be manufactured, and `check` will say so. The Mount and Side controls keep it right by themselves.
+
+## 6. The circuit model
+
+### 6.1 How big is it?
+
+| Bump (diameter × height, pitch) | One bump alone | Ground–signal–ground loop |
+|---|---|---|
+| Cu micro-pillar 25 × 30, 50 µm | 3.7 to 5.7 pH | 5.4 pH |
+| Cu pillar 75 × 60, 150 µm | 5.0 to 8.3 pH | 8.4 pH |
+| Solder bump 100 × 70, 200 µm | 5.1 to 8.7 pH | 8.9 pH |
+| Package ball 300 × 220, 500 µm | 17 to 29 pH | 26 pH |
+
+**[calc]** The range is the two closed forms in `ViaFormulas`. They part company here because a bump is shorter than it is wide, so the model **must** be calibrated against 3D solves before it is called accurate. The loop uses the higher form.
+
+- 8 pH is 1.4 Ω at 28 GHz and 3.9 Ω at 77 GHz. A bond wire of 0.5 nH is 88 Ω at 28 GHz.
+- **The board under the die usually matters more than the bump.** A 50.4 Ω microstrip on 100 µm GaAs falls to 40.8 Ω with a ground plane 60 µm over it, and to 33.1 Ω at 30 µm **[run, `circuitrf line`]**. No bump model shows this; only EM of the die *with* the
+  board does, or a cut-out in the board's ground. The help page must say so near the top.
+- **Heat leaves through the bumps.** A 60 µm copper pillar 75 µm across with a 20 µm solder cap is about 110 K/W **[calc]**: 10 W through 20 of them is a 55 K rise.
+
+### 6.2 Four levels, each optional
+
+| Level | In the schematic | What it does |
+|---|---|---|
+| **1 Ideal** | Nothing: the die's pin is on the board's net | LVS accepts it, and notes that the bumps are ideal and about how large they are |
+| **2 `BUMP`** | One two-pin part: `Type`, `N` in parallel, `Diameter`, `Height` | Series R(f) and L. Sizes come from the type and can be tuned or swept |
+| **3 `BUMPS`** | One part per mounted die, two pins per net | R, L and C of the whole joint from its real positions, with coupling and the **ground bumps as the return**. Made by Update Schematic from Layout |
+| **4 EM** | `model=em` on the cell | The real geometry |
+
+`BUMPS` is to a flipped die what a wBond is to bond wires: the same dynamic symbol, matrix reduction and way of carrying its geometry. Its inductances are those of short parallel cylinders, which wBond's thin-filament
+formulas do not cover, so that part is new.
+
+## 7. Stacked dies
+
+Every stack is a combination of what stands on what, which way it faces, and what is between:
+
+| Stack | How it is made |
+|---|---|
+| Wire-bonded pyramid | Place both; the front one stands on the back one. **Works today** |
+| Overhanging or staggered | The same, offset. **Works today** |
+| With a spacer or film | **Gap** works today; **Fill** gives it a material |
+| Face to face, on micro-bumps | Upper die: Mount face down |
+| Dies on an interposer | Each face down on it; the interposer has bumps of its own on its back metal, joined through its through-vias |
+| Package with balls | Balls on the package's bottom metal; the board gets the lands |
+| Package on package | The same again, one level up |
+
+**Same technology.** A placement has a **Stacked die** box (`StackedDie` in the `.clay`). A cell of another technology is a part of its own without it, and does not show the box. There is no
+"treat as artwork" for one of those: its layer numbers mean other layers, and **Flatten** already asks where each goes. Mounting face down will imply it.
+
+What is missing beyond bumps:
+
+- **A face-down die as the lower one.** What the next die stands on is then its back.
+- **Seeing the stack.** Properties shows a part's bottom and top height. Later, a **Side View** pane cuts the layout along a drawn line and shows dies, bumps and wires to scale. This is the largest usability gap for stacks: a plan view hides them.
+
+## 8. Checks
+
+| Where | What |
+|---|---|
+| DRC in the die's technology | Bump pitch, size, distance to the die edge, pad around the bump. Existing rule kinds, since a bump is a drawn shape |
+| DRC in the board's | Lands and mask, as any copper |
+| LVS | A bump on the wrong net, on no metal, or across two nets; swapped or mirrored dies follow from this |
+| `check` | A bump that does not reach; parts that overlap in 3D; a die whose bumps are all to one side of its middle; an impossible mirror |
+
+## 9. EM and thermal
+
+- **3D:** bumps are solids with their own materials, faceted as the 3D sphere already is; Fill is a dielectric block between the parts. They follow the layout, so a sweep of `Height` or `Diameter` re-meshes by itself.
+- **Thermal:** the same solids and materials, on the solver that exists.
+- **Planar:** the board solves with the lands, and the die is left out as now, with a note. Solving a flipped die *with* its board in the planar solver may be possible, since both are layered media and one can be stacked upside down on the
+  other; bumps would be vias. The die's substrate would be endless in plan. **Worth a spike, not a promise.**
+
+## 10. Files, command line and agents
+
+- `.ctech`: `Bumps`. `.clay` placements: `StackedDie` (built), `FaceDown`, `GapFill`, `Lands`. All omitted at their defaults.
+- **One risk:** an older circuitRF ignores a field it does not know, so it would open a face-down die face up, without a word. Raising the format version only in files that use `FaceDown` makes it refuse instead. Recommended.
+- No new verb: `check`, `lvs`, `render`, `em` and `netlist` all see bumps. `explain` lists each part's height, what it stands on and its joints. `import bump-map` reads a table of name, x, y and net, and `convert` writes one.
+
+## 11. Build order
+
+Each step is useful by itself. The requirements and gates are in `docs/briefs/brief-flip-chip.md`.
+
+| Step | Delivers |
+|---|---|
+| **FC-1** | Stacking finished. Built: *Stacked die*, a stack with no board. Left: *Fill*, heights in Properties |
+| **FC-2** | *Mount* face down: 2D, 3D, LVS and height, at any depth; the mirror check; the format-version rule |
+| **FC-3** | Bump types, bumps read from the layer, joints, automatic height, bumps in 3D and thermal |
+| **FC-4** | `BUMP`, **Add Bumps…**, automatic lands, Update Layout. *The beginner's path is complete here* |
+| **FC-5** | 3D calibration, then `BUMPS`; bump map import and export |
+| **FC-6** | Balls on packages, the example and the help page |
+| **FC-7** | Side View. Planar spike. Assembly rules in `.wasm` |
+
+**Acceptance:** one design with four technologies, two of them face down, that passes LVS, fails it when any one bump is moved to the wrong net, and has the right height for every part in 3D. For the model, a ground–signal–ground bump transition solved by two
+3D solvers, compared by the VSWR between the answers.
+
+**The example** (FC-6): a GaAs die on a board twice, wire-bonded and flipped, S21 of both on one plot.
+
+## 12. Decisions
+
+| | Decided |
+|---|---|
+| 1 | The bump type is in the `.ctech`; a bump is a placed part (§1) |
+| 2 | LVS passes with no bump in the schematic, with a note |
+| 3 | Lands are drawn automatically for a bumped part, and only for one |
+| 4 | Two dies of one technology are told apart by a setting, *Stacked die*, with a warning when two overlap without it |
+| 5 | A file with a face-down die is refused by a version that does not know it. Low priority while nothing uses it |
+| 6 | The five built-in types and sizes of §3 stand, and can be tuned later |
+| 7 | Every step of §11 is to be built; the order is free |

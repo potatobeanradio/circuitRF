@@ -61,7 +61,7 @@ public static class BondPads
             bool isPad = cell.PCellOrigin is { } origin
                          && string.Equals(origin.GeneratorId, PCells.BondPadPCell.GeneratorId, StringComparison.OrdinalIgnoreCase);
             if (!isPad && cell.Instances.Count == 0) { holdsNone.Add(dir); return false; }
-            tech = Footprints.ChipCells.ReadIn(res.SourceView ?? cell, dir, tech);   // a chip's own pads are generated in its technology
+            tech = Footprints.ChipCells.ReadIn(inst, res.SourceView ?? cell, dir, tech);   // a chip's own pads are generated in its technology
 
             var pad = isPad ? PCells.BondPadPCell.Resolve(cell.PCellOrigin!.Parameters, tech, PCells.PCellLayerSelection.Default,
                                                           cell.DbuPerMicron).Pad : default;

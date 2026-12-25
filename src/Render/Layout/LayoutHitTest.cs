@@ -206,7 +206,7 @@ public static class LayoutHitTest
             return false;
 
         visiting.Add(step.ResolvedCellDir!);
-        var readIn = ChipCells.ReadIn(step.SourceView!, step.ResolvedCellDir!, tech);
+        var readIn = ChipCells.ReadIn(inst, step.SourceView!, step.ResolvedCellDir!, tech);
         bool found = false;
         for (int r = r0; r <= r1 && !found; r++)
         for (int c = c0; c <= c1 && !found; c++)
@@ -336,7 +336,7 @@ public static class LayoutHitTest
                 continue;
 
             visiting.Add(step.ResolvedCellDir!);
-            var readIn = ChipCells.ReadIn(step.SourceView!, step.ResolvedCellDir!, tech);
+            var readIn = ChipCells.ReadIn(nested, step.SourceView!, step.ResolvedCellDir!, tech);
             bool found = false;
             for (int r = r0; r <= r1 && !found; r++)
             for (int c = c0; c <= c1 && !found; c++)

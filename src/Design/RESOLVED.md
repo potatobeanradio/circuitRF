@@ -35881,3 +35881,43 @@ Gates: `C3dLinesTests`, `LineTypeSwapTests.EveryKind_SwapsToEveryOtherOfItsSort_
 - A part that cannot be built in 3D, for instance for one bad wire, was dropped with no word. It refuses a solve with the reason, and a view
   says what it left out. Notes and warnings of nested parts are passed up with the part's path.
 - `LayoutInstance.StandsOn` / `StandoffDbu` override the automatic seat in `InsideParts`. Both are absent from a file that does not use them.
+
+## Stacked parts stood, and were connected, by the wrong part (2026-12-25)
+
+Found while measuring what die stacking does, for `docs/design/flip-chip.md`.
+
+- **Height.** `InsideParts` stood a part on the `TopNm` of the part under it: the highest solid anywhere on it. Over bare substrate it floated by the
+  metal's thickness, a break in a thermal path. `InsidePart.HighestUnder(outline)` asks what is under THAT outline.
+- **Parts in the lower cell.** A cell of another technology is built as one child, so the parts it holds in turn were in no extent, and a die placed
+  over a module holding a die was built inside that die. `FaceUnder` reads the lower cell in its own technology and recurses, lazily: only when something
+  stands on it. `TopNm` is still the part's own stackup, for callers that order parts.
+- **LVS.** `PackageInsides` looked for the metal under a chip in the board's copper only, so a stacked die's back was on the board's net. It now asks the
+  part under it first (`PartUnder`: the last one placed before it there, same side, same package), unless `StandsOn` names a layer. Chips whose pins are all
+  on their underside are held apart too when they are stacked; they were read straight off the board.
+- **A foot over a stack** took the first part in placement order, which is the lowest. It takes the last.
+- **Bare substrate is not the back metal.** `TopPieceAt` went down the whole stackup, so a point on bare substrate read as the back metal below it. It stops
+  at the lowest solid dielectric, the rule `InsidePart.TopAt` already had for 3D.
+
+Gates: `MixedTechnologyLayoutTests.In3D_AStackedPartStandsOnWhatIsUnderIt`, `Lvs_AStackedPartIsOnThePartUnderIt`.
+
+## Stacked die: a chip of the layout's own technology (2026-12-25)
+
+A die placed in a layout of its OWN technology was that layout's artwork, so two of them stacked merged into one substrate and one set of nets.
+Nothing drawn tells a second die from a sub-cell, so the placement says it: `LayoutInstance.StackedDie`, omitted when false.
+
+- **"Is it a chip" is the PLACEMENT's answer now**, so `ChipCells.IsChip`/`OwnTechnologyOfChip`/`ReadIn` take the `LayoutInstance`. Whatever kept it by
+  cell had to stop, since one cell can be a die at one placement and artwork at another: the renderer's frame and compile caches, `OccupiedLayerKeys`'s
+  visited set, `PlacedPackages`' and `InsideParts`' per-folder memos.
+- **To read a chip from the inside, clear the flag on the clone** (`PackageInsides.Read`, `FlattenIn`). Passing its own technology is enough for a chip
+  of another one, and not for this: it is its own technology already, and the flatten leaves it out.
+- Its technology is the HOST's object when the two layer tables agree, so hiding a layer in the layout hides it in the die.
+- **A layout of dies alone** was refused in 3D for having no metal, and its stackup's bare substrate was taken as under them. It draws nothing, so it has
+  no board: the lowest part stands at zero (`BoardFaces.Drawn`).
+- **LVS** looked under a chip on the surface-copper role only, which a process need not have, and which is one metal where a process has several exposed.
+  `ChipCells.OuterMetal` lists each metal nothing solid covers.
+- `ChipCells.DrawnAsOne` warns, in `check` and in 3D, of two placements that look like whole dies (two bond pads, or two pins over a drawn back or
+  substrate) and overlap by a quarter of the smaller with neither ticked. A via cell or a resistor over a pad is not one.
+- An exploded array dropped `StandsOn` and `StandoffDbu`.
+- A picture's data writes the flag on the placement and rebuilds it: the cell's layer numbers are the drawing's own.
+
+Gates: `MixedTechnologyLayoutTests.ADieOfTheSameTechnologyIsSeparateWhenItsPlacementSaysSo`, `StackedDieIsOfThePlacement_NotOfTheCell`.

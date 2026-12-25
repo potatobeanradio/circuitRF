@@ -313,7 +313,7 @@ public static class RailArtwork
 
         foreach (string u in flat.UnresolvedInstances) notes?.Add(u);
         foreach (string chip in flat.Chips ?? [])
-            notes?.Add($"\"{Path.GetFileName(chip)}\" has its own technology and is none of this board's copper.");
+            notes?.Add($"\"{Path.GetFileName(chip)}\" is a separate part and is none of this board's copper.");
         foreach (var pendingCell in flat.PendingCrossTechMappings.Keys.Where(k => flat.Chips?.Contains(k) != true))
             notes?.Add($"The cell at '{pendingCell}' is drawn on another technology and its layers " +
                        "need reconciling, so it contributed no geometry to this board.");

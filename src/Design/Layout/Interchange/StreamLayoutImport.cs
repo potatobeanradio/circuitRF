@@ -153,6 +153,7 @@ public static class StreamLayoutImport
                     CellRef = cellRef,
                     X = inst.X, Y = inst.Y, RotationDegrees = inst.RotationDegrees, MirrorX = inst.MirrorX, Mag = inst.Mag,
                     Rows = inst.Rows, Cols = inst.Cols, PitchX = inst.PitchX, PitchY = inst.PitchY,
+                    StackedDie = inst.StackedDie,   // a picture's data says it; no mask format does
                 });
             }
 

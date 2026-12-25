@@ -88,6 +88,8 @@ public sealed class PictureInstance
     public int Cols { get; set; } = 1;
     public long PitchX { get; set; }
     public long PitchY { get; set; }
+    /// <summary>Its cell is a die of its own, not artwork of the one that places it.</summary>
+    public bool? StackedDie { get; set; }
 }
 
 public sealed class PictureRuler

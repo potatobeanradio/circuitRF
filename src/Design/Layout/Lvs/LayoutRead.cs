@@ -217,7 +217,7 @@ public static class LayoutRead
         // pads join this level's copper. With no hierarchy this is every shape the flatten made,
         // byte for byte as before.
         // What stands inside a package a wire lands on is above the board, and is partitioned apart from it.
-        var insides = PackageInsides.Find(view, placed, pads, origins, packageWires ?? PackageWires.None, tech);
+        var insides = PackageInsides.Find(view, placed, pads, origins, packageWires ?? PackageWires.None, tech, cellDir);
         if (insides.Paths.Count > 0)
         {
             var inOwn = origins.Select(o => o.ChipLayer is { } layer ? o with { Layer = layer } : o).ToList();

@@ -89,7 +89,7 @@ public sealed partial class LayoutEditorViewModel
             if (depth >= CellHierarchy.MaxDepth) return;
             if (CellLayoutResolver.Resolve(inst, baseDir, Technology) is not
                 { State: CellLayoutState.Resolved, View: { } cell, SourceView: { } stored, ResolvedCellDir: { } cellDir }) return;
-            if (ChipCells.IsChip(stored, cellDir, Technology)) return;   // its layers are another technology's
+            if (ChipCells.IsChip(inst, stored, cellDir, Technology)) return;   // its layers are not this layout's
             foreach (var shape in cell.Shapes)
             {
                 layers.Add(shape.Layer);

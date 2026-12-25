@@ -262,7 +262,7 @@ public static class LayoutGeometry
         RefDes = inst.RefDes, LabelDx = inst.LabelDx, LabelDy = inst.LabelDy,
         LabelRotDeg = inst.LabelRotDeg, LabelHeight = inst.LabelHeight, ShowRefDes = inst.ShowRefDes,
         ShowInnerRefDes = inst.ShowInnerRefDes,
-        StandsOn = inst.StandsOn, StandoffDbu = inst.StandoffDbu,
+        StackedDie = inst.StackedDie, StandsOn = inst.StandsOn, StandoffDbu = inst.StandoffDbu,
         // brief-footprint-6: and WHAT THE PART IS, for the third time and the same reason. Re-pointing
         // a dropped 0201 resistor at an 0603 runs through here (RetargetSelectedInstance clones, then
         // rewrites CellRef), and a clone that dropped this would turn a part back into bare copper on

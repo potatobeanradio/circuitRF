@@ -118,7 +118,8 @@ public static class LayoutPictureData
             string cellDir = step.ResolvedCellDir!;
             bool bottom = inst.Side == PlacementSide.Bottom
                           && !ReferenceEquals(step.SubView, step.SourceView);
-            var own = ChipCells.OwnTechnologyOfChip(step.SourceView!, cellDir, tech);
+            var own = ChipCells.OwnTechnologyOfChip(inst, step.SourceView!, cellDir, tech);
+            if (ReferenceEquals(own, tech)) own = null;   // a die in the drawing's own technology: its placement says so
             if (!cells.TryGetValue((cellDir, bottom, own ?? tech), out var cell))
             {
                 cell = new Cell(names.Unique(PictureCellNames.Of(cellDir) + (bottom ? "_B" : "")), step.SubView!,
@@ -154,7 +155,7 @@ public static class LayoutPictureData
                 {
                     Cell = CellNameOf(i, dir, tech), X = i.X, Y = i.Y, Rotation = i.RotationDegrees,
                     MirrorX = i.MirrorX, Mag = i.Mag, Rows = Math.Max(1, i.Rows), Cols = Math.Max(1, i.Cols),
-                    PitchX = i.PitchX, PitchY = i.PitchY,
+                    PitchX = i.PitchX, PitchY = i.PitchY, StackedDie = i.StackedDie ? true : null,
                 }));
         }
 
