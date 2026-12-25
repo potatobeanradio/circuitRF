@@ -325,6 +325,18 @@ public partial class C3dPropertiesView : UserControl
 
     // brief-em3d-101 R-em3d101-9d — a face image's boxes commit on Enter and on leaving the box.
     private static bool Enter(Avalonia.Input.KeyEventArgs e) => e.Key == Avalonia.Input.Key.Enter;
+    private void OnBumpSizeKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Return)) return;
+        OnBumpSizeLostFocus(sender, e);
+        e.Handled = true;
+    }
+
+    private void OnBumpSizeLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: C3dBumpSizeRow row, Tag: string field }) row.Commit(field);
+    }
+
     private void OnFaceImageTransparencyKey(object? sender, Avalonia.Input.KeyEventArgs e) { if (Enter(e)) _vm?.CommitFaceImageTransparencyText(); }
     private void OnFaceImageTransparencyLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => _vm?.CommitFaceImageTransparencyText();
     private void OnPlotTransparencyKey(object? sender, Avalonia.Input.KeyEventArgs e) { if (Enter(e)) _vm?.CommitPlotTransparencyText(); }

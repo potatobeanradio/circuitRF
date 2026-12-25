@@ -248,7 +248,7 @@ public static class LvsReduce
     private static readonly HashSet<DeviceKind> ParallelReducible =
     [
         DeviceKind.Resistor, DeviceKind.Capacitor, DeviceKind.Inductor,
-        DeviceKind.Transistor, DeviceKind.Diode, DeviceKind.Cell,
+        DeviceKind.Transistor, DeviceKind.Diode, DeviceKind.Cell, DeviceKind.Bump,
     ];
 
     /// <summary>
@@ -507,6 +507,7 @@ public static class LvsReduce
                              && (device.Type.Kind is DeviceKind.Resistor
                                                   or DeviceKind.Capacitor
                                                   or DeviceKind.Inductor
+                                                  or DeviceKind.Bump
                                  || device.Interchangeable);
 
             var nets = device.Terminals.OrderBy(t => t.Port).Select(t => Find(t.NetIndex));
@@ -747,6 +748,7 @@ public static class LvsReduce
         DeviceKind.Resistor  => "R",
         DeviceKind.Capacitor => "C",
         DeviceKind.Inductor  => "L",
+        DeviceKind.Bump      => "N",   // how many it stands for: they add
         _                    => null,
     };
 

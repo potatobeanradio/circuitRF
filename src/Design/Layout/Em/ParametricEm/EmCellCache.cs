@@ -177,8 +177,9 @@ public static class EmCellCache
             foreach (var s in source.View.Shapes)
                 if (s is not LabelShape && (solved is null || solved.Contains(s.Layer))) copper.Shapes.Add(s);
             string baseDir = Path.GetDirectoryName(source.AbsolutePath) ?? "";
-            foreach (var inst in source.View.Instances)
-                foreach (var s in LayoutFlatten.FlattenAllLevels(inst, baseDir, tech).Shapes)
+            foreach (var placed in source.View.Instances.Select(inst => LayoutFlatten.FlattenAllLevels(inst, baseDir, tech).ShapesAndLands)
+                                         .Append(Footprints.BumpLands.Of(source.View.Instances, baseDir, tech)))
+                foreach (var s in placed)
                     if (s is not LabelShape && (solved is null || solved.Contains(s.Layer))) copper.Shapes.Add(s);
         }
         sb.Append("copper\n").Append(LayoutPersistence.Serialize(copper)).Append('\n');

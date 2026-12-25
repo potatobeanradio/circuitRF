@@ -90,6 +90,12 @@ public sealed class PictureInstance
     public long PitchY { get; set; }
     /// <summary>Its cell is a die of its own, not artwork of the one that places it.</summary>
     public bool? StackedDie { get; set; }
+    /// <summary>Its top metal is towards the drawing that places it.</summary>
+    public bool? FaceDown { get; set; }
+    /// <summary>The material under it, by name.</summary>
+    public string? GapFill { get; set; }
+    /// <summary>The drawing has its lands among its own shapes, so none are generated for it.</summary>
+    public bool? NoLands { get; set; }
 }
 
 public sealed class PictureRuler

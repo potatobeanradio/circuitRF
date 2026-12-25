@@ -155,7 +155,7 @@ public static class TerminalMap
                 []);
 
         var symbolPins = symbol?.Pins ?? [];
-        var layoutPins = layout is null ? [] : CellPins.Resolve(layout, tech: null);
+        var layoutPins = LayoutPinsOf(cellDir, symbol, layout);
 
         // ── Nothing to map ──────────────────────────────────────────────────
         //
@@ -359,6 +359,18 @@ public static class TerminalMap
 
     // ── Validation (R-lvs1-4) ────────────────────────────────────────────────
 
+    /// <summary>The layout's pins. A bump on a named net that has no pin is one too (<see cref="Footprints.Bumps.PinsOf"/>), looked for only where
+    /// the symbol has more pins than the layout.</summary>
+    private static IReadOnlyList<LayoutPin> LayoutPinsOf(string cellDir, CircuitRF.Design.Symbol.Symbol? symbol, LayoutView? layout)
+    {
+        if (layout is null) return [];
+        var pins = CellPins.Resolve(layout, tech: null);
+        if (symbol is null || symbol.Pins.Count <= pins.Count || layout.PCellOrigin is not null) return pins;
+        string clay = Path.Combine(CellHierarchy.LayoutBaseDirOf(cellDir), "x.clay");
+        return TechnologyResolver.ResolveForDocument(layout.TechRef, clay, null, new TechnologyCache()).Resolution.Tech is { Bumps.Count: > 0 } own
+            ? Footprints.Bumps.PinsOf(layout, clay, own, pins) : pins;
+    }
+
     /// <summary>
     /// Every finding <c>circuitrf check</c> reports about a cell's terminals, and the same ones the
     /// cell Properties panel shows — <b>authored here, once</b> (R-lvs1-4c: a rule that exists only
@@ -376,7 +388,7 @@ public static class TerminalMap
         var ccell = ReadCcell(cellDir);
         var map = resolved ?? Resolve(cellDir, symbol, layout);
 
-        var layoutPins = layout is null ? [] : CellPins.Resolve(layout, tech: null);
+        var layoutPins = LayoutPinsOf(cellDir, symbol, layout);
         var pinKeys = new HashSet<string>(
             Enumerable.Range(0, layoutPins.Count).Select(i => PinKey(layoutPins, i)), System.StringComparer.OrdinalIgnoreCase);
 

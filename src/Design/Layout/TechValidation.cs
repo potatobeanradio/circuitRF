@@ -10,7 +10,7 @@ namespace CircuitRF.Design.Layout;
 /// ones that would fix it. The Technology editor shows the ACTIVE tab's problems only (a Gerber
 /// suffix collision has nothing to say to someone editing the layer table), and counts the rest on
 /// their own tab headers so nothing is hidden.</summary>
-public enum TechProblemArea { Layers, Stackup, Drc, Interchange, Materials }
+public enum TechProblemArea { Layers, Stackup, Drc, Interchange, Materials, Bumps }
 
 /// <summary>One technology-consistency problem, and the tab that owns it.</summary>
 /// <param name="Id">A stable rule id (<c>tech.material.unknown</c>), or null for the problems that
@@ -495,6 +495,7 @@ public static class TechValidation
         ValidateInterchange(tech, problems);
         ValidateMaterials(tech, problems);
         ValidateBodies(tech, knownLayers, problems);
+        ValidateBumps(tech, knownLayers, problems);
         TechProcessValidation.Validate(tech, ctechPath, problems);
         ValidatePartLayouts(tech, problems);
 
@@ -568,6 +569,8 @@ public static class TechValidation
         public const string BodySitsOnUnknown       = "tech.body.sits-on-unknown";
         public const string BodyNameClash           = "tech.body.name-clash";
         public const string BodyOutlineLayerUnknown = "tech.body.outline-layer-unknown";
+        /// <summary>A bump type that cannot be built as it is stated (error).</summary>
+        public const string BumpInvalid = "tech.bump.invalid";
         // brief-pk-1 R-pk1-2 — the process fields (TechProcessValidation).
         /// <summary>A Sources path that is malformed or names no value (error).</summary>
         public const string SourceUnresolved          = "tech.process.source-unresolved";
@@ -733,6 +736,37 @@ public static class TechValidation
                     problems.Add(Material(Ids.BodyOutlineLayerUnknown, DiagnosticSeverity.Error,
                         $"Body \"{body.Name}\" takes its outline from layer ({key.Layer},{key.Datatype}), " +
                         "which this technology does not define."));
+        }
+    }
+
+    private static void ValidateBumps(Technology tech, HashSet<LayerKey> knownLayers, List<TechProblem> problems)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var layers = new Dictionary<LayerKey, string>();
+        foreach (var b in tech.Bumps)
+        {
+            void Bad(string what) => problems.Add(new(TechProblemArea.Bumps, $"Bump type \"{b.Name}\" {what}", Id: Ids.BumpInvalid, Severity: DiagnosticSeverity.Error));
+            if (string.IsNullOrWhiteSpace(b.Name)) Bad("has no name.");
+            else if (!names.Add(b.Name)) Bad("is defined twice.");
+            if (!knownLayers.Contains(b.Layer)) Bad($"is drawn on layer ({b.Layer.Layer},{b.Layer.Datatype}), which this technology does not define.");
+            else if (tech.Stackup.Layers.FirstOrDefault(l => l.DrawingLayers.Contains(b.Layer)) is { } entry)
+                Bad($"is drawn on a layer of stackup entry \"{entry.Name}\". It needs a drawing layer of its own.");
+            else if (!layers.TryAdd(b.Layer, b.Name)) Bad($"is drawn on the same layer as \"{layers[b.Layer]}\".");
+            if (tech.Stackup.Layers.FirstOrDefault(l => l.Name == b.On) is not { Kind: StackupKind.Conductor })
+                Bad($"is built on \"{b.On}\", which is not a conductor of the stackup.");
+            if (b.DiameterDbu <= 0) Bad("has no diameter.");
+            if (b.BallDiameterDbu is <= 0) Bad("has a ball diameter that is not positive.");
+            if (b.BallDiameterDbu is not null && b.Shape != TechBumpShape.Ball) Bad("has a ball diameter but is a pillar.");
+            if (b.HeightDbu <= 0 && b.BallDiameterDbu is null) Bad("has no height.");
+            if (b.Shape == TechBumpShape.Ball && b.BallDiameterDbu is null && b.HeightDbu >= b.DiameterDbu && b.DiameterDbu > 0) Bad("is a ball as high as it is wide, so it touches nothing. Lower Height.");
+            if (b.CapMaterial is not null != b.CapHeightDbu is not null) Bad("needs both a cap material and a cap height, or neither.");
+            else if (b.CapHeightDbu is { } cap && (cap <= 0 || cap >= b.HeightDbu)) Bad("has a cap that is not shorter than the bump.");
+            if (b.CapMaterial is not null && b.Shape == TechBumpShape.Ball) Bad("is a ball with a cap. Only a pillar has one.");
+            if (b.LandDbu is <= 0) Bad("has a land that is not positive.");
+            if (b.MaxCurrent is <= 0) Bad("has a current limit that is not positive.");
+            foreach (string material in new[] { b.Material, b.CapMaterial }.OfType<string>())
+                if (tech.FindMaterial(material) is not { } m) Bad($"names material \"{material}\", which this technology does not define. {MaterialList(tech)}");
+                else if (m.Sigma20 is null) Bad($"names material \"{m.Name}\", which states no conductivity at 20 °C (Sigma20).");
         }
     }
 

@@ -131,6 +131,8 @@ public static class ComponentModelFactory
             SideCoupledLineModel.OpenCoplanarTypeName,
             // The two vias (brief-via-component.md): a signal via changing layers, and a via to ground.
             "VIA", "VIAGND",
+            // A bump, pillar or ball under a part mounted face down.
+            BumpModel.TypeName,
             // A round test-point pad off a line, through a via or fed from a side (brief-dfr26-7).
             "TESTPAD",
             // A ground-signal-ground probe pad and its line, MLIN under the hood (brief-review-6 follow-up).
@@ -360,6 +362,8 @@ public static class ComponentModelFactory
             return new ViaModel(ReadViaGeometry(parameters, grounded: false));
         if (typeName.Equals("VIAGND", StringComparison.OrdinalIgnoreCase))
             return CreateViaGroundModel(parameters);
+        if (typeName.Equals(BumpModel.TypeName, StringComparison.OrdinalIgnoreCase))
+            return new BumpModel(ReadBumpGeometry(parameters));
         if (typeName.Equals("TESTPAD", StringComparison.OrdinalIgnoreCase))
             return new TestPadModel(ReadTestPadGeometry(parameters));
         if (typeName.Equals("GSGPAD", StringComparison.OrdinalIgnoreCase))
@@ -3017,6 +3021,21 @@ public static class ComponentModelFactory
         return new ViaGroundModel(g,
             padThickness: GetReal(parameters, "Tpad", g.Length),
             padEpsR:      GetReal(parameters, "Erpad", GetReal(parameters, "Er", DefaultSubstrateEpsR)));
+    }
+
+    // ── BUMP (docs/design/flip-chip.md §6.2) ────────────────────────────────────────────────────
+    // A 75 µm copper pillar, for a line that states nothing.
+    public const double DefaultBumpDiameterMeters = 75e-6, DefaultBumpHeightMeters = 60e-6;
+
+    private static BumpGeometry ReadBumpGeometry(IReadOnlyDictionary<string, Value> parameters)
+    {
+        double sigma = Above("Sigma", DefaultSubstrateSigmaSPerM);
+        return new BumpGeometry(Above("Diameter", DefaultBumpDiameterMeters), Above("Height", DefaultBumpHeightMeters), sigma,
+            Math.Max(GetReal(parameters, "CapHeight", 0), 0), Above("CapSigma", sigma), Above("N", 1),
+            parameters.ContainsKey("MaxCurrent") ? GetReal(parameters, "MaxCurrent", 0) : null);
+
+        double Above(string name, double otherwise) => GetReal(parameters, name, otherwise) is > 0 and var v ? v
+            : throw new ArgumentException(BumpModel.NotPositive(MicrostripInstanceName(parameters, BumpModel.TypeName), name).Render());
     }
 
     // ── TESTPAD (brief-dfr26-7) ─────────────────────────────────────────────────────────────────

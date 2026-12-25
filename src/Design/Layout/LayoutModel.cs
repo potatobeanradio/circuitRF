@@ -889,6 +889,9 @@ public sealed record GeneratedPlacement
 /// the value every <c>.clay</c> written before brief-bsp-1 means.</summary>
 public enum PlacementSide { Top, Bottom }
 
+/// <summary>Who draws the lands under a part's bumps: circuitRF (<c>Footprints.BumpLands</c>), or whoever draws the layout.</summary>
+public enum PartLands { Automatic, None }
+
 /// <summary>A cell-reference placement, optionally an array (rows/cols/pitch = GDSII AREF).</summary>
 public sealed class LayoutInstance
 {
@@ -1111,6 +1114,19 @@ public sealed class LayoutInstance
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool StackedDie { get; set; }
 
+    /// <summary>The part is mounted with its top metal towards the layout, on whichever side of the board it is. Composes down a hierarchy as
+    /// <see cref="Side"/> does; <see cref="MirrorX"/> then says the same of its plan (<see cref="UpsideDown"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FaceDown { get; set; }
+
+    /// <summary>The placement says its cell is a part of its own. A face-down cell cannot be artwork of the layout that places it.</summary>
+    [JsonIgnore]
+    public bool IsOwnDie => StackedDie || FaceDown;
+
+    /// <summary>Whether its stackup is turned over in the frame of the layout that places it: face down or on the bottom, and not both.</summary>
+    [JsonIgnore]
+    public bool UpsideDown => FaceDown != (Side == PlacementSide.Bottom);
+
     /// <summary>In 3D, the layer of this layout's stackup a part with its own technology stands on. Null finds what is under it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StandsOn { get; set; }
@@ -1118,6 +1134,14 @@ public sealed class LayoutInstance
     /// <summary>In 3D, the gap between such a part and what it stands on: die attach, solder. Negative sinks it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long StandoffDbu { get; set; }
+
+    /// <summary>In 3D, the material between such a part and what it stands on, by name: underfill, die attach. Null leaves air.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GapFill { get; set; }
+
+    /// <summary>The lands under its bumps, drawn on the layout that places it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public PartLands Lands { get; set; }
 
     /// <summary><b>The designator — the ONE accessor anything outside persistence may use</b>
     /// (R-fp4b-1c), in the shape <see cref="RotationDegrees"/> already established. Null when this

@@ -1110,6 +1110,8 @@ internal static class Check
     {
         string cellDir = CellDirOf(fullPath);
         foreach (string merged in ChipCells.DrawnAsOne(view.Instances, Path.GetDirectoryName(fullPath) ?? "", tech)) f.Add(CliDiagnostics.CheckDrcNote(path, merged));
+        foreach (string wrong in ChipCells.CannotBeMade(view.Instances, Path.GetDirectoryName(fullPath) ?? "", tech, view.DbuPerMicron)) f.Add(CliDiagnostics.CheckMount(path, wrong));
+        foreach (var (text, fault) in Bumps.Problems(PackageBonds.WithParts(view, fullPath, tech).Parts, view.DbuPerMicron)) f.Add(CliDiagnostics.CheckBump(path, text, fault));
 
         LayoutDesignFlatten.FlattenResult flat;
         try

@@ -250,7 +250,7 @@ An instance places another cell's 3D view (or its layout) here:
 | `Design` | With `View` `Hertzon`, the name of the placed design. Omitted otherwise |
 | `Placement` | As an object's (§4.2) |
 | `Array` | `Counts` [i, j, k] and a `Pitch` vector, in this document's frame |
-| `Params` | Overrides of the placed cell's **parameters**, each an expression evaluated in **this** document's scope. A name that is only a variable of the child is refused. A `Layout` instance takes none |
+| `Params` | Overrides of the placed cell's **parameters**, each an expression evaluated in **this** document's scope. A name that is only a variable of the child is refused. A `Layout` instance takes only the sizes of the bump types in it, `"Cu pillar 75.Height"` and `.Diameter` |
 | `Model`, `Group`, `Transparency`, `Appearance` | As an object's |
 | `PackageBodies` | With `View` `Layout`: what becomes of the bodies of the packages the layout places. Omitted = `Shown`: drawn, named `<instance>/<refdes>/body` and `<instance>/<refdes>/<pin>`, and left out of every run. `InSolve` puts them in the run; `Hidden` has none |
 

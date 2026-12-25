@@ -551,6 +551,7 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         ClearAppearanceGroup();
         ClearModel();
         ClearPackageBodies();
+        ClearBumpSizes();
         ClearOneSided();
         ClearImage();
         ClearFaceImage();
@@ -713,6 +714,7 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
                 LoadAppearance([], [ii], editor.Document.Instances[ii].Name, o);   // brief-em3d-108 — and its appearance
                 LoadModel([], [ii], editor.Document.Instances[ii].Name);      // brief-em3d-93 — the instance's, in this document
                 LoadPackageBodies(ii);
+                LoadBumpSizes(ii);
             }
             return;
         }
@@ -763,6 +765,7 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         LoadAppearance([], [index], inst.Name);
         LoadModel([], [index], inst.Name);
         LoadPackageBodies(index);
+        LoadBumpSizes(index);
     }
 
     /// <summary>brief-em3d-92 — the index of the instance a part's instance path starts with (<c>U1[0,1,0]/U3</c> is U1's), or −1.</summary>

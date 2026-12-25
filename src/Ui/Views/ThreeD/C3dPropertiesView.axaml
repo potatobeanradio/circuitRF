@@ -147,6 +147,26 @@
                 <ComboBox ItemsSource="{x:Static t3:C3dPropertiesViewModel.PackageBodyChoices}" SelectedItem="{Binding PackageBodies}"
                           HorizontalAlignment="Stretch" ToolTip.Tip="{x:Static t3:C3dPropertiesViewModel.PackageBodiesTip}"/>
             </StackPanel>
+            <StackPanel IsVisible="{Binding HasBumpSizes}" Spacing="2">
+                <TextBlock Text="Bumps" FontSize="11" Opacity="0.7"/>
+                <ItemsControl ItemsSource="{Binding BumpSizes}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="t3:C3dBumpSizeRow">
+                            <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="4" RowSpacing="2" Margin="0,1">
+                                <TextBlock Grid.ColumnSpan="4" Text="{Binding Name}" FontSize="11"/>
+                                <TextBlock Grid.Row="1" Text="Height" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Classes="dim" Tag="Height" Text="{Binding Height}" PlaceholderText="{Binding OwnHeight}"
+                                         KeyDown="OnBumpSizeKey" LostFocus="OnBumpSizeLostFocus"/>
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="Diameter" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="1" Grid.Column="3" Classes="dim" Tag="Diameter" Text="{Binding Diameter}" PlaceholderText="{Binding OwnDiameter}"
+                                         KeyDown="OnBumpSizeKey" LostFocus="OnBumpSizeLostFocus"/>
+                                <TextBlock Grid.Row="2" Grid.ColumnSpan="4" Text="{Binding Error}" FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource CrfWarningBrush}"
+                                           IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
             <!-- brief-hzn-18 R-hzn18-1 — a lossy sheet's metal as one surface impedance for both faces; one undo entry per click. -->
             <CheckBox Content="One-sided" IsVisible="{Binding HasOneSided}" IsChecked="{Binding OneSidedChecked}"
                       ToolTip.Tip="{Binding OneSidedTip}"/>

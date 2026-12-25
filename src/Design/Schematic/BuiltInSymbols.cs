@@ -130,6 +130,7 @@ public static class BuiltInSymbols
     private static readonly Symbol _mtaper        = BuildMtaper();
     private static readonly Symbol _mklopf        = BuildMklopf();
     private static readonly Symbol _via           = BuildVia();
+    private static readonly Symbol[] _bumps = [BuildBump(1), BuildBump(2), BuildBump(3)];
     private static readonly Symbol _viaGnd        = BuildViaGnd();
     private static readonly Symbol _testPad       = BuildTestPad();
     private static readonly Symbol _gsgPad        = BuildGsgPad();
@@ -321,6 +322,7 @@ public static class BuiltInSymbols
             case SymbolKind.Mtaper:     return _mtaper;
             case SymbolKind.Mklopf:     return _mklopf;
             case SymbolKind.Via:        return _via;
+            case SymbolKind.Bump:       return _bumps[0];
             case SymbolKind.ViaGnd:     return _viaGnd;
             case SymbolKind.TestPad:    return _testPad;
             case SymbolKind.GsgPad:     return _gsgPad;
@@ -3052,6 +3054,22 @@ public static class BuiltInSymbols
             prims.Add(Thin(PLine(x, Math.Round(top + dy, 3), x, Math.Round(barrelBottomY + dy, 3))));
         }
         return prims;
+    }
+
+    /// <summary>BUMP, seen from the side: the die above, the board below with its hatching, and the bumps that hold it, one, two, or three for
+    /// three and more.</summary>
+    public static Symbol PrimitivesForBump(int count) => _bumps[Math.Clamp(count, 1, 3) - 1];
+
+    private static Symbol BuildBump(int drawn)
+    {
+        const double r = 45, thick = 50, pitch = 110, middle = r + thick / 2, outer = r + thick;
+        double half = 75 + (drawn - 1) * pitch / 2;
+        List<SymbolPrimitive> prims = [RRect(0, -middle, 2 * half, thick, 0), RRect(0, middle, 2 * half, thick, 0), Txt("die", 0, -middle, 34)];
+        for (int i = 0; i < drawn; i++) prims.Add(Circ((i - (drawn - 1) / 2.0) * pitch, 0, r, filled: true));
+        for (double x = -half; x + thick / 2 <= half; x += thick / 2) prims.Add(Thin(PLine(x, outer, x + thick / 2, r)));
+        prims.Add(L(0, -200, 0, -outer));
+        prims.Add(L(0, outer, 0, 200));
+        return Sym(prims, SymbolKind.Bump);
     }
 
     private static Symbol BuildVia()

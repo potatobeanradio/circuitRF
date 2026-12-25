@@ -10,6 +10,7 @@ using CircuitRF.Design.Cells;
 using CircuitRF.Design.Circuit;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
+using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Design.Schematic;
 using CircuitRF.Design.VendorLibraries;
@@ -814,6 +815,22 @@ internal static class Explain
 
         foreach (var d in tech.Diagnostics)
             JsonRun.Report(CliDiagnostics.CheckResolverNote(path, d));
+        PartsWalk(view, full, tech.Tech, walks);
+    }
+
+    /// <summary>Each part the layout stands on itself: its height, as Properties and a 3D view have it, and what is under it.</summary>
+    private static void PartsWalk(LayoutView view, string full, Technology? tech, List<ResolutionStepJson> walks)
+    {
+        if (tech is null || view.Instances.Count == 0) return;
+        var bonds = PackageBonds.WithParts(view, full, tech);
+        string Length(long nm) => LayoutUnits.Format(LayoutUnits.NmToDbu(nm, view.DbuPerMicron), view.DisplayUnit, view.DbuPerMicron) + " " + LayoutUnits.Suffix(view.DisplayUnit);
+        foreach (var part in bonds.Parts.Parts)
+        {
+            var (bottom, top) = bonds.HeightOf(part);
+            walks.Add(new ResolutionStepJson("part", part.Path, $"{part.Path}: {Length(bottom)} to {Length(top)}",
+                $"{(part.FaceDown ? "face down on" : "stands on")} {part.Under}"));
+        }
+        foreach (var left in bonds.Parts.Unseated) walks.Add(new ResolutionStepJson("part", left.Path, $"{left.Path}: not in 3D", left.Why));
     }
 
     /// <summary>

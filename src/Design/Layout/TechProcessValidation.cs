@@ -215,6 +215,7 @@ internal static class TechProcessValidation
             "layers" => TechProblemArea.Layers,
             "drcrules" or "uncheckedrules" or "devicerules" or "lvstolerances" => TechProblemArea.Drc,
             "materials" => TechProblemArea.Materials,
+            "bumps" => TechProblemArea.Bumps,
             _ => TechProblemArea.Stackup,
         };
     }

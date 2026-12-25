@@ -1754,6 +1754,28 @@ replaces.
 
 {{table: components/ViaGnd}}
 
+### Bump (BUMP) {#bump}
+
+{{symbol: bump}}
+
+The solder bump, copper pillar or ball that joins a die mounted face down to what it stands on: a series
+resistance and inductance. The symbol is a side view: the die on top, the bumps, and the
+board below, hatched. The top pin is the die side. Its size and
+metal come from the bump type it names, from the technology's **Bumps** tab.
+
+`N` is the number of identical bumps in parallel **on one net**: the resistance and inductance are one
+bump's divided by `N`. The magnetic coupling between them is not counted, so a tight group has somewhat
+more inductance than this. The symbol shows one, two or three bumps for `N` of 1, 2, and 3 or more; the
+number itself is printed under it.
+
+**An array of bumps is one `BUMP` for each net it touches**, not one for each bump and not a part with
+many pins. A 3 × 3 array on one ground pad is a single `BUMP` with `N = 9`; with the middle bump on an RF pad
+it is two, `N = 8` and `N = 1`. **Update Schematic from Layout** makes them and sets `N`.
+
+A die needs no `BUMP` at all: without one its bumps join the nets directly, and LVS says so.
+
+{{table: components/Bump}}
+
 ### Test Point Pad (TESTPAD) {#testpad}
 
 {{symbol: testpad}}

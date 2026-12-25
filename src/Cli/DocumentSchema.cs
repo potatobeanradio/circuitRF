@@ -283,6 +283,12 @@ internal static class DocumentSchema
         below, in air); the MMIC generators then take it as the bridge metal and draw the lift under
         every span, and no EM solve reads it.
 
+        Bumps are the solder bumps, pillars and balls a die or package is mounted by. A shape on a
+        type's Layer is one bump, built on the conductor On, HeightDbu tall metal to metal with its cap
+        (CapMaterial, CapHeightDbu) included. A Ball with a BallDiameterDbu, its size before reflow, takes
+        its height from that solder and its two pads. DiameterDbu is the size a new one is drawn at.
+        The layer belongs to no stackup entry: DRC, Gerber copper and a planar solve leave it out.
+
         The MMIC generators (MIMCAP, SPIRAL, AIRBRIDGE, FET) take their layers from the stackup by
         role: the base metal is the capacitor's bottom plate, else the lowest signal conductor; the
         bridge metal is the conductor joined to the base metal by a via going UP from it, and that

@@ -121,6 +121,7 @@ public static class CnlTechnologyBinding
 
         if (MmicPassiveInjection.IsMmicKind(kind)) return BindMmic(inst, kind, context);
         if (kind == SymbolKind.TestPad) return BindTestPad(inst, context);
+        if (kind == SymbolKind.Bump) return BindBump(inst, context);
         if (PlanarLineSubstrateInjection.IsPlanarLineKind(kind)) return BindPlanarLine(inst, kind, context);
         if (kind == SymbolKind.Coax) return BindCoax(inst, context);
 
@@ -253,6 +254,17 @@ public static class CnlTechnologyBinding
             $"{label}: process from the technology {context.TechnologyName} — " +
             string.Join(", ", added.Select(a => $"{a.Name}={a.Expression}")) + ".");
         return Rebuilt(inst, [.. kept, .. added]);
+    }
+
+    /// <summary>A bump: the schematic's rule. A line that states <c>Sigma</c> has stated its metal, as an extracted one has, and is left alone.</summary>
+    private static Instance? BindBump(Instance inst, Context context)
+    {
+        var stated = new HashSet<string>(inst.Overrides.Select(o => o.Name), StringComparer.Ordinal);
+        var kept = inst.Overrides.Where(o => !BumpInjection.Words.Contains(o.Name)).ToList();
+        if (stated.Contains("Sigma")) return kept.Count == inst.Overrides.Count ? null : Rebuilt(inst, kept);
+        var made = BumpInjection.Build(context.Technology, inst.Overrides.Select(o => new EditableParameter { Name = o.Name, Expression = Unquote(o.Expression) }));
+        if (made.Message is { } said) context.Tb.ReadWarnings.Add($"{inst.Reference}:{inst.InstanceName}: {said}");
+        return Rebuilt(inst, [.. kept, .. made.Overrides.Where(o => !stated.Contains(o.Name))]);
     }
 
     /// <summary>

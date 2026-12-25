@@ -282,6 +282,7 @@ string? csym = null, csymPick = null;
 bool dark = false;
 var layerToggles = new List<(string Name, bool Hide)>();
 bool layerList = false;
+bool addBumps = false;          // --add-bumps with --select: the Add Bumps dialog on that die, beside -o
 bool layoutInspector = false;
 string? inspectorSection = null;
 string? placePart = null;
@@ -484,6 +485,7 @@ for (int i = 0; i < args.Length; i++)
         case "--place-part" when i + 1 < args.Length: placePart = args[++i]; break;
         case "--lock" when i + 1 < args.Length: layerToggles.Add((args[++i], false)); break;
         case "--layer-list": layerList = true; break;
+        case "--add-bumps": addBumps = true; break;
         case "--inspector": layoutInspector = true; break;
         case "--section" when i + 1 < args.Length: inspectorSection = args[++i].ToLowerInvariant(); break;
         case "--editor": c3dEditor = true; break;
@@ -1324,6 +1326,15 @@ else if (clay is not null)
         if (chosen < 0) { Console.Error.WriteLine($"--select: nothing placed is named '{select}'"); return 2; }
         layoutVm.SelectInstance(chosen);
         Pump();
+        if (addBumps && output is not null && new WorkspaceViewModel() is var bumpShell
+            && bumpShell.PlanBumps(bumpShell.GetOrCreateLayoutSession(clay), layoutVm.Model.Instances[chosen]) is { } bumpPlan)
+        {
+            var bumpDialog = CircuitRF.Ui.Views.Dialogs.AddBumpsDialog.Build(bumpPlan, _ => { });
+            bumpDialog.Show();
+            Pump();
+            bumpDialog.CaptureRenderedFrame()!.Save(Path.ChangeExtension(output, ".bumps.png"));
+            bumpDialog.Close();
+        }
     }
     layoutCanvas.ZoomToFit();
     if (impedance is not null && !RunImpedance(layoutVm, impedance, finding, impedanceLayers)) return 2;

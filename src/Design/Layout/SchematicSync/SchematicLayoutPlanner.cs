@@ -256,6 +256,9 @@ public static partial class SchematicLayoutPlanner
         }
 
         var renamedFrom = PairRenames(physical, existingBySchematicId, ResolveOnce);
+        var (bumpedDies, bumpOn) = BumpArrays.OnDies(physical, extraction,
+            c => existingBySchematicId.TryGetValue(c.InstanceName, out var at) ? at.Instance
+               : ResolveOnce(c).CellRef is { } cell ? new LayoutInstance { CellRef = cell, Mag = 1.0 } : null, targetLayoutBaseDir, technology);
 
         var seenSchematicIds = new HashSet<string>(
             fromArtwork.Select(c => c.InstanceName).Where(n => n.Length > 0), StringComparer.Ordinal);
@@ -288,8 +291,21 @@ public static partial class SchematicLayoutPlanner
             if (string.IsNullOrEmpty(schematicId)) continue; // can't track an unnamed instance idempotently
             seenSchematicIds.Add(schematicId);
 
+            // A mounted die's bumps are drawn in the die.
+            if (bumpOn.TryGetValue(schematicId, out string? die) && !existingBySchematicId.ContainsKey(schematicId))
+            {
+                if (!bumpedDies[die])
+                    lines.Add(new ReportLine(schematicId, $"{schematicId} — {die} has no bumps drawn (Add Bumps… draws them)", ReportSeverity.Warning) { Ids = [die] });
+                continue;
+            }
+
             var (resolvedCellRef, pcellParams, generatorId, resolveWarning, pcellDiagnostics, footprintRefusal) =
                 ResolveOnce(comp);
+            int? bumps = comp.Symbol == SymbolKind.Bump && comp.Parameters.FirstOrDefault(p => p.Name == BumpArrays.CountParam) is { } count
+                         && TryResolveSiValue(count.Expression, count.Unit, scope, evaluator, out var counted, out _, count.Dimension) && counted >= 1
+                ? (int)Math.Round(counted) : null;
+            Dictionary<string, PCellValue> Record(IReadOnlyDictionary<string, PCellValue> parameters, LayoutInstance placed)
+                => bumps is not { } n ? new(parameters) : new(parameters) { [BumpArrays.CountParam] = (double)n, [BumpArrays.DrawnKey] = (double)BumpArrays.Drawn(placed) };
 
             if (resolvedCellRef is null)
             {
@@ -385,6 +401,15 @@ public static partial class SchematicLayoutPlanner
                     .Compose(PinAlignment(comp, schematicDir, resolvedCellRef, targetLayoutBaseDir, technology));
                 var facing = linkOrientation ? FromSymbol() : new VisualOrientation(false, 0);
                 if (connectParts) schematicFacing[inst] = linkOrientation ? facing : FromSymbol();
+                if (bumpedDies.ContainsKey(schematicId))
+                {
+                    // Its nets reach the board through bumps, so it is mounted face down: turned over, as Mount turns it.
+                    facing = new VisualOrientation(!facing.Mirror, LayoutAngle.Normalize(-facing.Deg));
+                    if (connectParts) schematicFacing[inst] = facing;
+                    inst.FaceDown = true;
+                    lines.Add(new ReportLine(schematicId, $"{schematicId} — mounted face down on its bumps", ReportSeverity.Info));
+                }
+                if (bumps is { } many) BumpArrays.SetCount(inst, many, BumpAcross(resolvedCellRef, targetLayoutBaseDir, technology));
                 inst.MirrorX = facing.Mirror;
                 inst.RotationDegrees = facing.Deg;
                 inst.OrientationLink = SchematicLayoutOrientation.Link((int)comp.Rotation, comp.MirrorX, facing);
@@ -394,12 +419,13 @@ public static partial class SchematicLayoutPlanner
                 lines.Add(new ReportLine(schematicId, $"{schematicId} — added", ReportSeverity.Info));
 
                 if (generatorId is not null && pcellParams is not null)
-                    ledger.SetSchematicSnapshot(schematicId, new Dictionary<string, PCellValue>(pcellParams));
+                    ledger.SetSchematicSnapshot(schematicId, Record(pcellParams, inst));
 
                 continue;
             }
 
             var before = existing.Instance;
+            LayoutInstance? recounted = null;
             bool cellRefChanged = !string.Equals(before.CellRef, resolvedCellRef, StringComparison.OrdinalIgnoreCase);
 
             // brief-sdl-4 §2 (replacing R-L5-9/10/11's overwrite): each parameter classified against the baseline the
@@ -463,7 +489,22 @@ public static partial class SchematicLayoutPlanner
                     }
                 }
 
-                ledger.SetSchematicSnapshot(schematicId, new Dictionary<string, PCellValue>(pcellParams));
+                // Its count, carried where the schematic changed it and the grid is all of one component.
+                if (bumps is { } wanted && snapshot is not null && snapshot.TryGetValue(BumpArrays.CountParam, out var had) && had.AsReal() != wanted
+                    && wanted != BumpArrays.Drawn(before))
+                {
+                    bool whole = snapshot.TryGetValue(BumpArrays.DrawnKey, out var drew) && drew.AsReal() == had.AsReal() && drew.AsReal() == BumpArrays.Drawn(before);
+                    if (whole)
+                    {
+                        recounted = LayoutGeometry.Clone(before);
+                        BumpArrays.SetCount(recounted, wanted, BumpAcross(resolvedCellRef, targetLayoutBaseDir, technology));
+                    }
+                    lines.Add(new ReportLine(schematicId, whole ? $"{schematicId} — N changed from {had.AsReal():0} to {wanted} (from schematic)"
+                        : $"{schematicId} — N changed to {wanted}; the layout's {BumpArrays.Drawn(before)} bumps are kept", whole ? ReportSeverity.Info : ReportSeverity.Warning) { Ids = [schematicId] });
+                    reportedThisInstance = true;
+                }
+
+                ledger.SetSchematicSnapshot(schematicId, Record(pcellParams, recounted ?? before));
                 UpdateExisting(reportedThisInstance);
                 continue;
             }
@@ -495,7 +536,7 @@ public static partial class SchematicLayoutPlanner
                 }
 
                 // A part being re-snapped is replaced whatever else changed: the chain step writes its pose (R-sdl4-2).
-                if (!cellRefChanged && !rot.Changes && oldName is null && !resnap.Contains(schematicId))
+                if (!cellRefChanged && !rot.Changes && recounted is null && oldName is null && !resnap.Contains(schematicId))
                 {
                     // Nothing to replace, but the baseline may be new (first sync of this pair) or have
                     // advanced (both sides were already turned alike). Bookkeeping, like the snapshots.
@@ -511,6 +552,7 @@ public static partial class SchematicLayoutPlanner
                 var after = LayoutGeometry.Clone(before);
                 after.CellRef = resolvedCellRef;
                 after.SchematicId = schematicId;
+                if (recounted is not null) (after.Rows, after.Cols, after.PitchX, after.PitchY) = (recounted.Rows, recounted.Cols, recounted.PitchX, recounted.PitchY);
                 after.OrientationLink = rot.Link;
                 if (rot.Changes) TurnInPlace(before, after, rot.Target, targetLayoutBaseDir);
                 replacedAt[existing.Index] = after;
@@ -1835,6 +1877,13 @@ public static partial class SchematicLayoutPlanner
                 if (string.IsNullOrWhiteSpace(p.Expression) || p.Name is "IncludeC" or "C") continue;
             }
 
+            // A bump's type is a word, a size left empty is its type's, and its count is how many of the cell are placed.
+            if (comp.Symbol == SymbolKind.Bump)
+            {
+                if (p.Name == BumpInjection.TypeParam && text is { Length: > 0 } type) resolved[p.Name] = PCellValue.Text(type);
+                if (p.Name != BumpInjection.DiameterParam || string.IsNullOrWhiteSpace(p.Expression)) continue;
+            }
+
             // A test pad's layer rows, feed side, centre and port number are WORDS for its generator (brief-dfr26-7);
             // a dimension left empty follows the technology, which the generator resolves itself.
             if (comp.Symbol == SymbolKind.TestPad)
@@ -2272,6 +2321,9 @@ public static partial class SchematicLayoutPlanner
                 && target.Instances.Any(p => p.SchematicId == package) && !within.Contains(LayoutDesignFlatten.PathOf(inst, i)))
                 yield return new ReportLine(id, $"{id} is inside {package} in the schematic, and stands on the board in the layout", ReportSeverity.Warning);
     }
+
+    private static long BumpAcross(string cellRef, string baseDir, Technology? technology)
+        => CellLayoutResolver.Resolve(new LayoutInstance { CellRef = cellRef, Mag = 1.0 }, baseDir, technology).View?.Pins.Select(p => p.WidthDbu).DefaultIfEmpty(0).Max() ?? 0;
 
     /// <summary>R-as6-7's one run-level line.</summary>
     internal static string FromArtworkNote(int count) =>

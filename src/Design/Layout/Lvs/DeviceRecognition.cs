@@ -677,6 +677,7 @@ internal static class DeviceRecognition
         DeviceKind.TransmissionLine => "T",
         DeviceKind.Via              => "V",
         DeviceKind.Crossover        => "B",
+        DeviceKind.Bump             => "BP",
         _                           => "X",
     };
 

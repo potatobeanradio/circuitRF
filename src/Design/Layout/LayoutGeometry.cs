@@ -241,6 +241,14 @@ public static class LayoutGeometry
         _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
     };
 
+    /// <summary>A copy read as artwork of whatever places it, though the placement says it is a part of its own.</summary>
+    public static LayoutInstance AsArtwork(LayoutInstance inst)
+    {
+        var plain = Clone(inst);
+        (plain.StackedDie, plain.FaceDown) = (false, false);
+        return plain;
+    }
+
     /// <summary>L3a — deep-clones a <see cref="LayoutInstance"/> (a plain-field record with no nested
     /// mutable collections, so this is a straight field copy, unlike the shape overload above). The
     /// ONE clone helper every instance-copying consumer uses (move-drag preview, clipboard fragment,
@@ -262,7 +270,7 @@ public static class LayoutGeometry
         RefDes = inst.RefDes, LabelDx = inst.LabelDx, LabelDy = inst.LabelDy,
         LabelRotDeg = inst.LabelRotDeg, LabelHeight = inst.LabelHeight, ShowRefDes = inst.ShowRefDes,
         ShowInnerRefDes = inst.ShowInnerRefDes,
-        StackedDie = inst.StackedDie, StandsOn = inst.StandsOn, StandoffDbu = inst.StandoffDbu,
+        StackedDie = inst.StackedDie, FaceDown = inst.FaceDown, StandsOn = inst.StandsOn, StandoffDbu = inst.StandoffDbu, GapFill = inst.GapFill, Lands = inst.Lands,
         // brief-footprint-6: and WHAT THE PART IS, for the third time and the same reason. Re-pointing
         // a dropped 0201 resistor at an 0603 runs through here (RetargetSelectedInstance clones, then
         // rewrites CellRef), and a clone that dropped this would turn a part back into bare copper on

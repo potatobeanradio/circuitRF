@@ -408,6 +408,7 @@ internal static class LvsProperties
     /// </summary>
     private static void Multiplicity(LvsDevice s, LvsDevice l, List<Diagnostic> found)
     {
+        if (s.Type.Kind == DeviceKind.Bump) return;   // its N is a value like any other, and adds over a group
         if (Declared(s) is var (name, declared))
         {
             // R-lvs10-5c. An integer, and therefore exact.

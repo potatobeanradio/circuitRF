@@ -194,6 +194,30 @@
                           ToolTip.Tip="Draw the designators of the parts inside this cell. They are exported as well as shown."/>
             </Grid>
 
+            <!-- Which way up a part is mounted. Static items, so the selection never lands before they exist. -->
+            <Grid ColumnDefinitions="56,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="4" IsVisible="{Binding ShowInstanceMount}">
+                <TextBlock Grid.Column="0" Text="Mount" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" FontSize="11" Padding="4,2"
+                          SelectedIndex="{Binding InstanceMountIndex, Mode=TwoWay}"
+                          ToolTip.Tip="Face down: turned over, its top metal on what is under it.">
+                    <ComboBoxItem Content="Face up"/>
+                    <ComboBoxItem Content="Face down"/>
+                </ComboBox>
+                <Button Grid.Column="2" Content="Add Bumps…" FontSize="11" Padding="6,2" Command="{Binding AddInstanceBumpsCommand}"
+                        ToolTip.Tip="A bump on every pad of this die."/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Lands" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" FontSize="11" Padding="4,2"
+                          SelectedIndex="{Binding InstanceLandsIndex, Mode=TwoWay}"
+                          ToolTip.Tip="Automatic: copper and a mask opening under each bump, moving with the part.">
+                    <ComboBoxItem Content="Automatic"/>
+                    <ComboBoxItem Content="None"/>
+                </ComboBox>
+                <Button Grid.Row="1" Grid.Column="2" Content="To Shapes" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="11" Padding="6,2"
+                        Command="{Binding ConvertInstanceLandsCommand}" ToolTip.Tip="Draw the lands as shapes of this layout."/>
+            </Grid>
+
             <!-- A die of this layout's own technology, stacked: nothing drawn tells it from a sub-cell. -->
             <Grid ColumnDefinitions="56,*" ColumnSpacing="4" IsVisible="{Binding ShowInstanceStackedDie}">
                 <CheckBox Grid.Column="1" Content="Stacked die" FontSize="11"
@@ -202,17 +226,27 @@
             </Grid>
 
             <!-- What a part with its own technology, or in a package, stands on in 3D. ItemsSource before SelectedIndex, as below. -->
-            <Grid ColumnDefinitions="56,*" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="4"
+            <Grid ColumnDefinitions="56,*,44" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="4" RowSpacing="4"
                   IsVisible="{Binding ShowInstanceStanding}" IsEnabled="{Binding InstanceStands}">
                 <TextBlock Grid.Column="0" Text="Stands on" VerticalAlignment="Center" FontSize="11"
                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                <ComboBox Grid.Column="1" ItemsSource="{Binding InstanceStandsOnOptions}" SelectedIndex="{Binding InstanceStandsOnIndex, Mode=TwoWay}"
+                <ComboBox Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding InstanceStandsOnOptions}" SelectedIndex="{Binding InstanceStandsOnIndex, Mode=TwoWay}"
                           HorizontalAlignment="Stretch" FontSize="11" ToolTip.Tip="{Binding InstanceStandsOnTip}"/>
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Gap" VerticalAlignment="Center" FontSize="11"
                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding InstanceStandoffText}" Tag="InstanceStandoff"
+                <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding InstanceStandoffText}" Tag="InstanceStandoff"
                          GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
                          ToolTip.Tip="Space under the part in 3D: die attach, solder. Negative sinks it." FontSize="11" Padding="4,2"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Fill" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding InstanceFillOptions}" SelectedIndex="{Binding InstanceFillIndex, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch" FontSize="11" ToolTip.Tip="What is in the gap: underfill, die attach."/>
+                <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding InstanceFillNote}" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Height" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding InstanceHeightText}" VerticalAlignment="Center" FontSize="11"
+                           ToolTip.Tip="Bottom and top of the part, above the bottom of this layout's stackup."/>
             </Grid>
 
             <!-- brief-footprint-3 R-fp3-6a: re-point this instance at a built-in land

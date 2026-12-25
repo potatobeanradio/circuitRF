@@ -1,6 +1,6 @@
 # circuitRF — Bumps, Pillars, Flip-Chip and Stacked Dies
 
-**Status:** agreed (rev 2). Stacking dies of one technology is built (§7); the rest of §3 onward is not. §2 says what exists · **Date:** 2026-12-25 ·
+**Status:** agreed (rev 2). Built through FC-4 (§11); §2 says what exists · **Date:** 2026-12-25 ·
 **Reads with:** `workspace-and-project-tree.md` R47j (a cell of another technology is a part), [`package-library.md`](package-library.md),
 [`wbond.md`](wbond.md), [`lvs.md`](lvs.md) §4.6 and §4.8, [`em-3d.md`](em-3d.md) §6
 
@@ -22,11 +22,13 @@ So the answer to "a component, or something in the `.ctech`?" is both: the type 
 | Need | Today |
 |---|---|
 | A die of another technology on a board or in a package, at any depth | Yes: drawn, LVS'd and built in 3D with its own stackup |
-| Face-down mounting | **No.** Mirroring a top-side die draws a mirror image of it still standing face up, which cannot be made **[run]** |
-| Bumps or pillars | **No.** In a `.c3d` they can be drawn by hand from cylinders and spheres |
-| Height of a part | Automatic, or **Stands on** and **Gap** |
-| Material in the gap (die attach, underfill) | **No.** A gap is air, so heat does not cross it either |
-| Board lands under a die | Drawn by hand |
+| Face-down mounting | Yes: **Mount**, in 2D, 3D, LVS and height, at any depth |
+| Bumps or pillars | Yes: a shape on a bump type's layer. Joints, height, 3D, thermal and LVS follow |
+| Height of a part | Automatic, on its bumps if it has any, or **Stands on** and **Gap**. Shown in Properties |
+| Material in the gap (die attach, underfill) | Yes: **Fill** |
+| Bumps put on a die's pads | Yes: **Add Bumps…**, in the die or in the layout under it |
+| Board lands under a die | Automatic, in copper and mask, on every reader of the layout. **Lands** turns them off |
+| Bumps in the schematic | Optional: `BUMP`, one for each net, `N` in parallel. The model of a whole die (`BUMPS`) is not built |
 | Dies stacked in drawing order (Bring to Front) | Yes, in 3D and, since this note, in LVS |
 | Two dies of the **same** technology stacked in a layout of that technology | Yes, with **Stacked die** ticked on each. Without it both are artwork of one die, and `check` and the 3D view warn |
 | A stack with no board under it | Yes. It stands at zero |
@@ -48,6 +50,7 @@ A new list, `Bumps`, in the `.ctech`. Omitted when empty, so an existing file is
 | `Shape` | `Pillar` (straight sides, any outline) or `Ball` (a sphere flattened at both ends) |
 | `Layer` | The drawing layer whose shapes are bumps of this type. The shape is the bump's plan size |
 | `On` | The conductor it is built on, by name. Top metal gives bumps on the face, back metal gives bumps on the back |
+| `Diameter` | The size a new one is drawn at. A bump that is drawn has the size of its shape |
 | `Height` | Metal to metal **when mounted**, in the technology's units |
 | `Material` | The body: copper, gold, solder |
 | `CapMaterial`, `CapHeight` | A pillar's solder tip, part of `Height` |
@@ -137,14 +140,14 @@ A part must be mirrored exactly when it is face down or on the bottom, but not b
 - 8 pH is 1.4 Ω at 28 GHz and 3.9 Ω at 77 GHz. A bond wire of 0.5 nH is 88 Ω at 28 GHz.
 - **The board under the die usually matters more than the bump.** A 50.4 Ω microstrip on 100 µm GaAs falls to 40.8 Ω with a ground plane 60 µm over it, and to 33.1 Ω at 30 µm **[run, `circuitrf line`]**. No bump model shows this; only EM of the die *with* the
   board does, or a cut-out in the board's ground. The help page must say so near the top.
-- **Heat leaves through the bumps.** A 60 µm copper pillar 75 µm across with a 20 µm solder cap is about 110 K/W **[calc]**: 10 W through 20 of them is a 55 K rise.
+- **Heat leaves through the bumps.** A 60 µm copper pillar 75 µm across with a 20 µm solder cap is about 100 K/W **[calc, run]**: 10 W through 20 of them is a 50 K rise.
 
 ### 6.2 Four levels, each optional
 
 | Level | In the schematic | What it does |
 |---|---|---|
 | **1 Ideal** | Nothing: the die's pin is on the board's net | LVS accepts it, and notes that the bumps are ideal and about how large they are |
-| **2 `BUMP`** | One two-pin part: `Type`, `N` in parallel, `Diameter`, `Height` | Series R(f) and L. Sizes come from the type and can be tuned or swept |
+| **2 `BUMP`** | One two-pin part for each net: `Type`, `N` in parallel, `Diameter`, `Height`. An array of bumps is one for each net it touches | Series R(f) and L. Sizes come from the type and can be tuned or swept |
 | **3 `BUMPS`** | One part per mounted die, two pins per net | R, L and C of the whole joint from its real positions, with coupling and the **ground bumps as the return**. Made by Update Schematic from Layout |
 | **4 EM** | `model=em` on the cell | The real geometry |
 
@@ -201,10 +204,10 @@ Each step is useful by itself. The requirements and gates are in `docs/briefs/br
 
 | Step | Delivers |
 |---|---|
-| **FC-1** | Stacking finished. Built: *Stacked die*, a stack with no board. Left: *Fill*, heights in Properties |
-| **FC-2** | *Mount* face down: 2D, 3D, LVS and height, at any depth; the mirror check; the format-version rule |
-| **FC-3** | Bump types, bumps read from the layer, joints, automatic height, bumps in 3D and thermal |
-| **FC-4** | `BUMP`, **Add Bumps…**, automatic lands, Update Layout. *The beginner's path is complete here* |
+| **FC-1** | Built. Stacking finished: *Stacked die*, a stack with no board, *Fill*, heights in Properties |
+| **FC-2** | Built. *Mount* face down: 2D, 3D, LVS and height, at any depth; the mirror check; the format-version rule |
+| **FC-3** | Built. Bump types, bumps read from the layer, joints, automatic height, bumps in 3D and thermal |
+| **FC-4** | Built. `BUMP`, **Add Bumps…**, automatic lands, Update Layout. *The beginner's path is complete here* |
 | **FC-5** | 3D calibration, then `BUMPS`; bump map import and export |
 | **FC-6** | Balls on packages, the example and the help page |
 | **FC-7** | Side View. Planar spike. Assembly rules in `.wasm` |

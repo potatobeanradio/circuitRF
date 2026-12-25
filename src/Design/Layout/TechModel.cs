@@ -974,6 +974,9 @@ public sealed class Technology
     /// </summary>
     public List<TechBody> Bodies { get; set; } = [];
 
+    /// <summary>The bumps, pillars and balls its parts are mounted on. No planar reader sees the list.</summary>
+    public List<TechBump> Bumps { get; set; } = [];
+
     // ── The process fields (brief-pk-1 R-pk1-1) — TechProcess.cs. All four null when absent, so a
     // technology that uses none of them writes exactly as before. ──
 
@@ -1028,6 +1031,8 @@ public sealed class Technology
         }
         foreach (var b in Bodies)
             if (b.SitsOn == oldName) b.SitsOn = newName;
+        foreach (var b in Bumps)
+            if (b.On == oldName) b.On = newName;
         return true;
     }
 

@@ -128,7 +128,8 @@ public static class LayoutRead
         Pdn.PdnSchematicNets? schematicParts = null,
         IReadOnlySet<string>? notFitted = null,
         IReadOnlyDictionary<string, string>? drawnCells = null,
-        PackageWires? packageWires = null)
+        PackageWires? packageWires = null,
+        Func<IReadOnlySet<string>, IReadOnlySet<(string Part, int Port)>>? schematicBumps = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         geometry = LvsGeometry.None;
@@ -217,7 +218,7 @@ public static class LayoutRead
         // pads join this level's copper. With no hierarchy this is every shape the flatten made,
         // byte for byte as before.
         // What stands inside a package a wire lands on is above the board, and is partitioned apart from it.
-        var insides = PackageInsides.Find(view, placed, pads, origins, packageWires ?? PackageWires.None, tech, cellDir);
+        var insides = PackageInsides.Find(view, placed, pads, origins, packageWires ?? PackageWires.None, tech, cellDir, clayPath);
         if (insides.Paths.Count > 0)
         {
             var inOwn = origins.Select(o => o.ChipLayer is { } layer ? o with { Layer = layer } : o).ToList();
@@ -252,6 +253,7 @@ public static class LayoutRead
 
         var pieces = CopperPieces.Build(copper, tech, view.Shapes, cut: cut);
         insides.StandOn(pieces);
+        foreach (var (text, fault) in insides.BumpProblems(view.DbuPerMicron)) notes.Add(LvsDiagnostics.Bump(text, fault));
         bodies.ReadPins(pads, origins, pieces, hierarchy, insides);
 
         // R-lvs9-5a2's third counter. CopperPieces unions once per call, by LayerRegions.Build's
@@ -292,7 +294,9 @@ public static class LayoutRead
 
         // ── The devices ────────────────────────────────────────────────────────────────────────
         var nets = new NetTable(pieces);
-        foreach (var (a, b) in bodies.PartitionJoins) nets.Join(a, b);
+        foreach (var (a, b) in bodies.PartitionJoins.Concat(insides.JoinedByBumps(schematicBumps, view))) nets.Join(a, b);
+        foreach (var (part, count, henries) in insides.IdealBumps) notes.Add(LvsDiagnostics.BumpsIdeal(part, count, henries * 1e12));
+        var bumpTips = new List<(Bbox Over, int Net)>();
         var devices = new List<LvsDevice>();
 
         // R-lvs14-4a: which placements OWN copper, so tier-3 recognition can be kept out of it.
@@ -373,6 +377,11 @@ public static class LayoutRead
 
             var type = DeviceTypes.OfLayout(inst, resolvedDir, subView, tech);
             var (parameters, parameterFacts) = ParametersOf(subView, resolvedDir, tech);
+            if (type.Kind == DeviceKind.Bump)
+            {
+                parameters = new Dictionary<string, object?>(parameters) { ["N"] = 1.0 };
+                parameterFacts = new Dictionary<string, LvsParameterFact>(parameterFacts) { ["N"] = new(UnitDimension.None) };
+            }
             devicePaths.Add(LayoutDesignFlatten.PathOf(inst, instIndex));
 
             // R-lvs3-4a. An MxN array is MxN devices, each with the array element's own transformed
@@ -389,14 +398,22 @@ public static class LayoutRead
                 int deviceIndex = devices.Count;
 
                 var (x, y) = LayoutInstanceTransform.TransformPoint(0, 0, inst, r, c);
+                if (type.Kind == DeviceKind.Bump && insides.IsJoint(x, y)) continue;   // read with the joints of the part it holds, below
                 var terminals = new List<LvsTerminal>(map.Terminals.Count);
 
                 foreach (var terminal in map.Terminals.OrderBy(t => t.Port))
                 {
-                    int net = ResolveTerminal(
+                    // The far end of a bump of this cell's own is on no copper here: it is where a port of the cell over it is.
+                    bool tip = type.Kind == DeviceKind.Bump && terminal.Port == 2;
+                    int net = tip ? nets.Open() : ResolveTerminal(
                         terminal, instIndex, r, c, path,
                         padsByPin, pads, origins, pieces, tech, nets, notes,
                         deviceIndex, terminals.Count, padGeometry, hierarchy, bodies, insides);
+                    if (tip)
+                    {
+                        long half = subView!.Shapes.OfType<CircleShape>().Select(s => s.R).DefaultIfEmpty(0).Max();
+                        bumpTips.Add((new Bbox(x - half, y - half, x + half, y + half), net));
+                    }
 
                     terminals.Add(new LvsTerminal(terminal.Port, terminal.Name, net));
                     nets.Attach(net, deviceIndex, terminals.Count - 1);
@@ -480,6 +497,7 @@ public static class LayoutRead
         if (wbonds is { Count: > 0 })
             AssemblyRead.Emit(
                 wbonds, pieces, view.DbuPerMicron, document, nets, devices, padGeometry, notes, naming, insides, bodies);
+        insides.EmitBumps(nets, devices, padGeometry, document, view.DbuPerMicron);
 
         // ── R-lvs9-5d: a pathological design costs a message, not a hang ───────────────────────
         //
@@ -493,7 +511,7 @@ public static class LayoutRead
         }
 
         // ── The boundary: this cell's own ports, in port order ─────────────────────────────────
-        var boundary = BoundaryNetsOf(view, cellDir, tech, pieces, nets, hierarchy, bodies);
+        var boundary = BoundaryNetsOf(view, cellDir, tech, pieces, nets, hierarchy, bodies, bumpTips);
 
         nets.ReportLabelDisagreements(notes);
 
@@ -665,15 +683,17 @@ public static class LayoutRead
     /// </remarks>
     private static IReadOnlyList<int> BoundaryNetsOf(
         LayoutView view, string cellDir, Technology? tech, CopperPieces pieces, NetTable nets,
-        LvsHierarchyContext? hierarchy = null, LayoutReadBodies? bodies = null)
+        LvsHierarchyContext? hierarchy = null, LayoutReadBodies? bodies = null, List<(Bbox Over, int Net)>? bumpTips = null)
     {
         // brief-sdl-10 D4 — a layout made from its schematic STATES no pins; the pins CellPins reads off its port labels are
         // how a PARENT joins to it, while the cell's own comparison reads its Ports as it always has.
-        if (view.Pins.Count == 0 && view.PCellOrigin is null) return [];
+        var bumped = Footprints.Bumps.PinsOf(view, Path.Combine(CellHierarchy.LayoutBaseDirOf(cellDir), "x.clay"), tech, []);
+        if (view.Pins.Count == 0 && view.PCellOrigin is null && bumped.Count == 0) return [];
         var map = TerminalMap.ResolveCell(cellDir);
         if (map.Origin == TerminalMapOrigin.None || map.Terminals.Count == 0) return [];
 
         var pins = CellPins.Resolve(view, tech);
+        if (bumped.Count > 0) pins = [.. pins, .. bumped.Where(b => !pins.Any(p => string.Equals(p.Name, b.Name, StringComparison.OrdinalIgnoreCase)))];
         var byKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < pins.Count; i++) byKey[PlacedPins.PinKeyOf(pins, i)] = i;
 
@@ -685,6 +705,7 @@ public static class LayoutRead
             {
                 if (!byKey.TryGetValue(pinKey, out int i)) continue;
                 if (hierarchy is not null) hierarchy.Counters.PinQueries++;
+                if (bumpTips?.FindIndex(t => t.Over.Contains(pins[i].X, pins[i].Y)) is >= 0 and var tip) { net = bumpTips[tip].Net; break; }
                 int index = IndexAtPin(pieces, pins[i].X, pins[i].Y, pins[i].Layer, tech);
                 if (index >= 0) { net = nets.Of(pieces.NetOfPiece(index)); break; }
                 // A pin on a line's end: the line is a body and its copper left the partition, so the pin is read at the

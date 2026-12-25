@@ -152,8 +152,9 @@ public static class PlacedPins
             // A chip's pins are on its own technology's layers, and on the board only where its underside is.
             var chip = Footprints.ChipCells.OwnTechnologyOfChip(inst, res.SourceView ?? subView, res.ResolvedCellDir!, tech);
             var pins = CellPins.Resolve(subView, chip ?? tech);
+            if (chip is { Bumps.Count: > 0 }) pins = Footprints.Bumps.PinsOf(subView, Path.Combine(CellHierarchy.LayoutBaseDirOf(res.ResolvedCellDir!), "x.clay"), chip, pins);
             if (pins.Count == 0) continue;
-            LayerKey LayerOf(LayoutPin pin) => chip is null ? pin.Layer : Footprints.ChipCells.BoardLayerOf(pin.Layer, chip, tech!, inst.Side);
+            LayerKey LayerOf(LayoutPin pin) => chip is null ? pin.Layer : Footprints.ChipCells.BoardLayerOf(pin.Layer, chip, tech!, inst);
 
             IReadOnlyList<string> ports = Lookup(portNamesOf, inst.SchematicId);
             IReadOnlyList<string> nets  = Lookup(portNetsOf,  inst.SchematicId);

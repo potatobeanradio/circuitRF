@@ -184,6 +184,7 @@ public partial class WorkspaceViewModel
                 uses.Add($"stackup entry '{l.Name}' of {Path.GetFileName(ctech)}");
             foreach (var b in raw.Bodies.Where(b => string.Equals(b.Material, name, StringComparison.OrdinalIgnoreCase)))
                 uses.Add($"body '{b.Name}' of {Path.GetFileName(ctech)}");
+            uses.AddRange(raw.Bumps.Where(b => b.Uses(name)).Select(b => $"bump type '{b.Name}' of {Path.GetFileName(ctech)}"));
         }
         uses.AddRange(OpenC3dUsesOf(name, c3d => c3d.Elaboration?.Technology?.ResolvedLibraryPaths
                                                    .Contains(absLibraryPath, StringComparer.OrdinalIgnoreCase) == true));
@@ -280,6 +281,7 @@ public partial class WorkspaceViewModel
                                       .Select(l => $"stackup entry '{l.Name}' of {file}"),
                 .. tech.Bodies.Where(b => string.Equals(b.Material, name, StringComparison.OrdinalIgnoreCase))
                               .Select(b => $"body '{b.Name}' of {file}"),
+                .. tech.Bumps.Where(b => b.Uses(name)).Select(b => $"bump type '{b.Name}' of {file}"),
                 .. OpenC3dUsesOf(name, c3d => SamePath(c3d.Elaboration?.TechnologyPath, techPath)),
             ];
             unopened = UnopenedFilesNaming(name, [], includeTechnologies: false);
@@ -325,7 +327,8 @@ public partial class WorkspaceViewModel
                 {
                     var raw = TechPersistence.LoadOwnFromFile(ctech);
                     if (raw.Stackup.Layers.Any(l => string.Equals(l.Material, oldName, StringComparison.OrdinalIgnoreCase))
-                        || raw.Bodies.Any(b => string.Equals(b.Material, oldName, StringComparison.OrdinalIgnoreCase)))
+                        || raw.Bodies.Any(b => string.Equals(b.Material, oldName, StringComparison.OrdinalIgnoreCase))
+                        || raw.Bumps.Any(b => b.Uses(oldName)))
                         listed.Add(Path.GetFileName(ctech));
                 }
                 catch { /* unreadable: check reports it */ }

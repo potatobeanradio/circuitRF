@@ -346,6 +346,19 @@ public static class SchematicRead
         return new Dictionary<string, object?>(parameters, StringComparer.Ordinal) { [MmicPassiveInjection.FilmParam] = layer.Name };
     }
 
+    /// <summary>The pins of <paramref name="parts"/> that a <c>BUMP</c> is on. One between two such parts belongs to the one on the net with the
+    /// fewer devices, its own pin's; between equals, to the one at its A.</summary>
+    internal static IReadOnlySet<(string Part, int Port)> BumpedPins(LvsNetlist schematic, IReadOnlySet<string> parts)
+    {
+        var found = new HashSet<(string, int)>();
+        foreach (var bump in schematic.Devices.Where(d => d.Type.Kind == DeviceKind.Bump))
+            if (bump.Terminals.OrderBy(t => t.Port).Select(t => schematic.Nets[t.NetIndex].Pins)
+                .Where(pins => pins.Any(p => parts.Contains(schematic.Devices[p.Device].Path))).OrderBy(pins => pins.Count(p => schematic.Devices[p.Device].Type.Kind != DeviceKind.Bump)).FirstOrDefault() is { } own)
+                foreach (var (device, terminal) in own)
+                    if (parts.Contains(schematic.Devices[device].Path)) found.Add((schematic.Devices[device].Path, schematic.Devices[device].Terminals[terminal].Port));
+        return found;
+    }
+
     /// <summary>
     /// What each resolved value IS — its <see cref="UnitDimension"/>, from the component that
     /// declared the parameter (brief 10's R-lvs10-3a).

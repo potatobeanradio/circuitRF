@@ -214,6 +214,10 @@ public static class LvsFindingIds
         "lvs.property.tolerance-unestablished",
         "lvs.reduce.multiplicity-unstated",
 
+        // a mounted part's bumps
+        "lvs.layout.bump",
+        "lvs.layout.bumps-ideal",
+
         // what the run could not do
         "lvs.layout.over-flatten-ceiling",
         "lvs.layout.over-device-ceiling",

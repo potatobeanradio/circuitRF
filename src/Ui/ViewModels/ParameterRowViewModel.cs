@@ -296,6 +296,10 @@ public sealed partial class ParameterRowViewModel : ObservableObject
                     known.Add(row);
                 }
         }
+        else if (LayerChoiceKind is ComponentTypeRegistry.LayerChoiceKind.Bump)
+            known.AddRange(BumpInjection.TypesFor(_schematicVm.EditModel, tech));
+        else if (LayerChoiceKind is ComponentTypeRegistry.LayerChoiceKind.Metal)
+            known.AddRange(BumpInjection.MetalsFor(tech));
         else if (tech is not null)
         {
             IEnumerable<StackupLayer> conductors = tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor);

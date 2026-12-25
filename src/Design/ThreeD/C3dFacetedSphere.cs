@@ -15,6 +15,37 @@ public static class C3dFacetedSphere
     /// <summary>The most: the hull is built in O(N²), and past this a true sphere is the better model anyway.</summary>
     public const int MaxVertices = 20000;
 
+    /// <summary>A ball of solder between two pads: a sphere cut flat at both ends, in rings of <paramref name="sides"/> corners so that each end
+    /// is one flat face. The lattice above has no flat ends to stand on a pad.</summary>
+    /// <param name="foot">The middle of the lower face.</param>
+    /// <param name="lower">The diameter of the lower face, and <paramref name="upper"/> of the upper.</param>
+    public static Em3dPolyhedron Flattened(Point3 foot, double lower, double upper, double height, int sides)
+    {
+        var (radius, middle) = Layout.Footprints.Bumps.Sphere(lower, upper, height);
+        double from = Math.Asin(Math.Clamp(-middle / radius, -1, 1)), to = Math.Asin(Math.Clamp((height - middle) / radius, -1, 1));
+        int bands = 2 * Math.Max(1, (int)Math.Ceiling((to - from) / (Math.PI / 4)));   // an even count has a ring at the widest
+        double grow = Math.Sqrt(2 * Math.PI / sides / Math.Sin(2 * Math.PI / sides));   // each ring's area is its circle's
+        var corners = new List<Point3>();
+        for (int i = 0; i <= bands; i++)
+        {
+            double at = from + (to - from) * i / bands, z = i == 0 ? 0 : i == bands ? height : middle + radius * Math.Sin(at), r = grow * radius * Math.Cos(at);
+            for (int k = 0; k < sides; k++)
+                corners.Add(new Point3(foot.X + r * Math.Cos((k + 0.5) * 2 * Math.PI / sides), foot.Y + r * Math.Sin((k + 0.5) * 2 * Math.PI / sides), foot.Z + z));
+        }
+        var faces = new List<Em3dFace>
+        {
+            new([.. Enumerable.Range(0, sides).Reverse()], [], "bottom"),
+            new([.. Enumerable.Range(bands * sides, sides)], [], "top"),
+        };
+        for (int i = 0; i < bands; i++)
+            for (int k = 0; k < sides; k++)
+            {
+                int a = i * sides + k, b = i * sides + (k + 1) % sides;
+                faces.Add(new([a, b, b + sides, a + sides], [], "surface"));
+            }
+        return new Em3dPolyhedron(corners, faces);
+    }
+
     /// <summary>The lattice on the unit sphere, point j of <paramref name="n"/> from the top.</summary>
     public static Point3[] Lattice(int n)
     {

@@ -165,6 +165,7 @@ public static class GdsiiExport
             // GDSII keeps the hierarchy, and the parent of a placement is the structure that holds it.
             // A variant's placements carry their composed side, so their designators land on its face.
             var shapes = new List<LayoutShape>(view.Shapes);
+            shapes.AddRange(BumpLands.Of(view.Instances, layoutDir, tech));
             if (designators.Contains(node)) shapes.AddRange(FootprintLabel.ShapesFor(view, layoutDir, tech, null));
 
             structures.Add(new InterchangeStructure(nameOf[node], shapes, instances));

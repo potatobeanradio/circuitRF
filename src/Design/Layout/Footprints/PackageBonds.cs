@@ -37,6 +37,7 @@ public sealed class PackageBonds
 
     private readonly Lazy<InsideParts> _parts;
     private readonly Func<PlacedPackage?, long> _datum;
+    private long _bottomNm;
 
     private PackageBonds(IEnumerable<PackageBondSpot> spots, Func<InsideParts>? parts = null, Func<PlacedPackage?, long>? datum = null)
     {
@@ -50,13 +51,27 @@ public sealed class PackageBonds
     /// <summary>The parts in the packages and on the board, read when first asked for.</summary>
     public InsideParts Parts => _parts.Value;
 
+    /// <summary>A part's bottom and top above the bottom of the layout's stackup, where a 3D view has z = 0.</summary>
+    public (long BottomNm, long TopNm) HeightOf(InsidePart part)
+    {
+        long datum = _datum(part.Package) - _bottomNm;
+        return part.OnBottom ? (datum - part.TopNm, datum - part.RestsNm) : (datum + part.RestsNm, datum + part.TopNm);
+    }
+
     public IEnumerable<PackageBondSpot> Spots => _spots.Select(s => s.Spot);
 
     /// <summary>The bond spots of a layout on disk, with the parts standing inside its packages.</summary>
     public static PackageBonds Of(LayoutView view, string? clayPath, Technology? tech)
     {
         var packages = PlacedPackages.Of(view, clayPath, tech);
-        if (packages.Count == 0 || string.IsNullOrEmpty(clayPath)) return Of(packages, tech, view.DbuPerMicron);
+        return packages.Count == 0 || string.IsNullOrEmpty(clayPath) ? Of(packages, tech, view.DbuPerMicron) : WithParts(view, clayPath, tech, packages);
+    }
+
+    /// <summary>The same, with the parts of a layout that places no package too.</summary>
+    public static PackageBonds WithParts(LayoutView view, string clayPath, Technology? tech) => WithParts(view, clayPath, tech, PlacedPackages.Of(view, clayPath, tech));
+
+    private static PackageBonds WithParts(LayoutView view, string clayPath, Technology? tech, IReadOnlyList<PlacedPackage> packages)
+    {
         string dir = Path.GetDirectoryName(Path.GetFullPath(clayPath))!;
         string? cws = CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(dir);
         var cache = new TechnologyCache();
@@ -72,7 +87,7 @@ public sealed class PackageBonds
         if (packages.Count == 0 && parts is null) return None;
         var heights = WBondLayerHeights.Resolve(tech);
         return new PackageBonds(packages.SelectMany(p => SpotsOf(p, heights, tech, dbuPerMicron)), parts,
-                                p => p is null ? heights.StackBottomNm : UndersideNm(p, heights, tech));
+                                p => p is null ? heights.StackBottomNm : UndersideNm(p, heights, tech)) { _bottomNm = heights.StackBottomNm };
     }
 
     /// <summary>The height of a package's underside. One on the bottom hangs from the underside of the copper its lands are on.</summary>

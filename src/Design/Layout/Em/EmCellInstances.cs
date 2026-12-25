@@ -304,7 +304,7 @@ public static class EmCellInstances
     /// </summary>
     private static Lazy<Bbox?> LocalBoxOf(LayoutInstance placed, string rootBaseDir, Technology? tech, IReadOnlySet<LayerKey>? levels)
     {
-        var at = new LayoutInstance { CellRef = placed.CellRef, Side = placed.Side, Mag = 1.0, StackedDie = placed.StackedDie && levels is not null };
+        var at = new LayoutInstance { CellRef = placed.CellRef, Side = placed.Side, Mag = 1.0, StackedDie = placed.IsOwnDie && levels is not null };
         return new Lazy<Bbox?>(() =>
         {
             long x0 = long.MaxValue, y0 = long.MaxValue, x1 = long.MinValue, y1 = long.MinValue;

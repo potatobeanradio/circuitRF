@@ -57,6 +57,27 @@ public sealed partial class C3dEditorViewModel
         Push(new C3dEdit($"Package bodies of {copy.Name}", [new C3dEditSlot(true, instance, before, C3dPersistence.SerializeInstance(copy))], ApplySlots));
     }
 
+    /// <summary>Writes one size of a placed layout's bumps, an expression or a number in the view's unit, blank for the technology's.</summary>
+    /// <returns>What is wrong with the text, or null.</returns>
+    public string? SetBumpSize(int instance, string parameter, string text)
+    {
+        if (instance < 0 || instance >= Document.Instances.Count) return null;
+        string before = C3dPersistence.SerializeInstance(Document.Instances[instance]);
+        var copy = C3dPersistence.DeserializeInstance(before);
+        var sizes = copy.Params ?? [];
+        if (text.Trim().Length == 0) sizes.Remove(parameter);
+        else if (sizes.GetValueOrDefault(parameter)?.Expr != text.Trim())
+        {
+            try { CircuitRF.Core.Expressions.Parser.Parse(CircuitRF.Core.Expressions.Units.LiftInlineUnit(text.Trim()).Expression); }
+            catch (CircuitRF.Core.Expressions.ExpressionException ex) { return ex.Message; }
+            sizes[parameter] = new C3dExpr(text.Trim(), C3dUnits.Stored(Document.DisplayUnit));
+        }
+        copy.Params = sizes.Count == 0 ? null : sizes;
+        string after = C3dPersistence.SerializeInstance(copy);
+        if (after != before) Push(new C3dEdit($"Bump size of {copy.Name}", [new C3dEditSlot(true, instance, before, after)], ApplySlots));
+        return null;
+    }
+
     /// <summary>The members' objects and instances as <see cref="SetModel"/> takes them.</summary>
     private (List<int> Objects, List<int> Instances) ModelTargets(IEnumerable<C3dMemberRef> members)
     {

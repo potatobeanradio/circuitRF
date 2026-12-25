@@ -110,6 +110,7 @@ public static class DcResultPacker
             TraceTemperatureCubes.Add(ds, TraceTemperatureCubes.Compute(nl, traces,
                 ec => TraceTemperatureCubes.SolveDc(ec, dc.TraceDcCurrents.GetValueOrDefault(ec.InstancePath)),
                 dc.Converged, "at the operating point"));
+        if (dc.Converged) Core.Devices.BumpModel.WarnOverCurrent(nl, dc.NodeVoltages);
         LimitCheck.For(nl)?.AddDc(dc.NodeVoltages).Finish(ds, dc.Converged, "DC", "");
 
         var labeled = nodeNames.Where(nm => nl.Nodes.LabeledNames.Contains(nm)).Distinct().ToArray();

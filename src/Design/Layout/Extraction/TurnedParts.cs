@@ -86,7 +86,7 @@ public static class TurnedParts
 
     /// <summary>The device kinds whose two terminals are interchangeable — <c>ParallelKey</c>'s own.</summary>
     public static bool IsSymmetric(Lvs.DeviceKind kind) =>
-        kind is Lvs.DeviceKind.Resistor or Lvs.DeviceKind.Capacitor or Lvs.DeviceKind.Inductor;
+        kind is Lvs.DeviceKind.Resistor or Lvs.DeviceKind.Capacitor or Lvs.DeviceKind.Inductor or Lvs.DeviceKind.Bump;
 
     /// <summary>
     /// A placement's device kind <b>as its SCHEMATIC states it</b>, by instance index — the

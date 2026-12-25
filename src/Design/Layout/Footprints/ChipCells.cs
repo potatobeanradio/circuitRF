@@ -28,7 +28,7 @@ public static class ChipCells
     public static Technology? OwnTechnologyOfChip(LayoutInstance placed, LayoutView cell, string cellDir, Technology? host)
         => host is null || Of(cell, cellDir, host) is not { } known ? null
          : known is { Chip: true, Own: { } own } ? own
-         : placed.StackedDie ? known.SameTable ? host : known.Own : null;
+         : placed.IsOwnDie ? known.SameTable ? host : known.Own : null;
 
     /// <summary>The technology <paramref name="cell"/>'s shapes, and the cells it places, are read in where <paramref name="host"/> places it.</summary>
     public static Technology? ReadIn(LayoutInstance placed, LayoutView cell, string cellDir, Technology? host)
@@ -38,10 +38,12 @@ public static class ChipCells
     public static readonly LayerKey OffBoard = new(int.MinValue, 0);
 
     /// <summary>The board's layer a chip's pin on <paramref name="pin"/> is soldered to: the surface copper on its side, for metal with no
-    /// solid material below it in the chip's own stackup, and <see cref="OffBoard"/> for metal above some, which only a wire reaches.</summary>
-    public static LayerKey BoardLayerOf(LayerKey pin, Technology own, Technology host, PlacementSide side)
+    /// solid material below it in the chip's own stackup, and <see cref="OffBoard"/> for metal above some, which only a wire reaches. Of one
+    /// mounted face down it is the top metal that meets the board, and the back that a wire reaches.</summary>
+    public static LayerKey BoardLayerOf(LayerKey pin, Technology own, Technology host, LayoutInstance placed)
     {
-        if (OuterMetal(host, side) is not [var copper, ..] || Em.EmPinConductor.Of(own, pin) is not { } metal) return OffBoard;
+        if (OuterMetal(host, placed.Side) is not [var copper, ..] || Em.EmPinConductor.Of(own, pin) is not { } metal) return OffBoard;
+        if (placed.FaceDown) return OuterMetal(own, PlacementSide.Top).Any(metal.DrawingLayers.Contains) ? copper : OffBoard;
         bool solidBelow = own.Stackup.Layers.SkipWhile(l => !ReferenceEquals(l, metal)).Skip(1)
             .Any(l => l.Kind == StackupKind.Conductor || l is { Kind: StackupKind.Dielectric, Epsr: > 1, ThicknessDbu: > 0, OpenWithLayer: null or "" });
         return solidBelow ? OffBoard : copper;
@@ -66,6 +68,9 @@ public static class ChipCells
     /// what the host has under that number.</summary>
     public static (Technology Own, IReadOnlySet<LayerKey> Layers)? OwnLayers(LayoutView cell, string cellDir, Technology? host)
         => Of(cell, cellDir, host) is { Chip: false, Own: { } own, Differs: { Count: > 0 } layers } ? (own, layers) : null;
+
+    /// <summary>A cell's own technology, chip or not, resolved as opening it would.</summary>
+    public static Technology? TechnologyOf(LayoutView cell, string cellDir, Technology? host) => Of(cell, cellDir, host) is { } known ? known.Own : null;
 
     private static Known? Of(LayoutView cell, string cellDir, Technology? host)
     {
@@ -164,6 +169,24 @@ public static class ChipCells
         return found;
 
         static double Area(Bbox b) => (b.MaxX - (double)b.MinX) * (b.MaxY - (double)b.MinY);
+    }
+
+    /// <summary>A sentence for each part that stands in the layout as no real one can: a mirror image of itself, or the other way up without
+    /// being mirrored. A part is mirrored in plan exactly when it is upside down, counted over every level above it.</summary>
+    public static IReadOnlyList<string> CannotBeMade(IReadOnlyList<LayoutInstance> instances, string baseDir, Technology? tech, int dbuPerMicron)
+    {
+        if (tech is null || instances.Count == 0) return [];
+        string? cws = WorkspaceRootFinder.FindAncestorCws(baseDir);
+        var cache = new TechnologyCache();
+        var said = InsideParts.Find(instances, baseDir, tech, PlacedPackages.Of(instances, baseDir, tech), dbuPerMicron,
+                                    techAt: (techRef, clay) => TechnologyResolver.ResolveForDocument(techRef, clay, cws, cache).Resolution.Tech)
+            .Where(f => f.Inst.MirrorX != f.Inst.UpsideDown && IsChip(f.Inst, f.Cell, f.CellDir, tech))
+            .Select(f => f.Inst.MirrorX ? $"{f.Path} is a mirror image of itself, which cannot be made. Set Mount to Face down, or clear Mirror."
+                                        : $"{f.Path} is turned over without being mirrored, which cannot be made. Set Mirror, or set Mount and Side again.").ToList();
+        for (int i = 0; i < instances.Count; i++)
+            if (instances[i].FaceDown && CellLayoutResolver.Resolve(instances[i], baseDir, tech) is { State: CellLayoutState.Resolved, SourceView.PCellOrigin: not null })
+                said.Add($"{LayoutDesignFlatten.PathOf(instances[i], i)} is a generated cell, which cannot be mounted face down.");
+        return said;
     }
 
     /// <summary>Two bond pads, or two pins and a substrate or back metal drawn over nearly all of it.</summary>

@@ -22,7 +22,12 @@ public partial class ParameterEditorViewModel
 
     /// <summary>Whether the technology picker shows: every component whose numbers come from the
     /// stackup rather than from its own rows.</summary>
-    public bool ShowsTechnologyPicker => IsMicrostripTarget || IsViaTarget;
+    public bool ShowsTechnologyPicker => IsMicrostripTarget || IsViaTarget || IsBumpTarget;
+
+    public bool IsBumpTarget => _target is { Symbol: SymbolKind.Bump };
+
+    /// <summary>A via or a bump: what it is simulated as is listed.</summary>
+    public bool ShowsModelReadout => IsViaTarget || IsBumpTarget;
 
     /// <summary>The readout, one fact per line. Empty when this is not a via.</summary>
     public string ViaReadoutText { get; private set; } = "";
@@ -37,6 +42,17 @@ public partial class ParameterEditorViewModel
     {
         OnPropertyChanged(nameof(IsViaTarget));
         OnPropertyChanged(nameof(ShowsTechnologyPicker));
+        OnPropertyChanged(nameof(ShowsModelReadout));
+        if (IsBumpTarget)
+        {
+            var host = _schematicVm is { } svmBump ? SchematicTechnology.Of(svmBump.EditModel) : null;
+            var bump = BumpInjection.Evaluate(host, _target!.Parameters,
+                () => _schematicVm is { } svm ? BumpInjection.PlacedIn(svm.EditModel, host) : [], out string? said);
+            ViaReadoutText = bump is null ? "" : Describe(bump);
+            ViaReadoutNote = said ?? "";
+            NotifyViaReadout();
+            return;
+        }
         if (!IsViaTarget)
         {
             ViaReadoutText = "";
@@ -56,6 +72,9 @@ public partial class ParameterEditorViewModel
         ViaReadoutNote = string.Join("\n", notes);
         NotifyViaReadout();
     }
+
+    internal static string Describe(CircuitRF.Core.Devices.BumpGeometry b) => string.Create(CultureInfo.InvariantCulture,
+        $"{b.Diameter * 1e6:0.#} µm across, {b.Height * 1e6:0.#} µm high\nL {b.Inductance * 1e12:0.##} pH · R {b.Resistance(0) * 1e3:0.###} mΩ at DC, {b.Resistance(10e9) * 1e3:0.###} mΩ at 10 GHz{(b.Count > 1 ? $", all {b.Count:0.##} together" : "")}");
 
     /// <summary>The readout's lines. Units chosen for a via's own scale: nH, mΩ, pF, mm.</summary>
     internal static string Describe(ViaSubstrateInjection.Electrical e,

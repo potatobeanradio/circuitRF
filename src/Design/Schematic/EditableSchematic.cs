@@ -98,6 +98,7 @@ public static class SymbolPortDefs
             // VIA: vertical, as the barrel is — A on the upper layer at the top, B on the lower one at
             // the bottom. VIAGND: A only; the ground it lands on is drawn, not a pin.
             case SymbolKind.Via:     return [("A", 0f, -200f), ("B", 0f, 200f)];
+            case SymbolKind.Bump:    return [("A", 0f, -200f), ("B", 0f, 200f)];
             case SymbolKind.ViaGnd:  return [("A", 0f, -200f)];
             // TESTPAD: vertical as the vias — 1 the feed at the top, 2 the pad centre at the bottom.
             case SymbolKind.TestPad: return [("1", 0f, -200f), ("2", 0f, 200f)];
@@ -1309,6 +1310,10 @@ public sealed class EditableComponent
         SymbolKind.MRadial => BuiltInSymbols.PrimitivesForRadialStub(RadialStubGlyph.Of(Parameters, Nominal)),
         // the pad at the instance's own W to L ratio, about its pin
         SymbolKind.BondPad => BuiltInSymbols.PrimitivesForBondPad(BondPadGlyph.Of(Parameters, Nominal)),
+        // one bump, two, or three for three and more; three too while the N written has no value yet, the widest
+        SymbolKind.Bump => BuiltInSymbols.PrimitivesForBump(
+            Parameters.FirstOrDefault(p => p.Name == "N") is not { Expression.Length: > 0 } n ? 1
+            : (Nominal ?? SchematicNominal.Empty).Real(n.Expression, null) is { } count ? (int)Math.Clamp(count, 1, 3) : 3),
         // brief-pch-8 — only the pins the channel has
         SymbolKind.PropagationChannel => BuiltInSymbols.PrimitivesForPropagationChannel(PortCount),
         // The model's own terminal names where the file has been read, numbers otherwise. The
@@ -2138,10 +2143,10 @@ public sealed class SchematicEditModel
 
         // brief-paa-5 — the VARs a Phased Antenna Array's symbol resolves its lattice and steering against, once per render.
         // An MRADIAL's sector follows its Angle, which may name a VAR, the same way.
-        SchematicNominal? nominal = Components.Any(c => c.Symbol is SymbolKind.PhasedArray or SymbolKind.MRadial) ? SchematicNominal.Of(Components) : null;
+        SchematicNominal? nominal = Components.Any(c => c.Symbol is SymbolKind.PhasedArray or SymbolKind.MRadial or SymbolKind.Bump) ? SchematicNominal.Of(Components) : null;
         var comps = Components.Select(c =>
         {
-            if (c.Symbol is SymbolKind.PhasedArray or SymbolKind.MRadial) c.Nominal = nominal;
+            if (c.Symbol is SymbolKind.PhasedArray or SymbolKind.MRadial or SymbolKind.Bump) c.Nominal = nominal;
             // An SnP's port names, from its file's header (a stat per render; the header is read when the file changes).
             if (c.Symbol is SymbolKind.Snp or SymbolKind.Deembed)
                 c.SnpPortLabels = RfCore.TouchstonePortNames.FromFile(

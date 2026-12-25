@@ -138,6 +138,9 @@ public static class LayoutDesignFlatten
         if (ExceedsCeiling(rootView, rootLayoutDir, rootTech))
             return new FlattenResult([], 0, 0, [], pending, ExceedsCeiling: true);
 
+        // The lands of the parts this layout places are its own copper and mask.
+        foreach (var land in Footprints.BumpLands.Of(rootView.Instances, rootLayoutDir, rootTech)) { shapes.Add(land); tags?.Add(""); }
+
         for (int instIndex = 0; instIndex < rootView.Instances.Count; instIndex++)
         {
             var inst = rootView.Instances[instIndex];
@@ -153,7 +156,7 @@ public static class LayoutDesignFlatten
             }
 
             // Said to be a die of its own: never mapped onto this layout's layers, whatever its technology.
-            if (inst.StackedDie && Footprints.ChipCells.IsChip(inst, res.SourceView!, res.ResolvedCellDir!, rootTech)) { LeftOut(res.ResolvedCellDir!); continue; }
+            if (inst.IsOwnDie && Footprints.ChipCells.IsChip(inst, res.SourceView!, res.ResolvedCellDir!, rootTech)) { LeftOut(res.ResolvedCellDir!); continue; }
 
             string subCellLayoutDir = CellHierarchy.LayoutBaseDirOf(res.ResolvedCellDir!);
             var subTech = resolveTechAt?.Invoke(res.View!.TechRef, subCellLayoutDir).Tech;
@@ -192,7 +195,7 @@ public static class LayoutDesignFlatten
             var allLevels = LayoutFlatten.FlattenAllLevels(read, rootLayoutDir, mapped ? subTech : rootTech);
             foreach (var chip in allLevels.Chips) LeftOut(chip.CellDir);
             if (allLevels.Notes is { } levelNotes) notes.AddRange(levelNotes);
-            var reconciled = ApplyCrossTechMapping(subTech, allLevels.Shapes, resolvedRows, rootTech);
+            var reconciled = ApplyCrossTechMapping(subTech, allLevels.ShapesAndLands, resolvedRows, rootTech);
             shapes.AddRange(reconciled);
             if (tags is not null)
             {

@@ -1686,6 +1686,87 @@
                 </DockPanel>
             </TabItem>
 
+            <!-- ═══ Bumps (docs/design/flip-chip.md §3) ═══ -->
+            <TabItem Header="{Binding ViewModel.BumpsTabHeader}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="4" Margin="6,4">
+                        <Button Content="＋ Add Bump Type" Click="OnAddBumpType" FontSize="11" Padding="8,3"/>
+                    </StackPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding ViewModel.Bumps}" Margin="4">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="lay:BumpRowViewModel">
+                                    <Border BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto"
+                                              ColumnSpacing="6" RowSpacing="3">
+                                            <TextBox Grid.Row="0" Grid.Column="1" Classes="cell" Width="150" Tag="Name" Text="{Binding Name}"
+                                                     LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Name" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="2" Classes="label" Text="Shape" VerticalAlignment="Center"/>
+                                            <ComboBox Grid.Row="0" Grid.Column="3" Classes="cell" Width="90" Tag="Shape" ItemsSource="{x:Static lay:BumpRowViewModel.Shapes}"
+                                                      SelectedItem="{Binding Shape}" SelectionChanged="OnComboSelectionChanged"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="4" Classes="label" Text="Layer" VerticalAlignment="Center"/>
+                                            <ComboBox Grid.Row="0" Grid.Column="5" Classes="cell" Width="170" Tag="Layer" ItemsSource="{Binding Layers}"
+                                                      SelectedItem="{Binding Layer}" DisplayMemberBinding="{Binding Label}" SelectionChanged="OnComboSelectionChanged"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="6" Classes="label" Text="On" VerticalAlignment="Center"/>
+                                            <ComboBox Grid.Row="0" Grid.Column="7" Classes="cell" Width="120" Tag="On" ItemsSource="{Binding Conductors}"
+                                                      SelectedItem="{Binding On}" SelectionChanged="OnComboSelectionChanged"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Material" VerticalAlignment="Center"/>
+                                            <ComboBox Grid.Row="1" Grid.Column="1" Classes="cell" Width="150" Tag="Material" ItemsSource="{Binding Materials}"
+                                                      SelectedItem="{Binding Material}" SelectionChanged="OnComboSelectionChanged"/>
+                                            <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" Text="Diameter" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Row="1" Grid.Column="3" Orientation="Horizontal" Spacing="3">
+                                            <TextBox Classes="cell" Width="90" Tag="Diameter" Text="{Binding Diameter}"
+                                                     LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"/>
+                                            <TextBlock Classes="label" Text="{Binding Unit}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                            <TextBlock Grid.Row="1" Grid.Column="4" Classes="label" Text="Height" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Row="1" Grid.Column="5" Orientation="Horizontal" Spacing="3">
+                                            <TextBox Classes="cell" Width="90" Tag="Height" Text="{Binding Height}" IsEnabled="{Binding HasHeight}" ToolTip.Tip="Metal to metal when mounted, cap included"
+                                                     LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"/>
+                                            <TextBlock Classes="label" Text="{Binding Unit}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                            <TextBlock Grid.Row="1" Grid.Column="6" Classes="label" Text="Land" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Row="1" Grid.Column="7" Orientation="Horizontal" Spacing="3">
+                                            <TextBox Classes="cell" Width="120" Tag="Land" Text="{Binding Land}"
+                                                     LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"/>
+                                            <TextBlock Classes="label" Text="{Binding Unit}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="Cap" VerticalAlignment="Center"/>
+                                            <ComboBox Grid.Row="2" Grid.Column="1" Classes="cell" Width="150" Tag="Cap" ItemsSource="{Binding Caps}"
+                                                      SelectedItem="{Binding Cap}" IsEnabled="{Binding IsPillar}" SelectionChanged="OnComboSelectionChanged"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="2" Classes="label" Text="Cap height" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Row="2" Grid.Column="3" Orientation="Horizontal" Spacing="3">
+                                            <TextBox Classes="cell" Width="90" Tag="CapHeight" Text="{Binding CapHeight}" IsEnabled="{Binding HasCap}"
+                                                     LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"/>
+                                            <TextBlock Classes="label" Text="{Binding Unit}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                            <TextBlock Grid.Row="2" Grid.Column="4" Classes="label" Text="Free ball" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Row="2" Grid.Column="5" Orientation="Horizontal" Spacing="3">
+                                            <TextBox Classes="cell" Width="90" Tag="Ball" Text="{Binding Ball}" IsEnabled="{Binding IsBall}" ToolTip.Tip="Ball diameter before reflow. It sets the height."
+                                                     LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"/>
+                                            <TextBlock Classes="label" Text="{Binding Unit}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                            <TextBlock Grid.Row="2" Grid.Column="6" Classes="label" Text="Max current" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Row="2" Grid.Column="7" Orientation="Horizontal" Spacing="3">
+                                            <TextBox Classes="cell" Width="120" Tag="Current" Text="{Binding Current}" ToolTip.Tip="In one bump"
+                                                     LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"/>
+                                            <TextBlock Classes="label" Text="A" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                            <Button Grid.Row="0" Grid.Column="8" Padding="4,2" FontSize="10" Command="{Binding RemoveCommand}">
+                                                <mi:MaterialIcon Kind="Close" Width="11" Height="11"/>
+                                            </Button>
+                                            <TextBlock Grid.Row="3" Grid.ColumnSpan="9" Text="{Binding Error}" FontSize="10"
+                                                       Foreground="{DynamicResource CrfWarningBrush}"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
         </TabControl>
 
     </DockPanel>

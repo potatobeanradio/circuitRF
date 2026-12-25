@@ -157,6 +157,7 @@ public sealed class PCellGeneratorVersioningTests : IDisposable
             { "SCLIN",     (1, "b992a1fb550568d4") },
             { "SLIN",      (2, "82cdd4aabdc648b1") },   // drawn between the planes; with no technology, the same
             { "SPIRAL",    (1, "895490af0315aa14") },
+            { "BUMP",      (1, "1f5d52ec3e3d0a80") },
             { "TESTPAD",   (1, "7a5c394f45e40af2") },
             { "TFR",       (2, "448f628bff46d3ff") },
             { "VIA",       (1, "8a6588e560a37ddd") },

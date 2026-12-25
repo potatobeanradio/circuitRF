@@ -2780,7 +2780,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         // A READOUT of the technology, so it follows the model for the same reason the Match panel
         // does — including a SignalLayer/GroundReference change on this very instance, which moves
         // which conductors the substrate is measured between.
-        if (IsMicrostripTarget || IsViaTarget || IsMmicReadoutTarget) RefreshMicrostripSubstrate();
+        if (IsMicrostripTarget || ShowsModelReadout || IsMmicReadoutTarget) RefreshMicrostripSubstrate();
         // A library cell's own estimates (a kit passive's R, L, C) follow its geometry the same way, live as it is edited.
         else if (_target.CellRef is { Length: > 0 }) RefreshCellEstimates();
     }

@@ -155,7 +155,7 @@ public static class LayoutPictureData
                 {
                     Cell = CellNameOf(i, dir, tech), X = i.X, Y = i.Y, Rotation = i.RotationDegrees,
                     MirrorX = i.MirrorX, Mag = i.Mag, Rows = Math.Max(1, i.Rows), Cols = Math.Max(1, i.Cols),
-                    PitchX = i.PitchX, PitchY = i.PitchY, StackedDie = i.StackedDie ? true : null,
+                    PitchX = i.PitchX, PitchY = i.PitchY, StackedDie = i.StackedDie ? true : null, FaceDown = i.FaceDown ? true : null, GapFill = i.GapFill, NoLands = i.Lands == PartLands.None ? true : null,
                 }));
         }
 

@@ -3885,6 +3885,15 @@ public static class NetExtractor
             return new Instance(comp.InstanceName, reference, viaNets, overrides2);
         }
 
+        // The bump: its type and metal are words, consumed here, and what the type states fills the rows left empty.
+        if (BumpInjection.IsBumpKind(comp.Symbol))
+        {
+            overrides2.RemoveAll(o => BumpInjection.Words.Contains(o.Name) || string.IsNullOrWhiteSpace(o.Expression));
+            var bump = BumpInjection.Build(microstripTech, comp.Parameters, () => BumpInjection.PlacedIn(model, microstripTech));
+            overrides2.AddRange(bump.Overrides);
+            if (bump.Message is { } said) warningsOut?.Add($"{comp.InstanceName}: {said}");
+        }
+
         // The test pad (brief-dfr26-7): D, Drill and ClearD reach the engine as typed; every other row is a resolution
         // or artwork input, consumed here, and what the stackup resolves for it is appended in their place.
         if (TestPadInjection.IsTestPadKind(comp.Symbol))

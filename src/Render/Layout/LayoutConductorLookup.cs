@@ -165,7 +165,7 @@ public static class LayoutConductorLookup
                     if (instanceCopper[k].Box.IsEmpty || !Overlaps(instanceCopper[k].Box)) continue;
                     if (instanceCopper[k].Shapes.Count == 0)
                         instanceCopper[k] = (instanceCopper[k].Box,
-                                             LayoutFlatten.FlattenAllLevels(view.Instances[k], baseDir, tech).Shapes);
+                                             CopperOf(k));
                     foreach (var s in instanceCopper[k].Shapes)
                         if (s.Layer == best.Layer && LayoutBooleans.IsClipperOperand(s) && Overlaps(LayoutGeometry.BboxOf(s)))
                             operands.Add(s);
@@ -199,6 +199,10 @@ public static class LayoutConductorLookup
             return answer;
         }
 
+        // What a placement puts on this layout's copper, the lands under its own bumps included.
+        IReadOnlyList<LayoutShape> CopperOf(int k)
+            => [.. LayoutFlatten.FlattenAllLevels(view.Instances[k], baseDir, tech).ShapesAndLands, .. Design.Layout.Footprints.BumpLands.Of(view.Instances, k, baseDir, tech)];
+
         // The smallest copper shape of instance k containing the point, EDGE INCLUSIVE — a port snapped
         // onto a pad's face stands exactly on it.
         LayoutShape? InstanceCopperAt(int k, long px, long py, LayerKey? onLayer)
@@ -206,7 +210,7 @@ public static class LayoutConductorLookup
             instanceCopper ??= [.. view.Instances.Select(inst =>
                 (CellHierarchy.InstanceBbox(inst, baseDir), (IReadOnlyList<LayoutShape>)[]))];
             if (instanceCopper[k].Shapes.Count == 0)
-                instanceCopper[k] = (instanceCopper[k].Box, LayoutFlatten.FlattenAllLevels(view.Instances[k], baseDir, tech).Shapes);
+                instanceCopper[k] = (instanceCopper[k].Box, CopperOf(k));
 
             LayoutShape? found = null;
             double foundArea = double.MaxValue;

@@ -310,13 +310,13 @@ public sealed partial class LayoutEditorViewModel
         }
     }
 
-    /// <summary>What an instance stands on in 3D, or why it stands on nothing; null for one that is this layout's own copper.</summary>
-    public (string? Under, string? Why, bool InPackage)? StandsAt(int index)
+    /// <summary>What an instance stands on in 3D and how high, or why it stands on nothing; null for one that is this layout's own copper.</summary>
+    public (string? Under, string? Why, bool InPackage, (long BottomNm, long TopNm)? Height)? StandsAt(int index)
     {
         string path = LayoutDesignFlatten.PathOf(Model.Instances[index], index);
         var parts = Bonds.Parts;
-        if (parts.Parts.FirstOrDefault(p => p.Path == path) is { } part) return (part.Under, null, part.Package is not null);
-        return parts.Unseated.FirstOrDefault(p => p.Path == path) is { } left ? (null, left.Why, left.InPackage) : null;
+        if (parts.Parts.FirstOrDefault(p => p.Path == path) is { } part) return (part.Under, null, part.Package is not null, Bonds.HeightOf(part));
+        return parts.Unseated.FirstOrDefault(p => p.Path == path) is { } left ? (null, left.Why, left.InPackage, null) : null;
     }
 
     /// <summary>Whether an instance is a stacked die. Null where that is no choice: a generated cell never is one, and a cell of another
@@ -325,13 +325,44 @@ public sealed partial class LayoutEditorViewModel
     {
         if (Technology is null || CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology) is not
                 { State: CellLayoutState.Resolved, SourceView: { PCellOrigin: null } cell, ResolvedCellDir: { } dir }) return null;
-        var plain = LayoutGeometry.Clone(inst);
-        plain.StackedDie = false;
-        return ChipCells.IsChip(plain, cell, dir, Technology) ? null : inst.StackedDie;
+        return ChipCells.IsChip(LayoutGeometry.AsArtwork(inst), cell, dir, Technology) ? null : inst.IsOwnDie;
     }
 
+    /// <summary>A die read as artwork again is face up: artwork has no other way to lie.</summary>
     public void SetSelectedInstanceStackedDie(bool separate)
-        => ReplaceSelectedInstance(src => { var c = LayoutGeometry.Clone(src); c.StackedDie = separate; return c; });
+        => ReplaceSelectedInstance(src =>
+        {
+            var c = !separate && src.FaceDown ? Mounted(src, faceDown: false) : LayoutGeometry.Clone(src);
+            c.StackedDie = separate;
+            return c;
+        });
+
+    /// <summary>Whether an instance is mounted face down. Null where it cannot be: a generated cell, or one that does not resolve.</summary>
+    public bool? FaceDownOf(LayoutInstance inst)
+        => Technology is not null && CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology) is { State: CellLayoutState.Resolved, SourceView.PCellOrigin: null }
+           ? inst.FaceDown : null;
+
+    /// <summary>Mounts the selected instance face up or face down, turned over about its own origin. A cell of this layout's own technology becomes
+    /// a die of its own with it.</summary>
+    public void SetSelectedInstanceFaceDown(bool faceDown)
+        => ReplaceSelectedInstance(src =>
+        {
+            var c = src.FaceDown == faceDown ? LayoutGeometry.Clone(src) : Mounted(src, faceDown);
+            if (faceDown && StackedDieOf(src) is not null) c.StackedDie = true;
+            return c;
+        });
+
+    // As changing its side does: the rotation negates and the mirror flag toggles, and the position is the pivot.
+    private static LayoutInstance Mounted(LayoutInstance src, bool faceDown)
+    {
+        var c = LayoutGeometry.Clone(src);
+        (c.RotationDegrees, c.MirrorX, c.FaceDown) = (-src.RotationDegrees, !src.MirrorX, faceDown);
+        return c;
+    }
+
+    /// <summary>The material between the selected instance and what it stands on; null for none.</summary>
+    public void SetSelectedInstanceGapFill(string? material)
+        => ReplaceSelectedInstance(src => { var c = LayoutGeometry.Clone(src); c.GapFill = material; return c; });
 
     /// <summary>The selected instance's layer to stand on (null: whatever is under it) and the gap above it, both written.</summary>
     public void SetSelectedInstanceStanding(string? layer, long gap)

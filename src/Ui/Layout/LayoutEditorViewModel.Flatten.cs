@@ -182,18 +182,18 @@ public sealed partial class LayoutEditorViewModel
         var res = CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology);
         if (res.State != CellLayoutState.Resolved || ChipCells.OwnTechnologyOfChip(inst, res.SourceView!, res.ResolvedCellDir!, Technology) is not { } own)
             return (inst, Technology);
-        var upright = LayoutGeometry.Clone(inst);
-        upright.StackedDie = false;   // flattened, it is this layout's artwork
+        var upright = LayoutGeometry.AsArtwork(inst);   // flattened, it is this layout's artwork
         if (!ReferenceEquals(own, Technology)) upright.Side = PlacementSide.Top;
         return (upright, own);
     }
 
-    /// <summary>What a flatten kept of a cell read upright (<see cref="FlattenIn"/>), on the side the cell itself was placed on.</summary>
+    /// <summary>What a flatten kept of a cell read upright (<see cref="FlattenIn"/>), on the side, and the way up, the cell itself was placed.</summary>
     private static LayoutInstance OnSideOf(LayoutInstance placed, LayoutInstance read, LayoutInstance kept)
     {
-        if (placed.Side == read.Side) return kept;
+        if (placed.Side == read.Side && placed.FaceDown == read.FaceDown) return kept;
         var turned = LayoutGeometry.Clone(kept);
-        turned.Side = kept.Side == PlacementSide.Top ? PlacementSide.Bottom : PlacementSide.Top;
+        if (placed.Side != read.Side) turned.Side = kept.Side == PlacementSide.Top ? PlacementSide.Bottom : PlacementSide.Top;
+        turned.FaceDown = kept.FaceDown != (placed.FaceDown != read.FaceDown);
         return turned;
     }
 

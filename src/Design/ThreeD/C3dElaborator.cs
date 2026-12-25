@@ -100,6 +100,9 @@ public sealed record C3dElaborationOptions(double? FMaxHz = null, double TempC =
     /// the layout is lowered, so the metal and vias a cut instance leaves are left out of the 3D problem. Null, or a layout not
     /// named, is lowered whole, as before.</summary>
     public IReadOnlyDictionary<string, EmSetup>? LayoutCuts { get; init; }
+
+    /// <summary>The bump sizes of the layout instance being placed.</summary>
+    internal BumpSizes? BumpSizes { get; init; }
 }
 
 /// <summary>Where one object of the elaborated problem came from (R-em3d42-3a).</summary>
@@ -266,6 +269,9 @@ public sealed record C3dElaboration(
     /// that could not be found is the case with no entry. A placed layout that was found and could not be built said
     /// "not found" as well, which sent the user looking for a file that was there.</summary>
     public IReadOnlyDictionary<string, string> UnresolvedWhy { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The bump types of each placed layout and of the parts in it, by the instance's path.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<TechBump>> BumpTypes { get; init; } = new Dictionary<string, IReadOnlyList<TechBump>>();
 
     /// <summary>3D editor bugs round 1 — the objects with no material, or one their technology does not define: none reaches a
     /// solver, but each is lowered all the same, under the name it would have had, so the editor can draw it (as a
@@ -722,6 +728,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
         string key = string.Create(CultureInfo.InvariantCulture,
             $"layout|{path}|{stamp}|{Stamp(WBondCell.FindFor(path))}|{options.FMaxHz:R}|{options.TempC:R}|{options.RobustMeshing}|{options.SolidVias}|{options.PadsOptional}|{options.Conductors}|{region?.Describe()}");
         if (cut is not null) key += "|cut:" + EmPlanarComponentPorts.SetupKey(cut);
+        if (options.BumpSizes is { } sizes) key += "|bumps:" + sizes.Key;
         if (_children.TryGetValue(key, out var hit) && hit is ChildLayout c && Stamp(c.Tech.ResolvedPath) == TechStampOf(key)
             && Current(c.Tech) && c.FilesStamp == FilesStamp(c.Files)
             && c.Inside.All(p => ReferenceEquals(ChildLayoutCached(p.Clay, fallbackCws, options with { LayoutCuts = null }), p.Layout)))
@@ -750,7 +757,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                                                new Em3dLayoutSolidsOptions(options.FMaxHz, options.TempC, Instance: true)
                                                { RobustMeshing = options.RobustMeshing, Conductors = options.Conductors, SolidVias = options.SolidVias, PadsOptional = options.PadsOptional,
                                                  RegionSetup = cut ?? (region is null ? null : new EmSetup { SolveRegion = region }),
-                                                 Inside = [.. inside.Parts.Select(p => (p.Part, p.Layout.Solids!))], Unseated = inside.Unseated });
+                                                 Inside = [.. inside.Parts.Select(p => (p.Part, p.Layout.Solids!))], Unseated = inside.Unseated, OpenBumps = inside.Bumps });
             made = new ChildLayout(solids, tech, TechName(tech), solids.Refusal, view.DbuPerMicron)
                 { Files = [.. files.Union(inside.Files)], Inside = [.. inside.Parts.Select(p => (p.Part.Path, p.Part.Clay, p.Layout))] };
         }
@@ -764,11 +771,11 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
 
     /// <summary>The parts inside <paramref name="source"/>'s packages and the chips on its board, each built as a layout child with its own technology. One that a
     /// setup cuts out, or that lies outside the region it solves, is left to the board.</summary>
-    private (IReadOnlyList<(InsidePart Part, ChildLayout Layout)> Parts, IReadOnlyList<UnseatedPart> Unseated, IReadOnlyList<string> Files) PartsInside(
+    private (IReadOnlyList<(InsidePart Part, ChildLayout Layout)> Parts, IReadOnlyList<UnseatedPart> Unseated, IReadOnlyList<string> Files, IReadOnlyList<Bump> Bumps) PartsInside(
         EmLayoutSource source, EmSetup? cut, EmSolveRegion? region, string? fallbackCws, C3dElaborationOptions options)
     {
         var packages = PlacedPackages.Of(source.View, source.AbsolutePath, source.Technology);
-        if (source.View.Instances.Count == 0) return ([], [], []);
+        if (source.View.Instances.Count == 0 && source.Technology is not { Bumps.Count: > 0 }) return ([], [], [], []);
         var built = new Dictionary<string, ChildLayout>(StringComparer.Ordinal);
         ChildLayout Built(string clay)
         {
@@ -795,13 +802,13 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
         }
         var found = InsideParts.Of(source.View.Instances, Path.GetDirectoryName(source.AbsolutePath) ?? "", source.Technology, packages, source.DbuPerMicron,
                                    (techRef, clay) => TechnologyResolver.ResolveForDocument(techRef, clay, fallbackCws, _tech).Resolution.Tech,
-                                   without => EmGeometry.Flatten(source.View, source.AbsolutePath, source.Technology, without).Shapes, Extent, clay => Built(clay).Refusal);
+                                   without => EmGeometry.Flatten(source.View, source.AbsolutePath, source.Technology, without).Shapes, Extent, clay => Built(clay).Refusal, options.BumpSizes);
         var cutOut = cut is null || found.Parts.Count == 0 ? null : EmPlanarComponentPorts.Of(cut, source)?.Cut?.Excluded;
         region ??= cut?.SolveRegion;
         return ([.. found.Parts.Where(p => cutOut?.Contains(p.Path) != true
                                            && (region is not { } r || p.Outline.All(ring => ring.All(q => r.ContainsDbu(q.X, q.Y, source.DbuPerMicron)))))
                                .Select(p => (p, Built(p.Clay)))], found.Unseated,
-                [.. built.Values.SelectMany(l => l.Files)]);   // of one that was refused too: mending its file builds it
+                [.. built.Values.SelectMany(l => l.Files)], found.OpenBumps);   // of one that was refused too: mending its file builds it
     }
 
     /// <summary>A layout child's solids and sheets under <paramref name="t"/>: kept from the last elaboration when the same
@@ -844,6 +851,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
         private readonly List<Em3dSheet> _unassignedSheets = [];
         private readonly List<Em3dCylinderSheet> _cylinderSheets = [];
         private readonly List<(int Index, string Tech, string Name)> _cylinderUses = [];
+        private readonly Dictionary<string, IReadOnlyList<TechBump>> _bumpTypes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, C3dPlacedImage> _images = new(StringComparer.Ordinal);
         private readonly List<C3dFaceImageUse> _faceImages = [];
         private readonly Dictionary<string, C3dProvenance> _provenance = new(StringComparer.Ordinal);
@@ -1037,6 +1045,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 Unresolved = _unresolved,
                 UnresolvedWhy = _unresolvedWhy,
                 Instances = _instances,
+                BumpTypes = _bumpTypes,
                 ObjectNets = _nets,
                 ViaNetConflicts = _viaNetConflicts,
                 ViaNetAdoptions = _viaNetAdoptions,
@@ -1829,7 +1838,15 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
 
             _anyLayoutInstance = true;
             options.Cancellation.ThrowIfCancellationRequested();
-            var layout = owner.ChildLayoutCached(viewPath, workspaceCws, options);
+            var sizeErrors = new List<string>();
+            var sizes = resolution.BumpSizesFor(inst, instPath, sizeErrors);
+            if (sizeErrors.Count > 0) { _refusals.AddRange(sizeErrors); return; }
+            var layout = owner.ChildLayoutCached(viewPath, workspaceCws, sizes is null ? options : options with { BumpSizes = sizes });
+            var bumpTypes = TypesIn(layout).GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            if (bumpTypes.Count > 0) _bumpTypes[instPath] = bumpTypes;
+            foreach (string unknown in sizes?.ByType.Keys.Where(k => !bumpTypes.Any(b => string.Equals(b.Name, k, StringComparison.OrdinalIgnoreCase))) ?? [])
+                _refusals.Add($"Instance '{instPath}' sizes the bump type '{unknown}', which nothing in its layout has.");
+            static IEnumerable<TechBump> TypesIn(ChildLayout l) => (l.Tech.Tech?.Bumps ?? []).Concat(l.Inside.SelectMany(p => TypesIn(p.Layout)));
             Read(viewPath);
             ReadTech(layout.Tech);
             ReadInside(layout);
@@ -1893,6 +1910,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 // At every depth: the die in a package that is itself a part on this board.
                 void PartsOf(ChildLayout holder, Em3dLayoutSolidsResult held, C3dTransform world, string within)
                 {
+                    if (held.Fills is { } fills) Layout(fills, fills, holder.TechName, viewPath, elementPath, world, false, within);
                     foreach (var at in held.Inside)
                     {
                         var part = holder.Inside.First(p => p.Path == at.Part).Layout;
@@ -1905,6 +1923,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                         else Packages(part.Solids!, viewPath, elementPath, stands, false, inst.PackageBodies == C3dPackageBodies.InSolve, inside);
                     }
                 }
+                if (solids.OpenBumps is { } bumps) Layout(bumps, bumps, layout.TechName, viewPath, elementPath, w, false);
                 Layout(layout, solids, layout.TechName, viewPath, elementPath, w, onGrid);
                 if (inst.PackageBodies == C3dPackageBodies.Hidden) HiddenPads(solids, elementPath);
                 else

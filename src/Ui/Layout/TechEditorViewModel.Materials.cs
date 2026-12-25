@@ -141,6 +141,7 @@ public sealed partial class TechEditorViewModel
             if (string.Equals(l.Material, name, StringComparison.OrdinalIgnoreCase)) uses.Add($"stackup entry '{l.Name}'");
         foreach (var b in Working.Bodies)
             if (string.Equals(b.Material, name, StringComparison.OrdinalIgnoreCase)) uses.Add($"body '{b.Name}'");
+        uses.AddRange(Working.Bumps.Where(b => b.Uses(name)).Select(b => $"bump type '{b.Name}'"));
         if (ExternalMaterialUses?.Invoke(name) is { } more) uses.AddRange(more);
         return uses;
     }
@@ -325,6 +326,7 @@ public sealed partial class TechEditorViewModel
             if (string.Equals(l.Material, oldName, StringComparison.OrdinalIgnoreCase)) l.Material = newName;
         foreach (var b in Working.Bodies)
             if (string.Equals(b.Material, oldName, StringComparison.OrdinalIgnoreCase)) b.Material = newName;
+        foreach (var b in Working.Bumps) b.RenameMaterial(oldName, newName);
         if (SnapshotJson() == before) return false;
         CommitEdit(before, $"Rename material {oldName} → {newName}");
         return true;
@@ -338,7 +340,8 @@ public sealed partial class TechEditorViewModel
     /// <summary>Whether a stackup entry or body of this technology names <paramref name="name"/>.</summary>
     public bool ReferencesMaterial(string name)
         => Working.Stackup.Layers.Any(l => string.Equals(l.Material, name, StringComparison.OrdinalIgnoreCase))
-        || Working.Bodies.Any(b => string.Equals(b.Material, name, StringComparison.OrdinalIgnoreCase));
+        || Working.Bodies.Any(b => string.Equals(b.Material, name, StringComparison.OrdinalIgnoreCase))
+        || Working.Bumps.Any(b => b.Uses(name));
 
     /// <summary>A library this technology names changed (a live edit, a save): re-resolve and redraw the tab.</summary>
     public void OnLibraryChanged(string absLibraryPath)

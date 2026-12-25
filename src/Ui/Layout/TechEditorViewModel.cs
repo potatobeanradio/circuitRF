@@ -118,6 +118,7 @@ public sealed partial class TechEditorViewModel : ObservableObject
         2 => TechProblemArea.Drc,
         3 => TechProblemArea.Interchange,
         MaterialsTabIndex => TechProblemArea.Materials,
+        BumpsTabIndex => TechProblemArea.Bumps,
         _ => TechProblemArea.Layers,
     };
 
@@ -617,6 +618,7 @@ public sealed partial class TechEditorViewModel : ObservableObject
         RebuildStackup();
         RebuildDrcRules();
         RebuildMaterials();
+        RebuildBumps();
         ApplyFilters();   // every rebuild replaces the row VMs — the filtered views must follow
 
         // LAST, and after ApplyFilters: the selection is held by NAME precisely because every row VM
@@ -695,6 +697,7 @@ public sealed partial class TechEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(DrcTabHeader));
         OnPropertyChanged(nameof(InterchangeTabHeader));
         OnPropertyChanged(nameof(MaterialsTabHeader));
+        OnPropertyChanged(nameof(BumpsTabHeader));
     }
 
     // ── Layer table ────────────────────────────────────────────────────────────

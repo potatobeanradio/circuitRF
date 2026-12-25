@@ -735,6 +735,16 @@ public static class LvsDiagnostics
     public static Diagnostic UnresolvedInstance(string detail) => Diagnostic.Create(
         "lvs.layout.unresolved-instance", DiagnosticSeverity.Warning, "{detail}", ("detail", detail));
 
+    /// <summary>A bump of a mounted part that does not join one net of it to one net under it.</summary>
+    public static Diagnostic Bump(string detail, bool fault) => Diagnostic.Create(
+        "lvs.layout.bump", fault ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning, "{detail}", ("detail", detail));
+
+    /// <summary>The bumps of a part that no <c>BUMP</c> of the schematic stands for.</summary>
+    public static Diagnostic BumpsIdeal(string part, int count, double picohenries) => Diagnostic.Create(
+        "lvs.layout.bumps-ideal", DiagnosticSeverity.Info,
+        "{part}: {count} bump(s) read as ideal, about {picohenries} pH each. A BUMP in the schematic models one.",
+        ("part", part), ("count", count), ("picohenries", picohenries.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)));
+
     /// <summary>R-lvs3-2c. A layer reconciliation still pending at a technology boundary leaves
     /// that sub-cell unflattened, so its copper is not in the partition and anything on it reads
     /// as open. Reported rather than guessed at.</summary>

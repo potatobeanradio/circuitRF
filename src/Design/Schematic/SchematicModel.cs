@@ -838,6 +838,9 @@ public enum SymbolKind
     /// <summary>Two strips side by side between coplanar grounds, with no plane (engine "CPWCLIN"): CLIN's four pins,
     /// W/S/G/L.</summary>
     Cpwclin,
+    /// <summary>A solder bump, copper pillar or ball under a part mounted face down (engine "BUMP"): a series R and L. Pin A the part's
+    /// side, B what it stands on.</summary>
+    Bump,
 }
 
 public enum PortConnectionState { Unconnected, Connected }

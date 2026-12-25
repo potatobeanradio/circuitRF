@@ -2256,6 +2256,16 @@ internal static class CliDiagnostics
         "check.drc.note", DiagnosticSeverity.Warning,
         "{path}: {text}", ("path", path), ("text", text));
 
+    /// <summary>A part placed as no real part can be: mirrored without being turned over, or turned over without being mirrored.</summary>
+    public static Diagnostic CheckMount(string path, string text) => Diagnostic.Create(
+        "check.mount", DiagnosticSeverity.Error,
+        "{path}: {text}", ("path", path), ("text", text));
+
+    /// <summary>A bump of a mounted part that is short of its land, on two nets, or over none.</summary>
+    public static Diagnostic CheckBump(string path, string text, bool fault) => Diagnostic.Create(
+        "check.bump", fault ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
+        "{path}: {text}", ("path", path), ("text", text));
+
     /// <summary>brief-pk-3 R-pk3-3 — the process's rules the design-rule check could not check, by name and reason. A
     /// warning: a run that passes every checked rule has still not shown the layout meets these.</summary>
     public static Diagnostic CheckDrcUnchecked(string path, string text) => Diagnostic.Create(

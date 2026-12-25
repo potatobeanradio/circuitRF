@@ -35,7 +35,7 @@ public static class SchematicBom
             bool discrete = kind is Lvs.DeviceKind.Resistor or Lvs.DeviceKind.Capacitor or Lvs.DeviceKind.Inductor
                             || c.Symbol == SymbolKind.Bead;
             bool footprinted = c.Footprint is { Length: > 0 }
-                               && kind is not (Lvs.DeviceKind.TransmissionLine or Lvs.DeviceKind.Via);
+                               && kind is not (Lvs.DeviceKind.TransmissionLine or Lvs.DeviceKind.Via or Lvs.DeviceKind.Bump);
             if (!discrete && !footprinted) continue;
             string? value = c.Disable == DisableState.Open ? "DNP" : PdnSchematicNets.ValueOf(c);
             rows.Add(new BomEntry(refdes, value, c.Footprint, c.TypeLabelText()));

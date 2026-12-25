@@ -1101,7 +1101,7 @@ public sealed class C3dInstance
     /// <summary>
     /// brief-em3d-51 R-em3d51-2e — overrides of the placed cell's PARAMETERS, each an expression evaluated in THIS
     /// document's scope (override → parent scope, expressions.md §9). A name that is only a VAR of the child is refused,
-    /// and a <c>Layout</c> instance takes none: a <c>.clay</c> has no parameters.
+    /// and a <c>Layout</c> instance takes only the sizes of its bumps, at any depth: <c>Cu pillar 75.Height</c> and <c>.Diameter</c>.
     /// </summary>
     public Dictionary<string, C3dExpr>? Params { get; set; }
 

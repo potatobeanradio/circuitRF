@@ -782,7 +782,7 @@ public static partial class NetlistSchematic
                 expr = expr.Trim('"');
             // A layer NAME is stored bare in a schematic — the extraction reads it raw and quotes it as it writes the
             // .cnl — so the .cnl's quotes are its line syntax, not part of the name ("Top Copper (1 oz)").
-            if (IsLayerName(o.Name) && expr.Length >= 2 && expr[0] == '"' && expr[^1] == '"')
+            if ((IsLayerName(o.Name) || kind == SymbolKind.Bump && BumpInjection.Words.Contains(o.Name)) && expr.Length >= 2 && expr[0] == '"' && expr[^1] == '"')
                 expr = expr[1..^1];
             // A footprint is drawn by its own third label as the case code (FootprintLabelText), never as a row.
             bool show = o.Name.Equals(ArtworkParameters.FootprintName, StringComparison.OrdinalIgnoreCase) ? false
@@ -1437,6 +1437,7 @@ public static partial class NetlistSchematic
     /// </summary>
     private static void Orient(Item it, int a, int b, bool horizontal)
     {
+        if (it.Comp.Symbol == SymbolKind.Bump) horizontal = false;   // seen from the side: a die above, a board below
         SymbolRotation best = SymbolRotation.R0;
         double bestScore = double.MaxValue;
         foreach (var rot in new[] { SymbolRotation.R0, SymbolRotation.R90, SymbolRotation.R270, SymbolRotation.R180 })

@@ -302,7 +302,7 @@ public static class LvsRun
             level, wbonds, schematicParts,
             schematic.Components.Where(c => c.Disable == DisableState.Open && c.InstanceName is { Length: > 0 })
                                 .Select(c => c.InstanceName!).ToHashSet(StringComparer.Ordinal),
-            drawnCells, packageWires);
+            drawnCells, packageWires, parts => SchematicRead.BumpedPins(schematicNetlist, parts));
         control?.ThrowIfCancellationRequested();
 
         control?.BeginStage("Reducing");

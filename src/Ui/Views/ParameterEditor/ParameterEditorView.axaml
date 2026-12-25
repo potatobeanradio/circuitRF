@@ -1018,11 +1018,11 @@
                          stackup through the same call a run makes (ParameterEditorViewModel.ViaReadout.cs).
                          The numbers a designer would otherwise have typed as a hand-built R and L. -->
                     <TextBlock Grid.Row="4" Grid.Column="0" Text="Model" FontSize="11"
-                               IsVisible="{Binding IsViaTarget}"
+                               IsVisible="{Binding ShowsModelReadout}"
                                Margin="0,4,4,0" VerticalAlignment="Top"/>
                     <SelectableTextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="5"
                                Text="{Binding ViaReadoutText}"
-                               IsVisible="{Binding IsViaTarget}"
+                               IsVisible="{Binding ShowsModelReadout}"
                                FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     <TextBlock Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="5"
                                Text="{Binding ViaReadoutNote}"

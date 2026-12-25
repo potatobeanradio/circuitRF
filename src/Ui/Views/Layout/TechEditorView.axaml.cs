@@ -814,6 +814,9 @@ public partial class TechEditorView : UserControl
                 }
                 break;
 
+            case BumpRowViewModel bump:
+                bump.Commit(tag);
+                break;
             case DrcRuleRowViewModel dr:
                 switch (tag)
                 {
@@ -928,12 +931,20 @@ public partial class TechEditorView : UserControl
         if (grid.ColumnDefinitions.Count > 0) grid.ColumnDefinitions[0].Width = width;
     }
 
+    /// <summary>The built-in bump types this technology lacks.</summary>
+    private void OnAddBumpType(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control c || DataContext is not TechDocument { ViewModel: { } vm }) return;
+        new MenuFlyout { ItemsSource = vm.BumpTypesToAdd.Select(n => new MenuItem { Header = n, Command = vm.AddBumpTypeCommand, CommandParameter = n }).ToList() }.ShowAt(c);
+    }
+
     private void OnComboSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is not Control c) return;
         var tag = c.Tag as string;
 
-        if (c.DataContext is DrcRuleRowViewModel dr)
+        if (c.DataContext is BumpRowViewModel bump) bump.Commit(tag);
+        else if (c.DataContext is DrcRuleRowViewModel dr)
         {
             switch (tag)
             {

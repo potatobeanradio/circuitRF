@@ -255,7 +255,7 @@ public static partial class SchematicLayoutPlanner
         if (CellLayoutResolver.Resolve(inst, layoutBaseDir, technology) is not
                 { State: CellLayoutState.Resolved, View: { } cell }) return null;
         var pins = CellPins.Resolve(cell, technology);
-        if (pins.Count == 0) return null;
+        if (pins.Count == 0 || comp.Symbol == SymbolKind.Bump) return null;   // a bump's far end is on what the part is mounted on
         var symbol = comp.ExternalSymbolRef is { } symRef ? CellSymbolResolver.Resolve(symRef, schematicDir) : null;
         int drawn = comp.ToRenderComponent(null, symbol).Ports.Count;
         var terminals = Enumerable.Range(1, drawn).Select(k => SchematicLayoutOrientation.CellPinFor(k, pins)).ToList();

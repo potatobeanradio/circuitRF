@@ -1300,6 +1300,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         TechProblemArea.Stackup     => "Stackup",
         TechProblemArea.Drc         => "DRC Rules",
         TechProblemArea.Interchange => "Interchange",
+        TechProblemArea.Bumps       => "Bumps",
         _                           => "Layers",
     };
 
@@ -4996,6 +4997,16 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // A scratch layout has no path yet, so no .cem can reference it — but it gets one the moment
         // it is saved, and CurrentLayoutPath is read live, so the same one line covers both.
         vm.Model.Changed += (_, _) => NotifyEmSetupsLayoutChanged(vm.CurrentLayoutPath);
+        // A cell whose unsaved state another layout was given (Add Bumps) keeps giving it, its undo included. Not every cell: each time
+        // re-indexes every open layout.
+        bool giving = false;   // SetLive notifies every open layout, this one too when it has a tab
+        vm.Model.Changed += (_, _) =>
+        {
+            if (giving || vm.CurrentLayoutPath is not { } path || !CellLayoutResolver.HasLiveOverride(path)) return;
+            giving = true;
+            try { CellLayoutResolver.SetLive(path, vm.Model); }
+            finally { giving = false; }
+        };
         vm.PropertyChanged += OnLayoutUnitChanged;
         vm.RequestAddLayerToTechnology += OnLayoutRequestAddLayerToTechnology;
         vm.CellsCreated = () => _factory.ProjectTreeTool?.Refresh();
@@ -13442,6 +13453,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         vm.OpenSiblingSchematicNames = OpenSchematicNamesFor;
         vm.OpenSiblingSchematic = OpenSchematicFor;
         vm.ImageDialogHost = this;
+        vm.AddBumps = die => AddBumpsAsync(vm, die);
         WireRetargetSeam(vm);
 
         // WB40 — a wirebond cell holds a `.wBond` beside its `.clay`, and its wires ride over the
@@ -17993,6 +18005,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         ImportWirebondWiresCommand.NotifyCanExecuteChanged();
         UpdateSchematicFromLayoutCommand.NotifyCanExecuteChanged();
         RestoreRemovedPartsCommand.NotifyCanExecuteChanged();
+        AddBumpsCommand.NotifyCanExecuteChanged();
         CreateSchematicFromArtworkCommand.NotifyCanExecuteChanged();
         DrawGroundPourCommand.NotifyCanExecuteChanged();
         DrawWirebondCommand.NotifyCanExecuteChanged();
@@ -18336,6 +18349,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         ImportWirebondWiresCommand.NotifyCanExecuteChanged();
         UpdateSchematicFromLayoutCommand.NotifyCanExecuteChanged();
         RestoreRemovedPartsCommand.NotifyCanExecuteChanged();
+        AddBumpsCommand.NotifyCanExecuteChanged();
         CreateSchematicFromArtworkCommand.NotifyCanExecuteChanged();
         DrawGroundPourCommand.NotifyCanExecuteChanged();
         DrawWirebondCommand.NotifyCanExecuteChanged();

@@ -109,6 +109,7 @@ public static class EmGeometry
         string baseDir = Path.GetDirectoryName(clayPath) ?? "";
 
         var shapes = new List<LayoutShape>(view.Shapes);
+        shapes.AddRange(Footprints.BumpLands.Of(view.Instances, baseDir, tech));
         var notes  = new List<string>();
         int unresolved = 0;
         var chips = new List<string>();
@@ -119,7 +120,7 @@ public static class EmGeometry
             var flat = exclude is { Count: > 0 }
                 ? LayoutFlatten.FlattenAllLevels(inst, baseDir, tech, LayoutDesignFlatten.PathOf(inst, i), exclude)
                 : LayoutFlatten.FlattenAllLevels(inst, baseDir, tech);
-            shapes.AddRange(flat.Shapes);
+            shapes.AddRange(flat.ShapesAndLands);
             unresolved += flat.SurvivingInstances.Count;
             foreach (var chip in flat.Chips)
                 if (Path.GetFileName(chip.CellDir) is var name && !chips.Contains(name)) chips.Add(name);

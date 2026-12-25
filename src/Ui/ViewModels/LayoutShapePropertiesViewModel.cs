@@ -1483,6 +1483,72 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         _vm.SetSelectedInstanceStackedDie(newValue.Value);
         RefreshFromVm();
     }
+    /// <summary>0 face up, 1 face down, -1 where the instance cannot be mounted either way.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowInstanceMount))] private int _instanceMountIndex = -1;
+    public bool ShowInstanceMount => InstanceMountIndex >= 0;
+
+    partial void OnInstanceMountIndexChanged(int oldValue, int newValue)
+    {
+        if (_isRefreshing || newValue < 0 || oldValue == newValue || _vm is null) return;
+        SelectPinned();
+        _vm.SetSelectedInstanceFaceDown(newValue == 1);
+        RefreshFromVm();
+    }
+
+    /// <summary>0 automatic, 1 none.</summary>
+    [ObservableProperty] private int _instanceLandsIndex;
+
+    partial void OnInstanceLandsIndexChanged(int oldValue, int newValue)
+    {
+        if (_isRefreshing || newValue < 0 || oldValue == newValue || _vm is null) return;
+        SelectPinned();
+        _vm.SetSelectedInstanceLands((PartLands)newValue);
+        RefreshFromVm();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAddInstanceBumps))]
+    private async Task AddInstanceBumps()
+    {
+        if (_vm is null || InstanceIndices is not [var i]) return;
+        await _vm.AddBumps(_vm.Model.Instances[i]);
+        RefreshFromVm();
+    }
+    private bool CanAddInstanceBumps() => InstanceIndices is [var i] && _vm?.CanAddBumps(i) == true;
+
+    [RelayCommand(CanExecute = nameof(CanConvertInstanceLands))]
+    private void ConvertInstanceLands()
+    {
+        SelectPinned();
+        _vm!.ConvertSelectedInstanceLands();
+        RefreshFromVm();
+    }
+    private bool CanConvertInstanceLands() => InstanceIndices is [var i] && _vm?.LandsOf(i).Count > 0;
+
+    /// <summary>None first, then the materials of the layout's technology.</summary>
+    [ObservableProperty] private IReadOnlyList<string> _instanceFillOptions = ["None"];
+    [ObservableProperty] private int _instanceFillIndex = -1;
+    /// <summary>Said beside a fill that fills nothing.</summary>
+    [ObservableProperty] private string _instanceFillNote = "";
+    /// <summary>Its bottom and top above the bottom of the layout's stackup.</summary>
+    [ObservableProperty] private string _instanceHeightText = "";
+
+    partial void OnInstanceFillIndexChanged(int oldValue, int newValue)
+    {
+        if (_isRefreshing || newValue < 0 || oldValue == newValue || _vm is null) return;
+        SelectPinned();
+        _vm.SetSelectedInstanceGapFill(newValue == 0 ? null : InstanceFillOptions[newValue]);
+        RefreshFromVm();
+    }
+
+    private void RefreshInstanceFill(LayoutInstance inst)
+    {
+        var options = new List<string> { "None" };
+        options.AddRange((_vm!.Technology?.Materials ?? []).Select(m => m.Name));
+        if (inst.GapFill is { Length: > 0 } fill && !options.Contains(fill, StringComparer.OrdinalIgnoreCase)) options.Add(fill);
+        if (!InstanceFillOptions.SequenceEqual(options)) InstanceFillOptions = options;
+        InstanceFillIndex = inst.GapFill is { Length: > 0 } named ? options.FindIndex(1, o => string.Equals(o, named, StringComparison.OrdinalIgnoreCase)) : 0;
+    }
+
     /// <summary>Automatic first, naming what was found, then the stackup's layers. In a package there is only Automatic.</summary>
     [ObservableProperty] private IReadOnlyList<string> _instanceStandsOnOptions = [];
     [ObservableProperty] private int _instanceStandsOnIndex = -1;
@@ -1515,6 +1581,14 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         var at = index < _vm!.Model.Instances.Count ? _vm.StandsAt(index) : null;
         InstanceStands = at is not null;
         InstanceStackedDieValue = _vm.StackedDieOf(inst);
+        InstanceMountIndex = _vm.FaceDownOf(inst) is { } down && (at is not null || InstanceStackedDieValue is not null) ? down ? 1 : 0 : -1;
+        RefreshInstanceFill(inst);
+        InstanceLandsIndex = (int)inst.Lands;
+        AddInstanceBumpsCommand.NotifyCanExecuteChanged();
+        ConvertInstanceLandsCommand.NotifyCanExecuteChanged();
+        InstanceFillNote = at is { Under: not null } && inst.GapFill is not null && inst.StandoffDbu <= 0 ? "no gap" : "";
+        string Length(long nm) => LayoutUnits.Format(LayoutUnits.NmToDbu(nm, _vm.Model.DbuPerMicron), _vm.DisplayUnit, _vm.Model.DbuPerMicron);
+        InstanceHeightText = at?.Height is { } h ? $"{Length(h.BottomNm)} to {Length(h.TopNm)} {LayoutUnits.Suffix(_vm.DisplayUnit)}" : "–";
         if (at is not { } a)
         {
             if (InstanceStandsOnOptions is not ["Automatic"]) InstanceStandsOnOptions = ["Automatic"];
@@ -2010,7 +2084,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             var locks = indices.Select(i => _vm!.EffectiveInstanceAt(i).Locked).Distinct().ToList();
             InstanceLockedValue = locks.Count == 1 ? locks[0] : null;
             InstanceRefDesText = ""; InstanceRefDesEditable = false; InstanceRefDesHint = "";
-            InstanceShowRefDesValue = null; InstanceShowInnerRefDesValue = null; InstanceStands = false; InstanceStackedDieValue = null; InstanceDesignatorIsManual = false;
+            InstanceShowRefDesValue = null; InstanceShowInnerRefDesValue = null; InstanceStands = false; InstanceStackedDieValue = null; InstanceMountIndex = -1; InstanceDesignatorIsManual = false;
             InstanceMagText = ""; InstanceRowsText = ""; InstanceColsText = "";
             InstancePitchXText = ""; InstancePitchYText = ""; InstanceArrayCountText = "";
             if (InstanceFootprintOptions.Count > 0) InstanceFootprintOptions.Clear();
@@ -2515,6 +2589,10 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         var list = new List<string> { "" };
         if (kind == ComponentTypeRegistry.LayerChoiceKind.Film)
             list.AddRange(ResistiveFilms.All(tech).Select(f => tech.Layers.FirstOrDefault(d => d.Key == f.Film.Layer)?.Name).OfType<string>());
+        else if (kind == ComponentTypeRegistry.LayerChoiceKind.Bump)
+            list.AddRange(BumpTypes.Offered(tech).Select(b => b.Name));
+        else if (kind == ComponentTypeRegistry.LayerChoiceKind.Metal)
+            list.AddRange(BumpInjection.MetalsFor(tech));
         else
             list.AddRange(tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor
                                                          && (kind != ComponentTypeRegistry.LayerChoiceKind.Ground || l.IsGroundReference))

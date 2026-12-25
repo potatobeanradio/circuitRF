@@ -85,6 +85,9 @@ public sealed record Em3dLayoutSolidsOptions(double? FMaxHz, double TempC, bool 
 
     /// <summary>The parts inside a package that stay at the board's height.</summary>
     public IReadOnlyList<UnseatedPart> Unseated { get; init; } = [];
+
+    /// <summary>The bumps that meet nothing in the layout, its own and its parts'.</summary>
+    public IReadOnlyList<Bump> OpenBumps { get; init; } = [];
 }
 
 /// <summary>A part standing inside a package of a placed layout.</summary>
@@ -155,6 +158,14 @@ public sealed record Em3dLayoutSolidsResult(
 
     /// <summary>Where each of <see cref="Em3dLayoutSolidsOptions.Inside"/> stands. Their solids are not among these.</summary>
     public IReadOnlyList<Em3dInsidePart> Inside { get; init; } = [];
+
+    /// <summary>The material between those parts and what they stand on, in this layout's own frame, or null for none. Built before the parts:
+    /// it is a block that whatever is in the gap already cuts out of.</summary>
+    public Em3dLayoutSolidsResult? Fills { get; init; }
+
+    /// <summary>The bumps that meet nothing in this layout, which the layout placing it joins and draws in its own way: drawn only where it is
+    /// the outermost.</summary>
+    public Em3dLayoutSolidsResult? OpenBumps { get; init; }
 
     /// <summary>The bottom of the stackup, metres — what an instance's z places (overview §1i).</summary>
     public double StackBottomM { get; init; }
@@ -972,12 +983,21 @@ public static class Em3dLayoutSolids
         private string? PlaceInside()
         {
             WarningList.AddRange(ChipCells.DrawnAsOne(source.View.Instances, Path.GetDirectoryName(source.AbsolutePath) ?? "", tech));
+            if (options.Inside.Count > 0) WarningList.AddRange(ChipCells.CannotBeMade(source.View.Instances, Path.GetDirectoryName(source.AbsolutePath) ?? "", tech, source.DbuPerMicron));
             foreach (var left in options.Unseated)
                 if (left.Refusal is { } refused && !options.PadsOptional) return $"{left.Path} cannot be put in 3D: {refused}";
                 else if (left.Refusal is { } why) WarningList.Add($"{left.Path} is left out, it cannot be drawn in 3D: {why}");
                 else if (!left.InPackage) WarningList.Add($"{left.Path} is a separate part but {left.Why}, so it is left out.");
+            var bumps = Bumps.Problems(new InsideParts([.. options.Inside.Select(p => p.Part)], []), source.DbuPerMicron).Select(p => p.Text).ToList();
+            WarningList.AddRange(bumps.Count > 5 ? [.. bumps.Take(5), $"{bumps.Count - 5} more bumps end wrongly."] : bumps);
             foreach (var (part, solids) in options.Inside)
             {
+                if (part.Fill is { } filled)
+                {
+                    if (tech.FindMaterial(filled.Material) is not { } m)
+                        return $"{part.Path} is filled with '{filled.Material}', which technology '{tech.Name}' does not define in its Materials.";
+                    _fills.Add((part, filled, m));
+                }
                 if (part.Package is null)
                     Notes.Add($"{part.Path} stands on {part.Under} as a part, with its own stackup, '{part.Tech.Name}'.");
                 var pads = new List<Em3dWirePad>();
@@ -998,6 +1018,84 @@ public static class Em3dLayoutSolids
                 _insidePads.Add((part, pads));
             }
             return null;
+        }
+
+        private readonly List<(InsidePart Part, PartFill Fill, TechMaterial Material)> _fills = [];
+
+        private Em3dLayoutSolidsResult? Fills()
+        {
+            if (_fills.Count == 0 && !options.Inside.Any(p => p.Part.Joints.Count > 0)) return null;
+            var solids = new List<Em3dSolid>();
+            var materials = new Dictionary<string, Em3dMaterial>(StringComparer.Ordinal);
+            foreach (var (part, fill, m) in _fills)
+            {
+                string material = BodyMaterial(m, out var role);
+                materials[material] = _materialByName[material];
+                double datum = Datum(part), up = part.OnBottom ? -1e-9 : 1e-9, a = datum + up * fill.FromNm, b = datum + up * fill.ToNm;
+                var regions = SlabLateralBound.Subtract([.. fill.Region.Select(r => new PlanarPolygon([.. r.Select(q => new EmPoint(q.X * _perDbu, q.Y * _perDbu))]))], []);
+                for (int k = 0; k < regions.Count; k++)
+                    solids.Add(new Em3dSolid(regions.Count == 1 ? $"{part.Path}/fill" : $"{part.Path}/fill/{k + 1}", material, role,
+                                             Extrude(regions[k], Math.Min(a, b), Math.Max(a, b)), solids.Count + 1));
+            }
+            // After the fill, so that they are in it, and before the parts, so that each ends where their metal begins.
+            var (bumps, made) = Em3dBumps.Build([.. options.Inside.SelectMany(p => p.Part.Joints.Select(j => Joint(p.Part, p.Solids, j)))], _perDbu, options.TempC, solids.Count + 1);
+            solids.AddRange(bumps);
+            foreach (var (name, value) in made)
+                if (!materials.TryAdd(name, value) && materials[name] with { Name = "" } != value with { Name = "" })
+                {
+                    materials[name + " (bump)"] = value with { Name = name + " (bump)" };
+                    for (int i = 0; i < solids.Count; i++) if (bumps.Contains(solids[i]) && solids[i].Material == name) solids[i] = solids[i] with { Material = name + " (bump)" };
+                }
+            return new Em3dLayoutSolidsResult(solids, [], [.. materials.Values], null, [])
+            {
+                Origins = solids.ToDictionary(s => s.Name, _ => new Em3dObjectOrigin(Em3dObjectKind.Body, null, null, null), StringComparer.Ordinal),
+                MaterialSources = _materialSource, StackBottomM = Bands.Count > 0 ? Bands.Min(b => b.BottomM) : 0,
+            };
+        }
+
+        // A bump of the layout. Where metal is modelled as a sheet the bump reaches it, through what would be the metal's thickness.
+        private BumpSolid Joint(InsidePart part, Em3dLayoutSolidsResult solids, BumpJoint j)
+        {
+            double datum = Datum(part), up = part.OnBottom ? -1e-9 : 1e-9;
+            var (b, t) = j.OfPart ? (j.ToNm, j.FromNm) : (j.FromNm, j.ToNm);
+            var on = InsideParts.Bands(j.Bump.Tech).FirstOrDefault(q => q.Layer.Name == j.Bump.Type.On);
+            if (j.OfPart && Sheet(part, solids, on.BottomNm, on.TopNm) is { } foot) b = foot;
+            else if (!j.OfPart && j.Under is { } lower && options.Inside.FirstOrDefault(p => p.Part.Path == lower) is { Part: not null } below
+                     && Sheet(below.Part, below.Solids, on.BottomNm, on.TopNm) is { } face) b = face;
+            if (j.Touches && !j.OfPart && j.On is { } mine && InsideParts.Bands(part.Tech).FirstOrDefault(q => q.Layer.Name == mine.Name) is { Layer: not null } met
+                && Sheet(part, solids, met.BottomNm, met.TopNm) is { } end) t = end;
+            var (lowerPad, upperPad) = j.PadNm;
+            var pads = (lowerPad * 1e-9, upperPad * 1e-9);
+            return new BumpSolid(j.Name, j.Bump.Type, j.Bump.Tech, j.Plan, datum + up * b, datum + up * t, j.OfPart ? (pads.Item2, pads.Item1) : pads);
+        }
+
+        // Where a layer of a part is built as a sheet, outward from the part's datum.
+        private static long? Sheet(InsidePart part, Em3dLayoutSolidsResult solids, long bottomNm, long topNm)
+        {
+            foreach (var s in solids.Sheets)
+                if ((long)Math.Round((s.Z - solids.StackBottomM) * 1e9) is var z && z >= bottomNm && z <= topNm) return part.Outward(z);
+            return null;
+        }
+
+        private Em3dLayoutSolidsResult? OpenBumps()
+        {
+            if (options.OpenBumps.Count == 0) return null;
+            double bottom = Bands.Count > 0 ? Bands.Min(b => b.BottomM) : 0;
+            var (solids, materials) = Em3dBumps.Build([.. options.OpenBumps.Select(b =>
+            {
+                double a = bottom + b.BaseNm * 1e-9, height = b.HeightNm(null, source.DbuPerMicron) * 1e-9, tip = b.Up ? a + height : a - height;
+                var on = Bands.FirstOrDefault(q => ReferenceEquals(q.Layer, tech.Stackup.Layers.FirstOrDefault(l => l.Name == b.Type.On)));
+                if (ReferenceEquals(b.Tech, tech) && on is not null && Pieces.GetValueOrDefault(on.Index)?.FirstOrDefault() is { IsSheet: true } sheet) a = sheet.SheetZ;
+                var box = Clipper2Lib.Clipper.GetBounds(b.Plan);
+                double pad = b.Type.Shape != TechBumpShape.Ball ? 0 : b.Type.BallDiameterDbu is { } ball ? Bump.PadNm(b.Pad, Bumps.Nm(ball), source.DbuPerMicron) * 1e-9
+                           : Bumps.EndOf((box.Width + box.Height) / 2.0 * _perDbu, height);
+                return new BumpSolid(b.Path, b.Type, b.Tech, b.Plan, a, tip, (pad, pad));
+            })], _perDbu, options.TempC, 1);
+            return new Em3dLayoutSolidsResult(solids, [], [.. materials.Values], null, [])
+            {
+                Origins = solids.ToDictionary(s => s.Name, _ => new Em3dObjectOrigin(Em3dObjectKind.Body, null, null, null), StringComparer.Ordinal),
+                StackBottomM = bottom,
+            };
         }
 
         /// <summary>The height a part's own is measured from: its package's underside, or the bottom of the board's stackup as it is built here,
@@ -1574,6 +1672,7 @@ public static class Em3dLayoutSolids
             PadRefusal = PadRefusal,
             Packages = PackageSolidList,
             Inside = _inside,
+            Fills = Fills(), OpenBumps = OpenBumps(),
         };
 
         // ── Materials resolved at T (R-em3d3-4) ──────────────────────────────────────────────────

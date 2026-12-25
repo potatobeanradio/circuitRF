@@ -115,6 +115,9 @@ lead of the package it is in. To set it yourself, select the part and use Proper
 |---|---|
 | **Stands on** | *Automatic* names what was found. Pick a stackup layer to stand on that instead, as for a part in a cavity. |
 | **Gap** | The space under the part: die attach, solder. A negative gap sinks it. |
+| **Fill** | What is in the gap: underfill, die attach. |
+| **Height** | Where the part's bottom and top are. |
+| **Mount** | *Face down* turns a die over; see [below](#face-down). |
 
 **Flatten** puts the part's shapes on this layout's layers, so it asks which layer each one goes to. Layers with the same name are matched
 already. Same number, different name is always asked; a layer you keep as unknown gets a free number, so it never
@@ -129,6 +132,23 @@ The names of the parts inside it are not drawn; to see them, tick **Inside: Show
 
 A cell whose metal *is* the layout's, but which draws on a layer the layout uses as another metal or as a drill, is refused: its shapes
 would change meaning. The message names the layer.
+
+#### A die mounted face down {#face-down}
+
+1. Place the die and set **Mount** to *Face down* in Properties. It turns over, so its pads face the board.
+2. Press **Add Bumps…**, choose a type and press OK. Every pad gets one bump. A pad too small for the type is named and left alone.
+
+The part comes down until the first bump touches. Each bump then joins the pad to the metal under it, in LVS and in 3D. One that does not reach
+its land is reported with the distance.
+
+**Draw in** says which cell gets the bumps. In the die, every placement of it has them. For a die that must not be changed, draw them in this
+layout under it. **Design ▸ Add Bumps…** does the same for the open layout.
+
+**Lands.** *Automatic* puts copper and a solder mask opening under each bump. They belong to the part, move with it, and are in the
+Gerber files, LVS and planar EM. For a land pattern of your own choose *None*, or press **To Shapes** and edit what it drew.
+
+The bump types are in the technology's **Bumps** tab: diameter, height, metal, solder cap and land. To make many bumps at once, place a cell or a
+[BUMP](components.html#bump) as an array; every element is a bump of its own in LVS and 3D.
 
 Two starter technologies ship. They differ **only in data**, never in code path:
 

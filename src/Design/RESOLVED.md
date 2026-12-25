@@ -1,5 +1,34 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Dies mounted face down, and bumps (2026-12-25)
+
+Briefs FC-1 to FC-4; the design is `docs/design/flip-chip.md`.
+
+- **One function seats a part and joins its bumps** (`InsideParts.Of`, `Bumped`): the part rests on the first bump to touch, and how each bump ends is
+  worked out in the same pass. LVS, 3D, `check` and `explain` read `InsidePart.Joints` and decide nothing.
+- **A mirror reverses every ring**, which turns an outline into a hole for Clipper and for a 3D extrusion. `InsidePart.Turned` puts it back.
+- **A bumped die is joined only by its bumps in LVS.** Its undersides and pins over copper join nothing, or a die held off the board would still pass.
+- **A die read as a cell of its own has only its pins' pads in the partition**, so a bump on a pad with no pin is traced through the die's own copper
+  (`InsideOf`). Two such bumps on two board nets tie the nets together, as the die does.
+- **Bumps are laid before the parts in the 3D problem.** What is already there wins an overlap, so a bump keeps its shape inside a fill, and its
+  ends stop where the metal of the two parts begins. Where that metal is a sheet, the bump is extended to the sheet.
+- **A drawn circle is reduced to 16 sides of the same area**, so a pillar's resistance is that of the circle. Solved for a die on 20 copper
+  pillars 75 um across, 60 um high with 20 um solder caps: 100.7 K/W each, against 100.6 from the shipped conductivities.
+- **`MaxBy` on an empty sequence of value tuples throws**; a bump over bare board was the first case to have none.
+- **A 3D view's bump sizes are applied where bumps are read** (`BumpSizes`) and not to a copy of the technology: "is this a separate part" compares
+  technologies, and a copy would make a die's own sub-cells separate parts.
+- **Lands are found before anything is seated**, from the die's bumps in plan alone (`BumpLands`), because the part then comes to rest on them. They
+  are added by each reader at the level that holds the placement, and never stored. A part over an earlier part on the same side draws none.
+- **A `BUMP` is one for each net, `N` in parallel**, so an array over two nets is two components. LVS reads each drawn bump as a device of N = 1 and
+  merges those between the same two nets, as it does parallel resistors.
+- **LVS decides per pin of the die whether its bumps are devices**: where the schematic has a `BUMP` on that pin they are, elsewhere they are ideal.
+- **Add Bumps… writes a new type into the `.ctech` at once.** What a placed die is read in comes from the file, so a type held only in an editor
+  would leave the die's bumps on a layer nobody knows, and the die no longer a part.
+- **No layout was ever given another one's unsaved edits**: `CellLayoutResolver.SetLive` had no caller in the application, though `src/Ui/HISTORY.md`
+  says it has. Add Bumps… calls it for the die it changed, whose later edits then follow. Not for every cell: each call re-indexes every open layout.
+- **The bump layer needs no exclusion anywhere**: it is in no stackup entry, so planar EM, copper DRC and Gerber copper never see it, and GDSII writes
+  it as any layer.
+
 ## An SVG or PDF of a layout or schematic carries its drawing's data (2026-12-24)
 
 Brief VPD-1 to VPD-4, `src/Design/PictureData` and `src/Ui/Clipboard/PictureExport.cs`.

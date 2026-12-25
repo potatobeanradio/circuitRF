@@ -477,6 +477,7 @@ public static partial class SchematicFromLayout
                           "guessed from its name, because the schematic had lost the part it was linked to. " +
                           "Its value is the default; set it.", SchematicLayoutPlanner.ReportSeverity.Warning));
                 source.SchematicPCellSnapshots[comp.InstanceName] = new Dictionary<string, PCellValue>(origin.Parameters);
+                if (kind == SymbolKind.Bump) CreatePerNet(comp, inst, res.View);
                 continue;
             }
 
@@ -539,6 +540,18 @@ public static partial class SchematicFromLayout
             }
 
             source.SchematicPCellSnapshots[comp.InstanceName] = new Dictionary<string, PCellValue>(origin.Parameters);
+            if (comp.Symbol == SymbolKind.Bump && CountOf(comp) is { } n)
+            {
+                int drawn = BumpArrays.PerNet(source, inst, res.View, layoutBaseDir, technology)[0];
+                if (!SchematicLayoutPlanner.TryResolveSiValue(n.Expression, n.Unit, scope, evaluator, out var stated, out _, n.Dimension) || stated != drawn)
+                {
+                    chain.Add(new SchematicEdit.EditParameter(n, $"{drawn}", n.Unit));
+                    anyChanged = reportedThisInstance = true;
+                    lines.Add(new SchematicLayoutPlanner.ReportLine(comp.InstanceName, $"{comp.InstanceName} — N changed from {n.Expression} to {drawn} (from layout)",
+                        SchematicLayoutPlanner.ReportSeverity.Info));
+                }
+                RecordCount(comp, inst, drawn);
+            }
 
             AdvanceLayoutBaseline(inst, comp);
 
@@ -552,6 +565,40 @@ public static partial class SchematicFromLayout
             {
                 unchanged++;
             }
+        }
+
+        static EditableParameter? CountOf(EditableComponent bump) => bump.Parameters.FirstOrDefault(p => p.Name == BumpArrays.CountParam);
+
+        void RecordCount(EditableComponent bump, LayoutInstance placed, int count)
+        {
+            var record = source.SchematicPCellSnapshots[bump.InstanceName];
+            (record[BumpArrays.CountParam], record[BumpArrays.DrawnKey]) = ((double)count, (double)BumpArrays.Drawn(placed));
+        }
+
+        // A placed grid of bumps is a component for each net it is on. The placement is linked to the first.
+        void CreatePerNet(EditableComponent first, LayoutInstance placed, LayoutView cell)
+        {
+            var counts = BumpArrays.PerNet(source, placed, cell, layoutBaseDir, technology);
+            if (CountOf(first) is { } n) n.Expression = $"{counts[0]}";
+            RecordCount(first, placed, counts[0]);
+            var names = new List<string> { first.InstanceName };
+            foreach (int count in counts.Skip(1))
+            {
+                var bump = new EditableComponent
+                {
+                    Symbol = SymbolKind.Bump, InstanceName = ClaimName(ComponentTypeRegistry.InstancePrefix(SymbolKind.Bump)),
+                    X = (newSlot % GridCols) * GridPitchSchematic, Y = (newSlot / GridCols) * GridPitchSchematic,
+                };
+                newSlot++;
+                foreach (var p in first.Parameters)
+                    bump.Parameters.Add(new EditableParameter { Name = p.Name, Expression = p.Name == BumpArrays.CountParam ? $"{count}" : p.Expression, Unit = p.Unit,
+                                                                ShowOnSchematic = p.ShowOnSchematic, Dimension = p.Dimension });
+                chain.Add(new SchematicEdit.PlaceComponent(bump));
+                names.Add(bump.InstanceName);
+                created++;
+            }
+            if (names.Count > 1)
+                lines.Add(new SchematicLayoutPlanner.ReportLine(first.InstanceName, $"{names[0]} to {names[^1]} — one for each net the array is on", SchematicLayoutPlanner.ReportSeverity.Info));
         }
 
         // R-fp6-1b/1c: ONE aggregate line, at Info. Nothing is wrong — the user placed artwork and got

@@ -217,8 +217,11 @@ public static class LayoutInstanceTransform
             PitchX   = (long)Math.Round(inner.PitchX * outer.Mag),
             PitchY   = (long)Math.Round(inner.PitchY * outer.Mag),
             StackedDie = inner.StackedDie,
+            FaceDown = outer.FaceDown != inner.FaceDown,   // turned over with what holds it
             StandsOn = inner.StandsOn,
             StandoffDbu = inner.StandoffDbu,
+            GapFill  = inner.GapFill,
+            Lands    = inner.Lands,
         };
     }
 }

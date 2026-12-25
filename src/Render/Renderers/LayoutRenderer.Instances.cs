@@ -205,6 +205,9 @@ public static partial class LayoutRenderer
         /// <summary>How many chips deep it is: 0 for the cell's own artwork, which a chip standing on it is drawn over.</summary>
         public int Above;
 
+        /// <summary>It is inside a part mounted face down at some depth, and is drawn see-through.</summary>
+        public bool SeeThrough;
+
         /// <summary>The coarse-tier split at the last grow amount asked for. Keyed on grow ALONE and
         /// that is sufficient, not a simplification: both gates the split applies — "is this chunk on
         /// the elision tier" and "does its grown geometry fill its bounds" — are functions of the
@@ -228,6 +231,9 @@ public static partial class LayoutRenderer
     {
         public readonly List<CompiledLayerGeometry> Layers = [];
         public readonly List<SKRect> BrokenPlaceholders = [];
+
+        /// <summary>The corners of each part inside it that is mounted face down.</summary>
+        public readonly List<SKPoint[]> FaceDown = [];
 
         /// <summary>Each distinct cell placed directly in this one that could be a chip, whose layers were folded in here, and whose technology
         /// it was then: what a kept compile is checked against, since that answer depends on the layout placing this one.</summary>
@@ -449,17 +455,17 @@ public static partial class LayoutRenderer
         var localPs = new PathSpace(0, 0, dbuToUm);
 
         // ── Pass 1 — collect every primitive's BOUNDS, per layer, without building any path ────────
-        var items = new Dictionary<(LayerKey Key, Technology? Own, int Above), List<CompileItem>>();
-        List<CompileItem> ItemsFor(LayerKey key, Technology? own = null, int above = 0)
+        var items = new Dictionary<(LayerKey Key, Technology? Own, int Above, bool SeeThrough), List<CompileItem>>();
+        List<CompileItem> ItemsFor(LayerKey key, Technology? own = null, int above = 0, bool seeThrough = false)
         {
-            if (items.TryGetValue((key, own, above), out var list)) return list;
-            return items[(key, own, above)] = [];
+            if (items.TryGetValue((key, own, above, seeThrough), out var list)) return list;
+            return items[(key, own, above, seeThrough)] = [];
         }
 
         // Own shapes. Bitmaps (not geometry, R-bmp-3) and Labels (text, not baked into a reusable
         // path aggregate — see the file header) are not represented in compiled instance geometry;
         // both are documented gaps in the L3a completion note, not silent omissions.
-        foreach (var shape in subView.Shapes)
+        foreach (var shape in subView.Shapes.Concat(BumpLands.Of(subView.Instances, subBaseDir, tech)))
         {
             if (shape is BitmapShape or LabelShape) continue;
             var bb = LayoutGeometry.BboxOf(shape);
@@ -506,7 +512,7 @@ public static partial class LayoutRenderer
             var ownLayers = owner is { Tech: not null, Chip: false } ? ChipCells.OwnLayers(step.SourceView!, step.ResolvedCellDir!, tech)?.Layers : null;
             var child = CompileCell(step.SubView!, owner.Chip ? owner.Tech : tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, depth + 1, counters, childDetail);
             visiting.Remove(step.ResolvedCellDir!);
-            if ((step.SourceView!.PCellOrigin is null || child.Inner.Count > 0) && !compiled.Inner.Any(i => ReferenceEquals(i.View, step.SourceView) && i.Placed.StackedDie == nested.StackedDie))
+            if ((step.SourceView!.PCellOrigin is null || child.Inner.Count > 0) && !compiled.Inner.Any(i => ReferenceEquals(i.View, step.SourceView) && i.Placed.IsOwnDie == nested.IsOwnDie))
                 compiled.Inner.Add((nested, step.SourceView!, step.ResolvedCellDir!, owner, child));
 
             double a = na, b = nb, c = nc, d = nd;
@@ -526,7 +532,7 @@ public static partial class LayoutRenderer
                 foreach (var childChunk in childLayer.Chunks)
                     ItemsFor(childLayer.Key,
                              childLayer.Own ?? (owner.Chip || ownLayers?.Contains(childLayer.Key) == true ? owner.Tech : null),
-                             childLayer.Above + (owner.Chip ? 1 : 0)).Add(new CompileItem
+                             childLayer.Above + (owner.Chip ? 1 : 0), childLayer.SeeThrough || nested.FaceDown).Add(new CompileItem
                     {
                         Bounds = m.MapRect(childChunk.Bounds),
                         Child = childChunk,
@@ -537,13 +543,15 @@ public static partial class LayoutRenderer
 
                 foreach (var rect in child.BrokenPlaceholders)
                     compiled.BrokenPlaceholders.Add(m.MapRect(rect));
+                foreach (var corners in child.FaceDown) compiled.FaceDown.Add(m.MapPoints(corners));
+                if (nested.FaceDown && !child.Bounds.IsEmpty) compiled.FaceDown.Add(m.MapPoints(CornersOf(child.Bounds)));
             }
         }
 
         // ── Pass 2 — size a grid per layer, then build each chunk's path once ──────────────────────
-        foreach (var ((key, own, above), list) in items)
+        foreach (var ((key, own, above, seeThrough), list) in items)
         {
-            var cl = new CompiledLayerGeometry { Key = key, Own = own, Above = above };
+            var cl = new CompiledLayerGeometry { Key = key, Own = own, Above = above, SeeThrough = seeThrough };
             compiled.Layers.Add(cl);
             BuildChunks(cl, list, localPs, counters, detailDbu);
         }
@@ -569,6 +577,44 @@ public static partial class LayoutRenderer
 
         variants.Put(detailDbu, compiled);
         return compiled;
+    }
+
+    /// <summary>How much of its opacity the artwork of a part mounted face down keeps: what is under it shows through.</summary>
+    private const float SeeThroughOpacity = 0.45f;
+
+    private static SKPoint[] CornersOf(SKRect r) => [new(r.Left, r.Top), new(r.Right, r.Top), new(r.Right, r.Bottom), new(r.Left, r.Bottom)];
+
+    /// <summary>The dashed outline that tells a part mounted face down from one that is face up. Each side is cut to the page first, since the
+    /// number of dashes on a side otherwise grows with the zoom.</summary>
+    private static void DrawFaceDownOutline(SKCanvas canvas, SKPoint[] corners, SKRect visible, LayoutRenderTheme theme, double scaleUm, LayoutFrameCounters counters)
+    {
+        float dash = DevicePixelsToPathSpace(scaleUm, 6), space = DevicePixelsToPathSpace(scaleUm, 4), width = DevicePixelsToPathSpace(scaleUm, 1.25);
+        using var effect = SKPathEffect.CreateDash([dash, space], 0);
+        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = width, Color = theme.RulerText, PathEffect = effect };
+        using var path = new SKPath();
+        visible.Inflate(2 * width, 2 * width);
+        for (int i = 0; i < corners.Length; i++)
+        {
+            var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
+            var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+            float from = 0, to = 1;
+            if (!Cut(-dx, a.X - visible.Left) || !Cut(dx, visible.Right - a.X) || !Cut(-dy, a.Y - visible.Top) || !Cut(dy, visible.Bottom - a.Y)) continue;
+            float period = (dash + space) / Math.Max(MathF.Sqrt(dx * dx + dy * dy), float.Epsilon);
+            from = MathF.Floor(from / period) * period;   // the dashes stand still under a pan
+            path.MoveTo(a.X + from * dx, a.Y + from * dy);
+            path.LineTo(a.X + to * dx, a.Y + to * dy);
+
+            bool Cut(float p, float q)
+            {
+                if (p == 0) return q >= 0;
+                float t = q / p;
+                if (p < 0) from = Math.Max(from, t); else to = Math.Min(to, t);
+                return from < to;
+            }
+        }
+        if (path.IsEmpty) return;
+        canvas.DrawPath(path, paint);
+        counters.DrawCalls++;
     }
 
     /// <summary>The uniform linear scale factor of a placement matrix. Every placement transform this
@@ -878,7 +924,7 @@ public static partial class LayoutRenderer
             => chipLayerMaps.TryGetValue(own, out var map) ? map : chipLayerMaps[own] = LayerCanvasContrast.DrawnLayerMap(own, opts.Theme.Background);
 
         // One answer per distinct cell per frame, for frameResolutions' reason: each costs a file stat or two.
-        var frameOwners = new Dictionary<(LayoutView View, bool StackedDie), (Technology? Tech, bool Chip, IReadOnlySet<LayerKey>? Layers)>();
+        var frameOwners = new Dictionary<(LayoutView View, bool OwnDie), (Technology? Tech, bool Chip, IReadOnlySet<LayerKey>? Layers)>();
         var frameCompiled = new Dictionary<(LayoutView View, long Detail, Technology? Tech), CompiledCellGeometry>();
 
         // Built on first broken instance and shared by every one after it, so a workspace that has
@@ -977,16 +1023,29 @@ public static partial class LayoutRenderer
             var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { step.ResolvedCellDir! };
             // A chip (a cell of another technology) is drawn in its OWN layer table: by the board's, its metal 1 took
             // the board's top copper colour and every other layer whatever the board numbers that layer.
-            if (!frameOwners.TryGetValue((step.SourceView!, inst.StackedDie), out var cellOwner))
+            if (!frameOwners.TryGetValue((step.SourceView!, inst.IsOwnDie), out var cellOwner))
             {
                 var (own, chip) = OwnerOf(inst, step.SourceView!, step.ResolvedCellDir!, tech);
-                frameOwners[(step.SourceView!, inst.StackedDie)] = cellOwner =
+                frameOwners[(step.SourceView!, inst.IsOwnDie)] = cellOwner =
                     (own, chip, own is null || chip ? null : ChipCells.OwnLayers(step.SourceView!, step.ResolvedCellDir!, tech)?.Layers);
             }
             var cellTech = cellOwner.Chip ? cellOwner.Tech : null;
             if (!frameCompiled.TryGetValue((subView, cellDetailDbu, cellTech), out var compiled))
                 frameCompiled[(subView, cellDetailDbu, cellTech)] = compiled =
                     CompileCell(subView, cellTech ?? tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, 1, counters, cellDetailDbu);
+
+            if (cellOwner.Chip && inst.Lands == PartLands.Automatic)
+                foreach (var land in BumpLands.Of(inst, step.SourceView!, step.ResolvedCellDir!, view.Instances, entry.Index, baseDir, tech).OfType<CircleShape>())
+                {
+                    var def = layerMap is not null && layerMap.TryGetValue(land.Layer, out var found) ? found : FallbackPalette.For(land.Layer);
+                    if (!def.Visible) continue;
+                    var ink = new SKColor(def.Color.R, def.Color.G, def.Color.B);
+                    using var fill = LayerFillPaint.Create(def, tech?.FindFillPattern(def.FillPattern), ink, scaleUm, counters);
+                    using var line = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = DevicePixelsToPathSpace(scaleUm, GeometryStrokeDevicePixels), Color = ink };
+                    float cx = ps.X(land.Cx), cy = ps.Y(land.Cy), radius = (float)(land.R * ps.DbuToUm);
+                    canvas.DrawCircle(cx, cy, radius, fill);
+                    if (drawOutlines) canvas.DrawCircle(cx, cy, radius, line);
+                }
 
             // Resolved once per candidate instance, reused across every placement (R-L3a-3's "N matrix
             // draws" — not N paint allocations). Magnification is baked into the stroke width HERE
@@ -1054,8 +1113,11 @@ public static partial class LayoutRenderer
                 // single drill chart render half bright and half ghosted.
                 byte fillAlpha = (byte)Math.Clamp(Math.Round(def.FillOpacity * 255.0), 0, 255);
                 byte substituteAlpha = drawOutlines ? (byte)255 : fillAlpha;
+                if (inst.FaceDown || layer.SeeThrough) substituteAlpha = (byte)(substituteAlpha * SeeThroughOpacity);
                 visualKey.Add(layer.Key);
                 visualKey.Add(layer.Above);
+                bool seeThrough = inst.FaceDown || layer.SeeThrough;
+                visualKey.Add(seeThrough);
                 visualKey.Add(def.Color.R); visualKey.Add(def.Color.G); visualKey.Add(def.Color.B);
                 visualKey.Add(def.FillOpacity);
                 visualKey.Add(def.FillPattern);
@@ -1081,6 +1143,7 @@ public static partial class LayoutRenderer
                     // carrying the fill's own (often partial) opacity across would visibly dim a dense
                     // field that today reads solid. When the frame does not outline, see substituteAlpha.
                     new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = color.WithAlpha(substituteAlpha) }));
+                if (seeThrough && layerVisuals[^1].FillPaint is { } fill) fill.Color = fill.Color.WithAlpha((byte)(fill.Color.Alpha * SeeThroughOpacity));
             }
 
             using var brokenFillPaint = compiled.BrokenPlaceholders.Count > 0
@@ -1265,6 +1328,9 @@ public static partial class LayoutRenderer
                     else DrawCellGeometry(canvas, localVisible, counters);
                     canvas.Restore();
                     counters.InstancesDrawn++;
+                    foreach (var corners in compiled.FaceDown) DrawFaceDownOutline(canvas, m.MapPoints(corners), visiblePathRect, opts.Theme, scaleUm, counters);
+                    if (inst.FaceDown && !compiled.Bounds.IsEmpty)
+                        DrawFaceDownOutline(canvas, m.MapPoints(CornersOf(compiled.Bounds)), visiblePathRect, opts.Theme, scaleUm, counters);
                 }
             }
             finally

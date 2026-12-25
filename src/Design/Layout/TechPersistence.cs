@@ -58,6 +58,9 @@ public sealed class CtechFile
     /// build ignores the key and the planar extractors never see one.</summary>
     public List<TechBody>? Bodies { get; set; }
 
+    /// <summary>The bump types (additive), omitted when empty.</summary>
+    public List<TechBump>? Bumps { get; set; }
+
     /// <summary>brief-em3d-73 R-em3d73-3a — thermal boundary resistances between material pairs (additive), omitted when
     /// null.</summary>
     public List<TechThermalInterface>? ThermalInterfaces { get; set; }
@@ -346,6 +349,7 @@ public static class TechPersistence
         MaterialLibraries    = tech.MaterialLibraries is { Count: > 0 } ml ? [.. ml] : null,
         Materials            = tech.Materials.Count > 0 ? [.. tech.Materials] : null,
         Bodies               = tech.Bodies.Count > 0 ? [.. tech.Bodies] : null,
+        Bumps                = tech.Bumps.Count > 0 ? [.. tech.Bumps] : null,
         ThermalInterfaces    = tech.ThermalInterfaces is { } ti ? [.. ti] : null,
         Sources              = tech.Sources is { Count: > 0 } src ? new(src) : null,
         Stated               = tech.Stated is { Count: > 0 } st ? [.. st] : null,
@@ -399,6 +403,7 @@ public static class TechPersistence
         MaterialLibraries    = file.MaterialLibraries is { Count: > 0 } fml ? [.. fml] : null,
         Materials            = file.Materials is { Count: > 0 } tm ? [.. tm] : [],
         Bodies               = file.Bodies is { Count: > 0 } tb ? [.. tb] : [],
+        Bumps                = file.Bumps is { Count: > 0 } bp ? [.. bp] : [],
         ThermalInterfaces    = file.ThermalInterfaces is { } fti ? [.. fti] : null,
         Sources              = file.Sources is { Count: > 0 } fsrc ? new(fsrc) : null,
         Stated               = file.Stated is { Count: > 0 } fst ? [.. fst] : null,

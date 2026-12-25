@@ -173,7 +173,11 @@ public sealed class ClayPCellOrigin
 /// <summary>Reads and writes .clay files. Framework-free (no Avalonia / Skia).</summary>
 public static class LayoutPersistence
 {
-    public const int CurrentFormatVersion = 1;
+    public const int CurrentFormatVersion = 2;
+
+    /// <summary>The version a layout is written as: 2 when it has a face-down part, which a version that reads only 1 would draw face up
+    /// without a word, and 1 for every other.</summary>
+    private static int VersionOf(LayoutView view) => view.Instances.Any(i => i.FaceDown) ? 2 : 1;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -420,7 +424,7 @@ public static class LayoutPersistence
 
     private static ClayFile ToFileModel(LayoutView view) => new()
     {
-        FormatVersion = CurrentFormatVersion,
+        FormatVersion = VersionOf(view),
         DbuPerMicron  = view.DbuPerMicron,
         DisplayUnit   = view.DisplayUnit,
         SnapDbu       = view.SnapDbu,

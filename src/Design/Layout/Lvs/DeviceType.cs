@@ -68,6 +68,9 @@ public enum DeviceKind
     /// <summary>An air bridge: two landings and the two ends of the line it crosses. Its own kind, so it
     /// never pairs with a microstrip cross, which has the same four terminals.</summary>
     Crossover,
+
+    /// <summary>A bump, pillar or ball under a mounted part (<c>BUMP</c>). Its two ends are alike.</summary>
+    Bump,
 }
 
 /// <summary>
@@ -173,6 +176,7 @@ public static class DeviceTypes
             ["GSCLIN"] = SymbolKind.Gsclin,
             ["VIA"]    = SymbolKind.Via,
             ["VIAGND"] = SymbolKind.ViaGnd,
+            ["BUMP"]   = SymbolKind.Bump,
             ["TESTPAD"] = SymbolKind.TestPad,
             ["GSGPAD"] = SymbolKind.GsgPad,
             ["BONDPAD"] = SymbolKind.BondPad,
@@ -374,6 +378,8 @@ public static class DeviceTypes
         // Both vias are one kind: which one is told apart by the terminal count, as a tee from a cross.
         // A test pad is a via ending on a pad: two terminals joined by a barrel, so the same kind.
         SymbolKind.Via or SymbolKind.ViaGnd or SymbolKind.TestPad => DeviceKind.Via,
+
+        SymbolKind.Bump => DeviceKind.Bump,
 
         SymbolKind.Diode => DeviceKind.Diode,
 

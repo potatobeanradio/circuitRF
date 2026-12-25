@@ -67,6 +67,7 @@ public static class PCellRegistry
             { CoupledLinePCells.GscLinId,  CoupledLinePCells.GenerateGsclin },
             { ViaPCell.GeneratorId,       ViaPCell.Generate       },
             { ViaPCell.GroundGeneratorId, ViaPCell.GenerateGround },
+            { BumpPCell.GeneratorId,      BumpPCell.Generate      },
             // A test-point pad, through a via or fed from a side (brief-dfr26-7).
             { TestPadPCell.GeneratorId,   TestPadPCell.Generate   },
             // A ground-signal-ground probe pad and its line (brief-review-6 follow-up).

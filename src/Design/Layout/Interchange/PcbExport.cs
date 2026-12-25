@@ -55,6 +55,7 @@ public static class PcbExport
         var layoutDir = CellFolder.SubFolderPath(rootCellDir, ViewType.Layout);
 
         model.BoardShapes.AddRange(view.Shapes);
+        model.BoardShapes.AddRange(Footprints.BumpLands.Of(view.Instances, layoutDir, tech));
 
         int flattenedCells = 0, unresolved = 0;
         long shapeCount = view.Shapes.Count;
@@ -85,7 +86,7 @@ public static class PcbExport
                 // unroutable graphic anyway, and this way it at least lands on the right layers.
                 var flattened = LayoutFlatten.FlattenAllLevels(inst, layoutDir, tech);
                 foreach (var chip in flattened.Chips) LeftOut(chip.CellDir);
-                model.BoardShapes.AddRange(flattened.Shapes);
+                model.BoardShapes.AddRange(flattened.ShapesAndLands);
                 shapeCount += flattened.Shapes.Count;
                 flattenedCells++;
                 continue;
@@ -100,10 +101,11 @@ public static class PcbExport
                 var cellLayoutDir = CellFolder.SubFolderPath(targetDir, ViewType.Layout);
                 // With the technology, so a sub-part the cell itself puts on the bottom lands on the
                 // bottom roles in the cell's own frame (brief-bsp-3); the placement's face is applied after.
+                shapes.AddRange(Footprints.BumpLands.Of(cellView.Instances, cellLayoutDir, tech));
                 foreach (var sub in cellView.Instances)
                 {
                     var below = LayoutFlatten.FlattenAllLevels(sub, cellLayoutDir, tech);
-                    shapes.AddRange(below.Shapes);
+                    shapes.AddRange(below.ShapesAndLands);
                     foreach (var chip in below.Chips) LeftOut(chip.CellDir);
                 }
 

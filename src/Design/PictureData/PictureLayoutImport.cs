@@ -181,6 +181,7 @@ public static class PictureLayoutImport
         {
             CellRef = cellRef, X = S(i.X), Y = S(i.Y), RotationDegrees = i.Rotation, MirrorX = i.MirrorX, Mag = i.Mag,
             Rows = i.Rows, Cols = i.Cols, PitchX = S(i.PitchX), PitchY = S(i.PitchY), StackedDie = i.StackedDie == true,
+            FaceDown = i.FaceDown == true, GapFill = i.GapFill, Lands = i.NoLands == true ? PartLands.None : PartLands.Automatic,
         };
     }
 

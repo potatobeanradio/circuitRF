@@ -209,9 +209,40 @@ public sealed class C3dResolution
     /// for a bare expression or one mixing units. What a report spells the number in: a power VAR is not a length.</summary>
     public string? CarriedUnit(string expression) => Evaluator.CarriedBaseUnits(expression, _scope) is { Count: 1 } b ? b.Single() : null;
 
+    /// <summary>The bump sizes a layout instance states, evaluated in this scope; null for none. A bare number is in micrometres.</summary>
+    public Layout.Footprints.BumpSizes? BumpSizesFor(C3dInstance inst, string instPath, List<string> errors)
+    {
+        if (inst.Params is not { Count: > 0 } ps) return null;
+        var sizes = new Dictionary<string, (long? HeightNm, long? DiameterNm)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, expr) in ps)
+        {
+            int dot = name.LastIndexOf('.');
+            bool height = name.EndsWith(".Height", StringComparison.Ordinal), diameter = name.EndsWith(".Diameter", StringComparison.Ordinal);
+            if (dot < 1 || !height && !diameter)
+            {
+                errors.Add($"Instance '{instPath}' overrides '{name}'. A .clay has no parameters: a layout instance takes only the Height and Diameter of a bump type, as 'Cu pillar 75.Height'.");
+                continue;
+            }
+            try
+            {
+                double metres = Evaluate(expr.Expr, expr.Unit ?? nameof(LayoutUnit.Um)) is { Kind: ValueKind.Real } v ? v.AsReal() : double.NaN;
+                if (!(metres > 0) || double.IsInfinity(metres)) { errors.Add($"Instance '{instPath}': '{name}' = {expr.Expr} is not a positive length."); continue; }
+                string type = name[..dot];
+                var have = sizes.GetValueOrDefault(type);
+                long nm = Math.Max(1, (long)Math.Round(metres * 1e9));
+                sizes[type] = height ? (nm, have.DiameterNm) : (have.HeightNm, nm);
+            }
+            catch (ExpressionException ex)
+            {
+                errors.Add($"Instance '{instPath}' overrides '{name}' = {expr.Expr}, which does not resolve in this 3D view: {ex.Message}");
+            }
+        }
+        return sizes.Count == 0 ? null : new(sizes);
+    }
+
     /// <summary>
     /// R-em3d51-2e — <paramref name="inst"/>'s overrides of the child's parameters, evaluated in THIS scope. A name that
-    /// is not a parameter of the child is refused (naming the VAR when it is one), and a layout instance takes none.
+    /// is not a parameter of the child is refused (naming the VAR when it is one). A layout instance's are <see cref="BumpSizesFor"/>.
     /// </summary>
     public Dictionary<string, C3dOverride> OverridesFor(C3dInstance inst, string instPath, C3dCell child,
                                                         IReadOnlyList<C3dVariable> childVariables, List<string> errors)
@@ -221,8 +252,7 @@ public sealed class C3dResolution
         string cellName = child.CellDir is { } d ? Path.GetFileName(d) : inst.CellRef;
         if (inst.View == C3dInstanceView.Layout)
         {
-            errors.Add($"Instance '{instPath}' places the layout of '{cellName}' and overrides {string.Join(", ", ps.Keys.Select(k => $"'{k}'"))}: " +
-                       "a .clay has no parameters (a PCell's belong to its generator), so a layout instance takes no overrides.");
+            BumpSizesFor(inst, instPath, errors);
             return result;
         }
         foreach (var (name, expr) in ps)
