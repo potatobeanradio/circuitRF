@@ -41,9 +41,9 @@ public static partial class PictureDataReader
     /// <summary>No drawing reaches this in database units, and sums and products of a few of it stay exact.</summary>
     private const long MaxCoordinate = 1_000_000_000_000;
 
-    private enum Carrier { None, Svg, Pdf, Zip }
+    private enum Carrier { None, Svg, Pdf, Emf, Zip }
 
-    /// <summary>True for a file that could hold a block, by its content: an SVG, a PDF, or a document saved as a ZIP archive.</summary>
+    /// <summary>True for a file that could hold a block, by its content: an SVG, a PDF, an EMF, or a document saved as a ZIP archive.</summary>
     public static bool CouldHold(string path)
     {
         try
@@ -59,6 +59,7 @@ public static partial class PictureDataReader
     {
         var head = bytes[..Math.Min(bytes.Length, 4096)];
         if (head.StartsWith("PK\x03\x04"u8)) return Carrier.Zip;
+        if (PictureDataCarrier.IsEmf(head)) return Carrier.Emf;
         if (head.IndexOf("%PDF-"u8) is >= 0 and < 1024) return Carrier.Pdf;
         return head.IndexOf("<svg"u8) >= 0 ? Carrier.Svg : Carrier.None;
     }
@@ -80,13 +81,8 @@ public static partial class PictureDataReader
         var blocks = new List<(string Name, string Json)>();
         try
         {
-            switch (carrier)
-            {
-                case Carrier.Svg: blocks.AddRange(FromSvg(bytes).Select(j => (name, j))); break;
-                case Carrier.Pdf: blocks.AddRange(FromPdf(bytes).Select(j => (name, j))); break;
-                case Carrier.Zip: blocks.AddRange(FromZip(bytes)); break;
-                default: return PictureDataRead.No("This is not an SVG, a PDF, or a document saved as a ZIP archive.");
-            }
+            if (carrier == Carrier.None) return PictureDataRead.No("This is not an SVG, a PDF, an EMF, or a document saved as a ZIP archive.");
+            blocks.AddRange(carrier == Carrier.Zip ? FromZip(bytes) : FromPicture(carrier, bytes).Select(j => (name, j)));
         }
         catch (Exception ex) when (ex is InvalidDataException or XmlException or IOException)
         {
@@ -111,6 +107,13 @@ public static partial class PictureDataReader
         }
         return pictures.Count > 0 ? new(pictures, null) : PictureDataRead.No(refusal!);
     }
+
+    private static List<string> FromPicture(Carrier carrier, byte[] bytes) => carrier switch
+    {
+        Carrier.Svg => FromSvg(bytes),
+        Carrier.Pdf => FromPdf(bytes),
+        _           => PictureDataCarrier.FromEmf(bytes),
+    };
 
     // ── the block ─────────────────────────────────────────────────────────────
 
@@ -316,13 +319,13 @@ public static partial class PictureDataReader
             int n;
             using (var peek = entry.Open()) n = peek.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
             var carrier = CarrierOf(head.AsSpan(0, n));
-            if (carrier is not (Carrier.Svg or Carrier.Pdf)) continue;
+            if (carrier is Carrier.None or Carrier.Zip) continue;
 
             using var from = entry.Open();
             byte[] picture = ReadLimited(from, left);
             left -= picture.Length;
             string name = Path.GetFileNameWithoutExtension(entry.Name);
-            try { found.AddRange((carrier == Carrier.Svg ? FromSvg(picture) : FromPdf(picture)).Select(j => (name, j))); }
+            try { found.AddRange(FromPicture(carrier, picture).Select(j => (name, j))); }
             catch (Exception ex) when (ex is XmlException or InvalidDataException) { /* one bad picture is not the document's */ }
         }
         return found;

@@ -310,6 +310,7 @@ src/Design/Layout/PCells/Wire/PCellWorkerProvider.cs|it asked circuitRF to perfo
 src/Design/Layout/PCells/Wire/PCellWorkerTransport.cs|The PCell generator '{scriptPath}' could not be started with '{interpreter}': {ex.Message}
 src/Design/Layout/PCells/Wire/PCellWorkerTransport.cs|The PCell generator '{scriptPath}' could not be started.
 src/Design/PictureData/PictureDataCarrier.cs|the picture has no SVG root element to add its data to.
+src/Design/PictureData/PictureDataCarrier.cs|the picture is not a metafile its data can be added to.
 src/Design/PictureData/PictureDataCarrier.cs|the picture is not a PDF its data can be attached to.
 src/Design/PictureData/PictureDataCarrier.cs|the picture's PDF catalog is not one its data can be attached to.
 src/Design/PictureData/PictureDataCarrier.cs|the picture's PDF trailer is not one its data can be attached to.

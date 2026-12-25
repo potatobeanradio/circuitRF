@@ -1,6 +1,7 @@
-// Where a data block sits in an SVG and in a PDF. Both add to a FINISHED picture and change nothing already in it: taking the
+// Where a data block sits in an SVG, a PDF and an EMF. All three add to a FINISHED picture and change nothing already in it: taking the
 // block out again leaves the bytes the renderer wrote.
 
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -32,12 +33,78 @@ public static partial class PictureDataCarrier
     }
 
     /// <summary><paramref name="svg"/> without what <see cref="AddToSvg"/> put in it, for a converter that draws it.</summary>
-    public static string RemoveFromSvg(string svg)
+    public static string RemoveFromSvg(string svg) => RemoveFromSvg(svg, out _);
+
+    /// <param name="json">What was in it; null when it has none.</param>
+    public static string RemoveFromSvg(string svg, out string? json)
     {
+        json = null;
         const string open = $"<metadata><data xmlns=\"{SvgNamespace}\">", close = "</data></metadata>";
         int from = svg.IndexOf(open, StringComparison.Ordinal);
         int to = from < 0 ? -1 : svg.IndexOf(close, from, StringComparison.Ordinal);
-        return to < 0 ? svg : string.Concat(svg.AsSpan(0, from), svg.AsSpan(to + close.Length));
+        if (to < 0) return svg;
+        json = svg[(from + open.Length)..to];
+        return string.Concat(svg.AsSpan(0, from), svg.AsSpan(to + close.Length));
+    }
+
+    private const uint EmrHeader = 1, EmrEof = 14, EmrComment = 70;
+    private static ReadOnlySpan<byte> EmfTag => "CRFP"u8;
+
+    /// <summary>True for the start of an enhanced metafile: its header record, with the signature at byte 40.</summary>
+    public static bool IsEmf(ReadOnlySpan<byte> bytes)
+        => bytes.Length >= 88 && BinaryPrimitives.ReadUInt32LittleEndian(bytes) == EmrHeader && bytes.Slice(40, 4).SequenceEqual(" EMF"u8);
+
+    /// <summary>
+    /// <paramref name="emf"/> with <paramref name="json"/> in a comment record of its own before the end record. A player skips a
+    /// comment whose tag it does not know, and every drawing record keeps its bytes.
+    /// </summary>
+    public static byte[] AddToEmf(byte[] emf, string json)
+    {
+        int end = IsEmf(emf) ? EmfRecords(emf).LastOrDefault(r => r.Type == EmrEof).At : 0;
+        if (end == 0) throw new InvalidDataException("the picture is not a metafile its data can be added to.");
+
+        byte[] data = Encoding.UTF8.GetBytes(json);
+        int record = (12 + EmfTag.Length + data.Length + 3) & ~3;
+        var with = new byte[emf.Length + record];
+        emf.AsSpan(0, end).CopyTo(with);
+        var comment = with.AsSpan(end, record);
+        BinaryPrimitives.WriteUInt32LittleEndian(comment, EmrComment);
+        BinaryPrimitives.WriteInt32LittleEndian(comment[4..], record);
+        BinaryPrimitives.WriteInt32LittleEndian(comment[8..], EmfTag.Length + data.Length);
+        EmfTag.CopyTo(comment[12..]);
+        data.CopyTo(comment[(12 + EmfTag.Length)..]);
+        emf.AsSpan(end).CopyTo(with.AsSpan(end + record));
+
+        // The header counts the file's bytes and its records.
+        BinaryPrimitives.WriteInt32LittleEndian(with.AsSpan(48), with.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(with.AsSpan(52), BinaryPrimitives.ReadUInt32LittleEndian(emf.AsSpan(52)) + 1);
+        return with;
+    }
+
+    /// <summary>Every block in a metafile. Stops at the first record that does not fit the file.</summary>
+    internal static List<string> FromEmf(byte[] emf)
+    {
+        var found = new List<string>();
+        foreach (var (type, at, size) in EmfRecords(emf))
+        {
+            if (type != EmrComment || size < 12 + EmfTag.Length) continue;
+            int n = BinaryPrimitives.ReadInt32LittleEndian(emf.AsSpan(at + 8));
+            if (n >= EmfTag.Length && n <= size - 12 && emf.AsSpan(at + 12, EmfTag.Length).SequenceEqual(EmfTag))
+                found.Add(Encoding.UTF8.GetString(emf, at + 12 + EmfTag.Length, n - EmfTag.Length));
+        }
+        return found;
+    }
+
+    private static IEnumerable<(uint Type, int At, int Size)> EmfRecords(byte[] emf)
+    {
+        for (int at = 0; at <= emf.Length - 8;)
+        {
+            uint type = BinaryPrimitives.ReadUInt32LittleEndian(emf.AsSpan(at)), size = BinaryPrimitives.ReadUInt32LittleEndian(emf.AsSpan(at + 4));
+            if (size < 8 || size % 4 != 0 || size > emf.Length - at) yield break;
+            yield return (type, at, (int)size);
+            if (type == EmrEof) yield break;
+            at += (int)size;
+        }
     }
 
     /// <summary>

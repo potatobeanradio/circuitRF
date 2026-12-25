@@ -1,9 +1,9 @@
 # VPD — vector pictures that carry their drawing's data
 
-**Status (2026-12-24): VPD-1 to 4 and 6 built.** `src/Design/PictureData`; `render` writes the block, with `--no-metadata`
+**Status (2026-12-24): VPD-1 to 6 built.** `src/Design/PictureData`; `render` writes the block, with `--no-metadata`
 and the 10 MB limit of VPD-3. Gates: `LayoutPictureDataTests` and
 `SchematicPictureDataTests`, `ThreeDPictureDataTests`, `PictureExportTests` in `tests/Ui.Tests/Render`. Rulers are written too, since the
-picture draws them. Next: VPD-5.
+picture draws them.
 
 ## Why
 
@@ -162,9 +162,14 @@ contains itself.
 
 ## VPD-5 — EMF
 
-The metafile is built from the SVG by GDI+, which drops the metadata, so the block goes in again as a metafile comment
-while it is recorded (`Graphics.AddMetafileComment`). Windows only, and untested. If GDI+ does not
-write a comment of the size needed, EMF goes without.
+- **R-vpd5-1** On Windows, Copy puts the block in the metafile too, as one comment record (tag `CRFP`) before the end record. It is
+  added to the finished metafile, so no drawing record changes. Only the header's byte and record counts do.
+- **R-vpd5-2** If it cannot be added, the metafile goes out without it. Copy Window's metafile never has one.
+- **R-vpd5-3** Import, Paste and `convert` read it back from an `.emf`, from a document that holds one, and from the clipboard.
+
+Checked on Windows 11 with a layout, a schematic, a 3D view and a 1 MB block: adding the block to a metafile changed no pixel in
+GDI or GDI+, and a program that pasted it kept the block. Not checked in an office program. Test:
+`PictureExportTests.AMetafile_CarriesTheData_AndKeepsItsRecords`.
 
 ## VPD-6 — 3D
 

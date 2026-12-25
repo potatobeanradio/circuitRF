@@ -420,7 +420,7 @@ How a 3D view is drawn by **Copy Window**, and by the 3D view's own **Copy as Ve
 
 ### Metadata {#picture-metadata}
 
-A copied or exported SVG or PDF of a layout, schematic or 3D view can carry the drawing's data beside the picture, so that someone
+A copied or exported SVG or PDF of a layout, schematic or 3D view, and the EMF a copy makes on Windows, can carry the drawing's data beside the picture, so that someone
 who has only the picture can rebuild the drawing. It never holds layer names, the technology's name or a folder on your
 computer. **Copy Window** never carries it.
 
@@ -430,7 +430,7 @@ computer. **Copy Window** never carries it.
 | **Hidden parameters** | Off by default: the metadata only says how many parameters the schematic does not show. On, it holds their values too. |
 | **Stackup** | Off by default. On, a layout's metadata holds the thickness and material of each stackup layer, and a 3D view's holds its objects and their materials. A process kit's stackup may be confidential. |
 
-**File ▸ Import ▸ Drawing from Picture…** rebuilds the drawing from an SVG, a PDF, or a saved document that holds one. Pasting
+**File ▸ Import ▸ Drawing from Picture…** rebuilds the drawing from an SVG, a PDF, an EMF, or a saved document that holds one. Pasting
 such a picture into a layout, a schematic or a 3D view does too, when the program it was copied from kept its data. A 3D
 view can be rebuilt only from a picture made with **Stackup** on.
 

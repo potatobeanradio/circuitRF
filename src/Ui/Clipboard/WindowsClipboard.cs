@@ -87,6 +87,9 @@ internal static class WindowsClipboard
     [DllImport("gdi32.dll")]
     private static extern uint GetEnhMetaFileBits(IntPtr hemf, uint nSize, byte[]? lpData);
 
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr SetEnhMetaFileBits(uint nSize, byte[] pb);
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetDC(IntPtr hWnd);
 
@@ -253,14 +256,42 @@ internal static class WindowsClipboard
         try   { hEmf = SvgToEmfHandle(emfSvg, pageW, pageH); }
         finally { UnregisterFonts(fontHandles); }
         if (hEmf == IntPtr.Zero) return null;
+        try { return BitsOf(hEmf); }
+        finally { DeleteEnhMetaFile(hEmf); }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static byte[]? BitsOf(IntPtr hEmf)
+    {
+        uint size = GetEnhMetaFileBits(hEmf, 0, null);
+        if (size is 0 or > int.MaxValue) return null;
+        var bytes = new byte[size];
+        return GetEnhMetaFileBits(hEmf, size, bytes) == size ? bytes : null;
+    }
+
+    /// <summary>The metafile on the clipboard, or null when it holds none or cannot be opened.</summary>
+    [SupportedOSPlatform("windows")]
+    internal static byte[]? TryGetEmf()
+    {
+        if (!IsClipboardFormatAvailable(CF_ENHMETAFILE) || !OpenClipboard(IntPtr.Zero)) return null;
+        try { return GetClipboardData(CF_ENHMETAFILE) is var h && h != IntPtr.Zero ? BitsOf(h) : null; }
+        finally { CloseClipboard(); }
+    }
+
+    /// <summary>The metafile with the picture's data in it, or the one given when that cannot be made: the picture matters more.</summary>
+    [SupportedOSPlatform("windows")]
+    private static IntPtr WithData(IntPtr hEmf, string json)
+    {
         try
         {
-            uint size = GetEnhMetaFileBits(hEmf, 0, null);
-            if (size == 0) return null;
-            var bytes = new byte[size];
-            return GetEnhMetaFileBits(hEmf, size, bytes) == size ? bytes : null;
+            if (BitsOf(hEmf) is not { } bits) return hEmf;
+            bits = CircuitRF.Design.PictureData.PictureDataCarrier.AddToEmf(bits, json);
+            IntPtr with = SetEnhMetaFileBits((uint)bits.Length, bits);
+            if (with == IntPtr.Zero) return hEmf;
+            DeleteEnhMetaFile(hEmf);
+            return with;
         }
-        finally { DeleteEnhMetaFile(hEmf); }
+        catch (System.IO.InvalidDataException) { return hEmf; }
     }
 
     /// <summary>True when the clipboard holds the registered <c>PNG</c> format — the one <see cref="SetClipboard"/>
@@ -360,8 +391,9 @@ internal static class WindowsClipboard
         try
         {
             SvgDocument svgDoc;
-            // The metafile is drawn from the picture alone; its data would only be parsed and skipped.
-            try { svgDoc = SvgDocument.FromSvg<SvgDocument>(CircuitRF.Design.PictureData.PictureDataCarrier.RemoveFromSvg(svg)); }
+            // The metafile is drawn from the picture alone, and its data goes in when that is done.
+            svg = CircuitRF.Design.PictureData.PictureDataCarrier.RemoveFromSvg(svg, out string? json);
+            try { svgDoc = SvgDocument.FromSvg<SvgDocument>(svg); }
             catch { return IntPtr.Zero; }
 
             // Frame in points (1 unit = 1/72 inch) so receiving apps get sane physical dimensions.
@@ -388,7 +420,7 @@ internal static class WindowsClipboard
 
             IntPtr hEmf = metafile.GetHenhmetafile();   // transfers GDI handle ownership to caller
             metafile.Dispose();
-            return hEmf;
+            return json is null || hEmf == IntPtr.Zero ? hEmf : WithData(hEmf, json);
         }
         catch { return IntPtr.Zero; }
         finally { ReleaseDC(IntPtr.Zero, refDc); }

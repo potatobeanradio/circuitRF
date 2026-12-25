@@ -11,7 +11,10 @@ Brief VPD-1 to VPD-4, `src/Design/PictureData` and `src/Ui/Clipboard/PictureExpo
 - **The PDF's block is an incremental update**: Skia exposes no attachments, and appending needs only the trailer and the catalog. A `0 1` entry
   heads the new cross-reference section because strict readers warn without it.
 - **`System.Text.Json`'s default encoder output is already XML text** (`<`, `>`, `&` and all non-ASCII are escaped), so the SVG needs no CDATA.
-- **Windows' metafile is made from the SVG without its block** (`RemoveFromSvg`): the converter would only parse it and skip it.
+- **Windows' metafile is made from the SVG without its block, which is then added as a comment record of our own** (`AddToEmf`), and not
+  through GDI+'s comment call: that leaves every drawing record as it was, and needs no Windows to test.
+- **Two GDI+ recordings of one picture are not the same file.** The plain-GDI copy of a see-through fill is a dither pattern whose phase
+  varies, up to 400,000 pixels of a layout. Compare a metafile with and without its block on ONE recording, where nothing differs.
 - **Bond wires are drawn over a layout and are not in it**, so an export draws them through the canvas's overlay and hands the block their
   `WBondDesign`. They are written in nanometres with every point's height, which no plan view shows; `render` draws none and writes none.
 - **A schematic wire's centreline is only in the block.** The drawing keeps `DrawWire`'s filled outline; see `src/Render/RESOLVED.md`.

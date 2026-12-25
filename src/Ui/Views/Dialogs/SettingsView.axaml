@@ -345,7 +345,7 @@
                         <Border Grid.Row="2" Grid.Column="2" Classes="group">
                             <StackPanel>
                                 <TextBlock Classes="groupTitle" Text="Metadata"/>
-                                <TextBlock Classes="groupNote" Text="In the SVG and PDF of a copied or exported layout, schematic or 3D view."/>
+                                <TextBlock Classes="groupNote" Text="In the SVG, PDF and EMF of a copied or exported layout, schematic or 3D view."/>
                                 <StackPanel Spacing="4">
                                 <CheckBox Name="PictureMetadataCheck" Content="Include metadata" FontSize="12"
                                           IsCheckedChanged="OnPictureMetadataChanged"

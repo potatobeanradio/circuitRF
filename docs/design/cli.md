@@ -2260,7 +2260,7 @@ the drawing's own bytes are the ones `--no-metadata` writes. Over 10 MB it is le
 (`render.metadata.too-large`, a warning), and the file keeps the head marked `"omitted":"size"`.
 A 3D view's block (`ThreeDPictureData`, VPD-6) is the camera and the page's scale only: its objects are its stackup, which `render` never writes.
 
-**`convert picture.svg -o <target>` reads it back** (VPD-4), from an SVG, a PDF or a ZIP document holding either; `--picture <name>` chooses when
+**`convert picture.svg -o <target>` reads it back** (VPD-4), from an SVG, a PDF, an EMF or a ZIP document holding one; `--picture <name>` chooses when
 a document holds several, and without it that is a refusal listing them. A layout is an import like any other source, its bond wires a `.wBond`
 in the cell (a warning when the target is not cells). A schematic goes only to a folder, its cells linked by name from the workspace around it.
 A 3D view goes to a folder too; outside any workspace its materials get a `.ctech` of their own beside the cell, and inside one those the

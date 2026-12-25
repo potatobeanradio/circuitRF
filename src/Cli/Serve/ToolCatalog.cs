@@ -1420,7 +1420,7 @@ internal static class ToolCatalog
           + "A STEP product of several solids imports as one object per solid, gathered in a group named after the file. "
           + "A picture of a layout (png, jpeg, bmp, gif, webp) is traced onto layers at a stated scale, then written as any "
           + "target; result.convert says how it was read. To correct a reading, pin the colours with layerMap. "
-          + "An svg or pdf circuitRF wrote, or a document holding one, has its drawing in it: converted to a folder it becomes cells again, bond wires included, and a schematic becomes a schematic; a 3D view does too if its picture was made with Settings ▸ Copy / Image Export ▸ Stackup on.",
+          + "An svg, pdf or emf circuitRF wrote, or a document holding one, has its drawing in it: converted to a folder it becomes cells again, bond wires included, and a schematic becomes a schematic; a 3D view does too if its picture was made with Settings ▸ Copy / Image Export ▸ Stackup on.",
             null, null,
             [
                 new("", ["convert"],

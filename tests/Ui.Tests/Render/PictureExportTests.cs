@@ -112,4 +112,36 @@ public sealed class PictureExportTests : IDisposable
         Assert.DoesNotContain("Tc", Svg(On), StringComparison.Ordinal);
         Assert.Contains("\"Tc\"", DataOf(Svg(On with { HiddenParameters = true }))!.Value.GetRawText(), StringComparison.Ordinal);
     }
+
+    /// <summary>VPD-5: the data is one comment record before a metafile's last. The rest is as it was, but for the header's two
+    /// counts, and the drawing is read from the metafile alone and from a document that holds it.</summary>
+    [Fact]
+    public void AMetafile_CarriesTheData_AndKeepsItsRecords()
+    {
+        static byte[] Record(uint type, params uint[] rest) => [.. new[] { type, (uint)(8 + 4 * rest.Length) }.Concat(rest).SelectMany(BitConverter.GetBytes)];
+        var fields = new uint[20];                     // the 88-byte header after its type and size
+        (fields[8], fields[9]) = (0x464D4520, 0x10000);   // " EMF" and the version
+        (fields[10], fields[11]) = (88 + 16 + 20, 3);     // bytes, records
+        byte[] emf = [.. Record(1, fields), .. Record(27, 5, 6), .. Record(14, 0, 16, 20)];
+
+        string svg = LayoutClipboard.TryRenderToSvg(Context(TwoShapes(), On))!.Value.Svg;
+        Assert.DoesNotContain(PictureDataCarrier.SvgNamespace, PictureDataCarrier.RemoveFromSvg(svg, out string? json));
+        byte[] with = PictureDataCarrier.AddToEmf(emf, json!);
+        Assert.Equal(0, with.Length % 4);
+        Assert.Equal((uint)with.Length, BitConverter.ToUInt32(with, 48));
+        Assert.Equal(4u, BitConverter.ToUInt32(with, 52));
+        Assert.Equal(emf[..48], with[..48]);
+        Assert.Equal(emf[56..^20], with[56..(emf.Length - 20)]);
+        Assert.Equal(emf[^20..], with[^20..]);
+
+        Assert.Equal(2, Assert.Single(PictureDataReader.Read(with, "a").Pictures).Drawing.Shapes.Count);
+        using var file = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(file, System.IO.Compression.ZipArchiveMode.Create, true))
+        using (var entry = zip.CreateEntry("media/image1.emf").Open()) entry.Write(with);
+        Assert.Equal("image1", Assert.Single(PictureDataReader.Read(file.ToArray(), "deck").Pictures).Name);
+
+        Assert.Empty(PictureDataReader.Read(emf, "a").Pictures);
+        Assert.Empty(PictureDataReader.Read(with[..^40], "a").Pictures);   // cut short
+        Assert.Throws<InvalidDataException>(() => PictureDataCarrier.AddToEmf(emf[..^20], json!));
+    }
 }

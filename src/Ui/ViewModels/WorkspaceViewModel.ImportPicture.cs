@@ -32,7 +32,7 @@ public partial class WorkspaceViewModel
             FileTypeFilter =
             [
                 new FilePickerFileType("Pictures and documents")
-                    { Patterns = ["*.svg", "*.pdf", "*.pptx", "*.docx", "*.xlsx", "*.odp", "*.odt", "*.key", "*.pages", "*.numbers"] },
+                    { Patterns = ["*.svg", "*.pdf", "*.emf", "*.pptx", "*.docx", "*.xlsx", "*.odp", "*.odt", "*.key", "*.pages", "*.numbers"] },
                 new FilePickerFileType("All files") { Patterns = ["*"] },
             ],
         });

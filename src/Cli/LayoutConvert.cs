@@ -1663,7 +1663,7 @@ public static class LayoutConvert
     {
         Console.Error.WriteLine("Usage: circuitrf convert <input> -o <output> [--from f] [--to f] [--cell name]");
         Console.Error.WriteLine("       formats: clay | gdsii | oasis | dxf | gerber | board | step | gltf | ipc2581 (a source only) | abl (schematics)");
-        Console.Error.WriteLine("       an .svg or .pdf circuitRF wrote, or a document holding one, is a source too: its drawing, bond wires included");
+        Console.Error.WriteLine("       an .svg, .pdf or .emf circuitRF wrote, or a document holding one, is a source too: its drawing, bond wires included");
         Console.Error.WriteLine("              --picture <name>  which one, when a document holds several");
         Console.Error.WriteLine("       --engine native|gdstk  the GDSII reader or writer for a gdsii source or target (default native)");
         Console.Error.WriteLine("       oasis target:  --oas-compression 0-9  --oas-validation none|crc32|checksum32  --oas-standard-properties");
