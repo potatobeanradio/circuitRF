@@ -111,6 +111,7 @@ public static class EmGeometry
         var shapes = new List<LayoutShape>(view.Shapes);
         var notes  = new List<string>();
         int unresolved = 0;
+        var chips = new List<string>();
 
         for (int i = 0; i < view.Instances.Count; i++)
         {
@@ -120,7 +121,12 @@ public static class EmGeometry
                 : LayoutFlatten.FlattenAllLevels(inst, baseDir, tech);
             shapes.AddRange(flat.Shapes);
             unresolved += flat.SurvivingInstances.Count;
+            foreach (var chip in flat.Chips)
+                if (Path.GetFileName(chip.CellDir) is var name && !chips.Contains(name)) chips.Add(name);
         }
+
+        foreach (string chip in chips)
+            notes.Add($"\"{chip}\" has its own technology and is not in this layout's copper, so it is left out.");
 
         if (unresolved > 0)
             notes.Add($"{unresolved} placed instance(s) could not be resolved and contributed no " +

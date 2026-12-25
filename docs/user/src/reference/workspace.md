@@ -109,12 +109,11 @@ self-contained, or when you are branching off a known-good design to try somethi
 break.</p>
 </div>
 
-**Referencing a cell needs both workspaces on the same [technology](stackup.html).** A cell drawn for a
-different stack-up would place and be silently wrong, so when the two disagree the Reference option is
-offered greyed out with the reason beside it, and Copy is what you are left with. (Adding the reference
-to the *workspace* is not blocked — it costs nothing until a cell is actually placed — but circuitRF
-warns you at that point.) You are also told before copying if the cell uses parts from a kit this
-workspace has not imported.
+**The two workspaces can use different [technologies](stackup.html).** A cell drawn in another technology keeps it when you
+place it: a die on a board stays a part, with its own layers and stackup. See
+[A part with its own technology](layout-editor.html#own-technology). Reference is greyed out only when a layer the cell draws on would become
+another metal or a drill here; the reason is beside it, and Copy still works. You are also told before copying if the cell uses parts from a
+kit this workspace has not imported.
 
 **A referenced cell's files are read from its own workspace.** A Touchstone file, a `.cmodel` or a
 Verilog-A source that the cell names with a relative path is found relative to the workspace the cell

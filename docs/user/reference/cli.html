@@ -3072,6 +3072,21 @@ reader is at fault:</p>
 <span class="prompt">$ </span>circuitrf convert lib.gds -o gdstk/ --to clay --engine gdstk</code></pre>
 <p>gdstk runs as a separate program shipped beside circuitRF. On an installation without it, a conversion
 with an OASIS end, or with <code>--engine gdstk</code>, is refused before anything is read, and says why.</p>
+<h3 id="convert-picture">A drawing from a picture</h3>
+<p>An SVG or PDF of a layout or schematic that circuitRF wrote <a href="#render">carries the drawing's data</a>, and <code>convert</code> rebuilds the
+drawing from it:</p>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf convert amp.svg -o cells/
+<span class="prompt">$ </span>circuitrf convert amp.pdf -o amp.gds
+<span class="prompt">$ </span>circuitrf convert slides.pptx -o cells/ --picture image3</code></pre>
+<p>A layout becomes a cell and one for each cell it places, or any other layout format. Its bond wires come back at their real
+heights when the target is cells. A schematic becomes a cell in the folder you name: the cells it uses are linked if the
+workspace has them, and otherwise made with the picture's symbol and no contents. A 3D view becomes a cell with a 3D view, if the picture was
+copied or exported with <strong>Stackup</strong> on in Settings; its bond wires and balls come back as faceted solids, and its ports are
+not in the picture. An existing cell is never overwritten. A part with <a href="layout-editor.html#own-technology">its own
+technology</a> is left out, with a warning: the picture does not say which technology that is.</p>
+<p>The source can also be a saved presentation, word-processor document or spreadsheet, if the program kept the picture as it was
+pasted. When it holds several, <code>--picture &lt;name&gt;</code> says which; without it they are listed. <strong>File ▸ Import ▸ Drawing from
+Picture…</strong> does the same in the application.</p>
 <h3 id="convert-step">STEP, both ways</h3>
 <p>A STEP file is a solid model, so it goes <strong>into a 3D view</strong>, and anything circuitRF can draw in 3D comes
 <strong>out as one</strong>. Both directions call the function the 3D editor's own dialog calls — <em>Import STEP…</em> and
@@ -3800,6 +3815,10 @@ you check an override landed — a colour change is the one thing a picture alon
 <td><code>.svg</code> only: write every label as glyph outlines instead of live text. Refused on <code>.png</code> and <code>.pdf</code>.</td>
 </tr>
 <tr>
+<td><code>--no-metadata</code></td>
+<td><code>.svg</code> and <code>.pdf</code> of a layout, schematic or 3D view: leave out the drawing's data (below).</td>
+</tr>
+<tr>
 <td><code>--component-ports &lt;setup.cem&gt;</code></td>
 <td>A <code>.clay</code> only: draw that EM setup's component ports and cut cell instances as the EM panel marks them on the open layout — each port at its face, each cut instance hatched, each pin's class. The setup must be this layout's; another layout's is refused.</td>
 </tr>
@@ -3817,6 +3836,17 @@ position, so the file looks identical in any viewer. Nothing else in the file ch
 the text can no longer be edited or searched as text, and the file is larger. Text in a face circuitRF
 does not ship (a platform font used for a symbol neither shipped font covers) stays as text, with a
 warning naming the face. A PDF already embeds its fonts and a PNG has no text, so neither needs it.</p>
+<p><strong>An SVG or PDF of a layout or schematic also carries the drawing's data</strong>, so that someone who has only the
+picture can rebuild it. For a layout that is the visible shapes in exact database units, their GDS layer and
+datatype numbers, and the sub-cells by name with their placements. Its bond wires, and those of each sub-cell, are there too,
+with the height of every point. For a schematic it is the components with
+their instance names, pins and shown parameters, the wires and the net labels; parameters the schematic does
+not show are only counted. It is JSON, in the SVG's <code>&lt;metadata&gt;</code> element or attached to the
+PDF as <code>circuitrf.json</code>. Whatever reaches into the page is written whole, not cut at its edge.
+Layer names, the technology's name, the stackup and file paths are never in it. GDS numbers and cell names
+can identify a process to someone who knows it, so use <code>--no-metadata</code> when only the picture should be
+shared. Data over 10 MB is left out, with a warning. For a 3D view it is only the camera
+and the scale, never the objects or their materials.</p>
 <p><strong>Rulers are on by default and everything else is off.</strong> A ruler is <em>document content</em> — it is in the
 <code>.clay</code> and the layout editor treats it that way — so an export that dropped it would be showing you a
 different document. Selection chrome, handles, the marquee, PCell pin overlays, snap glyphs and the

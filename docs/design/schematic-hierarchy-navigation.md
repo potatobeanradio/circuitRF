@@ -168,7 +168,8 @@ raw path. What matters **here** is that navigation and extraction need nothing n
 | The cell is gone from a workspace that does resolve | the same, naming the alias |
 | The cell uses a kit whose workspace is not open | resolves as a cell; its kit parts are `NotFound` and the repair offered is *open that workspace* |
 | The cell has kit content and **no ancestor `.cws` at all** | permanent — there is nothing to resolve the kit against, and a kit cannot be chosen the way a technology can |
-| A **layout** view whose technologies differ | refused at placement, naming both technologies and both workspaces (`layout-view.md` §7) |
+| A **layout** view whose metal is another technology's | placed, and keeps its own technology (`workspace-and-project-tree.md` R47j) |
+| A **layout** view whose metal agrees and another drawn layer does not | refused at placement, naming both technologies and both workspaces (`layout-view.md` §7) |
 
 A schematic-only external reference is never gated on technology: a schematic carries none.
 

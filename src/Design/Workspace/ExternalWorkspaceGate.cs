@@ -15,7 +15,11 @@ public enum ExternalRefOutcome
     /// is the file to adopt.</summary>
     AdoptTheirTechnology,
 
-    /// <summary>The layer tables disagree on a key the referenced cell occupies.
+    /// <summary>The cell's metal is another technology's (<see cref="Layout.Footprints.ChipCells"/>): place it, and it is drawn and
+    /// read in its own layer table wherever it is placed.</summary>
+    KeepsOwnTechnology,
+
+    /// <summary>The cell's metal is this layout's, but it draws on a key this layout's table has as another metal or as a drill.
     /// <see cref="ExternalRefCheck.Refusal"/> says how.</summary>
     Refused,
 }
@@ -25,7 +29,7 @@ public enum ExternalRefOutcome
 /// <see cref="Refusal"/> is non-null exactly when <see cref="Permitted"/> is false.
 ///
 /// <para><see cref="Permitted"/> stays the plain "may this be placed" question and is true for
-/// <see cref="ExternalRefOutcome.AdoptTheirTechnology"/> — a caller that only gates placement needs no
+/// <see cref="ExternalRefOutcome.AdoptTheirTechnology"/> and <see cref="ExternalRefOutcome.KeepsOwnTechnology"/> — a caller that only gates placement needs no
 /// change. A caller that can ACT (the layout editor, which owns a document to write a <c>TechRef</c>
 /// onto) reads <see cref="Outcome"/> instead.</para>
 /// </summary>
@@ -74,72 +78,26 @@ public sealed record ExternalRefCheck(
 }
 
 /// <summary>
-/// The one hazard that has to be settled before an external cell reference can be created at all
-/// (MW2 §3): <b>a layout's whole instance hierarchy is compiled against ONE technology.</b>
+/// Whether an external cell may be placed in a layout, and in whose layer table it is then read (MW2 §3).
 ///
-/// <para><c>LayoutRenderer.Instances</c> passes the same <c>Technology?</c> down every level and
-/// looks layers up by numeric key, so an external cell's shapes are drawn using the HOST workspace's
-/// layer table. Both starter technologies use keys (1,0)–(8,0), so a Drill shape from one workspace
-/// silently becomes Substrate in the other — right colours, right geometry, wrong meaning, nothing
-/// missing and no warning. That is the collision <c>brief-foreign-documents.md</c> §2 already
-/// named, arriving through a new door.</para>
+/// <para>A shape carries nothing but a numeric layer key, and two technologies number their layers independently: key (1,0) is a
+/// board's top copper and a chip process's first metal. A cell whose metal means something else in its own technology than here is a
+/// chip (<see cref="Layout.Footprints.ChipCells"/>): it keeps its own technology, and every reader of the layout asks that same
+/// question at every level, so it is placed freely.</para>
 ///
-/// <para><b>The comparison is of the LAYER TABLE, not of the file path</b> — see
-/// <see cref="LayerTableDifference"/>. MW2 shipped comparing resolved absolute paths and recorded
-/// the case that would break as the one most likely to need revisiting; it did, on the first real
-/// two-project pair. Two workspaces that each keep their own COPY of one technology are the ordinary
-/// way to lay out two projects on one process, and a path comparison refuses them while printing two
-/// identical file names — a refusal the user cannot act on because it is not true.</para>
+/// <para><b>What is still refused</b> is the case in between: a cell on this layout's own metal, so it IS this layout's artwork, which also
+/// draws on a key this layout's table has as another metal or as a drill. Flattened, that shape would become copper or a hole nobody
+/// drew. It needs one technology for both, or a mapping.</para>
 ///
-/// <para><b>Per-instance technology is an explicit NON-GOAL, not an oversight</b> (R-mw2-7).
-/// Rendering a sub-hierarchy under a different layer table changes <c>CompileCell</c>'s signature and
-/// its caching, makes DRC's meaning ambiguous, and makes one layout view mean two different things at
-/// once. It is a real feature and it is not this one.</para>
+/// <para><b>The comparison is of the LAYER TABLE, not of the file path</b> — see <see cref="LayerTableDifference"/>. Two workspaces
+/// that each keep their own copy of one technology are the ordinary way to lay out two projects on one process, and a path comparison
+/// tells them apart.</para>
 ///
-/// <para><b>Schematics are unaffected</b> — a schematic carries no technology — so the refusal is
-/// asked only where a LAYOUT is actually involved: <see cref="CheckCellTechnology"/>, which knows
-/// which cell is being placed. What a workspace's DEFAULT technology can support is a warning
-/// (<see cref="WorkspaceTechnologyWarning"/>) and not a refusal, because a workspace holds as many
-/// <c>.ctech</c> files as it likes and its default says nothing about the one cell anybody will
-/// place.</para>
+/// <para><b>Schematics are unaffected</b> — a schematic carries no technology — so this is asked only where a LAYOUT is actually
+/// involved: <see cref="CheckCellTechnology"/>, which knows which cell is being placed.</para>
 /// </summary>
 public static class ExternalWorkspaceGate
 {
-    /// <summary>
-    /// An advisory sentence for <c>File ▸ Reference Workspace…</c> when the two workspaces' DEFAULT
-    /// technologies disagree, or null when they agree (or when either states none).
-    ///
-    /// <para><b>Advisory, deliberately, and this is a change from MW2 as briefed.</b> Creating the
-    /// reference writes one alias into a <c>.cws</c> and draws nothing; the hazard arrives when a
-    /// cell is PLACED, and <see cref="CheckCellTechnology"/> is asked there with both real documents
-    /// in hand. Refusing on the workspace defaults instead blocks two legitimate cases outright: a
-    /// workspace holding several technologies whose default is not the one the cell in question uses,
-    /// and a purely schematic reference, which §3 exempts and which a default-technology refusal
-    /// would nonetheless stop.</para>
-    /// </summary>
-    public static string? WorkspaceTechnologyWarning(
-        string referencingWorkspaceRoot, string otherWorkspaceRoot, TechnologyCache? cache = null)
-    {
-        cache ??= new TechnologyCache();
-        string? mine  = DefaultTechPath(referencingWorkspaceRoot);
-        string? their = DefaultTechPath(otherWorkspaceRoot);
-
-        // Nothing stated on one side is not a disagreement — it is a workspace nobody has drawn a
-        // layout in yet, which is exactly when the reference can do no harm.
-        if (mine is null || their is null) return null;
-        // The whole table, deliberately: this warning is about two WORKSPACES and knows no cell,
-        // so it has no occupied-key set to narrow to.
-        if (SameTechnology(mine, their, cache, restrictTo: null, out string? difference)) return null;
-
-        return $"'{FolderName(otherWorkspaceRoot)}' and '{FolderName(referencingWorkspaceRoot)}' have "
-             + "different default technologies, so a LAYOUT cell drawn with either one cannot be "
-             + "placed in the other — a layout's whole instance hierarchy is drawn with one layer "
-             + "table. The reference is created; schematic cells, and layout cells that do share a "
-             + "technology, are unaffected.\n\n"
-             + TechLines(referencingWorkspaceRoot, mine, otherWorkspaceRoot, their)
-             + (difference is null ? "" : $"\n{difference}\n");
-    }
-
     /// <summary>
     /// Whether one specific external CELL may be instanced into one specific host layout — the check
     /// at placement, where both sides have a real document and a <c>.clay</c> may deviate from its
@@ -180,9 +138,20 @@ public static class ExternalWorkspaceGate
 
         // R47h: only the keys this cell's hierarchy actually puts something on. See
         // OccupiedKeysOf for why an unreadable layout falls back to comparing the whole table.
-        var occupied = OccupiedKeysOf(layout);
+        var (view, occupied) = OccupiedKeysOf(layout, TryLoad(their, cache));
 
         if (SameTechnology(mine, their, cache, occupied, out string? difference)) return ExternalRefCheck.Ok;
+
+        if (view is not null && occupied is not null && TryLoad(mine, cache) is { } host && TryLoad(their, cache) is { } own)
+        {
+            if (Layout.Footprints.ChipCells.IsChip(view, externalCellDir, host, own))
+                return new ExternalRefCheck(ExternalRefOutcome.KeepsOwnTechnology, null, their, own.Name);
+
+            // Its metal is this layout's. A documentation layer numbered differently is drawn as the cell's own; one that is a metal or a
+            // drill here would be copper or a hole nobody drew.
+            var fabricated = occupied.Where(key => host.Layers.FirstOrDefault(l => l.Key == key) is not { } def || Fabricated(host, def)).ToHashSet();
+            if (LayerTableDifference(host, own, fabricated) is null) return ExternalRefCheck.Ok;
+        }
 
         return ExternalRefCheck.No(
             Describe(hostWorkspaceRoot ?? "this workspace", mine,
@@ -253,14 +222,14 @@ public static class ExternalWorkspaceGate
     /// nothing" would turn a broken or over-deep file into a silent permit, which is the one direction
     /// this gate must never fail in.
     /// </summary>
-    private static IReadOnlySet<LayerKey>? OccupiedKeysOf(string layoutPath)
+    private static (LayoutView? View, IReadOnlySet<LayerKey>? Keys) OccupiedKeysOf(string layoutPath, Technology? tech)
     {
         try
         {
             var view = LayoutPersistence.LoadFromFile(layoutPath);
-            return CellHierarchy.OccupiedLayerKeys(view, Path.GetDirectoryName(layoutPath)!);
+            return (view, CellHierarchy.OccupiedLayerKeys(view, Path.GetDirectoryName(layoutPath)!, tech));
         }
-        catch { return null; }
+        catch { return default; }
     }
 
     /// <summary>
@@ -334,9 +303,9 @@ public static class ExternalWorkspaceGate
     /// </summary>
     private static string Describe(
         string mineRoot, string? mineTech, string? theirRoot, string? theirTech, string? difference) =>
-        $"'{FolderName(theirRoot)}' uses a different technology from '{FolderName(mineRoot)}', so a "
-      + "cell in it cannot be referenced: a layout's whole instance hierarchy is drawn with one "
-      + "layer table, and the layer keys would be reinterpreted rather than reported.\n\n"
+        $"'{FolderName(theirRoot)}' uses a different technology from '{FolderName(mineRoot)}', and this "
+      + "cell shares its metal but not every layer it draws on, so a shape of it would become "
+      + "another metal or a hole here.\n\n"
       + TechLines(mineRoot, mineTech, theirRoot, theirTech)
       + (difference is null ? "" : $"\n{difference}\n")
       + "\nUse their technology for this layout, adopt it for this whole workspace, or copy the "
@@ -428,9 +397,8 @@ public static class ExternalWorkspaceGate
     /// <para><b><paramref name="restrictTo"/> is R47h</b>: the keys the referenced cell's hierarchy
     /// actually occupies. A key nothing is drawn on cannot be reinterpreted, so comparing it refuses
     /// two projects that share a metal stack and differ only in their documentation or assembly
-    /// layers — the ordinary case, and not a hazard. Null compares the whole table, which is what the
-    /// workspace-level warning wants (it knows no cell) and what a cell whose layout cannot be read
-    /// falls back to.</para>
+    /// layers — the ordinary case, and not a hazard. Null compares the whole table, which is what a cell whose layout
+    /// cannot be read falls back to.</para>
     /// </summary>
     internal static string? LayerTableDifference(
         Technology mine, Technology theirs, IReadOnlySet<LayerKey>? restrictTo = null)
@@ -466,6 +434,9 @@ public static class ExternalWorkspaceGate
         }
         return null;
     }
+
+    private static bool Fabricated(Technology tech, LayerDef layer) => Layout.Interchange.GerberLayerCascade.PurposeOf(tech, layer)
+        is Layout.Interchange.GerberLayerCascade.ConductorPurpose or Layout.Interchange.GerberLayerCascade.DrillPurpose;
 
     private static string EffectivePurpose(Technology tech, LayerDef layer) =>
         Layout.Interchange.GerberLayerCascade.PurposeOf(tech, layer) is var p

@@ -185,7 +185,7 @@ public sealed class ExternalCellReferenceTests : IDisposable
     // ── §9.2 — the technology refusal ─────────────────────────────────────────
 
     [Fact]
-    public void DifferentTechnologies_RefuseThePLACEMENT_NamingBothAndWhatDiffers()
+    public void DifferentTechnologies_ThePlacementKeepsItsOwn()
     {
         string techA = WriteTechnology(_wsA, "processA.ctech", StarterTechnologies.MmicGaAs());
         string techB = WriteTechnology(_wsB, "processB.ctech");
@@ -196,20 +196,13 @@ public sealed class ExternalCellReferenceTests : IDisposable
 
         var check = ExternalWorkspaceGate.CheckCellTechnology(null, _wsB, amp, new TechnologyCache());
 
-        Assert.False(check.Permitted);
-        Assert.Contains("processA.ctech", check.Refusal);
-        Assert.Contains("processB.ctech", check.Refusal);
-        Assert.Contains("workspaceA", check.Refusal);
-        Assert.Contains("workspaceB", check.Refusal);
-        // The refusal has to be actionable, which means naming what actually disagrees. Key (1,0) is
-        // Top Copper on the PCB starter and Metal1 on the MMIC one.
-        Assert.Contains("layer 1/0", check.Refusal);
-        Assert.Contains("Top Copper", check.Refusal);
-        Assert.Contains("Metal1", check.Refusal);
+        Assert.True(check.Permitted);
+        Assert.Equal(ExternalRefOutcome.KeepsOwnTechnology, check.Outcome);
+        Assert.Contains("processA.ctech", check.TechnologyDisplay);
     }
 
     [Fact]
-    public void TwoCOPIESOfOneTechnology_ArePermitted_AndTheWorkspaceGateSaysNothing()
+    public void TwoCOPIESOfOneTechnology_ArePermitted()
     {
         // The case MW2 shipped refusing and recorded as the one most likely to need revisiting: two
         // projects on one process, each keeping its own copy of the .ctech. The path comparison
@@ -223,7 +216,6 @@ public sealed class ExternalCellReferenceTests : IDisposable
 
         Assert.True(ExternalWorkspaceGate
             .CheckCellTechnology(null, _wsB, amp, new TechnologyCache()).Permitted);
-        Assert.Null(ExternalWorkspaceGate.WorkspaceTechnologyWarning(_wsB, _wsA, new TechnologyCache()));
     }
 
     [Fact]
@@ -305,26 +297,6 @@ public sealed class ExternalCellReferenceTests : IDisposable
     }
 
     [Fact]
-    public void TheWORKSPACEGateWarns_ItDoesNotRefuse()
-    {
-        // A workspace holds as many .ctech files as it likes, and creating a reference writes one
-        // alias and draws nothing — so the two DEFAULTS disagreeing is something to say, not a
-        // reason to stop. The refusal lives at placement, where the cell is known.
-        string techA = WriteTechnology(_wsA, "processA.ctech", StarterTechnologies.MmicGaAs());
-        string techB = WriteTechnology(_wsB, "processB.ctech");
-        WriteCws(_wsA, c => c.DefaultTechRef = Path.GetRelativePath(_wsA, techA));
-        WriteCws(_wsB, c => c.DefaultTechRef = Path.GetRelativePath(_wsB, techB));
-
-        string? warning = ExternalWorkspaceGate.WorkspaceTechnologyWarning(_wsB, _wsA, new TechnologyCache());
-
-        Assert.NotNull(warning);
-        Assert.Contains("processA.ctech", warning);
-        Assert.Contains("processB.ctech", warning);
-        Assert.Contains("workspaceA", warning);
-        Assert.Contains("workspaceB", warning);
-    }
-
-    [Fact]
     public void CheckCellTechnology_ComparesTheHostsRESOLVEDTechnology_NotItsWorkspaceDefault()
     {
         // A .clay may deviate from its workspace default by carrying its own TechRef, so the
@@ -339,10 +311,8 @@ public sealed class ExternalCellReferenceTests : IDisposable
         Assert.True(ExternalWorkspaceGate
             .CheckCellTechnology(shared, _wsB, Path.Combine(_wsA, "Amp")).Permitted);
 
-        var refused = ExternalWorkspaceGate.CheckCellTechnology(other, _wsB, Path.Combine(_wsA, "Amp"));
-        Assert.False(refused.Permitted);
-        Assert.Contains("other.ctech", refused.Refusal);
-        Assert.Contains("shared.ctech", refused.Refusal);
+        Assert.Equal(ExternalRefOutcome.KeepsOwnTechnology,
+            ExternalWorkspaceGate.CheckCellTechnology(other, _wsB, Path.Combine(_wsA, "Amp")).Outcome);
     }
 
     [Fact]
@@ -370,16 +340,6 @@ public sealed class ExternalCellReferenceTests : IDisposable
             CellFolder.SubFolderPath(board, ViewType.Schematic), Path.Combine(innerRoot, "Amp"));
 
         Assert.Equal(ExternalCellRef.RefFor("Inner", "Amp"), made);
-    }
-
-    [Fact]
-    public void SameTechnology_PermitsTheReference()
-    {
-        string tech = WriteTechnology(_root, "shared.ctech");
-        WriteCws(_wsA, c => c.DefaultTechRef = Path.GetRelativePath(_wsA, tech));
-        WriteCws(_wsB, c => c.DefaultTechRef = Path.GetRelativePath(_wsB, tech));
-
-        Assert.Null(ExternalWorkspaceGate.WorkspaceTechnologyWarning(_wsB, _wsA, new TechnologyCache()));
     }
 
     // ── Mutual references, and the cycle they make reachable ──────────────────

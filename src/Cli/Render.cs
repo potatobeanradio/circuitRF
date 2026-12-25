@@ -859,7 +859,8 @@ internal static class Render
                                     (o.SolverGeometry ? $", {marks.SolverGeometry?.Count ?? 0} solver shape(s)" : ""));
         }
 
-        var opts = LayoutOptionsFor(o, theme, baseDir, marks);
+        var ownWires = PlacedWires.Read(WBondCell.FindFor(full));
+        var opts = LayoutOptionsFor(o, theme, baseDir, marks) with { BondWires = ownWires };
 
         RunHost.Cancellation.ThrowIfCancellationRequested();
         RunHost.Control?.BeginStage("draw");
@@ -868,7 +869,8 @@ internal static class Render
         LayoutRenderResult result = default;
         byte[] bytes = Emit(o, pxW, pxH,
             canvas => result = LayoutRenderer.Draw(canvas, view, drawTech, vp, opts));
-        bytes = WithMetadata(o, bytes, () => LayoutPictureData.Build(view, drawTech, baseDir, vp, includeRulers: !o.NoRulers));
+        bytes = WithMetadata(o, bytes, () => LayoutPictureData.Build(view, drawTech, baseDir, vp, includeRulers: !o.NoRulers,
+                                                                       wires: ownWires is null ? null : new(ownWires)));
 
         foreach (var missing in result.MissingInstanceCellRefs ?? [])
             Note(CliDiagnostics.RenderResolverNote(t.File, $"instance reference '{missing}' did not resolve"));

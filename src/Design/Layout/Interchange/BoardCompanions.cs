@@ -122,7 +122,7 @@ public static class BoardCompanions
         // R-ab3-2e, first refusal. LayoutDesignFlatten's own predicate, not a second one: a board
         // whose geometry was truncated must not come back with a confident netlist over it, and the
         // pad projection already refuses it for exactly that reason (R-ab1-5d).
-        if (LayoutDesignFlatten.ExceedsCeiling(view, layoutDir))
+        if (LayoutDesignFlatten.ExceedsCeiling(view, layoutDir, tech))
             return Refuse(
                 $"'{Path.GetFileName(full)}' holds more instance geometry than the flatten ceiling " +
                 "allows, so its parts' pads could not be read and nothing was written. A netlist " +

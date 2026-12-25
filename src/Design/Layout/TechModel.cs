@@ -126,6 +126,14 @@ public sealed class LayerDef
     /// <summary>Null = no interchange overrides declared (GDSII import/export falls back to
     /// <see cref="Key"/> directly). Additive, no <c>.ctech</c> <c>FormatVersion</c> bump.</summary>
     public InterchangeMapping? Interchange { get; set; }
+
+    /// <summary>The same layer under another number.</summary>
+    internal LayerDef At(LayerKey key)
+    {
+        var copy = (LayerDef)MemberwiseClone();
+        copy.Key = key;
+        return copy;
+    }
 }
 
 public enum StackupKind { Dielectric, Conductor, Via }

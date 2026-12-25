@@ -25,6 +25,9 @@ internal static class InterchangeHierarchy
         public PlacementSide Side { get; } = side;
         public LayoutView View { get; } = view;
 
+        /// <summary>The placements left out, by index: a chip's layers are its own technology's, and one file has one layer table.</summary>
+        public HashSet<int> LeftOut { get; } = [];
+
         /// <summary>The node each of <see cref="View"/>'s placements references, in order; null where the
         /// reference does not resolve to an existing cell folder.</summary>
         public List<Node?> Targets { get; } = [];
@@ -97,11 +100,19 @@ internal static class InterchangeHierarchy
         {
             var node = queue.Dequeue();
             var layoutDir = node.LayoutDir;
-            foreach (var inst in node.View.Instances)
+            for (int i = 0; i < node.View.Instances.Count; i++)
             {
+                var inst = node.View.Instances[i];
                 if (ResolveTarget(inst.CellRef, layoutDir) is not { } targetDir)
                 {
                     node.Targets.Add(null);
+                    continue;
+                }
+                if (Footprints.ChipCells.IsChip(tops.TryGetValue(targetDir, out var known) ? known.View : LoadPrimary(targetDir, loadPrimary), targetDir, tech))
+                {
+                    node.LeftOut.Add(i);
+                    node.Targets.Add(null);
+                    notes.Add($"\"{Path.GetFileName(targetDir)}\" has its own technology and is not in this file. Export its own cell.");
                     continue;
                 }
                 node.Targets.Add(inst.Side == PlacementSide.Bottom ? Bottom(targetDir, inst) : Top(targetDir));

@@ -215,7 +215,16 @@ public static class LayoutFlatten
     public sealed record AllLevelsResult(
         IReadOnlyList<LayoutShape> Shapes,
         IReadOnlyList<LayoutInstance> SurvivingInstances,
-        IReadOnlyList<string>? Notes = null);
+        IReadOnlyList<string>? Notes = null)
+    {
+        /// <summary>The placements left out because their cell is a chip where it is placed (<see cref="Footprints.ChipCells"/>): its
+        /// shapes are on its own technology's layers and are no artwork of this one's. In the parent's frame, as
+        /// <see cref="SurvivingInstances"/> are.</summary>
+        public IReadOnlyList<LeftOutChip> Chips { get; init; } = [];
+    }
+
+    /// <summary>A chip a flatten left out, and the cell it places.</summary>
+    public readonly record struct LeftOutChip(LayoutInstance Instance, string CellDir);
 
     /// <summary>
     /// R-L3c-4: computes the FULL resulting shape count before anything is mutated, honouring the
@@ -266,6 +275,7 @@ public static class LayoutFlatten
 
         var res = CellLayoutResolver.Resolve(inst, baseDir, tech);
         if (res.State != CellLayoutState.Resolved) return 0;   // unresolvable → survives, contributes no shapes
+        if (Footprints.ChipCells.IsChip(res.SourceView!, res.ResolvedCellDir!, tech)) return 0;   // left out whole
 
         if (!visiting.Add(res.ResolvedCellDir!)) return 0;      // cycle → treated the same as unresolvable
 
@@ -413,7 +423,8 @@ public static class LayoutFlatten
     /// left in place and reported rather than failing the whole operation.
     /// </summary>
     /// <param name="tech">The technology the parent is drawn in (brief-bsp-1 R-bsp1-7), passed to every
-    /// level's <see cref="FlattenOneLevel"/>.</param>
+    /// level's <see cref="FlattenOneLevel"/>. A chip of another technology, <paramref name="inst"/> included, is left out and listed in
+    /// <see cref="AllLevelsResult.Chips"/>; to read one, pass its own technology.</param>
     public static AllLevelsResult FlattenAllLevels(LayoutInstance inst, string parentBaseDir, Technology? tech = null)
         => FlattenAllLevels(inst, parentBaseDir, tech, null, null);
 
@@ -431,13 +442,14 @@ public static class LayoutFlatten
         var surviving = new List<LayoutInstance>();
         var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notes = new List<string>();
-        FlattenAllRecursive(inst, parentBaseDir, visiting, 0, shapes, surviving, notes, tech,
+        var chips = new List<LeftOutChip>();
+        FlattenAllRecursive(inst, parentBaseDir, visiting, 0, shapes, surviving, chips, notes, tech,
                             exclude is { Count: > 0 } ? path : null, exclude);
-        return new AllLevelsResult(shapes, surviving, notes.Count > 0 ? notes : null);
+        return new AllLevelsResult(shapes, surviving, notes.Count > 0 ? notes : null) { Chips = chips };
     }
 
     private static void FlattenAllRecursive(LayoutInstance inst, string baseDir, HashSet<string> visiting, int depth,
-        List<LayoutShape> shapes, List<LayoutInstance> surviving, List<string> notes, Technology? tech,
+        List<LayoutShape> shapes, List<LayoutInstance> surviving, List<LeftOutChip> chips, List<string> notes, Technology? tech,
         string? path = null, IReadOnlySet<string>? exclude = null)
     {
         if (path is not null && exclude!.Contains(path)) return;
@@ -451,6 +463,7 @@ public static class LayoutFlatten
             if (res.Refusal is { } refusal) notes.Add(refusal);
             if (res.State != CellLayoutState.Resolved) { surviving.Add(inst); return; }
             resolvedDir = res.ResolvedCellDir;
+            if (Footprints.ChipCells.IsChip(res.SourceView!, resolvedDir!, tech)) { chips.Add(new LeftOutChip(inst, resolvedDir!)); return; }
             if (!visiting.Add(resolvedDir!)) { surviving.Add(inst); return; }   // cycle — leave in place
         }
 
@@ -467,7 +480,7 @@ public static class LayoutFlatten
         for (int i = 0; i < oneLevel.Instances.Count; i++)
         {
             string? sub = path is not null && oneLevel.InstancePaths is { } segs ? $"{path}/{segs[i]}" : null;
-            FlattenAllRecursive(oneLevel.Instances[i], baseDir, visiting, depth + 1, shapes, surviving, notes, tech, sub, exclude);
+            FlattenAllRecursive(oneLevel.Instances[i], baseDir, visiting, depth + 1, shapes, surviving, chips, notes, tech, sub, exclude);
         }
 
         if (resolvedDir is not null) visiting.Remove(resolvedDir);

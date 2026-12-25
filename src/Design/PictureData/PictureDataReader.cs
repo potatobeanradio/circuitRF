@@ -151,13 +151,11 @@ public static partial class PictureDataReader
             if (c?.Name is null || !cells.TryAdd(c.Name, c)) return "two cells with one name";
             if (c.DbuPerMicron is < 1 or > 1_000_000) return "a cell's unit";
             if (CheckContents(c.Shapes, c.Instances) is { } wrong) return wrong;
+            if (!GoodWires(c.BondWires)) return "a bond wire";
         }
         if (CheckContents(d.Shapes, d.Instances) is { } top) return top;
         if (d.Rulers.Any(r => r is null || !Fits(r.X1) || !Fits(r.Y1) || !Fits(r.X2) || !Fits(r.Y2))) return "a ruler";
-        if (d.BondWires.Any(a => a?.Wires is null || a.Name is null || !Fits(a.PlaneZNm) || !Fits(a.FootLengthNm)
-                                 || a.Wires.Any(w => w?.XyzNm is null || w.Material is null || w.XyzNm.Length < 6 || w.XyzNm.Length % 3 != 0
-                                                     || !Fits(w.XyzNm) || w.DiameterNm is <= 0 or > MaxCoordinate || !Fits(w.FootLengthNm))))
-            return "a bond wire";
+        if (!GoodWires(d.BondWires)) return "a bond wire";
 
         // Depth first, each cell once. On the way down and met again is a cell inside itself.
         var depth = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -178,6 +176,11 @@ public static partial class PictureDataReader
         }
         return cells.Keys.Select(n => Walk(n, new(StringComparer.Ordinal))).FirstOrDefault(w => w is not null);
     }
+
+    private static bool GoodWires(List<PictureWireArray>? arrays)
+        => arrays is not null && !arrays.Any(a => a?.Wires is null || a.Name is null || !Fits(a.PlaneZNm) || !Fits(a.FootLengthNm)
+                                                  || a.Wires.Any(w => w?.XyzNm is null || w.Material is null || w.XyzNm.Length < 6 || w.XyzNm.Length % 3 != 0
+                                                                      || !Fits(w.XyzNm) || w.DiameterNm is <= 0 or > MaxCoordinate || !Fits(w.FootLengthNm)));
 
     private static string? CheckContents(List<PictureShape> shapes, List<PictureInstance> instances)
     {

@@ -303,12 +303,25 @@ public sealed partial class LayoutEditorViewModel
         {
             if (_bonds is not null) return _bonds;
             var packages = PlacedPackages.Of(Model.Instances, InstanceBaseDir, Technology);
-            return _bonds = PackageBonds.Of(packages, Technology, Model.DbuPerMicron,
+            return _bonds = PackageBonds.Of(packages, Technology, Model.DbuPerMicron, 
                 () => InsideParts.Of(Model.Instances, InstanceBaseDir, Technology, packages, Model.DbuPerMicron,
                                      (techRef, clay) => ResolveTechAt?.Invoke(techRef, System.IO.Path.GetDirectoryName(clay)!).Tech,
                                      without => CircuitRF.Design.Layout.Em.EmGeometry.Flatten(Model, System.IO.Path.Combine(InstanceBaseDir, "x.clay"), Technology, without).Shapes));
         }
     }
+
+    /// <summary>What an instance stands on in 3D, or why it stands on nothing; null for one that is this layout's own copper.</summary>
+    public (string? Under, string? Why, bool InPackage)? StandsAt(int index)
+    {
+        string path = LayoutDesignFlatten.PathOf(Model.Instances[index], index);
+        var parts = Bonds.Parts;
+        if (parts.Parts.FirstOrDefault(p => p.Path == path) is { } part) return (part.Under, null, part.Package is not null);
+        return parts.Unseated.FirstOrDefault(p => p.Path == path) is { } left ? (null, left.Why, left.InPackage) : null;
+    }
+
+    /// <summary>The selected instance's layer to stand on (null: whatever is under it) and the gap above it, both written.</summary>
+    public void SetSelectedInstanceStanding(string? layer, long gap)
+        => ReplaceSelectedInstance(src => { var c = LayoutGeometry.Clone(src); (c.StandsOn, c.StandoffDbu) = (layer, gap); return c; });
 
     internal string? BondSpotAt(CircuitRF.WBond.Point3 foot)
         => Bonds.SeatAt(WBondSnap.ToDbu(foot.X, Model.DbuPerMicron), WBondSnap.ToDbu(foot.Y, Model.DbuPerMicron), foot.Z)?.Name;

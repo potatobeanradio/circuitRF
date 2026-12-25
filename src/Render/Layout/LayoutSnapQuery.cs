@@ -12,6 +12,8 @@
 // — CellHierarchy.MaxDepth alone bounds termination, which is sufficient here since a snap query never
 // mutates anything and a pathological cycle merely wastes MaxDepth recursion levels once, not forever.
 
+using CircuitRF.Design.Layout.Footprints;
+
 namespace CircuitRF.Render;
 
 /// <summary>Plain mutable counters — asserted directly in tests, no <c>Stopwatch</c> (R-L2a-3),
@@ -129,6 +131,8 @@ public static class LayoutSnapQuery
 
         string subBaseDir = CellHierarchy.LayoutBaseDirOf(res.ResolvedCellDir!);
         int rows = Math.Max(1, inst.Rows), cols = Math.Max(1, inst.Cols);
+        // A chip's layers are shown and hidden by its own technology, as they are drawn.
+        if (ChipCells.OwnTechnologyOfChip(res.SourceView!, res.ResolvedCellDir!, tech) is { } own) (tech, layerVisible) = (own, new LayerVisibility(own));
 
         bool AcceptVisible(IntrinsicSnapFeature f) => layerVisible[f.Layer];
 
@@ -213,6 +217,11 @@ public static class LayoutSnapQuery
     {
         var res = CellLayoutResolver.Resolve(inst, baseDir, tech);
         if (res.State != CellLayoutState.Resolved) return;
+        if (ChipCells.OwnTechnologyOfChip(res.SourceView!, res.ResolvedCellDir!, tech) is { } own)
+        {
+            if (layers is not null) return;   // no layer of a chip's is one of the board's, whatever its number
+            tech = own;
+        }
         var layerVisible = new LayerVisibility(tech);
         int rows = Math.Max(1, inst.Rows), cols = Math.Max(1, inst.Cols);
         for (int r = 0; r < rows; r++)

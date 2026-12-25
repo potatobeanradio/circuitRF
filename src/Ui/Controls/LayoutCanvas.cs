@@ -1589,7 +1589,7 @@ public sealed class LayoutCanvas : Control
     {
         if (_viewModel is null) return;
 
-        var mapping = _viewModel.CheckFlattenCrossTechMapping();
+        var mapping = _viewModel.CheckFlattenCrossTechMapping(allLevels: true);
         if (mapping is not null)
         {
             var resolved = await ResolveFlattenLayerMappingAsync(mapping);

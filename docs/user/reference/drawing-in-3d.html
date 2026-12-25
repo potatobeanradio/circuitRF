@@ -1764,6 +1764,12 @@ colours the view draws them in; dielectrics are outlined in grey.</p>
 <p>An object given a <a href="#transparency">transparency</a> above 0 <strong>hides nothing</strong> in a vector picture or a drawing: the edges
 behind it are drawn as solid lines, as seeing through it means on paper, while it keeps its own edges. A section fills
 it at its transparency.</p>
+<p>The SVG and PDF can also carry the model, so that someone who has only the picture can rebuild it. Turn on <strong>Stackup</strong> in
+<a href="settings.html#picture-metadata">Settings ▸ Copy / Image Export</a> first; without it the picture carries only where it was
+seen from and its scale. What the data holds is every object that is shown and reaches the page, whole, even if another
+object is in front of it, with its material's electrical properties. Hidden objects and what a clip plane has cut away are
+not in it. <strong>File ▸ Import ▸ Drawing from Picture…</strong> makes a cell of it, and pasting the picture into a 3D view adds the
+objects. Bond wires and balls come back as faceted solids. Ports have to be drawn again.</p>
 <p><em>Copy as Vector</em> and <em>Export as Vector…</em> also draw what the view shows of a solved model:</p>
 <ul>
 <li><strong>Field plots</strong>, surface and clip-plane alike, as <strong>32 bands of colour</strong>, each the colour map's colour at the middle
@@ -1865,13 +1871,15 @@ returns to it.</p>
 <li><strong>The placement point</strong> is the child's origin. Hold <strong>Ctrl</strong> (<strong>Cmd</strong>) while placing to use its
 <strong>bottom-centre</strong> instead — the <strong>die-attach handle</strong>: the die is dropped with its back side flat on
 whatever you click, which is how U1 sits on the attach pad.</li>
-<li><strong>Why a different technology is allowed here, and not in a layout.</strong> A layout instance must share its
-parent's technology because layouts match layers <strong>by number</strong>: layer 1 in a GaAs process and layer 1 in
-a board process are different things, and mixing them would be silently wrong. A 3D view matches nothing
-by layer. Every instance arrives as solids in <strong>metres</strong> made of <strong>named materials</strong>, so a GaAs die in an
+<li><strong>Technologies mix.</strong> Every instance arrives as solids in <strong>metres</strong> made of <strong>named materials</strong>, so a GaAs die in an
 alumina package is exactly what it says. Two technologies' materials with the same name merge when they
 are equal (the example's <em>Gold</em> is one material) and are told apart as <code>name@technology</code> when they are
 not.</li>
+<li><strong>A layout of mixed technologies</strong> — a board with a packaged IC on it, and a die in the package — comes in whole. Each
+part brings its own stackup and stands on what is under it, at every level:
+the die on the package, the package on the board's copper. A part on the bottom hangs under the board. Where parts
+overlap, the one placed first is underneath. To choose the height yourself, open the layout, select the part, and set
+<strong>Stands on</strong> and <strong>Gap</strong> in Properties; see <a href="layout-editor.html#own-technology">A part with its own technology</a>.</li>
 <li><strong>Swap View</strong> (right-click an instance) switches it between the child's layout and its 3D view, keeping
 its placement. <em>Thru die</em> has no 3D view, so in the example the item is disabled and its tooltip says
 why. A port or boundary that named a conductor inside the instance is reported if the other view has no

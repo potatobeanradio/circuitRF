@@ -16,7 +16,7 @@ Brief VPD-1 to VPD-4, `src/Design/PictureData` and `src/Ui/Clipboard/PictureExpo
 - **Two GDI+ recordings of one picture are not the same file.** The plain-GDI copy of a see-through fill is a dither pattern whose phase
   varies, up to 400,000 pixels of a layout. Compare a metafile with and without its block on ONE recording, where nothing differs.
 - **Bond wires are drawn over a layout and are not in it**, so an export draws them through the canvas's overlay and hands the block their
-  `WBondDesign`. They are written in nanometres with every point's height, which no plan view shows; `render` draws none and writes none.
+  `WBondDesign`. They are written in nanometres with every point's height, which no plan view shows.
 - **A schematic wire's centreline is only in the block.** The drawing keeps `DrawWire`'s filled outline; see `src/Render/RESOLVED.md`.
 - **Hidden parameters are counted, less those at their default**, or every tone source would report its two zero phases.
 - **A bottom placement's cell is a cell of its own** (`_B`): its artwork is the swapped view the renderer draws.
@@ -35860,3 +35860,24 @@ Gate: `Em3dPackageExampleTests.Gate1_CheckIsClean_BeforeAnyCellIsGenerated`.
   first mesh and 46.9 Ω after three passes, against 49.3 Ω (VSWR 1.05). At 17 mm long the first mesh reads 34 Ω, so a narrow line needs the passes.
 
 Gates: `C3dLinesTests`, `LineTypeSwapTests.EveryKind_SwapsToEveryOtherOfItsSort_AndBack`, `FieldSolvedLineTests`.
+
+## Cells of another technology in a layout, at every depth
+
+- `ChipCells` asks whether a cell is a part of its own at EVERY level, against the technology of the layout that places it. Asked only at the
+  root, a die inside a package that is itself of another technology was read on the package's layers.
+- The question must be put to the cell AS STORED (`SourceView`). A bottom placement's `View` has its surface layers swapped by the host's
+  roles, and a cell that is the host's own then looked like another technology's.
+- Asking it walks the cell for the layers it draws on, and the walk asks it of every cell below: exponential in depth, and a hierarchy at
+  the depth limit never returned. Two layer tables that agree throughout are now answered without a walk, and one technology file is one
+  object, so what is kept per host is found again.
+- A part's underside pin takes the host's surface copper as its layer (`BoardLayerOf`); one with solid material under it takes `OffBoard`, which
+  no technology has, so nothing looks it up in the copper it merely stands over.
+- The 3D elaborator placed the parts of a layout one level deep. It recurses, and `PlacedPackages` stops at such a part, whose packages
+  stand on its copper and not on the layout's.
+- A placed cell's bond wires are its `.wBond`, which no walk over shapes meets, so a plan view showed a packaged die with none. `PlacedWires` is
+  the query, at any depth; `LayoutRenderer` draws them, and `render` the layout's own as well. The editor's overlay still owns the open layout's.
+- A picture's data gives such a part a number for its technology and never the name, and a rebuild leaves the part out: its layer numbers mean
+  another technology's layers, and read as the drawing's they made package metal into board copper.
+- A part that cannot be built in 3D, for instance for one bad wire, was dropped with no word. It refuses a solve with the reason, and a view
+  says what it left out. Notes and warnings of nested parts are passed up with the part's path.
+- `LayoutInstance.StandsOn` / `StandoffDbu` override the automatic seat in `InsideParts`. Both are absent from a file that does not use them.

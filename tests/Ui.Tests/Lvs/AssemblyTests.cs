@@ -277,20 +277,13 @@ public sealed class AssemblyTests : IDisposable
         Assert.Equal(NetOf(flat, "W1", "G2.i"), NetOf(flat, "W1", "G2.o"));
     }
 
-    // ══ 9 — a pending reconciliation refuses that sub-cell ══════════════════════════════════════
+    // ══ 9 — a die needs no layer mapping ════════════════════════════════════════════════════════
 
-    /// <summary>
-    /// <b>Gate 9.</b> A layer the two technologies cannot confidently reconcile makes that die
-    /// unextractable, reported and never guessed at (R-lvs13-2c).
-    /// </summary>
+    /// <summary><b>Gate 9.</b> A layer of the die the board's technology has nothing for is the die's own business: it is read in its own
+    /// technology, and no mapping is asked for.</summary>
     [Fact]
-    public void APendingLayerReconciliationRefusesThatSubCell()
-    {
-        var result = LvsRun.Run(Assembly("Pending", unmappableDieLayer: true));
-
-        var refusal = Assert.Single(result.Findings, f => f.Id == "lvs.layout.pending-layer-mapping");
-        Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
-    }
+    public void ADieLayerTheBoardDoesNotHave_AsksForNoMapping()
+        => Assert.DoesNotContain(LvsRun.Run(Assembly("Pending", unmappableDieLayer: true)).Findings, f => f.Id == "lvs.layout.pending-layer-mapping");
 
     // ══ 10 — a die with no ground reference of its own ══════════════════════════════════════════
 

@@ -52,6 +52,9 @@ internal static class PlacementSideViews
                           "there is nothing to solder it to.",
             };
 
+        // A chip's layers are its own technology's and have no other side here: only its geometry is turned over.
+        if (ChipCells.IsChip(source, top.ResolvedCellDir!, tech)) return top;
+
         var entry = _bottom.GetOrCreateValue(source).GetOrAdd(roles.Signature, _ => Build(source, roles, tech));
         return new CellLayoutResolution
         {

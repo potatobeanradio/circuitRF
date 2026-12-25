@@ -190,15 +190,11 @@ public sealed partial class LayoutEditorViewModel
     }
 
     /// <summary>
-    /// MW2 R-mw2-7 — an EXTERNAL cell may only be instanced when its workspace resolves to the same
-    /// technology this layout is drawing with. Refuses at placement, naming both technologies and
-    /// both workspaces, because the alternative is silent: a layout's whole instance hierarchy is
-    /// compiled against one layer table and both starter technologies use keys (1,0)–(8,0), so the
-    /// external cell's shapes would be drawn in the right colours with the wrong meaning.
+    /// MW2 R-mw2-7 — asks the gate about an EXTERNAL cell. One of another technology keeps it and is placed; only a cell on this
+    /// layout's metal that draws on one of its other fabricated layers is refused, with remedies.
     ///
-    /// <para>An ordinary in-workspace reference is not asked — it resolves the same technology by
-    /// construction, and a check that runs on every placement would cost a <c>.ctech</c> load per
-    /// drop for an answer that cannot differ.</para>
+    /// <para>An ordinary in-workspace reference is not asked: there is nothing for the user to settle, and the check would cost a
+    /// <c>.ctech</c> load per drop.</para>
     /// </summary>
     private bool CheckExternalTechnology(string candidateCellRef)
     {
@@ -211,6 +207,10 @@ public sealed partial class LayoutEditorViewModel
         switch (check.Outcome)
         {
             case ExternalRefOutcome.Permitted:
+                return true;
+
+            case ExternalRefOutcome.KeepsOwnTechnology:
+                _messageSink?.Info($"Placed as a part with its own technology, {check.TechnologyDisplay}. It is not this layout's copper.");
                 return true;
 
             // §5C.2a/R47i — this layout draws with no technology at all, so nothing here can give the

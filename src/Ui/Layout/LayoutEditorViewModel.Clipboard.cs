@@ -135,7 +135,7 @@ public sealed partial class LayoutEditorViewModel
         IReadOnlyList<LayerDef> fragmentLayers,
         IReadOnlyDictionary<LayerKey, LayoutFragment.LayerReconciliationChoice>? choices)
     {
-        var result = LayoutFragment.ApplyReconciliation(shapes, fragmentLayers, choices);
+        var result = LayoutFragment.ApplyReconciliation(shapes, fragmentLayers, choices, Technology);
 
         AddLayersToTechnology(result.LayersToAdd);
         return result.Shapes;

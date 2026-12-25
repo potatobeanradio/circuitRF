@@ -2242,7 +2242,8 @@ A layout becomes a cell and one for each cell it places, or any other layout for
 heights when the target is cells. A schematic becomes a cell in the folder you name: the cells it uses are linked if the
 workspace has them, and otherwise made with the picture's symbol and no contents. A 3D view becomes a cell with a 3D view, if the picture was
 copied or exported with **Stackup** on in Settings; its bond wires and balls come back as faceted solids, and its ports are
-not in the picture. An existing cell is never overwritten.
+not in the picture. An existing cell is never overwritten. A part with [its own
+technology](layout-editor.html#own-technology) is left out, with a warning: the picture does not say which technology that is.
 
 The source can also be a saved presentation, word-processor document or spreadsheet, if the program kept the picture as it was
 pasted. When it holds several, `--picture <name>` says which; without it they are listed. **File ▸ Import ▸ Drawing from
@@ -2889,8 +2890,8 @@ warning naming the face. A PDF already embeds its fonts and a PNG has no text, s
 
 **An SVG or PDF of a layout or schematic also carries the drawing's data**, so that someone who has only the
 picture can rebuild it. For a layout that is the visible shapes in exact database units, their GDS layer and
-datatype numbers, and the sub-cells by name with their placements. A picture exported from the layout editor also has its
-bond wires, with the height of every point. For a schematic it is the components with
+datatype numbers, and the sub-cells by name with their placements. Its bond wires, and those of each sub-cell, are there too,
+with the height of every point. For a schematic it is the components with
 their instance names, pins and shown parameters, the wires and the net labels; parameters the schematic does
 not show are only counted. It is JSON, in the SVG's `<metadata>` element or attached to the
 PDF as `circuitrf.json`. Whatever reaches into the page is written whole, not cut at its edge.

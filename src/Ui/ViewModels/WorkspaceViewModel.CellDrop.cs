@@ -174,7 +174,8 @@ public partial class WorkspaceViewModel
             // Through R47f's confirmation, which is where the size of that decision is stated; a
             // cancel there leaves the reference uncreated rather than creating one that cannot be
             // placed.
-            if (choice.BringTechnology && !await AdoptTechnologyForWorkspaceAsync(preview.Technology))
+            // A cell that keeps its own technology needs none of it.
+            if (choice.BringTechnology && preview.Technology.Outcome is not ExternalRefOutcome.KeepsOwnTechnology && !await AdoptTechnologyForWorkspaceAsync(preview.Technology))
                 return null;
 
             // The cell stays where it is, so where it is IS the answer.

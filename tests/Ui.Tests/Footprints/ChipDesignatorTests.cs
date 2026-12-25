@@ -49,7 +49,7 @@ public sealed class ChipDesignatorTests : IDisposable
         Assert.False(vm.InnerDesignatorsShown(view.Instances[1]));
         vm.SetSelectedInstancesShowInnerRefDes(true);
         Assert.Equal(["ML1", "R1", "U1", "U9", "X1"], Flat());
-        Assert.Equal(Flat(), Gds());
+        Assert.Equal(["R1", "U1", "U9", "X1"], Gds());   // the chip itself is not in the board's file
 
         // Back to what the cell gives is no value at all, so the file says nothing.
         vm.SetSelectedInstancesShowInnerRefDes(false);

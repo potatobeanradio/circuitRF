@@ -39,7 +39,11 @@ public enum InstanceResolutionState
 public readonly record struct InstanceResolutionStep(
     InstanceResolutionState State,
     LayoutView? SubView,
-    string? ResolvedCellDir);
+    string? ResolvedCellDir)
+{
+    /// <summary>The cell as stored, which <see cref="SubView"/> is not for a bottom placement: what is asked whether it is a chip.</summary>
+    public LayoutView? SourceView { get; init; }
+}
 
 public static class CellHierarchy
 {
@@ -116,7 +120,7 @@ public static class CellHierarchy
         if (visiting.Contains(res.ResolvedCellDir!))
             return new InstanceResolutionStep(InstanceResolutionState.Cyclic, null, res.ResolvedCellDir);
 
-        return new InstanceResolutionStep(InstanceResolutionState.Resolved, res.View, res.ResolvedCellDir);
+        return new InstanceResolutionStep(InstanceResolutionState.Resolved, res.View, res.ResolvedCellDir) { SourceView = res.SourceView ?? res.View };
     }
 
     /// <summary>
@@ -389,18 +393,20 @@ public static class CellHierarchy
     /// <param name="view">The cell's own layout view.</param>
     /// <param name="viewBaseDir">The directory <paramref name="view"/>'s own <c>CellRef</c>s resolve
     /// against — the <c>layout/</c> sub-folder holding its <c>.clay</c>, per <see cref="LayoutBaseDirOf"/>.</param>
-    public static IReadOnlySet<LayerKey>? OccupiedLayerKeys(LayoutView view, string viewBaseDir)
+    /// <param name="tech">The technology <paramref name="view"/> is drawn in. Given, a cell placed at any depth that is a chip there
+    /// (<see cref="Footprints.ChipCells"/>) contributes nothing: its keys are numbers of its own technology's table. Null counts them all.</param>
+    public static IReadOnlySet<LayerKey>? OccupiedLayerKeys(LayoutView view, string viewBaseDir, Technology? tech = null)
     {
         var keys = new HashSet<LayerKey>();
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool truncated = false;
-        CollectOccupiedKeys(view, viewBaseDir, visited, 0, keys, ref truncated);
+        CollectOccupiedKeys(view, viewBaseDir, visited, 0, keys, ref truncated, tech);
         return truncated ? null : keys;
     }
 
     private static void CollectOccupiedKeys(
         LayoutView view, string viewBaseDir, HashSet<string> visited, int depth,
-        HashSet<LayerKey> keys, ref bool truncated)
+        HashSet<LayerKey> keys, ref bool truncated, Technology? tech)
     {
         keys.UnionWith(OwnLayerKeys(view));
 
@@ -415,8 +421,9 @@ public static class CellHierarchy
             if (step.State != InstanceResolutionState.Resolved) continue;
 
             if (!visited.Add(step.ResolvedCellDir!)) continue;
+            if (Footprints.ChipCells.IsChip(step.SourceView!, step.ResolvedCellDir!, tech)) continue;
             CollectOccupiedKeys(step.SubView!, LayoutBaseDirOf(step.ResolvedCellDir!), visited, depth + 1,
-                                keys, ref truncated);
+                                keys, ref truncated, tech);
         }
     }
 

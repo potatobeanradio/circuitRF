@@ -752,7 +752,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                                                  RegionSetup = cut ?? (region is null ? null : new EmSetup { SolveRegion = region }),
                                                  Inside = [.. inside.Parts.Select(p => (p.Part, p.Layout.Solids!))], Unseated = inside.Unseated });
             made = new ChildLayout(solids, tech, TechName(tech), solids.Refusal, view.DbuPerMicron)
-                { Files = [.. files.Union(inside.Parts.SelectMany(p => p.Layout.Files))], Inside = [.. inside.Parts.Select(p => (p.Part.Path, p.Part.Clay, p.Layout))] };
+                { Files = [.. files.Union(inside.Files)], Inside = [.. inside.Parts.Select(p => (p.Part.Path, p.Part.Clay, p.Layout))] };
         }
         made = made with { FilesStamp = FilesStamp(made.Files) };
         _children[key] = made;
@@ -760,16 +760,24 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
         return made;
     }
 
+    private readonly HashSet<string> _building = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The parts inside <paramref name="source"/>'s packages and the chips on its board, each built as a layout child with its own technology. One that a
     /// setup cuts out, or that lies outside the region it solves, is left to the board.</summary>
-    private (IReadOnlyList<(InsidePart Part, ChildLayout Layout)> Parts, IReadOnlyList<UnseatedPart> Unseated) PartsInside(
+    private (IReadOnlyList<(InsidePart Part, ChildLayout Layout)> Parts, IReadOnlyList<UnseatedPart> Unseated, IReadOnlyList<string> Files) PartsInside(
         EmLayoutSource source, EmSetup? cut, EmSolveRegion? region, string? fallbackCws, C3dElaborationOptions options)
     {
         var packages = PlacedPackages.Of(source.View, source.AbsolutePath, source.Technology);
-        if (source.View.Instances.Count == 0) return ([], []);
+        if (source.View.Instances.Count == 0) return ([], [], []);
         var built = new Dictionary<string, ChildLayout>(StringComparer.Ordinal);
         ChildLayout Built(string clay)
-            => built.TryGetValue(clay, out var have) ? have : built[clay] = ChildLayoutCached(clay, fallbackCws, options with { LayoutCuts = null });
+        {
+            if (built.TryGetValue(clay, out var have)) return have;
+            // A part that holds itself, through any number of others, ends here.
+            if (!_building.Add(clay)) return built[clay] = new ChildLayout(null, new TechResolution(null, null, TechResolutionSource.None, []), "", "it contains itself");
+            try { return built[clay] = ChildLayoutCached(clay, fallbackCws, options with { LayoutCuts = null }); }
+            finally { _building.Remove(clay); }
+        }
         PartExtent? Extent(string clay)
         {
             if (Built(clay) is not { Refusal: null, Solids: { } made }) return null;
@@ -787,12 +795,13 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
         }
         var found = InsideParts.Of(source.View.Instances, Path.GetDirectoryName(source.AbsolutePath) ?? "", source.Technology, packages, source.DbuPerMicron,
                                    (techRef, clay) => TechnologyResolver.ResolveForDocument(techRef, clay, fallbackCws, _tech).Resolution.Tech,
-                                   without => EmGeometry.Flatten(source.View, source.AbsolutePath, source.Technology, without).Shapes, Extent);
+                                   without => EmGeometry.Flatten(source.View, source.AbsolutePath, source.Technology, without).Shapes, Extent, clay => Built(clay).Refusal);
         var cutOut = cut is null || found.Parts.Count == 0 ? null : EmPlanarComponentPorts.Of(cut, source)?.Cut?.Excluded;
         region ??= cut?.SolveRegion;
         return ([.. found.Parts.Where(p => cutOut?.Contains(p.Path) != true
                                            && (region is not { } r || p.Outline.All(ring => ring.All(q => r.ContainsDbu(q.X, q.Y, source.DbuPerMicron)))))
-                               .Select(p => (p, Built(p.Clay)))], found.Unseated);
+                               .Select(p => (p, Built(p.Clay)))], found.Unseated,
+                [.. built.Values.SelectMany(l => l.Files)]);   // of one that was refused too: mending its file builds it
     }
 
     /// <summary>A layout child's solids and sheets under <paramref name="t"/>: kept from the last elaboration when the same
@@ -1823,7 +1832,8 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             var layout = owner.ChildLayoutCached(viewPath, workspaceCws, options);
             Read(viewPath);
             ReadTech(layout.Tech);
-            foreach (var part in layout.Inside) ReadTech(part.Layout.Tech);
+            ReadInside(layout);
+            void ReadInside(ChildLayout l) { foreach (var part in l.Inside) { ReadTech(part.Layout.Tech); ReadInside(part.Layout); } }
             foreach (string f in layout.Files) Read(f);
             _walkInstances.Add(new C3dWalkStep(instPath,
                 $"cell folder {cellDir} (from '{inst.CellRef}'); {noun} {viewPath} ({primary.State}); technology " +
@@ -1844,6 +1854,20 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 foreach (string n in solids.Notes) _notes.Add($"{instPath}: {n}");
                 foreach (string w in solids.Warnings) _warnings.Add($"{instPath}: {w}");
             }
+            // What was said of the parts on it, at every depth, once for each layout however often it is placed.
+            var told = new HashSet<Em3dLayoutSolidsResult>(ReferenceEqualityComparer.Instance);
+            void Tell(ChildLayout holder, string at)
+            {
+                foreach (var part in holder.Inside)
+                    if (part.Layout.Solids is { } own && told.Add(own))
+                    {
+                        string path = $"{at}/{part.Path}";
+                        foreach (string n in own.Notes) _notes.Add($"{path}: {n}");
+                        foreach (string w in own.Warnings) _warnings.Add($"{path}: {w}");
+                        Tell(part.Layout, path);
+                    }
+            }
+            Tell(layout, instPath);
             // The view of this cell was made when its layout was read in the technology the view names. A layout that names none follows the
             // workspace's default, and that has changed since.
             if (layout.Tech is { Source: TechResolutionSource.WorkspaceDefault, Tech: { } read } && parentTech is { Source: TechResolutionSource.LayoutRef, Tech: { } named }
@@ -1865,12 +1889,21 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 Know(layout.Tech, layout.TechName);
                 bool onGrid = exact && integral && layout.DbuPerMicron == _topDbu;
                 // Before the board: where a part's coat and a wire on its pad overlap, the wire is the one that is there.
-                foreach (var at in solids.Inside)
+                PartsOf(layout, solids, w, "");
+                // At every depth: the die in a package that is itself a part on this board.
+                void PartsOf(ChildLayout holder, Em3dLayoutSolidsResult held, C3dTransform world, string within)
                 {
-                    var part = layout.Inside.First(p => p.Path == at.Part).Layout;
-                    Know(part.Tech, part.TechName);
-                    Layout(part, part.Solids!, part.TechName, viewPath, elementPath, at.ToLayout.Then(C3dTransform.Identity with { Tz = -solids.StackBottomM }).Then(w),
-                           false, at.Path + "/");
+                    foreach (var at in held.Inside)
+                    {
+                        var part = holder.Inside.First(p => p.Path == at.Part).Layout;
+                        Know(part.Tech, part.TechName);
+                        var stands = at.ToLayout.Then(C3dTransform.Identity with { Tz = -held.StackBottomM }).Then(world);
+                        string inside = within + at.Path + "/";
+                        PartsOf(part, part.Solids!, stands, inside);
+                        Layout(part, part.Solids!, part.TechName, viewPath, elementPath, stands, false, inside);
+                        if (inst.PackageBodies == C3dPackageBodies.Hidden) HiddenPads(part.Solids!, elementPath, inside);
+                        else Packages(part.Solids!, viewPath, elementPath, stands, false, inst.PackageBodies == C3dPackageBodies.InSolve, inside);
+                    }
                 }
                 Layout(layout, solids, layout.TechName, viewPath, elementPath, w, onGrid);
                 if (inst.PackageBodies == C3dPackageBodies.Hidden) HiddenPads(solids, elementPath);
@@ -2065,19 +2098,20 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
 
         /// <summary>The bodies of the packages a placed layout holds, each named <c>U1/PKG1/body</c>, in the layout instance's frame.</summary>
         /// <summary>A wire that lands on a package whose body is hidden has no pad in the model: named as one that is drawn and not solved is.</summary>
-        private void HiddenPads(Em3dLayoutSolidsResult layout, string instPath)
+        private void HiddenPads(Em3dLayoutSolidsResult layout, string instPath, string within = "")
         {
             var landed = layout.Wires.SelectMany(w => new[] { w.Start.Pad, w.End.Pad }).ToHashSet(StringComparer.Ordinal);
             foreach (var p in layout.Packages.Where(p => landed.Contains(p.Name)))
             {
-                string package = $"{instPath}/{p.Package}";
+                string package = $"{instPath}/{within}{p.Package}";
                 if (!_packages.Any(q => q.Path == package)) _packages.Add(new C3dPlacedPackage(package, instPath, p.Type, false));
-                _shownPackageSolids.Add($"{instPath}/{p.Name}");
-                _notModelled.Add($"{instPath}/{p.Name}");
+                _shownPackageSolids.Add($"{instPath}/{within}{p.Name}");
+                _notModelled.Add($"{instPath}/{within}{p.Name}");
             }
         }
 
-        private void Packages(Em3dLayoutSolidsResult layout, string viewPath, string instPath, C3dTransform world, bool exact, bool inSolve)
+        private void Packages(Em3dLayoutSolidsResult layout, string viewPath, string instPath, C3dTransform world, bool exact, bool inSolve,
+                              string within = "")
         {
             if (layout.Packages.Count == 0) return;
             var t = (C3dTransform.Identity with { Tz = -layout.StackBottomM }).Then(world);
@@ -2085,7 +2119,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             _techObjects.TryAdd(PackageSolids.MaterialSource, library);
             foreach (var p in layout.Packages)
             {
-                string name = $"{instPath}/{p.Name}", package = $"{instPath}/{p.Package}";
+                string name = $"{instPath}/{within}{p.Name}", package = $"{instPath}/{within}{p.Package}";
                 if (_packages.Count == 0 || _packages[^1].Path != package)
                     _packages.Add(new C3dPlacedPackage(package, instPath, p.Type, inSolve));
                 var values = Resolve(library.FindMaterial(p.Solid.Material)!, out string note);
@@ -2094,7 +2128,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 _uses.Add((_solids.Count, false, PackageSolids.MaterialSource, p.Solid.Material));
                 _packageSolids.Add((_solids.Count, inSolve));
                 _solids.Add(new Em3dSolid(name, key, p.Solid.Role, lowered.Solid!, 0));
-                _provenance[name] = new C3dProvenance(instPath, viewPath, p.Name, lowered.FaceNames)
+                _provenance[name] = new C3dProvenance(instPath, viewPath, within + p.Name, lowered.FaceNames)
                     { Exact = exact, Element = t, Opacity = _opacity, InstanceAppearances = _instanceAppearances };
                 _origins[name] = new Em3dObjectOrigin(p.Solid.Role switch
                 {

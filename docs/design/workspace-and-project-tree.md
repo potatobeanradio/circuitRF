@@ -1242,7 +1242,16 @@ records nothing in the consuming design that a restore could bring back. The pin
 
 ### 5C.2 Technology — the constraint that shapes the feature
 
-**R47. An external cell may be PLACED in a layout only when the two layouts resolve to the same
+**R47j. A cell whose metal is another technology's keeps its own, wherever it is placed** *(supersedes R47, R47c and R47d for such
+a cell; they stand for the rest)*. `ChipCells` decides it: the drawn metal layers mean something else in the host's table, and every drawn
+layer is in the cell's own. It is asked at every level, against the technology of the layout that places the cell. Such a cell is a part
+on the layout and none of its copper, which is what removes the ambiguity R47d describes: there is no layer on which its geometry has to
+be recorded. It is drawn, hit-tested and snapped in its own table; read by LVS in its own copper, with its underside pins on the host's;
+lowered to 3D through its own stackup, at every depth; and left out, with a note, of DRC, planar EM, Gerber and the one-table exports.
+Flatten is where its layers do become the host's, through the mapping of R-L3c-3. `ExternalRefOutcome.KeepsOwnTechnology` is the
+gate's answer for it.
+
+**R47. An external cell that is not such a part may be PLACED in a layout only when the two layouts resolve to the same
 technology.** Different technology → the placement is refused, naming both technologies, both workspaces
 and what actually differs between them, and pointing at the two routes the user has: copy the cell
 instead, or `Change Technology…`.

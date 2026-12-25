@@ -6276,3 +6276,9 @@ a pinned value the X side lacks, is an error on the card. Where one side's sweep
 current plots against the thinned drive directly. Two sweeps of equal length are still paired by position, which is what lets X come from another file.
 
 Gate: `PlotVersusTests.Versus_OnAThinnedTimeAxis_PairsSamplesOfTheSameTime` and the test after it.
+
+## A placed cell of another technology is drawn in its own layers
+
+The compiled geometry of a cell keeps, per layer, whose table it is read in (`Own`) and whether it lies over the host's (`Above`), and is
+recompiled when a cell inside it changes technology. Hit-testing, snapping and vertex detail take the same technology, so a layer hidden in
+the host by number does not hide a part's.

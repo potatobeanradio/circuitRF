@@ -11,6 +11,7 @@
 // decides which shapes are CONSIDERED, and its stored bbox is contractually never smaller than what
 // an exact test could match (LayoutSpatialIndex.ConservativeBboxOf).
 
+using CircuitRF.Design.Layout.Footprints;
 using System.Linq;
 
 namespace CircuitRF.Render;
@@ -205,6 +206,7 @@ public static class LayoutHitTest
             return false;
 
         visiting.Add(step.ResolvedCellDir!);
+        var readIn = ChipCells.ReadIn(step.SourceView!, step.ResolvedCellDir!, tech);
         bool found = false;
         for (int r = r0; r <= r1 && !found; r++)
         for (int c = c0; c <= c1 && !found; c++)
@@ -212,7 +214,7 @@ public static class LayoutHitTest
             counters.ArrayCellsDescended++;
             var (lx, ly) = LayoutInstanceTransform.InverseTransformPoint(px, py, inst, r, c);
             long localTol = (long)Math.Round(tolDbu / Math.Max(Math.Abs(inst.Mag), 1e-9));
-            found = CellGeometryHitTest(step.SubView!, tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!),
+            found = CellGeometryHitTest(step.SubView!, readIn, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!),
                 (long)Math.Round(lx), (long)Math.Round(ly), localTol, visiting, 1, ref counters);
         }
         visiting.Remove(step.ResolvedCellDir!);
@@ -334,6 +336,7 @@ public static class LayoutHitTest
                 continue;
 
             visiting.Add(step.ResolvedCellDir!);
+            var readIn = ChipCells.ReadIn(step.SourceView!, step.ResolvedCellDir!, tech);
             bool found = false;
             for (int r = r0; r <= r1 && !found; r++)
             for (int c = c0; c <= c1 && !found; c++)
@@ -341,7 +344,7 @@ public static class LayoutHitTest
                 counters.ArrayCellsDescended++;
                 var (lx, ly) = LayoutInstanceTransform.InverseTransformPoint(x, y, nested, r, c);
                 long localTol = (long)Math.Round(tolDbu / Math.Max(Math.Abs(nested.Mag), 1e-9));
-                found = CellGeometryHitTest(step.SubView!, tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!),
+                found = CellGeometryHitTest(step.SubView!, readIn, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!),
                     (long)Math.Round(lx), (long)Math.Round(ly), localTol, visiting, depth + 1, ref counters);
             }
             visiting.Remove(step.ResolvedCellDir!);

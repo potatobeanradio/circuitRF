@@ -92,11 +92,38 @@ starting at (1,0), so resolving against the wrong one would silently reinterpret
 design.</p>
 </div>
 
-**A chip on a board.** Give the board and the chip each its own technology with **Change Technology…**. Placed on the board, the chip
-keeps its own layers and thickness in 3D and stands on the board's copper. A planar EM run, DRC and Gerber export still read its artwork as
-the board's layers. The names of the parts inside the chip are not drawn; to see them, select the chip and tick **Inside: Show
-designators** in Properties.
+### A part with its own technology {#own-technology}
 
+A layout can place a cell drawn in another technology: a die in a package, a packaged IC or a bare die on a board, a module on a
+motherboard, and any of these inside another. Give each cell its technology with **Change Technology…**, or place it from the
+workspace it lives in. Nothing has to be matched up by hand.
+
+A cell is such a part when its metal layers mean something else in its own technology than in the layout that places it. It then
+stays a part, and is not that layout's copper:
+
+- **On the canvas** it is drawn in its own layers and colours, with its bond wires. Push into it to edit them.
+- **In 3D** it has its own stackup and stands on what is under it.
+- **LVS** connects a pin on its underside to the copper it sits on. A pad on its top, such as a die's, connects through a bond wire.
+- **DRC, planar EM and the exports** (Gerber, GDSII, DXF, board) leave it out and say so. Check, simulate or export its own cell.
+
+Because its lands are its own, draw the board's pads for it on the board, or place a land pattern there.
+
+**Its height in 3D** is found automatically: the part rests on the highest metal, dielectric or other part under it, or on the pad or
+lead of the package it is in. To set it yourself, select the part and use Properties:
+
+| | |
+|---|---|
+| **Stands on** | *Automatic* names what was found. Pick a stackup layer to stand on that instead, as for a part in a cavity. |
+| **Gap** | The space under the part: die attach, solder. A negative gap sinks it. |
+
+**Flatten** puts the part's shapes on this layout's layers, so it asks which layer each one goes to. Layers with the same name are matched
+already. Same number, different name is always asked; a layer you keep as unknown gets a free number, so it never
+becomes one of this layout's. A cell inside it with yet another technology stays an instance.
+
+The names of the parts inside it are not drawn; to see them, tick **Inside: Show designators** in Properties.
+
+A cell whose metal *is* the layout's, but which draws on a layer the layout uses as another metal or as a drill, is refused: its shapes
+would change meaning. The message names the layer.
 
 Two starter technologies ship. They differ **only in data**, never in code path:
 

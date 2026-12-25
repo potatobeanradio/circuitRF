@@ -161,6 +161,7 @@ public sealed class LayoutPictureDataTests : IDisposable
             StartBond = BondStyle.Ball, FootLengthNm = 60_000, Points = { new(1, 2, 743_000), new(250_003, 9, 1_100_007), new(500_000, 5, 50_000) } } } });
         view.Rulers.Add(new RulerAnnotation { X1 = 1, Y1 = 2, X2 = 30_001, Y2 = 4, Caption = "gap" });
         var vp = new LayoutViewport(0, 0, 1e-4, 300, 300);
+        WBondIo.WriteFile(Path.Combine(_root, "Inner", "layout", "Inner.wBond"), wires);   // a placed cell's own come too
         string exported = LayoutPictureData.Build(view, Tech, CellHierarchy.BaseDirOfDocument(clay), vp, wires: new(wires)).Json;
         string inner = Path.Combine(_root, "Inner", "layout", "Inner.clay"), before = File.ReadAllText(inner);
 

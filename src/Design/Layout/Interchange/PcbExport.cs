@@ -58,6 +58,8 @@ public static class PcbExport
 
         int flattenedCells = 0, unresolved = 0;
         long shapeCount = view.Shapes.Count;
+        var chips = new List<string>();
+        void LeftOut(string cellDir) { if (Path.GetFileName(cellDir) is var name && !chips.Contains(name)) chips.Add(name); }
 
         foreach (var inst in view.Instances)
         {
@@ -68,6 +70,8 @@ public static class PcbExport
             LayoutView cellView;
             try { cellView = InterchangeHierarchy.LoadPrimary(targetDir, LoadPrimaryLayout); }
             catch { unresolved++; continue; }
+
+            if (Footprints.ChipCells.IsChip(cellView, targetDir, tech)) { LeftOut(targetDir); continue; }
 
             // A cell that draws nothing but two or more pins and their labels (a series gap, MGAP) is drawn by its neighbours: the pins
             // mark where the lines around it end. Written as a footprint, each pin would become a pad of its own
@@ -80,6 +84,7 @@ public static class PcbExport
                 // component with nothing to connect to — every board tool would show it as an
                 // unroutable graphic anyway, and this way it at least lands on the right layers.
                 var flattened = LayoutFlatten.FlattenAllLevels(inst, layoutDir, tech);
+                foreach (var chip in flattened.Chips) LeftOut(chip.CellDir);
                 model.BoardShapes.AddRange(flattened.Shapes);
                 shapeCount += flattened.Shapes.Count;
                 flattenedCells++;
@@ -96,7 +101,11 @@ public static class PcbExport
                 // With the technology, so a sub-part the cell itself puts on the bottom lands on the
                 // bottom roles in the cell's own frame (brief-bsp-3); the placement's face is applied after.
                 foreach (var sub in cellView.Instances)
-                    shapes.AddRange(LayoutFlatten.FlattenAllLevels(sub, cellLayoutDir, tech).Shapes);
+                {
+                    var below = LayoutFlatten.FlattenAllLevels(sub, cellLayoutDir, tech);
+                    shapes.AddRange(below.Shapes);
+                    foreach (var chip in below.Chips) LeftOut(chip.CellDir);
+                }
 
                 model.Definitions[defName] = new PcbFootprintDef(defName, shapes, cellView.Pins);
                 shapeCount += shapes.Count;
@@ -135,6 +144,9 @@ public static class PcbExport
                 flattenedCells, unresolved);
 
         var summary = PcbWriter.Write(TextWriter.Null, model);
+        // A cell whose layers are another technology's is no artwork of this board.
+        if (chips.Count > 0)
+            summary = summary with { Notes = [.. chips.Select(c => $"\"{c}\" has its own technology and is not in this file. Export its own cell."), .. summary.Notes] };
         return new ExportPlan(model, summary, null, flattenedCells, unresolved);
     }
 
@@ -144,7 +156,7 @@ public static class PcbExport
     {
         if (!plan.CanWrite) throw new InvalidOperationException(plan.Refusal);
         using var writer = new StreamWriter(filePath, append: false, System.Text.Encoding.UTF8);
-        return PcbWriter.Write(writer, plan.Model);
+        return PcbWriter.Write(writer, plan.Model) with { Notes = plan.Summary.Notes };
     }
 
     /// <summary>The human-readable report — what came out, and everything the format could not carry.</summary>

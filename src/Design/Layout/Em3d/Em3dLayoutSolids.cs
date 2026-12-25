@@ -830,7 +830,7 @@ public static class Em3dLayoutSolids
             if (options.Instance)
             {
                 PlacePackages(conductorBinding);
-                PlaceInside();
+                if (PlaceInside() is { } insideRefusal) return insideRefusal;
             }
 
             // ── Bond wires (brief-em3d-4): the stem-paired .wBond, landed on this problem's pieces ──
@@ -966,15 +966,18 @@ public static class Em3dLayoutSolids
         private readonly List<Em3dInsidePart> _inside = [];
         private readonly List<(InsidePart Part, List<Em3dWirePad> Pads)> _insidePads = [];
 
-        /// <summary>Stands each part on what is under it, and takes the tops of its metal as pads.</summary>
-        private void PlaceInside()
+        /// <summary>Stands each part on what is under it, and takes the tops of its metal as pads. Returns why a solve cannot have one; a
+        /// picture leaves that one out and says so.</summary>
+        private string? PlaceInside()
         {
-            foreach (var left in options.Unseated.Where(p => !p.InPackage))
-                Notes.Add($"{left.Path} has its own technology but {left.Why}, so it is drawn on this layout's layers.");
+            foreach (var left in options.Unseated)
+                if (left.Refusal is { } refused && !options.PadsOptional) return $"{left.Path} cannot be put in 3D: {refused}";
+                else if (left.Refusal is { } why) WarningList.Add($"{left.Path} is left out, it cannot be drawn in 3D: {why}");
+                else if (!left.InPackage) WarningList.Add($"{left.Path} has its own technology but {left.Why}, so it is left out.");
             foreach (var (part, solids) in options.Inside)
             {
                 if (part.Package is null)
-                    Notes.Add($"{part.Path} is drawn in '{part.Tech.Name}', so it stands on this board as a part, with its own stackup.");
+                    Notes.Add($"{part.Path} is drawn in '{part.Tech.Name}', so it stands on {part.Under} as a part, with its own stackup.");
                 var pads = new List<Em3dWirePad>();
                 foreach (var (path, t) in part.Frames(Datum(part)))
                 {
@@ -992,6 +995,7 @@ public static class Em3dLayoutSolids
                 }
                 _insidePads.Add((part, pads));
             }
+            return null;
         }
 
         /// <summary>The height a part's own is measured from: its package's underside, or the bottom of the board's stackup as it is built here,

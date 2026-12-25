@@ -1246,6 +1246,7 @@ else if (clay is not null)
     }
     layoutVm = new LayoutEditorViewModel(model, clay, new ConsoleSink());
     var (resolution, _) = TechnologyResolver.ResolveForDocument(model.TechRef, clay, null, new TechnologyCache());
+    layoutVm.ResolveTechAt = (techRef, dir) => TechnologyResolver.ResolveForDocument(techRef, Path.Combine(dir, "x.clay"), null, new TechnologyCache()).Resolution;
     layoutVm.Technology = resolution.Tech;   // ApplyTechResolution is internal; TechRefFrom falls back to the stored TechRef
     layoutVm.OpenCreatedLayout = p => { Console.WriteLine($"opens {p}"); return Task.CompletedTask; };
     layoutVm.ShowLayerList = layerList;

@@ -115,7 +115,7 @@ public static class PlacedPins
         // R-ab1-5d. The flatten's own outcomes gate the pads: a board over the ceiling comes back
         // with no artwork-derived pads and the note says so, rather than with a confident pad list
         // over geometry the run never saw. The predicate is LayoutDesignFlatten's, not a second one.
-        if (LayoutDesignFlatten.ExceedsCeiling(view, layoutDir))
+        if (LayoutDesignFlatten.ExceedsCeiling(view, layoutDir, tech))
         {
             notes?.Add(
                 $"'{Path.GetFileName(clayPath)}' holds more instance geometry than the flatten " +
@@ -149,8 +149,11 @@ public static class PlacedPins
                 continue;
             }
 
-            var pins = CellPins.Resolve(subView, tech);
+            // A chip's pins are on its own technology's layers, and on the board only where its underside is.
+            var chip = Footprints.ChipCells.OwnTechnologyOfChip(res.SourceView ?? subView, res.ResolvedCellDir!, tech);
+            var pins = CellPins.Resolve(subView, chip ?? tech);
             if (pins.Count == 0) continue;
+            LayerKey LayerOf(LayoutPin pin) => chip is null ? pin.Layer : Footprints.ChipCells.BoardLayerOf(pin.Layer, chip, tech!, inst.Side);
 
             IReadOnlyList<string> ports = Lookup(portNamesOf, inst.SchematicId);
             IReadOnlyList<string> nets  = Lookup(portNetsOf,  inst.SchematicId);
@@ -188,15 +191,16 @@ public static class PlacedPins
                               && port >= 0 && port < nets.Count
                               && nets[port] is { Length: > 0 } bound
                     ? bound
-                    : stamped?.NameAt(x, y, pins[i].Layer);
+                    : stamped?.NameAt(x, y, LayerOf(pins[i]));
 
                 var pad = new PlacedPin(refdes, name, net, x, y, PinSource.Artwork);
                 pads.Add(pad);
                 if (extents is not null && pins[i].WidthDbu > 0) extents[pad] = pins[i].WidthDbu;
                 origins?.Add(new PlacedPinOrigin(
-                    instIndex, res.ResolvedCellDir!, PinKeyOf(pins, i), pins[i].Layer, r, c)
+                    instIndex, res.ResolvedCellDir!, PinKeyOf(pins, i), LayerOf(pins[i]), r, c)
                 {
                     WidthDbu = pins[i].WidthDbu,
+                    ChipLayer = chip is null ? null : pins[i].Layer,
                 });
             }
         }

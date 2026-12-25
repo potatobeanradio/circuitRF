@@ -198,6 +198,13 @@ public static partial class LayoutRenderer
         public required LayerKey Key;
         public readonly List<CompiledChunk> Chunks = [];
 
+        /// <summary>The technology <see cref="Key"/> is a layer of: null for the one the cell itself is read in, else that of a cell
+        /// placed inside it at some depth (<c>ChipCells</c>), whose numbers mean something else.</summary>
+        public Technology? Own;
+
+        /// <summary>How many chips deep it is: 0 for the cell's own artwork, which a chip standing on it is drawn over.</summary>
+        public int Above;
+
         /// <summary>The coarse-tier split at the last grow amount asked for. Keyed on grow ALONE and
         /// that is sufficient, not a simplification: both gates the split applies — "is this chunk on
         /// the elision tier" and "does its grown geometry fill its bounds" — are functions of the
@@ -221,6 +228,19 @@ public static partial class LayoutRenderer
     {
         public readonly List<CompiledLayerGeometry> Layers = [];
         public readonly List<SKRect> BrokenPlaceholders = [];
+
+        /// <summary>Each distinct cell placed directly in this one that could be a chip, whose layers were folded in here, and whose technology
+        /// it was then: what a kept compile is checked against, since that answer depends on the layout placing this one.</summary>
+        public readonly List<(LayoutView View, string Dir, (Technology? Tech, bool Chip) Own, CompiledCellGeometry Compiled)> Inner = [];
+
+        /// <summary>Whether what was folded in is still what <paramref name="tech"/>, placing this cell, would have it be.</summary>
+        public bool StillReadIn(Technology? tech)
+        {
+            foreach (var (view, dir, own, compiled) in Inner)
+                if (OwnerOf(view, dir, tech) is var now && (!ReferenceEquals(now.Tech, own.Tech) || now.Chip != own.Chip)
+                    || !compiled.StillReadIn(own.Chip ? own.Tech : tech)) return false;
+            return true;
+        }
 
         /// <summary>Union of every chunk's bounds on every layer, plus every broken-instance
         /// placeholder — the cell's whole footprint in its own local path space. Computed once at the
@@ -392,6 +412,12 @@ public static partial class LayoutRenderer
     /// elision tier itself already make one and two levels up.</para></summary>
     internal const double DefaultCoarseCoverageThreshold = 1.0;
 
+    /// <summary>Whose layers a placed cell's are, where <paramref name="host"/> places it: its own technology's when it is a chip, or when
+    /// some layer it draws on means something else there; null when they are the host's.</summary>
+    private static (Technology? Tech, bool Chip) OwnerOf(LayoutView cell, string cellDir, Technology? host)
+        => ChipCells.OwnTechnologyOfChip(cell, cellDir, host) is { } chip ? (chip, true)
+         : ChipCells.OwnLayers(cell, cellDir, host) is { } some ? (some.Own, false) : (null, false);
+
     /// <summary>One primitive queued for chunk assignment during a compile — either one of this cell's
     /// OWN shapes (built through <see cref="BuildShapePath"/> in the second pass, so the path is
     /// constructed exactly once and <c>PathsConstructed</c> still counts real work) or one already-
@@ -416,18 +442,18 @@ public static partial class LayoutRenderer
         HashSet<string> visiting, int depth, LayoutFrameCounters? counters, long detailDbu = 0)
     {
         var variants = _cellCompileCache.GetValue(subView, static _ => new CompiledVariants());
-        if (variants.TryGet(detailDbu, out var cached)) return cached;
+        if (variants.TryGet(detailDbu, out var cached) && cached.StillReadIn(tech)) return cached;
 
         var compiled = new CompiledCellGeometry();
         double dbuToUm = 1.0 / Math.Max(1, subView.DbuPerMicron);
         var localPs = new PathSpace(0, 0, dbuToUm);
 
         // ── Pass 1 — collect every primitive's BOUNDS, per layer, without building any path ────────
-        var items = new Dictionary<LayerKey, List<CompileItem>>();
-        List<CompileItem> ItemsFor(LayerKey key)
+        var items = new Dictionary<(LayerKey Key, Technology? Own, int Above), List<CompileItem>>();
+        List<CompileItem> ItemsFor(LayerKey key, Technology? own = null, int above = 0)
         {
-            if (items.TryGetValue(key, out var list)) return list;
-            return items[key] = [];
+            if (items.TryGetValue((key, own, above), out var list)) return list;
+            return items[(key, own, above)] = [];
         }
 
         // Own shapes. Bitmaps (not geometry, R-bmp-3) and Labels (text, not baked into a reusable
@@ -476,8 +502,12 @@ public static partial class LayoutRenderer
             long childDetail = detailDbu > 0 && nestedScale > 0
                 ? Math.Max(1, (long)(detailDbu / nestedScale))
                 : 0;
-            var child = CompileCell(step.SubView!, tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, depth + 1, counters, childDetail);
+            var owner = OwnerOf(step.SourceView!, step.ResolvedCellDir!, tech);
+            var ownLayers = owner is { Tech: not null, Chip: false } ? ChipCells.OwnLayers(step.SourceView!, step.ResolvedCellDir!, tech)?.Layers : null;
+            var child = CompileCell(step.SubView!, owner.Chip ? owner.Tech : tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, depth + 1, counters, childDetail);
             visiting.Remove(step.ResolvedCellDir!);
+            if ((step.SourceView!.PCellOrigin is null || child.Inner.Count > 0) && !compiled.Inner.Any(i => ReferenceEquals(i.View, step.SourceView)))
+                compiled.Inner.Add((step.SourceView!, step.ResolvedCellDir!, owner, child));
 
             double a = na, b = nb, c = nc, d = nd;
             int rows = Math.Max(1, nested.Rows), cols = Math.Max(1, nested.Cols);
@@ -494,7 +524,9 @@ public static partial class LayoutRenderer
                 float childScale = LinearScaleOf(m);
                 foreach (var childLayer in child.Layers)
                 foreach (var childChunk in childLayer.Chunks)
-                    ItemsFor(childLayer.Key).Add(new CompileItem
+                    ItemsFor(childLayer.Key,
+                             childLayer.Own ?? (owner.Chip || ownLayers?.Contains(childLayer.Key) == true ? owner.Tech : null),
+                             childLayer.Above + (owner.Chip ? 1 : 0)).Add(new CompileItem
                     {
                         Bounds = m.MapRect(childChunk.Bounds),
                         Child = childChunk,
@@ -509,9 +541,9 @@ public static partial class LayoutRenderer
         }
 
         // ── Pass 2 — size a grid per layer, then build each chunk's path once ──────────────────────
-        foreach (var (key, list) in items)
+        foreach (var ((key, own, above), list) in items)
         {
-            var cl = new CompiledLayerGeometry { Key = key };
+            var cl = new CompiledLayerGeometry { Key = key, Own = own, Above = above };
             compiled.Layers.Add(cl);
             BuildChunks(cl, list, localPs, counters, detailDbu);
         }
@@ -842,6 +874,12 @@ public static partial class LayoutRenderer
         double devicePxPerDbu = scaleUm * ps.DbuToUm;
         var layerMap = LayerCanvasContrast.DrawnLayerMap(tech, opts.Theme.Background);
         var chipLayerMaps = new Dictionary<Technology, Dictionary<LayerKey, LayerDef>?>(ReferenceEqualityComparer.Instance);
+        Dictionary<LayerKey, LayerDef>? LayerMapOf(Technology own)
+            => chipLayerMaps.TryGetValue(own, out var map) ? map : chipLayerMaps[own] = LayerCanvasContrast.DrawnLayerMap(own, opts.Theme.Background);
+
+        // One answer per distinct cell per frame, for frameResolutions' reason: each costs a file stat or two.
+        var frameOwners = new Dictionary<LayoutView, (Technology? Tech, bool Chip, IReadOnlySet<LayerKey>? Layers)>(ReferenceEqualityComparer.Instance);
+        var frameCompiled = new Dictionary<(LayoutView View, long Detail), CompiledCellGeometry>();
 
         // Built on first broken instance and shared by every one after it, so a workspace that has
         // lost a whole library pays for one set of paints rather than one per placement — and a
@@ -937,7 +975,18 @@ public static partial class LayoutRenderer
             // resolution does not have to carry a mutable set with it, and so a BROKEN instance
             // (which never descends) allocates nothing at all.
             var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { step.ResolvedCellDir! };
-            var compiled = CompileCell(subView, tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, 1, counters, cellDetailDbu);
+            // A chip (a cell of another technology) is drawn in its OWN layer table: by the board's, its metal 1 took
+            // the board's top copper colour and every other layer whatever the board numbers that layer.
+            if (!frameOwners.TryGetValue(step.SourceView!, out var cellOwner))
+            {
+                var (own, chip) = OwnerOf(step.SourceView!, step.ResolvedCellDir!, tech);
+                frameOwners[step.SourceView!] = cellOwner =
+                    (own, chip, own is null || chip ? null : ChipCells.OwnLayers(step.SourceView!, step.ResolvedCellDir!, tech)?.Layers);
+            }
+            var cellTech = cellOwner.Chip ? cellOwner.Tech : null;
+            if (!frameCompiled.TryGetValue((subView, cellDetailDbu), out var compiled))
+                frameCompiled[(subView, cellDetailDbu)] = compiled =
+                    CompileCell(subView, cellTech ?? tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, 1, counters, cellDetailDbu);
 
             // Resolved once per candidate instance, reused across every placement (R-L3a-3's "N matrix
             // draws" — not N paint allocations). Magnification is baked into the stroke width HERE
@@ -972,27 +1021,28 @@ public static partial class LayoutRenderer
             // survive a ZOrder edit in the technology editor and repaint nothing. Ties break on the
             // key so two layers sharing a ZOrder still paint in one fixed order rather than in
             // whatever order the dictionary walked.
-            // A chip (a cell of another technology) is drawn in its OWN layer table: by the board's, its metal 1 took
-            // the board's top copper colour and every other layer whatever the board numbers that layer.
-            var cellTech = ChipCells.OwnTechnologyOfChip(step.SubView!, step.ResolvedCellDir!, tech);
-            var cellLayerMap = cellTech is null ? layerMap
-                : chipLayerMaps.TryGetValue(cellTech, out var chipMap) ? chipMap
-                : chipLayerMaps[cellTech] = LayerCanvasContrast.DrawnLayerMap(cellTech, opts.Theme.Background);
-            var drawTech = cellTech ?? tech;
-            var orderedLayers = new List<(CompiledLayerGeometry Layer, LayerDef Def)>(compiled.Layers.Count);
+            var orderedLayers = new List<(CompiledLayerGeometry Layer, LayerDef Def, Technology? Tech)>(compiled.Layers.Count);
             foreach (var compiledLayer in compiled.Layers)
-                orderedLayers.Add((compiledLayer,
-                    cellLayerMap is not null && cellLayerMap.TryGetValue(compiledLayer.Key, out var found)
-                        ? found : FallbackPalette.For(compiledLayer.Key)));
+            {
+                var own = compiledLayer.Own ?? cellTech ?? (cellOwner.Layers?.Contains(compiledLayer.Key) == true ? cellOwner.Tech : null);
+                var map = own is null ? layerMap : LayerMapOf(own);
+                var def = map is not null && map.TryGetValue(compiledLayer.Key, out var found) ? found : FallbackPalette.For(compiledLayer.Key);
+                // The board's own artwork on a layer it numbers differently is hidden with the board's layer of that name.
+                if (own is not null && cellTech is null && compiledLayer.Above == 0
+                    && tech?.Layers.FirstOrDefault(l => LayoutLayerMapping.NamesMatch(l.Name, def.Name)) is { Visible: false }) continue;
+                orderedLayers.Add((compiledLayer, def, own ?? tech));
+            }
             orderedLayers.Sort(static (x, y) =>
             {
-                int c = x.Def.ZOrder.CompareTo(y.Def.ZOrder);
+                int c = x.Layer.Above.CompareTo(y.Layer.Above);   // a chip stands on the artwork of the cell that places it
+                if (c != 0) return c;
+                c = x.Def.ZOrder.CompareTo(y.Def.ZOrder);
                 if (c != 0) return c;
                 c = x.Layer.Key.Layer.CompareTo(y.Layer.Key.Layer);
                 return c != 0 ? c : x.Layer.Key.Datatype.CompareTo(y.Layer.Key.Datatype);
             });
 
-            foreach (var (layer, def) in orderedLayers)
+            foreach (var (layer, def, drawTech) in orderedLayers)
             {
                 if (!def.Visible) continue;
                 var color = new SKColor(def.Color.R, def.Color.G, def.Color.B);
@@ -1005,6 +1055,7 @@ public static partial class LayoutRenderer
                 byte fillAlpha = (byte)Math.Clamp(Math.Round(def.FillOpacity * 255.0), 0, 255);
                 byte substituteAlpha = drawOutlines ? (byte)255 : fillAlpha;
                 visualKey.Add(layer.Key);
+                visualKey.Add(layer.Above);
                 visualKey.Add(def.Color.R); visualKey.Add(def.Color.G); visualKey.Add(def.Color.B);
                 visualKey.Add(def.FillOpacity);
                 visualKey.Add(def.FillPattern);
@@ -1630,7 +1681,7 @@ public static partial class LayoutRenderer
         }
 
         visiting.Add(step.ResolvedCellDir!);
-        var compiled = CompileCell(step.SubView!, tech, CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, 1, counters);
+        var compiled = CompileCell(step.SubView!, ChipCells.ReadIn(step.SourceView!, step.ResolvedCellDir!, tech), CellHierarchy.LayoutBaseDirOf(step.ResolvedCellDir!), visiting, 1, counters);
         visiting.Remove(step.ResolvedCellDir!);
 
         var (a, b, c, d) = LayoutInstanceTransform.PathSpaceLinearCoefficients(pending.Instance);

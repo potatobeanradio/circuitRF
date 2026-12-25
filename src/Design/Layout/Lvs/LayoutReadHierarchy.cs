@@ -35,7 +35,11 @@ namespace CircuitRF.Design.Layout.Lvs;
 /// <summary>One of the root's placements, resolved once — see <see cref="LayoutReadHierarchy"/>.</summary>
 /// <param name="View">Its cell's primary layout, or null where the reference does not resolve.</param>
 /// <param name="CellDir">Its resolved cell folder, absolute, or null.</param>
-internal readonly record struct PlacedCell(LayoutView? View, string? CellDir);
+internal readonly record struct PlacedCell(LayoutView? View, string? CellDir)
+{
+    /// <summary>The cell as stored: <see cref="View"/> is the side-swapped one for a bottom placement.</summary>
+    public LayoutView? Source { get; init; }
+}
 
 /// <summary>The three decisions a level takes about the cells placed on it — R-lvs9-2, R-lvs9-3.</summary>
 internal static class LayoutReadHierarchy
@@ -78,7 +82,7 @@ internal static class LayoutReadHierarchy
             // that they do not.
             if (hierarchy.Flat) continue;
 
-            if (tech is not null && placed[i].View is { } sub && Footprints.ChipCells.IsChip(sub, dir, tech))
+            if (tech is not null && placed[i].Source is { } sub && Footprints.ChipCells.IsChip(sub, dir, tech))
             {
                 chips[dir] = (LvsHierarchyContext.NameOf(dir), chips.GetValueOrDefault(dir).Count + 1);
                 continue;

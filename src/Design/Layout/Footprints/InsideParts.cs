@@ -4,6 +4,9 @@
 // reaches over, or a part already there. Which of two overlapping parts is the lower one is the layout's own drawing order: the
 // earlier placement is underneath, as it is drawn.
 //
+// A placement can say otherwise: LayoutInstance.StandsOn names a layer of the board's stackup instead, and StandoffDbu is a gap above
+// whatever it stands on.
+//
 // A cell is a chip on the board when the layers its artwork is on mean something else in its own technology. Its shapes are then no
 // copper of this board, whatever numbers they share with it, and it has a stackup of its own to stand there with.
 
@@ -36,6 +39,9 @@ public sealed record InsidePart(string Path, LayoutInstance Placement, PlacedPac
 
     /// <summary>For one on the board, the layer of the board's stackup it stands on, itself or through the parts under it.</summary>
     public StackupLayer? On { get; init; }
+
+    /// <summary>What it stands on, by name: a layer, another part, or its package.</summary>
+    public string Under { get; init; } = "";
 
     public bool Covers(long x, long y) => Outline.Any(r => Clipper.PointInPolygon(new Point64(x, y), r) != PointInPolygonResult.IsOutside);
 
@@ -90,8 +96,13 @@ public sealed record InsidePart(string Path, LayoutInstance Placement, PlacedPac
     }
 }
 
-/// <summary>A part whose height cannot be told, and why. It stays where the layout draws it, on the board's layers.</summary>
-public sealed record UnseatedPart(string Path, Bbox Box, string Why, bool InPackage = true);
+/// <summary>A part whose height cannot be told, and why. Inside a package it stays where the layout draws it, on the board's layers;
+/// a chip of another technology is left out.</summary>
+public sealed record UnseatedPart(string Path, Bbox Box, string Why, bool InPackage = true)
+{
+    /// <summary>Why its own layout makes no solids; null when it is not the layout that is wrong.</summary>
+    public string? Refusal { get; init; }
+}
 
 /// <summary>The parts inside the packages a layout places, and the chips of another technology on its board.</summary>
 public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<UnseatedPart> Unseated)
@@ -104,7 +115,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
     /// <param name="extentOf">What a part's solids span. Null reads it off the stackup and the layers its artwork uses.</param>
     public static InsideParts Of(IReadOnlyList<LayoutInstance> instances, string baseDir, Technology? tech, IReadOnlyList<PlacedPackage> packages,
                                  int dbuPerMicron, Func<string?, string, Technology?> techAt, Func<IReadOnlySet<string>, IReadOnlyList<LayoutShape>> boardShapes,
-                                 Func<string, PartExtent?>? extentOf = null)
+                                 Func<string, PartExtent?>? extentOf = null, Func<string, string?>? refusalOf = null)
     {
         if (instances.Count == 0) return None;
         var (parts, unseated) = (new List<InsidePart>(), new List<UnseatedPart>());
@@ -113,12 +124,13 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
             : new BoardFaces(tech, boardShapes(all.Where(f => f.Package is null).Select(f => f.Path).ToHashSet(StringComparer.Ordinal)), dbuPerMicron));
         foreach (var f in all)
         {
-            if (Seat(f, out string why) is { } part) parts.Add(part);
-            else unseated.Add(new UnseatedPart(f.Path, f.Box, why, f.Package is not null));
+            string? refusal = null;
+            if (Seat(f, out string why, ref refusal) is { } part) parts.Add(part);
+            else unseated.Add(new UnseatedPart(f.Path, f.Box, why, f.Package is not null) { Refusal = refusal });
         }
         return new InsideParts(parts, unseated);
 
-        InsidePart? Seat(Found f, out string why)
+        InsidePart? Seat(Found f, out string why, ref string? refusal)
         {
             why = "is a land pattern, which has no height of its own";
             if (f.Cell.PCellOrigin is { } origin && FootprintRef.IsBuiltInReference(origin.GeneratorId)) return null;
@@ -131,20 +143,35 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
             why = "has no technology, so its thickness is not known";
             if (techAt(f.Cell.TechRef, clay) is not { } own) return null;
             why = "cannot be drawn in 3D";
-            if ((extentOf is null ? ExtentOf(f.Cell, clay, own) : extentOf(clay)) is not { } extent) return null;
+            if ((extentOf is null ? ExtentOf(f.Cell, clay, own) : extentOf(clay)) is not { } extent)
+            {
+                refusal = refusalOf?.Invoke(clay);
+                return null;
+            }
             var outline = OutlineOf(f.Inst, baseDir);
+            long gap = LayoutUnits.DbuToNm(f.Inst.StandoffDbu, dbuPerMicron);
             if (f.Package is null)
             {
+                if (f.Inst.StandsOn is { Length: > 0 } named)
+                {
+                    why = $"is set to stand on '{named}', which is no layer of this stackup";
+                    foreach (var (layer, bottom, top) in Bands(tech!))
+                        if (string.Equals(layer.Name, named, StringComparison.OrdinalIgnoreCase))
+                            return new InsidePart(f.Path, f.Inst, null, clay, own, outline, extent, (f.Inst.Side == PlacementSide.Bottom ? -bottom : top) + gap, baseDir, dbuPerMicron)
+                                { On = layer, Under = layer.Name };
+                    return null;
+                }
                 why = "has nothing under it";
                 var below = board.Value?.Under(outline, f.Inst.Side == PlacementSide.Bottom);
+                string? under = below?.On.Name;
                 foreach (var part in parts)
                     if (part.Package is null && part.OnBottom == (f.Inst.Side == PlacementSide.Bottom) && (below is null || part.TopNm > below.Value.Nm) && Overlap(outline, part.Outline))
-                        below = (part.TopNm, part.On!);
-                return below is { } b ? new InsidePart(f.Path, f.Inst, null, clay, own, outline, extent, b.Nm, baseDir, dbuPerMicron) { On = b.On } : null;
+                        (below, under) = ((part.TopNm, part.On!), part.Path);
+                return below is { } b ? new InsidePart(f.Path, f.Inst, null, clay, own, outline, extent, b.Nm + gap, baseDir, dbuPerMicron) { On = b.On, Under = under! } : null;
             }
             why = $"has nothing under it: {f.Package.Path} has no pad there";
             if (Under(f.Package, outline, parts, dbuPerMicron) is not { } rests) return null;
-            return new InsidePart(f.Path, f.Inst, f.Package, clay, own, outline, extent, rests, baseDir, dbuPerMicron);
+            return new InsidePart(f.Path, f.Inst, f.Package, clay, own, outline, extent, rests + gap, baseDir, dbuPerMicron) { Under = f.Package.Path };
         }
     }
 
@@ -282,7 +309,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
 
     private static PartExtent? ExtentOf(LayoutView cell, string clay, Technology tech)
     {
-        var drawn = CellHierarchy.OccupiedLayerKeys(cell, Path.GetDirectoryName(clay)!);
+        var drawn = CellHierarchy.OccupiedLayerKeys(cell, Path.GetDirectoryName(clay)!, tech);
         var solid = Bands(tech).Where(b => b.TopNm > b.BottomNm
             && (b.Layer.Kind == StackupKind.Conductor ? drawn is null || b.Layer.DrawingLayers.Any(drawn.Contains) : b.Layer.Epsr > 1)).ToList();
         return solid.Count == 0 ? null : new PartExtent(solid[0].BottomNm, solid[^1].TopNm);

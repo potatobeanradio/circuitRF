@@ -89,8 +89,8 @@ happens cannot drift apart. Four outcomes:
   sub-cells are copied too or kept referenced in their own workspace; under Reference it is disabled,
   because a referenced cell's sub-cells are *always* by reference and there is no third combination. The
   last choice is pre-selected for the rest of the session and deliberately not remembered across launches.
-  **Reference is unavailable when the two workspaces resolve to different technologies** — a layout's whole
-  instance hierarchy is drawn with one layer table — and the dialog shows that refusal rather than letting
+  **Reference is unavailable when the cell's metal is the receiving layout's and another layer it draws on is not** (R47; a cell whose metal is
+  another technology's keeps its own, R47j) — and the dialog shows that refusal rather than letting
   the mode be chosen and then fail. A **copy is a file operation and is not undoable**; a copied cell that
   places parts from a kit the receiving workspace has not imported is warned about *before* the copy, since
   a `pdk://` reference is not a path and is not rewritten.

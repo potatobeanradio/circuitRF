@@ -86,7 +86,7 @@ public sealed record EmCellTarget(
     private static bool CellMissing(Layout.LayoutView view, string baseDir, int depth)
         => depth < Layout.CellHierarchy.MaxDepth && view.Instances.DistinctBy(i => i.CellRef).Any(i =>
            {
-               var cell = Layout.CellLayoutResolver.Resolve(i.CellRef, baseDir);
+               var cell = Layout.CellLayoutResolver.Resolve(i, baseDir, null);
                return cell is not { State: Layout.CellLayoutState.Resolved, View: { } sub, ResolvedCellDir: { } dir }
                       || CellMissing(sub, Layout.CellHierarchy.LayoutBaseDirOf(dir), depth + 1);
            });

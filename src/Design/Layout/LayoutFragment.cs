@@ -345,6 +345,56 @@ public static class LayoutFragment
         return new ReconciliationResult(result, layersToAdd);
     }
 
+    /// <summary>
+    /// The same, into <paramref name="into"/>. A layer kept as unknown, or added, whose number that technology already uses for something
+    /// else goes to a free number: at its own it would BE that layer — a package's metal, the board's top copper.
+    /// </summary>
+    public static ReconciliationResult ApplyReconciliation(
+        IReadOnlyList<LayoutShape> shapes,
+        IReadOnlyList<LayerDef> fragmentLayers,
+        IReadOnlyDictionary<LayerKey, LayerReconciliationChoice>? choices,
+        Technology? into)
+    {
+        if (into is null || choices is null) return ApplyReconciliation(shapes, fragmentLayers, choices);
+        var taken = into.Layers.Select(l => l.Key).ToHashSet();
+        taken.UnionWith(shapes.Select(s => s.Layer));
+        int next = FirstFree;
+        var moved = new Dictionary<LayerKey, LayerKey>();
+        LayerKey Free(LayerKey key)
+        {
+            if (!into.Layers.Any(l => l.Key == key)) return key;
+            if (moved.TryGetValue(key, out var at)) return at;
+            while (!taken.Add(new LayerKey(next, key.Datatype))) next++;
+            return moved[key] = new LayerKey(next, key.Datatype);
+        }
+        var answered = new Dictionary<LayerKey, LayerReconciliationChoice>();
+        foreach (var (key, choice) in choices)
+            answered[choice.Action is LayerReconciliationAction.KeepUnknown or LayerReconciliationAction.AddToTechnology ? Free(key) : key] = choice;
+
+        // Where a via's landing pad goes: with the shapes of its layer, or else to the layer of that name.
+        LayerKey Landing(LayerKey key)
+        {
+            if (choices.TryGetValue(key, out var choice))
+                return choice is { Action: LayerReconciliationAction.MapToExisting, MapTarget: { } target } ? target : Free(key);
+            return fragmentLayers.FirstOrDefault(l => l.Key == key)?.Name is { } name
+                ? into.Layers.FirstOrDefault(l => string.Equals(l.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase))?.Key ?? Free(key) : key;
+        }
+        var placed = shapes.Select(s =>
+        {
+            var landing = s is ViaShape { LandingLayer: { } l } ? Landing(l) : (LayerKey?)null;
+            var at = moved.GetValueOrDefault(s.Layer, s.Layer);
+            if (at == s.Layer && landing == (s as ViaShape)?.LandingLayer) return s;
+            var clone = LayoutGeometry.Clone(s);
+            clone.Layer = at;
+            if (clone is ViaShape via) via.LandingLayer = landing;
+            return clone;
+        }).ToList();
+        return ApplyReconciliation(placed, [.. fragmentLayers.Select(l => moved.TryGetValue(l.Key, out var at) ? l.At(at) : l)], answered);
+    }
+
+    /// <summary>Above the numbers processes give their layers.</summary>
+    private const int FirstFree = 1000;
+
     // ── Placement ────────────────────────────────────────────────────────────
 
     /// <summary>

@@ -353,6 +353,11 @@ public sealed class PictureCell
 
     /// <summary>Null when it is the drawing's.</summary>
     public int? DbuPerMicron { get; set; }
+    /// <summary>Set for a part whose layers, and those of the cells inside it, are numbered in a technology of its own
+    /// (<see cref="CircuitRF.Design.Layout.Footprints.ChipCells"/>): 1, 2…, one for each such technology. Never its name.</summary>
+    public int? Technology { get; set; }
+    /// <summary>Its own bond wires, in its own frame.</summary>
+    public List<PictureWireArray> BondWires { get; set; } = [];
     public int ImagesLeftOut { get; set; }
     public List<PictureShape> Shapes { get; set; } = [];
     public List<PictureInstance> Instances { get; set; } = [];

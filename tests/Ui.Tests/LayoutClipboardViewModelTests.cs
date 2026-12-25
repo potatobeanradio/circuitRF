@@ -302,8 +302,9 @@ public class LayoutClipboardViewModelTests
         var reconciled = destVm.ApplyFragmentReconciliation(rescale.Shapes, payload.Layers, choices);
 
         Assert.Equal(2, reconciled.Count); // gate 12 — nothing dropped
-        Assert.Contains(reconciled, s => s.Layer == drill);          // NOT rewritten onto Via (3,0)
-        Assert.Contains(reconciled, s => s.Layer == soldermaskTop);  // NOT rewritten onto anything else
+        // Kept as unknown means unknown HERE: at its old number each would be the MMIC's layer of that number.
+        Assert.DoesNotContain(reconciled, s => mmic.Layers.Any(l => l.Key == s.Layer));
+        Assert.Equal(2, reconciled.Select(s => s.Layer).Distinct().Count());
     }
 
     // ── L1g gate 3: same-technology paste stays silent — R-L1g-2's confirmation rule must not make

@@ -267,6 +267,16 @@ public static class CrossWorkspaceCellCopy
             }
         }
 
+        var cache = new TechnologyCache();
+        string? topTech = null;
+        try
+        {
+            string topLayouts = CellFolder.SubFolderPath(plan.SourceCellDir, ViewType.Layout);
+            if (CellFolder.ResolvePrimary(plan.SourceCellDir, ViewType.Layout).ResolvedName is { } name)
+                topTech = TechnologyOf(Path.Combine(topLayouts, name), cache);
+        }
+        catch { /* no layout to compare with: the copies take what was brought */ }
+
         // A .c3d's TechRef is resolved exactly as a .clay's (brief-em3d-41 §2), so it arrives in the
         // same two states and gets the same treatment.
         foreach (var folder in plan.Folders)
@@ -277,10 +287,25 @@ public static class CrossWorkspaceCellCopy
 
             foreach (var doc in Directory.EnumerateFiles(viewDir, "*" + CellFolder.ViewExtension(view)))
             {
-                try { RewriteTechRefIn(doc, brought); }
+                try { RewriteTechRefIn(doc, OwnTechnology(folder, view, doc, topTech, cache) ?? brought); }
                 catch { /* an unreadable view keeps whatever it had — the same bargain RewriteRefsIn strikes */ }
             }
         }
+    }
+
+    /// <summary>The technology one view file resolves to where it is, or null.</summary>
+    private static string? TechnologyOf(string file, TechnologyCache cache)
+        => TechnologyResolver.ResolveForDocument(
+               JsonNode.Parse(File.ReadAllText(file))?["TechRef"]?.GetValue<string?>(), file, null, cache).Resolution.ResolvedPath;
+
+    /// <summary>A cell placed inside the copied one may be of another technology than it — a die in its package — and means nothing without
+    /// it: that technology is brought whatever was answered about the top cell's. Null for a view of the top cell's own technology.</summary>
+    private static string? OwnTechnology(CopiedFolder folder, ViewType view, string doc, string? topTech, TechnologyCache cache)
+    {
+        string source = Path.Combine(CellFolder.SubFolderPath(folder.SourceDir, view), Path.GetFileName(doc));
+        if (folder.IsTop || topTech is null || !File.Exists(source) || TechnologyOf(source, cache) is not { } own
+            || ExternalWorkspaceGate.CompareTechnologies(topTech, own, cache) is null) return null;
+        return WorkspaceRootFinder.WorkspaceDirOf(folder.DestDir) is { } root ? PlaceTechnology(own, root) : null;
     }
 
     private static void RewriteTechRefIn(string clayPath, string? broughtTechPath)

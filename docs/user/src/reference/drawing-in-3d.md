@@ -1278,13 +1278,15 @@ returns to it.
 - **The placement point** is the child's origin. Hold **Ctrl** (**Cmd**) while placing to use its
   **bottom-centre** instead — the **die-attach handle**: the die is dropped with its back side flat on
   whatever you click, which is how U1 sits on the attach pad.
-- **Why a different technology is allowed here, and not in a layout.** A layout instance must share its
-  parent's technology because layouts match layers **by number**: layer 1 in a GaAs process and layer 1 in
-  a board process are different things, and mixing them would be silently wrong. A 3D view matches nothing
-  by layer. Every instance arrives as solids in **metres** made of **named materials**, so a GaAs die in an
+- **Technologies mix.** Every instance arrives as solids in **metres** made of **named materials**, so a GaAs die in an
   alumina package is exactly what it says. Two technologies' materials with the same name merge when they
   are equal (the example's *Gold* is one material) and are told apart as `name@technology` when they are
   not.
+- **A layout of mixed technologies** — a board with a packaged IC on it, and a die in the package — comes in whole. Each
+  part brings its own stackup and stands on what is under it, at every level:
+  the die on the package, the package on the board's copper. A part on the bottom hangs under the board. Where parts
+  overlap, the one placed first is underneath. To choose the height yourself, open the layout, select the part, and set
+  **Stands on** and **Gap** in Properties; see [A part with its own technology](layout-editor.html#own-technology).
 - **Swap View** (right-click an instance) switches it between the child's layout and its 3D view, keeping
   its placement. *Thru die* has no 3D view, so in the example the item is disabled and its tooltip says
   why. A port or boundary that named a conductor inside the instance is reported if the other view has no

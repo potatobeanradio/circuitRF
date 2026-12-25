@@ -54,15 +54,6 @@ public partial class WorkspaceViewModel
             return;
         }
 
-        // §3, said BEFORE anything is written but NOT a refusal. Creating the reference writes one
-        // alias and draws nothing; the hazard — a layout's whole instance hierarchy compiled against
-        // one layer table — arrives when a cell is PLACED, and the placement gate is asked there with
-        // both real documents in hand. Refusing on the two workspaces' DEFAULT technologies instead
-        // would block a workspace that holds several of them, and a purely schematic reference, which
-        // §3 exempts outright.
-        string? techWarning =
-            ExternalWorkspaceGate.WorkspaceTechnologyWarning(myRoot, otherRoot, _techCache);
-
         // Already referenced — including by the per-cell gesture, whose alias is recorded CellsOnly
         // and draws no row of its own. That is exactly the workspace this command is being run on, so
         // it PROMOTES the existing alias rather than refusing or adding a second name for one target:
@@ -76,7 +67,6 @@ public partial class WorkspaceViewModel
             }
             Messages.Success($"'{FolderLeaf(otherRoot)}' is referenced as \"{existingAlias}\"; "
                            + "its cells now appear in the Project Tree.");
-            if (techWarning is not null) Messages.Warning(techWarning);
             RefreshAfterReferenceChange();
             return;
         }
@@ -104,7 +94,6 @@ public partial class WorkspaceViewModel
 
         Messages.Success($"'{FolderLeaf(otherRoot)}' is now referenced as \"{alias}\". "
                        + "Its cells appear in the Project Tree.");
-        if (techWarning is not null) Messages.Warning(techWarning);
         RefreshAfterReferenceChange();
     }
 

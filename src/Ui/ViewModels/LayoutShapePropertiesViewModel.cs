@@ -206,6 +206,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             case "InstanceRotation": CommitInstanceRotationText(text); break;
             case "InstanceMag":     CommitInstanceMagText(text); break;
             case "InstanceRefDes":  CommitInstanceRefDesText(text); break;
+            case "InstanceStandoff": CommitInstanceStandoffText(text); break;
             case "InstanceRows":    CommitInstanceRowsText(text); break;
             case "InstanceCols":    CommitInstanceColsText(text); break;
             case "InstancePitchX":  CommitInstancePitchXText(text); break;
@@ -261,6 +262,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             case "InstanceY":       InstanceYError = null; break;
             case "InstanceRotation": InstanceRotationError = null; break;
             case "InstanceMag":     InstanceMagError = null; break;
+            case "InstanceStandoff": InstanceStandoffError = null; break;
             case "InstanceRows":    InstanceRowsError = null; break;
             case "InstanceCols":    InstanceColsError = null; break;
             case "InstancePitchX":  InstancePitchXError = null; break;
@@ -1464,6 +1466,54 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
 
     public bool InstanceHasInnerParts => InstanceShowInnerRefDesValue is not null;
 
+    // ── What it stands on in 3D ─────────────────────────────────────────────────────────────────
+    /// <summary>Shown for a part that stands on this layout: one with its own technology, or in a package.</summary>
+    [ObservableProperty] private bool _instanceStands;
+    /// <summary>Automatic first, naming what was found, then the stackup's layers. In a package there is only Automatic.</summary>
+    [ObservableProperty] private IReadOnlyList<string> _instanceStandsOnOptions = [];
+    [ObservableProperty] private int _instanceStandsOnIndex = -1;
+    [ObservableProperty] private string _instanceStandsOnTip = "";
+    [ObservableProperty] private string _instanceStandoffText = "";
+    [ObservableProperty] private string? _instanceStandoffError;
+
+    partial void OnInstanceStandsOnIndexChanged(int oldValue, int newValue)
+    {
+        if (_isRefreshing || newValue < 0 || oldValue == newValue || _vm is null || InstanceIndices is not [var i]) return;
+        SelectPinned();
+        _vm.SetSelectedInstanceStanding(newValue == 0 ? null : InstanceStandsOnOptions[newValue], _vm.Model.Instances[i].StandoffDbu);
+        RefreshFromVm();
+    }
+
+    public void CommitInstanceStandoffText(string text)
+    {
+        if (_vm is null || InstanceIndices is not [var i]) return;
+        long gap = 0;
+        if (!string.IsNullOrWhiteSpace(text) && !LayoutUnits.TryParse(text, _vm.DisplayUnit, _vm.Model.DbuPerMicron, out gap))
+        { InstanceStandoffError = "Not a length"; return; }
+        InstanceStandoffError = null;
+        SelectPinned();
+        _vm.SetSelectedInstanceStanding(_vm.Model.Instances[i].StandsOn, gap);
+        RefreshFromVm();
+    }
+
+    private void RefreshInstanceStanding(int index, LayoutInstance inst)
+    {
+        var at = index < _vm!.Model.Instances.Count ? _vm.StandsAt(index) : null;
+        InstanceStands = at is not null;
+        if (at is not { } a) return;
+        bool automatic = inst.StandsOn is not { Length: > 0 } || a.InPackage;
+        var options = new List<string> { automatic && a.Under is { } under ? $"Automatic: {under}" : "Automatic" };
+        if (!a.InPackage)
+        {
+            options.AddRange((_vm.Technology?.Stackup.Layers ?? []).Where(l => l.Kind != StackupKind.Via).Select(l => l.Name));
+            if (!automatic && !options.Contains(inst.StandsOn!, StringComparer.OrdinalIgnoreCase)) options.Add(inst.StandsOn!);
+        }
+        if (!InstanceStandsOnOptions.SequenceEqual(options)) InstanceStandsOnOptions = options;
+        InstanceStandsOnIndex = automatic ? 0 : options.FindIndex(1, o => string.Equals(o, inst.StandsOn, StringComparison.OrdinalIgnoreCase));
+        InstanceStandsOnTip = a.Why is { } why ? $"Not in 3D: it {why}." : "What this part stands on in 3D. Automatic: the highest metal, dielectric or part under it.";
+        SetTextIfNotFocused("InstanceStandoff", LayoutUnits.Format(inst.StandoffDbu, _vm.DisplayUnit, _vm.Model.DbuPerMicron), () => InstanceStandoffText, v => InstanceStandoffText = v);
+    }
+
     /// <summary>True when this placement's designator has been dragged off its automatic position,
     /// which is exactly when Reset has something to do (R-fp4b-6b).</summary>
     [ObservableProperty] private bool _instanceDesignatorIsManual;
@@ -1907,6 +1957,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
                 : "This part's designator comes from the schematic. Rename it there and re-run Update Layout.";
             InstanceShowRefDesValue = inst.DesignatorShown;
             InstanceShowInnerRefDesValue = _vm.InnerDesignatorsShown(inst);
+            RefreshInstanceStanding(indices[0], inst);
             InstanceDesignatorIsManual = inst.LabelDx is not null || inst.LabelDy is not null || inst.LabelRotDeg is not null;
             SetTextIfNotFocused("InstanceMag", inst.Mag.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture), () => InstanceMagText, v => InstanceMagText = v);
             SetTextIfNotFocused("InstanceRows", inst.Rows.ToString(System.Globalization.CultureInfo.InvariantCulture), () => InstanceRowsText, v => InstanceRowsText = v);
@@ -1939,7 +1990,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             var locks = indices.Select(i => _vm!.EffectiveInstanceAt(i).Locked).Distinct().ToList();
             InstanceLockedValue = locks.Count == 1 ? locks[0] : null;
             InstanceRefDesText = ""; InstanceRefDesEditable = false; InstanceRefDesHint = "";
-            InstanceShowRefDesValue = null; InstanceShowInnerRefDesValue = null; InstanceDesignatorIsManual = false;
+            InstanceShowRefDesValue = null; InstanceShowInnerRefDesValue = null; InstanceStands = false; InstanceDesignatorIsManual = false;
             InstanceMagText = ""; InstanceRowsText = ""; InstanceColsText = "";
             InstancePitchXText = ""; InstancePitchYText = ""; InstanceArrayCountText = "";
             if (InstanceFootprintOptions.Count > 0) InstanceFootprintOptions.Clear();

@@ -1474,7 +1474,8 @@ DRC surface NAMES the technology it checked against: the violations panel's head
 summary, and the pre-export prompt all state it. That is the whole mitigation and it costs nothing.
 Do not remove it on the grounds that it is redundant with the panel's own contents; it is not.
 
-**A cross-technology sub-cell is left out and said so, never checked against the wrong rules.** A
+**A cross-technology sub-cell is left out and said so, never checked against the wrong rules.** One whose metal is
+another technology's is a part of its own (`workspace-and-project-tree.md` R47j), checked in its own cell. For any other, a
 sub-cell drawn against a different technology needs a layer mapping confirmed before its geometry can
 be placed on this design's layers. Running a CHECK must not be the thing that asks the user for that
 decision, so such a sub-cell contributes no geometry and is named in the run's diagnostics.

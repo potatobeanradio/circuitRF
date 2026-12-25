@@ -50,10 +50,10 @@ public static class BondPads
         var found = new List<PlacedBondPad>();
         var holdsNone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // cells with no pad at any depth
         for (int i = 0; i < instances.Count; i++)
-            Walk(instances[i], LayoutDesignFlatten.PathOf(instances[i], i), 0, i);
+            Walk(instances[i], LayoutDesignFlatten.PathOf(instances[i], i), 0, i, tech);
         return found;
 
-        bool Walk(LayoutInstance inst, string path, int depth, int root)
+        bool Walk(LayoutInstance inst, string path, int depth, int root, Technology? tech)
         {
             if (depth >= CellHierarchy.MaxDepth) return false;
             var res = CellLayoutResolver.Resolve(inst, baseDir, tech);
@@ -61,6 +61,7 @@ public static class BondPads
             bool isPad = cell.PCellOrigin is { } origin
                          && string.Equals(origin.GeneratorId, PCells.BondPadPCell.GeneratorId, StringComparison.OrdinalIgnoreCase);
             if (!isPad && cell.Instances.Count == 0) { holdsNone.Add(dir); return false; }
+            tech = Footprints.ChipCells.ReadIn(res.SourceView ?? cell, dir, tech);   // a chip's own pads are generated in its technology
 
             var pad = isPad ? PCells.BondPadPCell.Resolve(cell.PCellOrigin!.Parameters, tech, PCells.PCellLayerSelection.Default,
                                                           cell.DbuPerMicron).Pad : default;
@@ -87,7 +88,7 @@ public static class BondPads
                         var composed = LayoutInstanceTransform.ComposeInstances(inst, row, col, children[k]);
                         composed.CellRef = LayoutFlatten.RebaseCellRef(children[k].CellRef, subDir, baseDir);
                         (composed.SchematicId, composed.RefDes) = (children[k].SchematicId, children[k].RefDes);
-                        any |= Walk(composed, $"{at}/{LayoutDesignFlatten.PathOf(children[k], k)}", depth + 1, root);
+                        any |= Walk(composed, $"{at}/{LayoutDesignFlatten.PathOf(children[k], k)}", depth + 1, root, tech);
                     }
                 }
             if (!any) holdsNone.Add(dir);

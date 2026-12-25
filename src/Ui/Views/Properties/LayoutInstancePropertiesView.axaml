@@ -194,6 +194,19 @@
                           ToolTip.Tip="Draw the designators of the parts inside this cell. They are exported as well as shown."/>
             </Grid>
 
+            <!-- What a part with its own technology, or in a package, stands on in 3D. ItemsSource before SelectedIndex, as below. -->
+            <Grid ColumnDefinitions="56,*" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="4" IsVisible="{Binding InstanceStands}">
+                <TextBlock Grid.Column="0" Text="Stands on" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding InstanceStandsOnOptions}" SelectedIndex="{Binding InstanceStandsOnIndex, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch" FontSize="11" ToolTip.Tip="{Binding InstanceStandsOnTip}"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Gap" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding InstanceStandoffText}" Tag="InstanceStandoff"
+                         GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
+                         ToolTip.Tip="Space under the part in 3D: die attach, solder. Negative sinks it." FontSize="11" Padding="4,2"/>
+            </Grid>
+
             <!-- brief-footprint-3 R-fp3-6a: re-point this instance at a built-in land
                  pattern. ItemsSource is declared BEFORE SelectedIndex, deliberately —
                  a ComboBox whose selection is assigned before its items binding

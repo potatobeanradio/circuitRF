@@ -335,6 +335,9 @@ public readonly struct LayoutRenderOptions
     /// </summary>
     public bool DeferRulers { get; init; }
 
+    /// <summary>The layout's own bond wires, for a host with no overlay that draws them. Those of the cells it places are always drawn.</summary>
+    public CircuitRF.WBond.WBondDesign? BondWires { get; init; }
+
     /// <summary>
     /// railRF's board map — the drop map, the |Z| map or the classification — to paint over the
     /// artwork, or null. (brief-railrf-9-copy.md R-rail9-3; railrf.md §11.7.)
@@ -997,6 +1000,10 @@ public static partial class LayoutRenderer
                     DrawSolverGeometry(canvas, solverGeometry, layerMap, theme, ps, vp, scaleUm, counters);
                 if (opts.CutMarks is { Count: > 0 } cutMarks)
                     DrawCutMarks(canvas, cutMarks, theme, ps, scaleUm, !opts.HidePorts, counters);
+
+                if (opts.BondWires is not null || counters.InstancesExamined > 0)
+                    DrawBondWires(canvas, view, tech, instanceCandidates, instanceDragOverrides, opts, ps, scaleUm,
+                                  NormalizedRect(ps.X(vp.VisibleMinX), ps.Y(vp.VisibleMinY), ps.X(vp.VisibleMaxX), ps.Y(vp.VisibleMaxY)));
 
                 if (opts.ShiftedPlanes is { Count: > 0 } shifted)
                     DrawShiftedPlanes(canvas, shifted, theme, ps, view.DbuPerMicron, scaleUm);

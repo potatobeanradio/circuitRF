@@ -1106,6 +1106,14 @@ public sealed class LayoutInstance
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ShowInnerRefDes { get; set; }
 
+    /// <summary>In 3D, the layer of this layout's stackup a part with its own technology stands on. Null finds what is under it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StandsOn { get; set; }
+
+    /// <summary>In 3D, the gap between such a part and what it stands on: die attach, solder. Negative sinks it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long StandoffDbu { get; set; }
+
     /// <summary><b>The designator — the ONE accessor anything outside persistence may use</b>
     /// (R-fp4b-1c), in the shape <see cref="RotationDegrees"/> already established. Null when this
     /// placement has no identity to draw, which is not the same as an empty one: an instance

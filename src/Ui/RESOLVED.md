@@ -44051,3 +44051,13 @@ Gate: `LineDragTests.StripsBesideEachOtherHaveANegativeHs`, `StackedStripsCanBeL
 on whichever section repeated it most. A page now answers to its title, to each clause of the title, and to the `names:` of its front matter, for a tool
 whose page is called something else ("Match Designer", "Digitise Image"). A name counts from its first four letters. The page called that comes before the
 pages that list it as a keyword, and those before the names it only begins, so "harmonic" is still harmonic balance.
+
+## Flattening a cell of another technology
+
+The cell is read in its own technology and upright, then mapped: read in the host's, a bottom placement's layers were swapped by the host's
+surface roles first. The mapping is proposed over every flattened shape, not the top cell's own. With nothing to confirm it is still applied, since a
+layer of the same name can have another number. Generated cells directly inside go to shapes, being drawn in whatever technology places them;
+cells of a third technology stay placements.
+
+A layer kept as unknown, or added, used to keep its number, and at a number the destination already uses it WAS that layer: a package's metal became
+top copper. `LayoutFragment.ApplyReconciliation(..., into)` gives it a free number, for flatten and for paste.

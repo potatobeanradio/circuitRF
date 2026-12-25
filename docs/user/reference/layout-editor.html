@@ -282,10 +282,45 @@ happens to be open. This matters because the starter technologies use the same l
 starting at (1,0), so resolving against the wrong one would silently reinterpret every layer in the
 design.</p>
 </div>
-<p><strong>A chip on a board.</strong> Give the board and the chip each its own technology with <strong>Change Technology…</strong>. Placed on the board, the chip
-keeps its own layers and thickness in 3D and stands on the board's copper. A planar EM run, DRC and Gerber export still read its artwork as
-the board's layers. The names of the parts inside the chip are not drawn; to see them, select the chip and tick <strong>Inside: Show
-designators</strong> in Properties.</p>
+<h3 id="own-technology">A part with its own technology</h3>
+<p>A layout can place a cell drawn in another technology: a die in a package, a packaged IC or a bare die on a board, a module on a
+motherboard, and any of these inside another. Give each cell its technology with <strong>Change Technology…</strong>, or place it from the
+workspace it lives in. Nothing has to be matched up by hand.</p>
+<p>A cell is such a part when its metal layers mean something else in its own technology than in the layout that places it. It then
+stays a part, and is not that layout's copper:</p>
+<ul>
+<li><strong>On the canvas</strong> it is drawn in its own layers and colours, with its bond wires. Push into it to edit them.</li>
+<li><strong>In 3D</strong> it has its own stackup and stands on what is under it.</li>
+<li><strong>LVS</strong> connects a pin on its underside to the copper it sits on. A pad on its top, such as a die's, connects through a bond wire.</li>
+<li><strong>DRC, planar EM and the exports</strong> (Gerber, GDSII, DXF, board) leave it out and say so. Check, simulate or export its own cell.</li>
+</ul>
+<p>Because its lands are its own, draw the board's pads for it on the board, or place a land pattern there.</p>
+<p><strong>Its height in 3D</strong> is found automatically: the part rests on the highest metal, dielectric or other part under it, or on the pad or
+lead of the package it is in. To set it yourself, select the part and use Properties:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Stands on</strong></td>
+<td><em>Automatic</em> names what was found. Pick a stackup layer to stand on that instead, as for a part in a cavity.</td>
+</tr>
+<tr>
+<td><strong>Gap</strong></td>
+<td>The space under the part: die attach, solder. A negative gap sinks it.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Flatten</strong> puts the part's shapes on this layout's layers, so it asks which layer each one goes to. Layers with the same name are matched
+already. Same number, different name is always asked; a layer you keep as unknown gets a free number, so it never
+becomes one of this layout's. A cell inside it with yet another technology stays an instance.</p>
+<p>The names of the parts inside it are not drawn; to see them, tick <strong>Inside: Show designators</strong> in Properties.</p>
+<p>A cell whose metal <em>is</em> the layout's, but which draws on a layer the layout uses as another metal or as a drill, is refused: its shapes
+would change meaning. The message names the layer.</p>
 <p>Two starter technologies ship. They differ <strong>only in data</strong>, never in code path:</p>
 <table>
 <thead>
@@ -1509,6 +1544,11 @@ process assumption is keyed to. DXF and board files are name-keyed instead, so b
 through an explicit name↔pair mapping held in the technology; one shared mapping dialog serves every
 import that needs it. Gerber has no layer concept at all — one file per layer — so the mapping
 is declared on the way out and reconstructed on the way in.</p>
+<h3 id="picture">Picture</h3>
+<p><strong>File ▸ Export ▸ Picture…</strong>, or <strong>Export Picture…</strong> on the canvas's right-click menu, writes what the canvas shows as SVG,
+PDF or PNG. Zoom to fit first for the whole layout. The grid and the selection are left out; bond wires, rulers, and an EM
+mesh or design-rule markers that are showing are drawn. The colours, and whether an SVG or PDF also carries the drawing's
+data, are set in <a href="settings.html#copy-export">Settings ▸ Copy / Image Export</a>.</p>
 <h3 id="gdsii">GDSII</h3>
 <p>Import and export. <strong>Hierarchy is preserved</strong> — one structure per cell, instances stay instances, and a
 board with four hundred identical parts stays four hundred instances rather than four hundred copies of

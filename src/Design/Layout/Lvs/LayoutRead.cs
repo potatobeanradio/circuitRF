@@ -180,7 +180,7 @@ public static class LayoutRead
         {
             var r = CellLayoutResolver.Resolve(view.Instances[i], layoutDir, tech);
             placed[i] = r.State == CellLayoutState.Resolved
-                ? new PlacedCell(r.View, r.ResolvedCellDir)
+                ? new PlacedCell(r.View, r.ResolvedCellDir) { Source = r.SourceView ?? r.View }
                 : new PlacedCell(null, null);
         }
 
@@ -220,22 +220,18 @@ public static class LayoutRead
         var insides = PackageInsides.Find(view, placed, pads, origins, packageWires ?? PackageWires.None, tech);
         if (insides.Paths.Count > 0)
         {
+            var inOwn = origins.Select(o => o.ChipLayer is { } layer ? o with { Layer = layer } : o).ToList();
             insides.Read(view, flat.Shapes, LayoutReadHierarchy.CopperFor(
                 [.. shapes.Where(t => insides.Paths.Contains(t.InstancePath))], view, modules, pads, origins), tech, cellDir,
-                own => LayoutReadHierarchy.CopperFor(own, view, LeavesIn(modules, insides, placed), pads, origins));
+                own => LayoutReadHierarchy.CopperFor(own, view, LeavesIn(modules, insides, placed), pads, inOwn));
             shapes = [.. shapes.Where(t => !insides.Paths.Contains(t.InstancePath))];
         }
         var copper = LayoutReadHierarchy.CopperFor(shapes, view, modules, pads, origins);
 
-        // A chip of another technology inside a package needs no layer mapping here: wires reach its pins and its inside is its own
-        // comparison. Anywhere else its copper meets the board's, and that cannot be read until the mapping is confirmed.
-        var inside = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < view.Instances.Count; i++)
-            if (insides.Holds(i) && placed[i].CellDir is { } dir) inside.Add(Path.GetFullPath(dir));
-        for (int i = 0; i < view.Instances.Count; i++)
-            if (!insides.Holds(i) && placed[i].CellDir is { } dir) inside.Remove(Path.GetFullPath(dir));
+        // A chip of another technology needs no layer mapping: its underside is on the board's copper, a wire reaches the rest, and its
+        // inside is its own comparison.
         foreach (string pending in flat.PendingCrossTechMappings.Keys.OrderBy(k => k, StringComparer.Ordinal))
-            if (!inside.Contains(Path.GetFullPath(pending)))
+            if (flat.Chips?.Contains(pending) != true)
                 notes.Add(LvsDiagnostics.PendingCrossTechMapping(pending));
 
         // AA-2: what tier-3 recognition may look at, and the copper its copper-body rules take out
@@ -255,6 +251,7 @@ public static class LayoutRead
         }
 
         var pieces = CopperPieces.Build(copper, tech, view.Shapes, cut: cut);
+        insides.StandOn(pieces);
         bodies.ReadPins(pads, origins, pieces, hierarchy, insides);
 
         // R-lvs9-5a2's third counter. CopperPieces unions once per call, by LayerRegions.Build's
@@ -611,7 +608,7 @@ public static class LayoutRead
                     continue;
                 }
 
-                if (insides.Holds(instIndex) && insides.NetAtPin(instIndex, pads[p].X, pads[p].Y, origins[p].Layer, tech, nets) is >= 0 and var insideNet)
+                if (insides.Holds(instIndex) && insides.NetAtPin(instIndex, pads[p].X, pads[p].Y, origins[p], tech, nets) is >= 0 and var insideNet)
                 {
                     padGeometry.Add(new LvsPadGeometry(
                         deviceIndex, terminalIndex, pads[p].X, pads[p].Y, origins[p].Layer, origins[p].WidthDbu, -1));
@@ -639,7 +636,7 @@ public static class LayoutRead
                     // does not call that layer a conductor" rather than "your pad is not
                     // connected" — two very different fixes that look identical from here.
                     notes.Add(LvsDiagnostics.PinOnNoCopper(
-                        path, pinKey, origins[p].Layer, LayerNameOf(tech, origins[p].Layer)));
+                        path, pinKey, origins[p].ChipLayer ?? origins[p].Layer, LayerNameOf(tech, origins[p].Layer)));
                     continue;
                 }
 

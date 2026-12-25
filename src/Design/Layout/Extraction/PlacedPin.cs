@@ -115,7 +115,8 @@ public enum PlacementScope
 /// <param name="PinKey">How <c>TerminalMap</c> names this pin — its own name, or <c>#n</c> for an
 /// unnamed one. <b>The map's spelling, not a second one</b>: a terminal's <c>LayoutPin</c> list is
 /// matched against this string.</param>
-/// <param name="Layer">The layout pin's own drawing layer.</param>
+/// <param name="Layer">The layout pin's own drawing layer; for a chip of another technology, the board layer it is soldered to
+/// (<see cref="Footprints.ChipCells.BoardLayerOf"/>).</param>
 /// <param name="Row">Which array cell, 0-based. Zero for a plain placement.</param>
 /// <param name="Col">Which array cell, 0-based. Zero for a plain placement.</param>
 public readonly record struct PlacedPinOrigin(
@@ -132,6 +133,9 @@ public readonly record struct PlacedPinOrigin(
     /// two identical pads at two places, which is the case this list exists to keep apart.
     /// </remarks>
     public long WidthDbu { get; init; }
+
+    /// <summary>A chip's pin's own drawing layer, in the chip's technology. Null for a pin of this layout's.</summary>
+    public LayerKey? ChipLayer { get; init; }
 }
 
 /// <summary>How a pad set reads on a status strip and on a provenance banner — R-ab1-6c.</summary>

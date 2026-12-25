@@ -50,12 +50,14 @@ internal sealed class PackageWires
     public static bool IsOwn(PlacedPackage package) => !package.Path.Contains('/');
 }
 
-/// <summary>The parts standing inside the wired packages, and the nets of everything a foot can reach in there.</summary>
+/// <summary>The parts standing inside the wired packages and the chips on the board with pads a wire reaches, and the nets of everything a foot can reach in there.</summary>
 internal sealed class PackageInsides
 {
     private readonly PackageWires _wires;
-    private readonly Dictionary<int, PlacedPackage> _packageOf = [];
+    /// <summary>The package each is in; null for a chip on the board.</summary>
+    private readonly Dictionary<int, PlacedPackage?> _packageOf = [];
     private readonly Dictionary<int, Bbox> _boxOf = [];
+    private readonly Dictionary<int, PlacementSide> _sideOf = [];
     private readonly Dictionary<(string Package, int Port), int> _spotNets = [];
     private readonly Dictionary<(int Chip, int Partition), int> _partNets = [];
     private readonly Dictionary<int, PlacedCell> _cellOf = [];
@@ -70,12 +72,13 @@ internal sealed class PackageInsides
 
     public bool Holds(int instance) => _packageOf.ContainsKey(instance);
 
-    /// <summary>A part is inside when it is on the package's side of the board and every one of its pins is within the body.</summary>
+    /// <summary>A part is inside when it is on the package's side of the board and every one of its pins is within the body. A chip of another
+    /// technology is held apart too, wherever it stands, when a pin of it is above its underside: what is under that pin is not its copper.</summary>
     public static PackageInsides Find(LayoutView view, IReadOnlyList<PlacedCell> placed, IReadOnlyList<PlacedPin> pads,
                                       IReadOnlyList<PlacedPinOrigin> origins, PackageWires wires, Technology? tech)
     {
         var found = new PackageInsides(wires);
-        if (!wires.Any) return found;
+        if (!wires.Any && !origins.Any(o => o.Layer == ChipCells.OffBoard)) return found;
         var pins = new Dictionary<int, List<(long X, long Y)>>();
         for (int p = 0; p < origins.Count; p++)
             (pins.TryGetValue(origins[p].Instance, out var own) ? own : pins[origins[p].Instance] = []).Add((pads[p].X, pads[p].Y));
@@ -95,6 +98,15 @@ internal sealed class PackageInsides
                 found.Paths.Add(LayoutDesignFlatten.PathOf(inst, i));
             }
         }
+        foreach (int i in origins.Where(o => o.Layer == ChipCells.OffBoard).Select(o => o.Instance).Distinct())
+            if (!found.Holds(i))
+            {
+                found._undersides[i] = [.. Enumerable.Range(0, origins.Count).Where(p => origins[p].Instance == i && origins[p].Layer != ChipCells.OffBoard)
+                                                     .Select(p => (pads[p].X, pads[p].Y, origins[p].ChipLayer ?? origins[p].Layer))];
+                found._packageOf[i] = null;
+                found._cellOf[i] = placed[i];
+                found.Paths.Add(LayoutDesignFlatten.PathOf(view.Instances[i], i));
+            }
         return found;
 
         static bool Within((double X, double Y)[] r, double x, double y)
@@ -129,16 +141,19 @@ internal sealed class PackageInsides
             string path = LayoutDesignFlatten.PathOf(view.Instances[i], i);
             var box = Bbox.Empty;
             foreach (var shape in shapes[path]) box = box.Union(LayoutGeometry.BboxOf(shape));
-            if (box.IsEmpty && _cellOf[i] is { View: { } cell, CellDir: { } dir } && ChipCells.OwnTechnologyOfChip(cell, dir, tech) is { } own)
+            if (box.IsEmpty && _cellOf[i] is { Source: { } cell, CellDir: { } dir } && ChipCells.OwnTechnologyOfChip(cell, dir, tech) is { } own)
             {
                 var one = new LayoutView { DbuPerMicron = view.DbuPerMicron };
-                one.Instances.Add(view.Instances[i]);
+                var upright = LayoutGeometry.Clone(view.Instances[i]);
+                upright.Side = PlacementSide.Top;   // its layers have no other side: its placement's mirror is all that turns it over
+                one.Instances.Add(upright);
                 var ownShapes = LayoutDesignFlatten.FlattenTagged(one, cellDir, own, null, null).Shapes
                                                     .Select(t => t with { InstancePath = path }).ToList();
                 foreach (var t in ownShapes) box = box.Union(LayoutGeometry.BboxOf(t.Shape));
                 _chips[i] = (CopperPieces.Build(boundaryOf(ownShapes), own, []), own);
             }
             _boxOf[i] = box;
+            _sideOf[i] = view.Instances[i].Side;
         }
         (_pieces, _tech) = (CopperPieces.Build(copper, tech, []), tech);
     }
@@ -147,19 +162,51 @@ internal sealed class PackageInsides
     public int NetOfSpot(PlacedPackage package, int port, LayoutRead.NetTable nets)
         => _spotNets.TryGetValue((package.Path, port), out int net) ? net : _spotNets[(package.Path, port)] = nets.Open();
 
-    /// <summary>The net of an inside part's pin at a point of its own copper, or -1 where it has none there.</summary>
-    public int NetAtPin(int instance, long x, long y, LayerKey layer, Technology? tech, LayoutRead.NetTable nets)
+    private CopperPieces _board = CopperPieces.Empty;
+
+    /// <summary>The pins on the underside of each chip on the board, by its own layer, until its nets are first asked for.</summary>
+    private readonly Dictionary<int, (long X, long Y, LayerKey Layer)[]> _undersides = [];
+
+    /// <summary>What a chip is soldered to by its underside, and all of its own metal that reaches it, on one net: before any other pin is read.</summary>
+    private void Solder(int chip, LayoutRead.NetTable nets)
     {
-        var (pieces, chip, own) = _chips.TryGetValue(instance, out var c) ? (c.Pieces, instance, c.Tech) : (_pieces, -1, tech);
-        return NetOfPiece(pieces, chip, LayoutRead.IndexAtPin(pieces, x, y, layer, own), _packageOf[instance], nets);
+        if (!_undersides.Remove(chip, out var pins) || !_chips.TryGetValue(chip, out var own)) return;
+        foreach (var (x, y, layer) in pins)
+            if (LayoutRead.IndexAtPin(own.Pieces, x, y, layer, own.Tech) is >= 0 and var piece && NetUnder(chip, x, y, nets) is >= 0 and var under)
+                _partNets.TryAdd((chip, own.Pieces.NetOfPiece(piece)), under);
     }
 
-    private int NetOfPiece(CopperPieces pieces, int chip, int piece, PlacedPackage package, LayoutRead.NetTable nets)
+    /// <summary>The board's own copper, which the chips outside a package stand on.</summary>
+    public void StandOn(CopperPieces board) => _board = board;
+
+    /// <summary>The net of the board's surface copper at a point under a chip, or -1 where it has none there.</summary>
+    private int NetUnder(int chip, long x, long y, LayoutRead.NetTable nets)
+    {
+        if (_tech is null) return -1;
+        var roles = SurfaceRoles.For(_tech);
+        var copper = (_sideOf.GetValueOrDefault(chip) == PlacementSide.Bottom ? roles.Bottom : roles.Top).Copper;
+        return copper is { } key && _board.IndexAt(x, y, key) is >= 0 and var piece ? nets.Of(_board.NetOfPiece(piece)) : -1;
+    }
+
+    /// <summary>The net of an inside part's pin at a point of its own copper, or -1 where it has none there.</summary>
+    public int NetAtPin(int instance, long x, long y, PlacedPinOrigin pin, Technology? tech, LayoutRead.NetTable nets)
+    {
+        var (pieces, chip, own) = _chips.TryGetValue(instance, out var c) ? (c.Pieces, instance, c.Tech) : (_pieces, -1, tech);
+        int piece = LayoutRead.IndexAtPin(pieces, x, y, pin.ChipLayer ?? pin.Layer, own);
+        Solder(instance, nets);
+        if (_packageOf[instance] is null && pin.Layer != ChipCells.OffBoard && NetUnder(instance, x, y, nets) is >= 0 and var under) return under;
+        return NetOfPiece(pieces, chip, piece, _packageOf[instance], x, y, nets);
+    }
+
+    private int NetOfPiece(CopperPieces pieces, int chip, int piece, PlacedPackage? package, long x, long y, LayoutRead.NetTable nets)
     {
         if (piece < 0) return -1;
         int partition = pieces.NetOfPiece(piece);
+        if (package is null && pieces.IsGround(partition) && (NetUnder(chip, x, y, nets) is >= 0 and var under ? under
+                : _boxOf.TryGetValue(chip, out var box) ? NetUnder(chip, (box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2, nets) : -1) is >= 0 and var back)
+            return back;
         // What a die grounds through its back is on what it stands on.
-        if (pieces.IsGround(partition) && PackageTypes.Find(package.Body.Name) is { PadName: not null } type)
+        if (package is not null && pieces.IsGround(partition) && PackageTypes.Find(package.Body.Name) is { PadName: not null } type)
             return NetOfSpot(package, type.PinCount, nets);
         return _partNets.TryGetValue((chip, partition), out int net) ? net : _partNets[(chip, partition)] = nets.Open();
     }
@@ -181,14 +228,15 @@ internal sealed class PackageInsides
     public bool TryFoot(long x, long y, long zNm, LayoutRead.NetTable nets, Func<int, int> nearestBodyPinNet, out int net, out PackageBondSpot? elsewhere)
     {
         (net, elsewhere) = (-1, null);
-        if (!_wires.Bonds.Any) return false;
+        if (!_wires.Bonds.Any && _packageOf.Count == 0) return false;
         var spot = _wires.Bonds.At(x, y, zNm);
         int over = -1;
         foreach (var (i, box) in _boxOf)
             if (box.Contains(x, y))
             {
+                Solder(i, nets);
                 var (pieces, chip, own) = _chips.TryGetValue(i, out var c) ? (c.Pieces, i, c.Tech) : (_pieces, -1, _tech);
-                net = NetOfPiece(pieces, chip, TopPieceAt(pieces, own, x, y), _packageOf[i], nets);
+                net = NetOfPiece(pieces, chip, TopPieceAt(pieces, own, x, y), _packageOf[i], x, y, nets);
                 if (net < 0) net = nearestBodyPinNet(i);
                 if (net >= 0) return true;
                 over = i;

@@ -229,8 +229,9 @@ public partial class AddCellToWorkspaceDialog : Window
         // The two modes use it differently, and saying so is what makes the next click predictable —
         // one writes a TechRef into the copies, the other changes what the whole workspace draws
         // with, which is a much larger act and is confirmed separately.
-        BringTechEffectText.Text =
-            $"Copy: the copied layouts point at it.   Reference: it becomes {_destWorkspaceName}'s "
+        BringTechEffectText.Text = copyTechnology.Outcome is ExternalRefOutcome.KeepsOwnTechnology
+            ? "Copy: the copied layouts point at it.   Reference: the cell keeps it either way."
+            : $"Copy: the copied layouts point at it.   Reference: it becomes {_destWorkspaceName}'s "
           + "technology, which is what lets the reference be placed.";
         BringTechEffectText.IsVisible = true;
 

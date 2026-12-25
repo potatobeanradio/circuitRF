@@ -91,7 +91,7 @@ public sealed partial class LayoutEditorViewModel
         {
             if (_selectedIndices.Count > 0 || _selectedInstanceIndices.Count != 1) return null;
             var inst = Model.Instances[_selectedInstanceIndices[0]];
-            long count = LayoutFlatten.CountResultingShapes(inst, InstanceBaseDir);
+            long count = LayoutFlatten.CountResultingShapes(inst, InstanceBaseDir, tech: FlattenIn(inst).Tech);
             return count < 0
                 ? $"→ over {LayoutFlatten.FlattenAllLevelsHardCeiling:N0} shapes — refused"
                 : $"→ {count + DesignatorShapeCount(inst):N0} shape(s)";
@@ -151,7 +151,8 @@ public sealed partial class LayoutEditorViewModel
     /// confident same-key-same-name/exact-name match. The view calls this BEFORE committing and, when
     /// non-null, shows the SAME <c>LayerMappingDialog</c> the paste/retarget flows use.
     /// </summary>
-    public IReadOnlyList<LayerMappingRow>? CheckFlattenCrossTechMapping()
+    /// <param name="allLevels">Every level's shapes, which is what Flatten All Levels then maps; else the sub-cell's own.</param>
+    public IReadOnlyList<LayerMappingRow>? CheckFlattenCrossTechMapping(bool allLevels = false)
     {
         if (_selectedIndices.Count > 0 || _selectedInstanceIndices.Count != 1) return null;
         var inst = Model.Instances[_selectedInstanceIndices[0]];
@@ -160,11 +161,39 @@ public sealed partial class LayoutEditorViewModel
         var res = CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology);
         if (res.State != CellLayoutState.Resolved) return null;
 
-        var subTech = ResolveSubCellTechnology(inst);
-        if (subTech is null) return null;
-
-        var mapping = LayoutLayerMapping.Propose(res.View!.Shapes, subTech.Layers, Technology);
+        if (ProposedMapping(inst, res, allLevels) is not { } mapping) return null;
         return LayoutLayerMapping.RequiresConfirmation(mapping) ? mapping : null;
+    }
+
+    private IReadOnlyList<LayerMappingRow>? ProposedMapping(LayoutInstance inst, CellLayoutResolution res, bool allLevels)
+    {
+        if (ResolveSubCellTechnology(inst) is not { } subTech) return null;
+        var (upright, tech) = FlattenIn(inst);
+        var shapes = allLevels ? LayoutFlatten.FlattenAllLevels(upright, InstanceBaseDir, tech).Shapes
+                   : LayoutFlatten.FlattenOneLevel(upright, InstanceBaseDir, tech)?.Shapes ?? res.View!.Shapes;
+        return LayoutLayerMapping.Propose(shapes, subTech.Layers, Technology);
+    }
+
+    /// <summary>The placement and the technology a flatten reads it in: as it is, in this layout's — or, for a chip, in the chip's own, where
+    /// its layers have no bottom side to be moved to.</summary>
+    private (LayoutInstance Inst, Technology? Tech) FlattenIn(LayoutInstance inst)
+    {
+        if (inst.Rows > 1 || inst.Cols > 1) return (inst, Technology);   // an array explodes to placements, which stay as they are
+        var res = CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology);
+        if (res.State != CellLayoutState.Resolved || ChipCells.OwnTechnologyOfChip(res.SourceView!, res.ResolvedCellDir!, Technology) is not { } own)
+            return (inst, Technology);
+        var upright = LayoutGeometry.Clone(inst);
+        upright.Side = PlacementSide.Top;
+        return (upright, own);
+    }
+
+    /// <summary>What a flatten kept of a cell read upright (<see cref="FlattenIn"/>), on the side the cell itself was placed on.</summary>
+    private static LayoutInstance OnSideOf(LayoutInstance placed, LayoutInstance read, LayoutInstance kept)
+    {
+        if (placed.Side == read.Side) return kept;
+        var turned = LayoutGeometry.Clone(kept);
+        turned.Side = kept.Side == PlacementSide.Top ? PlacementSide.Bottom : PlacementSide.Top;
+        return turned;
     }
 
     /// <summary>Applies a resolved cross-tech mapping to a just-flattened shape list, reusing the SAME
@@ -174,9 +203,11 @@ public sealed partial class LayoutEditorViewModel
     private IReadOnlyList<LayoutShape> ApplyFlattenReconciliation(
         LayoutInstance sourceInst, IReadOnlyList<LayoutShape> shapes, IReadOnlyList<LayerMappingRow>? resolvedMapping)
     {
-        if (resolvedMapping is null || shapes.Count == 0) return shapes;
+        if (shapes.Count == 0) return shapes;
         var subTech = ResolveSubCellTechnology(sourceInst);
         if (subTech is null) return shapes;
+        // Nothing to confirm is not nothing to map: a layer of the same name can have another number here.
+        resolvedMapping ??= LayoutLayerMapping.Propose(shapes, subTech.Layers, Technology);
         var choices = LayoutLayerMapping.BuildChoices(resolvedMapping);
         return ApplyFragmentReconciliation(shapes, subTech.Layers, choices);
     }
@@ -253,7 +284,18 @@ public sealed partial class LayoutEditorViewModel
         if (index < 0 || index >= Model.Instances.Count) return;
         var inst = Model.Instances[index];
 
-        var result = LayoutFlatten.FlattenOneLevel(inst, InstanceBaseDir, Technology);
+        var (read, readIn) = FlattenIn(inst);
+        var result = LayoutFlatten.FlattenOneLevel(read, InstanceBaseDir, readIn);
+        if (result is not null && !result.WasArray && !ReferenceEquals(readIn, Technology))
+        {
+            // A generated cell is drawn in the technology of the layout placing it, which is about to be this one: it goes to shapes too.
+            var (shapesToo, kept) = (result.Shapes.ToList(), new List<LayoutInstance>());
+            foreach (var nested in result.Instances)
+                if (CellLayoutResolver.Resolve(nested, InstanceBaseDir, readIn).View is { PCellOrigin: not null })
+                    shapesToo.AddRange(LayoutFlatten.FlattenAllLevels(nested, InstanceBaseDir, readIn).Shapes);
+                else kept.Add(OnSideOf(inst, read, nested));
+            result = result with { Shapes = shapesToo, Instances = kept };
+        }
         if (result is null)
         {
             _messageSink?.Error(CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology).Refusal is { } refusal
@@ -300,10 +342,8 @@ public sealed partial class LayoutEditorViewModel
     /// <see cref="LayoutFlatten.FlattenAllLevelsHardCeiling"/> (R-L3c-4, the ceiling named in the
     /// message). A broken/unresolvable instance anywhere in the tree survives as one of
     /// <see cref="LayoutFlatten.AllLevelsResult.SurvivingInstances"/> and is reported, never dropped.
-    /// Cross-technology reconciliation (R-L3c-3) is applied only against the TOP-LEVEL selected
-    /// instance's own direct sub-cell — a deeper hierarchy that ALSO mixes technologies at a nested
-    /// level is a stated, narrower simplification (mirrors L3a's own "sub-cell renders using the
-    /// parent's technology" scope decision), not silently ignored.
+    /// Cross-technology reconciliation (R-L3c-3) is applied against the selected instance's technology; a cell of a
+    /// third technology inside it keeps its own and stays a placement.
     /// </summary>
     public void CommitFlattenAllLevels(IReadOnlyList<LayerMappingRow>? resolvedMapping = null)
     {
@@ -312,7 +352,7 @@ public sealed partial class LayoutEditorViewModel
         if (index < 0 || index >= Model.Instances.Count) return;
         var inst = Model.Instances[index];
 
-        long count = LayoutFlatten.CountResultingShapes(inst, InstanceBaseDir);
+        long count = LayoutFlatten.CountResultingShapes(inst, InstanceBaseDir, tech: FlattenIn(inst).Tech);
         if (count < 0)
         {
             _messageSink?.Error(
@@ -320,7 +360,10 @@ public sealed partial class LayoutEditorViewModel
             return;
         }
 
-        var result = LayoutFlatten.FlattenAllLevels(inst, InstanceBaseDir, Technology);
+        var (read, readIn) = FlattenIn(inst);
+        var result = LayoutFlatten.FlattenAllLevels(read, InstanceBaseDir, readIn);
+        // A chip inside keeps its own technology, so it stays a placement.
+        IReadOnlyList<LayoutInstance> left = [.. result.SurvivingInstances.Concat(result.Chips.Select(c => c.Instance)).Select(k => OnSideOf(inst, read, k))];
         var shapes = WithFlattenedDesignator(inst, ApplyFlattenReconciliation(inst, result.Shapes, resolvedMapping));
 
         int shapeInsertAt = Model.Shapes.Count;
@@ -329,17 +372,18 @@ public sealed partial class LayoutEditorViewModel
         IUiCommand combined = new Commands.Layout.DeleteInstancesCommand(Model, [index]);
         if (shapes.Count > 0)
             combined = new CompositeCommand(combined, new Commands.Layout.ReplaceShapesCommand(Model, [], shapes, "Flatten All Levels"));
-        foreach (var surviving in result.SurvivingInstances)
+        foreach (var surviving in left)
             combined = new CompositeCommand(combined, new Commands.Layout.AddInstanceCommand(Model, surviving));
 
         Execute(combined);
-        ReplaceMixedSelection(Enumerable.Range(shapeInsertAt, shapes.Count), Enumerable.Range(instanceInsertAt, result.SurvivingInstances.Count));
+        ReplaceMixedSelection(Enumerable.Range(shapeInsertAt, shapes.Count), Enumerable.Range(instanceInsertAt, left.Count));
 
         if (result.SurvivingInstances.Count > 0)
             _messageSink?.Warning(
                 $"Flatten All Levels: {shapes.Count} shape(s) created; {result.SurvivingInstances.Count} unresolvable instance(s) left in place.");
         else
-            _messageSink?.Success($"Flatten All Levels: replaced instance with {shapes.Count} shape(s).");
+            _messageSink?.Success($"Flatten All Levels: replaced instance with {shapes.Count} shape(s)."
+                + (result.Chips.Count > 0 ? $" {result.Chips.Count} instance(s) of another technology were kept." : ""));
         ReportRotationNotes(result.Notes);
     }
 }

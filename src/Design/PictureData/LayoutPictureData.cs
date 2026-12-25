@@ -19,8 +19,9 @@ public static class LayoutPictureData
       + "micrometres. pageToDrawing [a,b,c,d,e,f] maps the picture's page (px,py, from its top left, y down) to the drawing: "
       + "x = a*px + c*py + e, y = b*px + d*py + f. layer and datatype are GDS numbers. An instance places a cell: negate x "
       + "if mirrorX, scale by mag, rotate by rotation degrees counterclockwise, then add (x + col*pitchX, y + row*pitchY). "
-      + "bondWires are three-dimensional and in nanometres: xyzNm is a wire's axis as x0,y0,z0,x1,y1,z1 and so on, with x and y the "
-      + "drawing's and z the height above the ground plane, which the picture cannot show.";
+      + "A cell with a technology is a part of its own, such as a packaged chip on a board: its layer numbers are that technology's, not the drawing's. "
+      + "bondWires, the drawing's and each cell's, are three-dimensional and in nanometres: xyzNm is a wire's axis as x0,y0,z0,x1,y1,z1 and so on, with x and y the "
+      + "drawing's or the cell's and z the height above the ground plane, which the picture cannot show.";
 
     /// <summary>
     /// The block for <paramref name="view"/> drawn through <paramref name="vp"/>. <paramref name="tech"/> is the technology the
@@ -36,7 +37,6 @@ public static class LayoutPictureData
                                          bool includeRulers = true, bool includeStackup = false, PictureWires? wires = null,
                                          int limitBytes = PictureDataBlock.FileLimitBytes)
     {
-        var hidden = tech is null ? [] : tech.Layers.Where(l => !l.Visible).Select(l => l.Key).ToHashSet();
         var page = new Bbox((long)Math.Floor(vp.VisibleMinX), (long)Math.Floor(vp.VisibleMinY),
                             (long)Math.Ceiling(vp.VisibleMaxX), (long)Math.Ceiling(vp.VisibleMaxY));
 
@@ -46,13 +46,13 @@ public static class LayoutPictureData
             w.Json.WriteString("displayUnit", view.DisplayUnit.ToString());
             double k = 1 / vp.Zoom;
             w.Value("pageToDrawing", new[] { k, 0, 0, -k, vp.PanX, vp.PanY + vp.Height * k });
-        }, w => WriteBody(w, view, tech, baseDir, page, hidden, includeRulers, includeStackup)
+        }, w => WriteBody(w, view, tech, baseDir, page, includeRulers, includeStackup)
                 && (wires is null || ArraysOf(wires, page, view.DbuPerMicron) is not { Count: > 0 } arrays || w.Array("bondWires", arrays)),
         limitBytes);
     }
 
     /// <summary>The wires that touch the page, whole, in the arrays they belong to.</summary>
-    private static List<PictureWireArray> ArraysOf(PictureWires wires, Bbox page, int dbuPerMicron)
+    private static List<PictureWireArray> ArraysOf(PictureWires wires, Bbox? page, int dbuPerMicron)
     {
         double dbuPerNm = dbuPerMicron / 1000.0;
 
@@ -69,7 +69,7 @@ public static class LayoutPictureData
                 (minX, minY, maxX, maxY) = (Math.Min(minX, x), Math.Min(minY, y), Math.Max(maxX, x), Math.Max(maxY, y));
             }
             double r = wire.DiameterNm / 2.0;
-            if (!page.Intersects(new Bbox((long)Math.Floor((minX - r) * dbuPerNm), (long)Math.Floor((minY - r) * dbuPerNm),
+            if (page is { } p0 && !p0.Intersects(new Bbox((long)Math.Floor((minX - r) * dbuPerNm), (long)Math.Floor((minY - r) * dbuPerNm),
                                           (long)Math.Ceiling((maxX + r) * dbuPerNm), (long)Math.Ceiling((maxY + r) * dbuPerNm)))) return null;
             return new PictureBondWire
             {
@@ -86,8 +86,12 @@ public static class LayoutPictureData
     }
 
     /// <summary>A cell waiting to be written. <c>Designators</c>: the parts inside it show theirs.</summary>
-    private sealed class Cell(string name, LayoutView view, string layoutDir)
+    private sealed class Cell(string name, LayoutView view, string layoutDir, Technology? tech, bool chip, string dir)
     {
+        public string Dir { get; } = dir;
+        /// <summary>What its layers are numbered in, and whether that is its own rather than the placing cell's.</summary>
+        public Technology? Tech { get; } = tech;
+        public bool Chip { get; } = chip;
         public string Name { get; } = name;
         public LayoutView View { get; } = view;
         public string LayoutDir { get; } = layoutDir;
@@ -96,14 +100,16 @@ public static class LayoutPictureData
 
     /// <summary>False when the block passed the limit part-way.</summary>
     private static bool WriteBody(PictureDataBlock.Writer w, LayoutView view, Technology? tech, string baseDir, Bbox page,
-                                  HashSet<LayerKey> hidden, bool includeRulers, bool includeStackup)
+                                  bool includeRulers, bool includeStackup)
     {
-        // A cell is its folder AND its side: a bottom placement's artwork is a view of its own, with the layers swapped.
-        var cells = new Dictionary<(string Dir, bool Bottom), Cell>();
+        // A cell is its folder AND its side: a bottom placement's artwork is a view of its own, with the layers swapped. And the technology
+        // it is read in: a die is a part of its own on a board and an ordinary cell in a layout of its process.
+        var cells = new Dictionary<(string Dir, bool Bottom, Technology? Tech), Cell>();
         var order = new Queue<Cell>();
         var names = new PictureCellNames();
+        var technologies = new Dictionary<Technology, int>(ReferenceEqualityComparer.Instance);
 
-        string CellNameOf(LayoutInstance inst, string dir)
+        string CellNameOf(LayoutInstance inst, string dir, Technology? tech)
         {
             var step = CellHierarchy.ResolveForWalk(inst, dir, new HashSet<string>(), 0, tech);
             // Drawn as a placeholder: named, with no cell record.
@@ -111,20 +117,22 @@ public static class LayoutPictureData
 
             string cellDir = step.ResolvedCellDir!;
             bool bottom = inst.Side == PlacementSide.Bottom
-                          && !ReferenceEquals(step.SubView, CellLayoutResolver.Resolve(inst.CellRef, dir).View);
-            if (!cells.TryGetValue((cellDir, bottom), out var cell))
+                          && !ReferenceEquals(step.SubView, step.SourceView);
+            var own = ChipCells.OwnTechnologyOfChip(step.SourceView!, cellDir, tech);
+            if (!cells.TryGetValue((cellDir, bottom, own ?? tech), out var cell))
             {
                 cell = new Cell(names.Unique(PictureCellNames.Of(cellDir) + (bottom ? "_B" : "")), step.SubView!,
-                                CellHierarchy.LayoutBaseDirOf(cellDir));
-                cells[(cellDir, bottom)] = cell;
+                                CellHierarchy.LayoutBaseDirOf(cellDir), own ?? tech, own is not null, cellDir);
+                cells[(cellDir, bottom, own ?? tech)] = cell;
                 order.Enqueue(cell);
             }
             cell.Designators |= ChipCells.InnerDesignatorsShown(inst, step.SubView!, cellDir, tech);
             return cell.Name;
         }
 
-        bool Contents(LayoutView v, string dir, Bbox? within, bool designators)
+        bool Contents(LayoutView v, string dir, Technology? tech, Bbox? within, bool designators)
         {
+            var hidden = tech is null ? [] : tech.Layers.Where(l => !l.Visible).Select(l => l.Key).ToHashSet();
             int images = 0;
             IEnumerable<PictureShape> Shapes()
             {
@@ -144,13 +152,13 @@ public static class LayoutPictureData
                 .Where(i => within is not { } p || p.Intersects(CellHierarchy.InstanceBbox(i, dir)))
                 .Select(i => new PictureInstance
                 {
-                    Cell = CellNameOf(i, dir), X = i.X, Y = i.Y, Rotation = i.RotationDegrees,
+                    Cell = CellNameOf(i, dir, tech), X = i.X, Y = i.Y, Rotation = i.RotationDegrees,
                     MirrorX = i.MirrorX, Mag = i.Mag, Rows = Math.Max(1, i.Rows), Cols = Math.Max(1, i.Cols),
                     PitchX = i.PitchX, PitchY = i.PitchY,
                 }));
         }
 
-        if (!Contents(view, baseDir, page, designators: true)) return false;
+        if (!Contents(view, baseDir, tech, page, designators: true)) return false;
 
         if (includeRulers && view.Rulers.Count > 0 && !w.Array("rulers", view.Rulers
                 .Where(r => page.Intersects(new Bbox(Math.Min(r.X1, r.X2), Math.Min(r.Y1, r.Y2), Math.Max(r.X1, r.X2), Math.Max(r.Y1, r.Y2))))
@@ -164,7 +172,13 @@ public static class LayoutPictureData
             w.Json.WriteString("name", cell.Name);
             // Its own coordinates are in its own units, which are nearly always the drawing's.
             if (cell.View.DbuPerMicron != view.DbuPerMicron) w.Json.WriteNumber("dbuPerMicron", cell.View.DbuPerMicron);
-            if (!Contents(cell.View, cell.LayoutDir, within: null, cell.Designators)) return false;
+            if (cell.Chip)
+            {
+                if (!technologies.TryGetValue(cell.Tech!, out int number)) technologies[cell.Tech!] = number = technologies.Count + 1;
+                w.Json.WriteNumber("technology", number);
+            }
+            if (!Contents(cell.View, cell.LayoutDir, cell.Tech, within: null, cell.Designators)) return false;
+            if (PlacedWires.DesignOf(cell.Dir) is { } own && ArraysOf(new(own), null, cell.View.DbuPerMicron) is { Count: > 0 } arrays && !w.Array("bondWires", arrays)) return false;
             w.Json.WriteEndObject();
         }
         w.Json.WriteEndArray();

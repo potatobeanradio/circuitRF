@@ -34,7 +34,7 @@ public static class LayoutDesignFlatten
         IReadOnlyDictionary<string, IReadOnlyList<LayerMappingRow>> PendingCrossTechMappings,
         bool ExceedsCeiling,
         IReadOnlyList<string>? Notes = null,
-        IReadOnlyList<string>? Chips = null);   // the pending entries that are chips in their own technology
+        IReadOnlyList<string>? Chips = null);   // the cells left out because they are chips in their own technology, at any depth
 
     /// <summary>
     /// One flattened shape and the breadcrumb <see cref="Flatten"/> throws away —
@@ -62,7 +62,8 @@ public static class LayoutDesignFlatten
         int TopLevelInstancesFlattened,
         IReadOnlyList<string> UnresolvedInstances,
         IReadOnlyDictionary<string, IReadOnlyList<LayerMappingRow>> PendingCrossTechMappings,
-        bool ExceedsCeiling);
+        bool ExceedsCeiling,
+        IReadOnlyList<string>? Chips = null);
 
     /// <summary>
     /// Flattens <paramref name="rootView"/>'s entire instance tree into world-space shapes, in the
@@ -107,7 +108,7 @@ public static class LayoutDesignFlatten
 
         return new TaggedFlattenResult(
             tagged, flat.TopLevelInstancesFlattened, flat.UnresolvedInstances,
-            flat.PendingCrossTechMappings, flat.ExceedsCeiling);
+            flat.PendingCrossTechMappings, flat.ExceedsCeiling, flat.Chips);
     }
 
     /// <summary>How a root placement is spelled in a <see cref="TaggedShape.InstancePath"/> and in
@@ -132,8 +133,9 @@ public static class LayoutDesignFlatten
         var notes = new List<string>();
         var chips = new List<string>();
         int flattenedCount = 0;
+        void LeftOut(string cellDir) { if (!chips.Contains(cellDir)) chips.Add(cellDir); }
 
-        if (ExceedsCeiling(rootView, rootLayoutDir))
+        if (ExceedsCeiling(rootView, rootLayoutDir, rootTech))
             return new FlattenResult([], 0, 0, [], pending, ExceedsCeiling: true);
 
         for (int instIndex = 0; instIndex < rootView.Instances.Count; instIndex++)
@@ -157,16 +159,16 @@ public static class LayoutDesignFlatten
             if (subTech is not null)
             {
                 var proposed = LayoutLayerMapping.Propose(res.View!.Shapes, subTech.Layers, rootTech);
-                if (LayoutLayerMapping.RequiresConfirmation(proposed))
+                // A chip keeps its own technology (ChipCells), whatever names its layers share with this one's: it is listed twice, so a
+                // caller can still settle a mapping for it, and a design-rule report can say what it is.
+                bool chip = rootTech is not null && Footprints.ChipCells.IsChip(res.SourceView!, res.ResolvedCellDir!, rootTech, subTech);
+                if (chip || LayoutLayerMapping.RequiresConfirmation(proposed))
                 {
                     if (resolvedCrossTechMappings is null ||
                         !resolvedCrossTechMappings.TryGetValue(res.ResolvedCellDir!, out resolvedRows))
                     {
                         pending[res.ResolvedCellDir!] = proposed;
-                        // A chip keeps its own technology (ChipCells) and its own cell checks its rules: the same pending entry, which a
-                        // design-rule report words differently.
-                        if (rootTech is not null && Footprints.ChipCells.IsChip(res.View!, res.ResolvedCellDir!, rootTech, subTech)
-                            && !chips.Contains(res.ResolvedCellDir!)) chips.Add(res.ResolvedCellDir!);
+                        if (chip) LeftOut(res.ResolvedCellDir!);
                         continue; // this subtree is left unflattened until the mapping is resolved
                     }
                 }
@@ -180,9 +182,14 @@ public static class LayoutDesignFlatten
                 }
             }
 
-            var allLevels = LayoutFlatten.FlattenAllLevels(inst, rootLayoutDir, rootTech);
+            // A chip whose layers were mapped onto this technology's is read through its own, and then mapped.
+            bool mapped = resolvedRows is not null && Footprints.ChipCells.IsChip(res.SourceView!, res.ResolvedCellDir!, rootTech);
+            var read = inst;
+            if (mapped && inst.Side == PlacementSide.Bottom) { read = LayoutGeometry.Clone(inst); read.Side = PlacementSide.Top; }
+            var allLevels = LayoutFlatten.FlattenAllLevels(read, rootLayoutDir, mapped ? subTech : rootTech);
+            foreach (var chip in allLevels.Chips) LeftOut(chip.CellDir);
             if (allLevels.Notes is { } levelNotes) notes.AddRange(levelNotes);
-            var reconciled = ApplyCrossTechMapping(subTech, allLevels.Shapes, resolvedRows);
+            var reconciled = ApplyCrossTechMapping(subTech, allLevels.Shapes, resolvedRows, rootTech);
             shapes.AddRange(reconciled);
             if (tags is not null)
             {
@@ -233,14 +240,15 @@ public static class LayoutDesignFlatten
     /// and a board whose lands were never flattened must not come back with a confident pad list over
     /// them. A second copy of the estimate loop would be a second ceiling that drifts.</para>
     /// </summary>
-    public static bool ExceedsCeiling(LayoutView rootView, string rootLayoutDir)
+    /// <param name="tech">The technology <paramref name="rootView"/> is drawn in; a chip of another is not flattened and is not counted.</param>
+    public static bool ExceedsCeiling(LayoutView rootView, string rootLayoutDir, Technology? tech = null)
     {
         ArgumentNullException.ThrowIfNull(rootView);
 
         long total = 0;
         foreach (var inst in rootView.Instances)
         {
-            long estimate = LayoutFlatten.CountResultingShapes(inst, rootLayoutDir, HardCeiling - total);
+            long estimate = LayoutFlatten.CountResultingShapes(inst, rootLayoutDir, HardCeiling - total, tech);
             if (estimate < 0) return true;
             total += estimate;
             if (total > HardCeiling) return true;
@@ -257,10 +265,10 @@ public static class LayoutDesignFlatten
         $"Instance referencing \"{cellRef}\" does not resolve — skipped, no geometry contributed for it.";
 
     private static IReadOnlyList<LayoutShape> ApplyCrossTechMapping(
-        Technology? subTech, IReadOnlyList<LayoutShape> shapes, IReadOnlyList<LayerMappingRow>? resolvedRows)
+        Technology? subTech, IReadOnlyList<LayoutShape> shapes, IReadOnlyList<LayerMappingRow>? resolvedRows, Technology? into)
     {
         if (resolvedRows is null || resolvedRows.Count == 0 || subTech is null || shapes.Count == 0) return shapes;
         var choices = LayoutLayerMapping.BuildChoices(resolvedRows);
-        return LayoutFragment.ApplyReconciliation(shapes, subTech.Layers, choices).Shapes;
+        return LayoutFragment.ApplyReconciliation(shapes, subTech.Layers, choices, into).Shapes;
     }
 }

@@ -121,6 +121,7 @@ public static class DxfExport
             var instances = new List<LayoutInstance>(view.Instances.Count);
             for (int i = 0; i < view.Instances.Count; i++)
             {
+                if (node.LeftOut.Contains(i)) continue;
                 var inst = view.Instances[i];
                 if (node.Targets[i] is not { } target || !nameOf.TryGetValue(target, out var targetBlockName))
                 {

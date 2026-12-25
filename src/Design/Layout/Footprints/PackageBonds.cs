@@ -47,6 +47,9 @@ public sealed class PackageBonds
 
     public bool Any => _spots.Length > 0;
 
+    /// <summary>The parts in the packages and on the board, read when first asked for.</summary>
+    public InsideParts Parts => _parts.Value;
+
     public IEnumerable<PackageBondSpot> Spots => _spots.Select(s => s.Spot);
 
     /// <summary>The bond spots of a layout on disk, with the parts standing inside its packages.</summary>

@@ -240,7 +240,7 @@ public sealed class TechnologyAgreementTests : IDisposable
         }
         WorkspaceRootFinder.InvalidateCache();
 
-        Assert.False(ExternalWorkspaceGate.CheckCellTechnology(null, _wsB, child, new TechnologyCache()).Permitted);
+        Assert.False(ExternalWorkspaceGate.CheckCellTechnology(null, _wsB, child, new TechnologyCache()).Outcome == ExternalRefOutcome.Permitted);
     }
 
     [Fact]
@@ -351,7 +351,7 @@ public sealed class TechnologyAgreementTests : IDisposable
     {
         // A cell placed forty times has one problem. Forty identical warnings would bury it.
         var renamed = StarterTechnologies.Pcb2Layer();
-        renamed.Layers[0].Name = "Ground Plane";          // key (1,0), which every fixture cell draws on
+        renamed.Layers.Single(l => l.Key == new LayerKey(7, 0)).Name = "Ground Plane";   // a drill here
 
         string techA = WriteTechnology(_wsA, "processA.ctech", renamed);
         string techB = WriteTechnology(_wsB, "processB.ctech");
@@ -364,7 +364,10 @@ public sealed class TechnologyAgreementTests : IDisposable
                 new CwsWorkspaceRef { Alias = "A", Path = Path.GetRelativePath(_wsB, Path.Combine(_wsA, ".cws")) },
             ];
         });
-        CreateLayoutCell(_wsA, "Amp");
+        string amp = CreateLayoutCell(_wsA, "Amp");
+        var ampView = LoadPrimaryLayout(amp);
+        ampView.Shapes.Add(new RectShape { Layer = new LayerKey(7, 0), X1 = 0, Y1 = 0, X2 = 10, Y2 = 10 });
+        LayoutPersistence.SaveToFile(PrimaryLayoutPath(amp), ampView);
         string board = CreateLayoutCell(_wsB, "Board");
         WorkspaceRootFinder.InvalidateCache();
 
@@ -495,7 +498,7 @@ public sealed class TechnologyAgreementTests : IDisposable
         var plan = CrossWorkspaceCellCopy.Plan(amp, _wsB, _wsB, SubCellMode.Copy);
 
         Assert.True(plan.TechnologyNeedsAnswer);
-        Assert.Equal(ExternalRefOutcome.Refused, plan.Technology.Outcome);
+        Assert.Equal(ExternalRefOutcome.KeepsOwnTechnology, plan.Technology.Outcome);
     }
 
     [Fact]

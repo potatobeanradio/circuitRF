@@ -33,22 +33,23 @@ public static class PictureLayoutImport
     {
         var warnings = new List<string>();
         var notes = new List<string>();
-        var names = NewNames([name, .. drawing.Cells.Select(c => c.Name)], parentDir);
-        for (int i = 0; i < drawing.Cells.Count; i++)
-            if (names[i + 1] != drawing.Cells[i].Name) notes.Add($"The picture's cell '{drawing.Cells[i].Name}' is '{names[i + 1]}' here.");
-        var nameOf = drawing.Cells.Zip(names.Skip(1)).ToDictionary(p => p.First.Name, p => p.Second, StringComparer.Ordinal);
+        var (cells, parts) = CellsOf(drawing);
+        var names = NewNames([name, .. cells.Select(c => c.Name)], parentDir);
+        for (int i = 0; i < cells.Count; i++)
+            if (names[i + 1] != cells[i].Name) notes.Add($"The picture's cell '{cells[i].Name}' is '{names[i + 1]}' here.");
+        var nameOf = cells.Zip(names.Skip(1)).ToDictionary(p => p.First.Name, p => p.Second, StringComparer.Ordinal);
 
         int missing = 0;
         List<LayoutInstance> Placements(List<PictureInstance> from, double scale)
         {
             // A reference to a cell the block has no contents for is one the picture could not draw. It is never kept as written:
             // a layout's reference is a path, and this one came out of the file.
-            missing += from.Count(i => !nameOf.ContainsKey(i.Cell));
+            missing += from.Count(i => !nameOf.ContainsKey(i.Cell) && !parts.Contains(i.Cell));
             return [.. from.Where(i => nameOf.ContainsKey(i.Cell)).Select(i => PlacementOf(i, nameOf[i.Cell], scale))];
         }
 
         var structures = new List<InterchangeStructure> { new(names[0], ShapesOf(drawing.Shapes, 1), Placements(drawing.Instances, 1)) };
-        foreach (var cell in drawing.Cells)
+        foreach (var cell in cells)
         {
             double scale = (double)drawing.DbuPerMicron / (cell.DbuPerMicron ?? drawing.DbuPerMicron);
             structures.Add(new(nameOf[cell.Name], ShapesOf(cell.Shapes, scale), Placements(cell.Instances, scale)));
@@ -65,10 +66,35 @@ public static class PictureLayoutImport
         view.Rulers.AddRange(RulersOf(drawing));
         LayoutPersistence.SaveToFile(clay, view);
         if (WiresOf(drawing, warnings) is { } wires) WBondIo.WriteFile(Path.ChangeExtension(clay, WBondCell.FileExtension), wires);
+        foreach (var (cell, dir) in cells.Zip(made.CreatedCellDirs.Skip(1)))
+            if (WiresOf(cell.BondWires, warnings) is { } own)
+                WBondIo.WriteFile(Path.Combine(CellFolder.SubFolderPath(dir, ViewType.Layout), Path.GetFileName(dir) + WBondCell.FileExtension), own);
 
         if (missing > 0) warnings.Add($"{missing} placement(s) left out: the picture has no contents for their cells.");
+        foreach (string cell in parts) warnings.Add($"\"{cell}\" is left out: its layers are numbered in its own technology. Place its own cell.");
         LeftOut(drawing, warnings, notes);
         return new(cellDir, clay, made.CreatedCellDirs, made.LayersToAdd, [.. made.Messages, .. notes], warnings);
+    }
+
+    /// <summary>
+    /// The cells to make, and by name the parts that have a technology of their own. A number of that one is another layer here, a
+    /// package's metal the board's copper, and the picture does not say which: those, and what only they place, are not made.
+    /// </summary>
+    private static (List<PictureCell> Cells, List<string> Parts) CellsOf(PictureDrawing drawing)
+    {
+        if (drawing.Cells.All(c => c.Technology is null)) return (drawing.Cells, []);
+        var byName = drawing.Cells.ToDictionary(c => c.Name, StringComparer.Ordinal);
+        var reached = new HashSet<string>(StringComparer.Ordinal);
+        var parts = new List<string>();
+        void Reach(List<PictureInstance> placed)
+        {
+            foreach (var i in placed)
+                if (!byName.TryGetValue(i.Cell, out var cell)) continue;
+                else if (cell.Technology is not null) { if (!parts.Contains(cell.Name)) parts.Add(cell.Name); }
+                else if (reached.Add(cell.Name)) Reach(cell.Instances);
+        }
+        Reach(drawing.Instances);
+        return ([.. drawing.Cells.Where(c => reached.Contains(c.Name))], parts);
     }
 
     /// <summary>What the picture says it did not carry, or carried and nothing here reads.</summary>
@@ -162,11 +188,13 @@ public static class PictureLayoutImport
         => drawing.Rulers.Select(r => new RulerAnnotation { X1 = r.X1, Y1 = r.Y1, X2 = r.X2, Y2 = r.Y2, Caption = r.Caption });
 
     /// <summary>The bond wires as a design of their own, or null when the picture has none.</summary>
-    public static WBondDesign? WiresOf(PictureDrawing drawing, List<string> warnings)
+    public static WBondDesign? WiresOf(PictureDrawing drawing, List<string> warnings) => WiresOf(drawing.BondWires, warnings);
+
+    private static WBondDesign? WiresOf(List<PictureWireArray> arrays, List<string> warnings)
     {
-        if (drawing.BondWires.Count == 0) return null;
+        if (arrays.Count == 0) return null;
         var design = new WBondDesign();
-        foreach (var a in drawing.BondWires)
+        foreach (var a in arrays)
         {
             var array = new WireArray { Name = a.Name, PlaneZNm = a.PlaneZNm, FootLengthNm = a.FootLengthNm };
             foreach (var w in a.Wires)
