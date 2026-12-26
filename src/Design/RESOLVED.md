@@ -1,11 +1,13 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
-## The bump map probes the drawn circle's center (2026-12-27)
+## A bump takes the net of the pad it touches, not of what is under its middle (2026-12-26, issue #147)
 
-- In a fresh copy of Flip Chip, the line's generated cell is absent. The input pillar sits on the right edge of its pad.
-  Its polygon's bounding box puts the center 5 nm beyond that edge, so the pin lookup falls through to the ground plane.
-  `BumpTable.Of` now uses the circle's own center for that lookup, as it already did for the coordinates. A named net on
-  the pad still wins. `FlipChipExampleTests.BumpMapKeepsBothSignalPinsAtThePadEdges` checks all six sites before generation.
+- In a fresh copy of Flip Chip, the line's generated cell is absent. The input pillar sits on the right edge of its pad. Its polygon's bounding box puts the
+  center 5 nm beyond that edge, so the pin lookup fell through to the ground plane and the exported map said GND for IN.
+- The same happened to any bump centered past its pad's edge, circle or polygon, and to the map Update Schematic from Layout gives a BUMPS, which has a lookup of
+  its own (`MountedBumps`). Both now ask at `Bumps.OnPad`: the middle where that is on the pad, else a point of the metal the bump touches. A bump drawn on the
+  board asks where it meets the part, on the layer it meets. A named net on the pad still wins.
+- Gates: `FlipChipExampleTests.BumpMapKeepsBothSignalPinsAtThePadEdges` (all six sites before generation), `FlipChipTests.ABumpPastItsPadsEdgeKeepsItsNet`.
 
 ## A board import takes the board's stackup (2026-12-26)
 

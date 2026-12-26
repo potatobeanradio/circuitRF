@@ -567,6 +567,42 @@ public sealed class FlipChipTests : IDisposable
         Assert.Contains("unit", why, StringComparison.Ordinal);
     }
 
+    /// <summary>A bump belongs to the pad it touches when its middle is past the pad's edge, over the back plane: drawn as a circle or as a
+    /// polygon, in the exported map and in the one a BUMPS is filled with.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABumpPastItsPadsEdgeKeepsItsNet(bool polygon)
+    {
+        Bumped("Die", Pillar(60, cap: 20), Pillar(60, cap: 20), 25);
+        string die = Path.Combine(_root, "Die", "layout", "Die.clay");
+        var view = LayoutPersistence.LoadFromFile(die);
+        foreach (var pad in view.Shapes.OfType<RectShape>().Where(r => r.Layer.Layer == 1)) pad.X2 = (pad.X1 + pad.X2) / 2 - 5000;
+        foreach (var pin in view.Pins.Where(p => p.Layer.Layer == 1)) pin.X -= 20_000;
+        if (polygon)
+            foreach (var c in view.Shapes.OfType<CircleShape>().ToList())
+                view.Shapes[view.Shapes.IndexOf(c)] = new PolygonShape { Layer = c.Layer, Xy = LayoutFlattener.Flatten(c, 5)[0] };
+        LayoutPersistence.SaveToFile(die, view);
+        CellLayoutResolver.InvalidateUnder(_root);
+
+        Assert.Equal(["1", "2", "3", "4"], BumpTable.Of(view, die, _mmic).Select(b => b.Net).Order());
+        string clay = Cell("Board", "pcb", Lands(1, [.. Pads.Select(p => (-p.X, p.Y))]), [], Place("Die", "D1", mirror: true, faceDown: true));
+        var under = Assert.Single(MountedBumps.Of(LayoutPersistence.LoadFromFile(clay), clay, _pcb));
+        Assert.Equal(["1", "2", "3", "4"], under.Map.Bumps.Select(b => b.Net));
+
+        // The same bumps drawn on the board instead.
+        view.Shapes.RemoveAll(s => s.Layer.Layer is 40 or 41);
+        LayoutPersistence.SaveToFile(die, view);
+        CellLayoutResolver.InvalidateUnder(_root);
+        var type = Pillar(60);
+        (type.Layer, type.On) = (new LayerKey(40, 0), InsideParts.Bands(_pcb).Last(b => b.Layer.Kind == StackupKind.Conductor).Layer.Name);
+        _pcb.Bumps.Add(type);
+        clay = Cell("Pillared", "pcb", [.. Lands(1, [.. Pads.Select(p => (-p.X, p.Y))]), .. Pads.Select(p => new CircleShape { Layer = type.Layer, Cx = -p.X * 1000, Cy = p.Y * 1000, R = 25_000 })],
+                    [], Place("Die", "D1", mirror: true, faceDown: true));
+        under = Assert.Single(MountedBumps.Of(LayoutPersistence.LoadFromFile(clay), clay, _pcb));
+        Assert.Equal(["1", "2", "3", "4"], under.Map.Bumps.Select(b => b.Net));
+    }
+
     private void Schematic(string cell, SchematicEditModel model)
     {
         string dir = CellFolder.SubFolderPath(Path.Combine(_root, cell), ViewType.Schematic);

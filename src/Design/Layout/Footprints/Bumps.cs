@@ -179,6 +179,16 @@ public static class Bumps
             ? pins.Where(p => p.Net == net).OrderBy(p => Math.Pow(p.X - at.X, 2) + Math.Pow(p.Y - at.Y, 2)).Select(p => p.Name).FirstOrDefault() : null;
     }
 
+    /// <summary>A point of the metal a bump is built on: its middle, or where that is past the metal's edge a point of what it does touch. What else
+    /// lies under its middle there, a back plane say, is not what it is on.</summary>
+    internal static (long X, long Y) OnPad(Bump bump)
+    {
+        var at = new Point64(bump.At.X, bump.At.Y);
+        var rings = bump.Pad.Select(r => Clipper.PointInPolygon(at, r)).ToList();
+        bool on = rings.Contains(PointInPolygonResult.IsOn) || rings.Count(r => r == PointInPolygonResult.IsInside) % 2 == 1;
+        return on || Points(bump.Pad) is not [var touched, ..] ? bump.At : touched;
+    }
+
     /// <summary>Where a bump can touch metal at its far end: under a pillar, under the flat of a ball, and as far as loose solder can wet.</summary>
     internal static Paths64 Reach(Bump bump, int dbuPerMicron)
     {

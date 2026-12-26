@@ -34,9 +34,18 @@ public sealed record MountedBumps(string Part, BumpMap Map, TechBump Type, doubl
                 var (x, y) = LayoutInstanceTransform.InverseTransformPoint(j.At.X, j.At.Y, part.Placement, 0, 0);
                 double um = 1.0 / view.DbuPerMicron, across = j.Bump.AcrossM(j.OfPart ? part.DbuPerMicron : view.DbuPerMicron) * Math.Abs(j.OfPart ? part.Placement.Mag : 1);
                 // The part's own pin, through its copper; a bump on none still takes its place in the list.
-                string net = pinAt(((long)Math.Round(x), (long)Math.Round(y)), j.OfPart ? j.Bump.Type.On : null) ?? (j.OfPart ? j.Bump.Net : null) ?? "";
+                string net = (j.OfPart ? pinAt(Bumps.OnPad(j.Bump), j.Bump.Type.On) ?? j.Bump.Net : pinAt(Met(j), j.On?.Name)) ?? "";
                 return (Net: net, X: Round(x * um), Y: Round(y * um), Across: Math.Abs(across - usual) < 0.01 * usual ? (double?)null : Math.Round(across * 1e6, 1));
             }).ToList();
+
+            // Where a bump drawn on the board meets the part's own metal: its middle can be past that metal's edge.
+            (long X, long Y) Met(BumpJoint j)
+            {
+                var c = j.Contacts is [var first, ..] ? first : j.At;
+                var (x, y) = LayoutInstanceTransform.InverseTransformPoint(c.X, c.Y, part.Placement, 0, 0);
+                return ((long)Math.Round(x), (long)Math.Round(y));
+            }
+
             var order = pins.Select(BumpMap.Clean).Distinct().ToList();
             int unnamed = 0;
             var listed = bumps.Select(b => new MappedBump(b.Net.Length > 0 ? BumpMap.Clean(b.Net) : $"open{++unnamed}", b.X * 1e-6, b.Y * 1e-6, b.Across * 1e-6))

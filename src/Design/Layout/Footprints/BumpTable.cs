@@ -105,12 +105,10 @@ public sealed record BumpTable(IReadOnlyList<BumpRow> Rows, string Columns, stri
         var pin = Footprints.Bumps.PinsAt(view, clayPath, tech);
         return [.. new InsideParts.BoardFaces(tech, shapes, view.DbuPerMicron).Bumps.Select((b, k) =>
         {
-            // Use the drawn circle's center for both the coordinates and the pin lookup. The polygon's
-            // center can be a few nm past the pad edge, where the lookup finds the back plane instead.
+            // The middle of the shape itself: a circle's outline is a polygon, and that one's middle is a few nm off.
             var (box, shape) = drawn.FirstOrDefault(n => n.Shape.Layer == b.Type.Layer && n.Box.Contains(b.At.X, b.At.Y));
             var (x, y) = shape is null ? (b.At.X, (double)b.At.Y) : ((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0);
-            var at = shape is CircleShape circle ? (circle.Cx, circle.Cy) : b.At;
-            return new BumpRow(shape?.Pin is { Length: > 0 } name ? name : $"{k + 1}", Math.Round(x * um, 4), Math.Round(y * um, 4), b.Net ?? pin(at, b.Type.On) ?? "");
+            return new BumpRow(shape?.Pin is { Length: > 0 } name ? name : $"{k + 1}", Math.Round(x * um, 4), Math.Round(y * um, 4), b.Net ?? pin(Footprints.Bumps.OnPad(b), b.Type.On) ?? "");
         })];
     }
 
