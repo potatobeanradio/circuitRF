@@ -7,6 +7,12 @@ lede: Turn a die over on to a board in three steps, then the bump sizes, package
 keywords: flip chip, flipped die, face down, bump, copper pillar, micro-pillar, solder bump, gold stud, BGA, package ball, C4, underfill, interposer, silicon interposer, through-silicon via, TSV, chiplet, stacked die, die stacking, 2.5D, 3D IC, land, Add Bumps, bump map, BUMP, BUMPS
 ---
 
+<div class="callout note">
+<span class="label">Example</span>
+<p><a href="../examples/flip-chip/index.html"><strong>Flip Chip</strong></a> has the same die wire-bonded and face down on a board, a stack in a package on balls,
+and a 3D EM setup. Open it with <strong>File ▸ New ▸ Examples ▸ 3D EM ▸ Flip Chip (bumps, interposer, package)</strong>.</p>
+</div>
+
 <nav class="toc">
 <h2>On this page</h2>
 <ol>
@@ -141,7 +147,7 @@ Press **V** to see the stack from the side: the [Side View](layout-editor.html#s
 {{ui: flip-chip-stack-side-view}}
 
 Properties shows the height of each part's top and bottom. **Stands on** and **Gap** overrule what was found, and **Fill** is the underfill or
-die attach. The example's **Stack** has four technologies in one design.
+die attach. The [example](../examples/flip-chip/index.html)'s **Stack** has four technologies in one design.
 
 ## What LVS says {#lvs}
 

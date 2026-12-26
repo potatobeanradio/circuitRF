@@ -20,7 +20,7 @@ keywords: examples, example workspaces, sample designs, tutorials, walk-through,
 <li><a href="#layout">Layout and Interchange</a></li>
 <li><a href="#pdn">Power Distribution Networks</a></li>
 <li><a href="#planar-em">Planar EM and Boards</a></li>
-<li><a href="#em3d">3D EM</a></li>
+<li><a href="#em3d">3D EM</a>, with <a href="#ex-flip-chip">Flip Chip</a></li>
 <li><a href="#antennas">Antennas and Arrays</a></li>
 <li><a href="#sar">SAR</a></li>
 <li><a href="#thermal">Thermal</a></li>
