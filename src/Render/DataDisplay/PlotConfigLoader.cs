@@ -146,10 +146,11 @@ public static class PlotConfigLoader
         plot.SetAxesViewport();
         plot.Axes.SnapshotForPan();
 
-        // A document written by hand may name the axis on a trace and give it no range: it is fitted.
+        // A document written by hand may name the axis on a trace and give it no range: it is fitted. One the document does
+        // not mention goes back to its defaults, since an undo restores a plot whose axes were set since.
         void Restore(ExtraAxis axis, ExtraAxisConfig? saved)
         {
-            if (saved?.ApplyTo(axis) != true && axis.Show) plot.FitExtra(axis);
+            if (!(saved ?? new ExtraAxisConfig()).ApplyTo(axis) && axis.Show) plot.FitExtra(axis);
         }
     }
 

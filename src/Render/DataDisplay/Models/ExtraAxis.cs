@@ -83,10 +83,19 @@ namespace CircuitRF.Render.DataDisplay
         /// <summary>The label drawn in place of the traces' own; empty when there is none.</summary>
         public string CustomLabel => LabelOn ? Label : "";
 
-        /// <summary>Sets the range; a degenerate or non-finite one is refused.</summary>
+        /// <summary>It is mapped in decades, so its range starts above 0. X2 alone, as <see cref="Axes.XScale"/> says.</summary>
+        internal bool Log { get; set; }
+
+        /// <summary>Sets the range; a degenerate or non-finite one is refused. One that a log axis cannot draw is repaired as
+        /// X's is (<see cref="Axes.RepairLogWindow"/>).</summary>
         public bool SetRange(double min, double max)
         {
             if (!double.IsFinite(min) || !double.IsFinite(max) || !(max > min)) return false;
+            if (Log && min <= 0)
+            {
+                var r = Axes.RepairLogWindow(new PlotRect(min, 0, max - min, 1));
+                (min, max) = (r.Left, r.Right);
+            }
             Min = min;
             Max = max;
             return true;

@@ -1066,7 +1066,7 @@ namespace CircuitRF.Render.DataDisplay
         {
             var   dl  = trace.GetMarkerDataLocation(marker);
             if (!tf.XIsPlottable(dl.X)) return;
-            float cx  = tf.PrimaryToCanvas(dl.X, 0f).X;
+            float cx  = tf.ToCanvas(dl.X, 0f, trace.Slot).X;
             float vpT = (float)(tf.Viewport.Y                         * canvasSize.H);
             float vpB = (float)((tf.Viewport.Y + tf.Viewport.Height)  * canvasSize.H);
             float lw  = (float)(Math.Min(canvasSize.W, canvasSize.H) / 200.0);

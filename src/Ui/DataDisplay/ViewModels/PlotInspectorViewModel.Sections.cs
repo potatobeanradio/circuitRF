@@ -193,6 +193,7 @@ public partial class PlotInspectorViewModel
     internal void OnLimitAreaEdited()
     {
         _plot.SyncAxesInUse();      // an area is read against an axis as a trace is
+        _plot.SetAxesViewport();    // and X's label, drawn again for one, takes room under the plot
         PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
     }
 

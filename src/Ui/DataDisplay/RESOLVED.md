@@ -39,6 +39,26 @@ whose LEFT value was padding, which would have dropped the right axis's extra ti
 **With no trace on the left axis, X was wrong before this**: the bottom axis kept the window it had, padded 10 % again at
 every autoscale, while the traces were drawn against the right axis's X. It now frames whatever is on the bottom axis.
 
+**What a review of it found, all fixed** (`ExtraAxesTests`):
+
+- **"The first trace" is not the first trace on X.** Three more places asked it what X is: the clamp at 0, the unit beside
+  the X limits, and a log X's decades, which also took in the data on X2. `Plot.XLeadTrace` is the one answer now. The names
+  of X's categories come from the traces on X too.
+- **A log X2 starts above 0 however its range arrives** (a file, `--axis`, a zoom, an undo): `ExtraAxis.SetRange` repairs it
+  as `Window`'s setter does X's. It was repaired only when the scale changed. The CLI refuses such a range, and a step or a
+  count of minor ticks on X2, when X is log.
+- **`WindowSecondary` sets the ticks**, as `Window` does. Y2's own spacing was left from the range before, so a fine Y2
+  step read from a file drew almost no numbers.
+- **X's count of minor ticks moved a log axis's numbers** in a window narrow enough to be numbered linearly, Y's included:
+  that numbering read `MajorX`. It reads the automatic one (`_autoMajorX`).
+- **An axis the file does not mention goes back to its defaults** in `RestoreAxes`: an undo restores into the live plot, which
+  kept the range and step set since.
+- A vertical marker's line, a stem marker's drag and the stability margin lines were placed on X, not on their trace's axis.
+- A limit area on a plot whose traces are all on a bottom X2 brings X's label back, and the margins are now laid out for it.
+- **`PlotControl` never let go of its window.** A control has no top level by the time `OnDetachedFromVisualTree` runs, so
+  the unsubscribe there did nothing: a closed plot stayed alive and heard every resize and key. It keeps the window it
+  subscribed to. The resize handler had leaked before the X2 grips added the two key handlers.
+
 ## 2026-12-16 — a marker on a loadpull gave no load when the result came from a CLI run
 
 `lp -o` writes one analysis's cubes ungrouped, and `DataSet` lets `LP1.GammaLoad` read `GammaLoad` there.

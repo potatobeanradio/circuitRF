@@ -911,8 +911,7 @@ namespace CircuitRF.Render.DataDisplay
             SKCanvas canvas, (double W, double H) canvasSize, Plot plot, TransformSet tf,
             RenderTheme theme)
         {
-            var drawn = new HashSet<(double Level, YAxisId Axis, bool Dashed)>();
-            var clip  = ViewportClipRect(tf.Viewport, canvasSize);
+            var drawn = new HashSet<(double Level, YAxisId Axis, SKRect Part, bool Dashed)>();
 
             foreach (var trace in plot.Traces)
             {
@@ -928,7 +927,8 @@ namespace CircuitRF.Render.DataDisplay
             {
                 double level = trace.WspMarginLevelInDisplayUnits(db);
                 if (!double.IsFinite(level)) return;
-                if (!drawn.Add((level, trace.YAxisId, dashed))) return;
+                var clip = tf.ClipFor(trace.Slot);      // across what the trace is drawn in
+                if (!drawn.Add((level, trace.YAxisId, clip, dashed))) return;
 
                 var p0 = tf.ToCanvas(0, level, trace.Slot);
                 if (p0.Y < clip.Top || p0.Y > clip.Bottom) return;   // outside the framed window

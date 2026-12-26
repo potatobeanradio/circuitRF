@@ -713,11 +713,6 @@ internal static class PlotVerb
                                 + (id is AxisId.X or AxisId.Y ? ", scale" : id is AxisId.X2 ? ", at, width, offset" : ""));
             }
         }
-        if (axis.Scale == AxisScale.Log && (axis.Step > 0 || axis.Minor is not null))
-            return Refuse("a log axis is numbered by decades, so it takes no step or minor");
-        if (axis.Scale == AxisScale.Log && axis.Range is { Lo: <= 0 })
-            return Refuse("a log axis's range starts above 0");
-
         o.Axes[id] = axis;
         switch (id)
         {
@@ -729,7 +724,8 @@ internal static class PlotVerb
     }
 
     /// <summary>The axes beyond X, Y and Y2 are a rectangular plot's, and one with no trace is not drawn: naming either is
-    /// refused, since a flag that did nothing leaves a picture that looks like the one asked for.</summary>
+    /// refused, since a flag that did nothing leaves a picture that looks like the one asked for. So is what a log axis
+    /// cannot take, checked here because X2 is log as X is, and X's own range may have come from <c>--x</c>.</summary>
     private static int? CheckAxes(Options o)
     {
         if (o.Type != PlotType.Rect)
@@ -744,9 +740,18 @@ internal static class PlotVerb
             {
                 AxisId.X or AxisId.Y => true,
                 AxisId.X2 => o.Traces.Any(t => t.Slot.X2),
+                // A yield sensitivity draws its trials per bin on Y2.
+                AxisId.Y2 when o.Traces.Any(t => t.Stat == TraceStatistic.YieldSensitivity) => true,
                 _         => o.Traces.Any(t => t.Slot.Y.ToString() == id.ToString()),
             };
             if (!used) return JsonRun.Fail(CliDiagnostics.PlotAxisUnused(axis.Raw, id.ToString().ToLowerInvariant()));
+
+            var follows = id switch { AxisId.X or AxisId.X2 => AxisId.X, AxisId.Y => AxisId.Y, _ => (AxisId?)null };
+            if (follows is not { } scaled || o.Axes.GetValueOrDefault(scaled)?.Scale != AxisScale.Log) continue;
+            if (axis.Step > 0 || axis.Minor is not null)
+                return JsonRun.Fail(CliDiagnostics.PlotAxisMalformed(axis.Raw, "a log axis is numbered by decades, so it takes no step or minor"));
+            if ((id switch { AxisId.X => o.X, AxisId.Y => o.Y, _ => axis.Range }) is { Lo: <= 0 })
+                return JsonRun.Fail(CliDiagnostics.PlotAxisMalformed(axis.Raw, "a log axis's range starts above 0"));
         }
         return null;
     }
@@ -1474,8 +1479,9 @@ internal static class PlotVerb
         TraceConfig? companion = null;
         if (spec.Stat is { } kind)
         {
-            var trace = new Trace(new SNP([1e9], 2), MatrixType.S, 0, 0, DependentVarFormat.Db, tc.UseSecondaryAxis)
+            var trace = new Trace(new SNP([1e9], 2), MatrixType.S, 0, 0, DependentVarFormat.Db)
             {
+                Slot       = tc.Slot,
                 Expression = tc.Expression,
                 CubeName   = tc.CubeName,
                 Slice      = tc.CubeSlice.Count > 0 ? [.. tc.CubeSlice.Select(x => x.ToSlice())] : null,
@@ -1506,7 +1512,7 @@ internal static class PlotVerb
                 {
                     SourcePath       = tc.SourcePath,
                     Expression       = c.Expression,
-                    UseSecondaryAxis = true,
+                    Slot             = c.Slot,
                     StatisticsOrigin = StatisticsOriginConfig.From(c.StatisticsOrigin),
                     Properties       = new TracePropertiesConfig
                     {

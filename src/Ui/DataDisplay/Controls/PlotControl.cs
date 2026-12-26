@@ -268,6 +268,9 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
         // Ctrl/Cmd over a plot with an X2 shows grips on X2's line: its ends set its width, its middle its offset.
         private bool   _x2GripsShown, _x2GripCursor;
+        private static Cursor? _x2MoveCursor, _x2EndCursor;
+        private static Cursor X2MoveCursor => _x2MoveCursor ??= new Cursor(StandardCursorType.SizeAll);
+        private static Cursor X2EndCursor  => _x2EndCursor  ??= new Cursor(StandardCursorType.SizeWestEast);
         private X2Grip _x2Drag;
         private (double From, double To) _x2DragStart;
 
@@ -694,11 +697,16 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         //  Visual tree attach / detach — subscribe to window resize
         // ============================================================
 
+        /// <summary>The window this is subscribed to. Kept because by the time a control hears it was detached it has no
+        /// top level to ask for, and handlers left behind keep a closed plot alive and hearing every key.</summary>
+        private TopLevel? _attachedTo;
+
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
         {
             base.OnAttachedToVisualTree(e);
             if (TopLevel.GetTopLevel(this) is TopLevel topLevel)
             {
+                _attachedTo = topLevel;
                 topLevel.SizeChanged += OnTopLevelSizeChanged;
                 topLevel.AddHandler(KeyDownEvent, OnTopLevelKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
                 topLevel.AddHandler(KeyUpEvent,   OnTopLevelKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -741,9 +749,12 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
             ClearHoverState();
+            _x2Drag = X2Grip.None;
+            ShowX2Grips(false);
             base.OnDetachedFromVisualTree(e);
-            if (TopLevel.GetTopLevel(this) is TopLevel topLevel)
+            if (_attachedTo is { } topLevel)
             {
+                _attachedTo = null;
                 topLevel.SizeChanged -= OnTopLevelSizeChanged;
                 topLevel.RemoveHandler(KeyDownEvent, OnTopLevelKey);
                 topLevel.RemoveHandler(KeyUpEvent,   OnTopLevelKey);
@@ -2121,7 +2132,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             {
                 var over = X2GripAt(current);
                 _x2GripCursor = over != X2Grip.None;
-                Cursor = !_x2GripCursor ? null : new Cursor(over == X2Grip.Move ? StandardCursorType.SizeAll : StandardCursorType.SizeWestEast);
+                Cursor = !_x2GripCursor ? null : over == X2Grip.Move ? X2MoveCursor : X2EndCursor;
             }
 
             // ---- A docked legend dragged out of the plot ----
@@ -3650,7 +3661,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
             if (trace.IsHarmonicStem)
             {
-                var (wx, wy) = tf.PrimaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y);
+                var (wx, wy) = tf.FromCanvas((float)canvasPt.X, (float)canvasPt.Y, trace.Slot);
                 var snap = trace.SnapToStem(new System.Numerics.Vector2((float)wx, (float)wy));
                 if (snap is null) return;
                 var snappedPx = tf.ToCanvas(snap.Value.Pos.X, snap.Value.Pos.Y, trace.Slot);

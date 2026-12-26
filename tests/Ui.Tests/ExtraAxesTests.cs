@@ -111,7 +111,6 @@ public sealed class ExtraAxesTests
         }
     }
 
-    /// <summary>A document that uses none of them says nothing about them, so it saves the bytes it did before.</summary>
     /// <summary>A power sweep on the top axis beside a frequency sweep: it keeps its negative values and its own range when
     /// the frequency unit changes, and what a log axis cannot place is said of the axis it is on.</summary>
     [Fact]
@@ -144,6 +143,7 @@ public sealed class ExtraAxesTests
         Assert.True(PlotCanvasGeometry.CardSpan(plot, 560, 400).Right > right + 10);
     }
 
+    /// <summary>A document that uses none of them says nothing about them, so it saves the bytes it did before.</summary>
     [Fact]
     public void TheFileSaysAnAxisOnlyWhenItIsUsed()
     {
@@ -382,5 +382,133 @@ public sealed class ExtraAxesTests
         Assert.Equal(Axes.MinX2Width, axes.X2Width);
         axes.DragX2(X2Grip.Left, axes.X2Part, -1);
         Assert.Equal((0.0, 1.0), (axes.X2Offset, axes.X2Width));
+    }
+
+    /// <summary>A log X frames the decades of its own traces, not those of a trace on X2.</summary>
+    [Fact]
+    public void ALogX_DoesNotFrameWhatIsOnX2()
+    {
+        var pin = Power(new AxisSlot(YAxisId.Y3, X2: true), [1e-3, 1e-2, 1e-1]);
+        var plot = PlotOf(pin, Make(0, DependentVarFormat.Db, default));
+        plot.SetXScale(AxisScale.Log);
+        Assert.Equal(1.0, plot.Axes.Window.Left, 9);
+        Assert.Equal(1e-3, plot.Axes.X2.Min, 9);
+    }
+
+    /// <summary>What X is comes from the first trace on X, whatever stands before it on X2: its unit, and whether it stops
+    /// at 0 as a frequency does.</summary>
+    [Fact]
+    public void WhatXIs_IsAskedOfATraceOnX()
+    {
+        var freq  = Make(0, DependentVarFormat.Db, new AxisSlot(YAxisId.Y3, X2: true));
+        var plot  = PlotOf(freq, Power(default, [-20, -10, 0, 10]));
+        Assert.True(plot.Axes.Window.Left < -20, "a power sweep on X keeps its negative values");
+        Assert.Equal("(dBm)", plot.XAxisUnitLabel);
+    }
+
+    /// <summary>The names of X's categories come from the traces on X.</summary>
+    [Fact]
+    public void ATraceOnX2_DoesNotTakeAwayXsCategoryNames()
+    {
+        var stages = new Trace(new SNP([1e9], 2), MatrixType.S, 0, 0, DependentVarFormat.Db, false) { CubeName = "Level" };
+        stages.SetCubeData([0, 1, 2], null, [1.0, 2.0, 3.0], "stage", "", PlotType.Rect, FreqUnit.GHz, xLabels: ["IN", "LNA", "OUT"]);
+        var plot = PlotOf(stages, Power(new AxisSlot(YAxisId.Y3, X2: true), [-20, -10, 0, 10]));
+        Assert.Equal(["IN", "LNA", "OUT"], plot.XCategories()?.Labels);
+    }
+
+    /// <summary>A range that starts at or below 0 has no place on a log X2, however it arrives.</summary>
+    [Fact]
+    public void ALogX2_NeverStartsAtOrBelowZero()
+    {
+        var saved = new AxesConfig { XScale = AxisScale.Log, X2 = new ExtraAxisConfig { Min = -1, Max = 10, Autoscale = false } };
+        var plot  = PlotOf(Make(0, DependentVarFormat.Db, default), Make(1, DependentVarFormat.Db, new AxisSlot(YAxisId.Y3, X2: true)));
+        PlotConfigLoader.RestoreAxes(plot, saved);
+        Assert.Equal((1e-3, 10.0), (Math.Round(plot.Axes.X2.Min, 9), plot.Axes.X2.Max));
+        Assert.True(new Axes(plot.Axes).X2.SetRange(0, 10));
+        Assert.NotEmpty(plot.Axes.ExtraTicks(plot.Axes.X2).Ticks);
+
+        plot.SetXScale(AxisScale.Linear);
+        plot.Axes.X2.SetRange(-1, 10);
+        Assert.Equal(-1, plot.Axes.X2.Min);
+    }
+
+    /// <summary>A Y2 step finer than the range Y2 had before the file was read still spaces its numbers.</summary>
+    [Fact]
+    public void AStepOnY2_IsReadBackFromAFile()
+    {
+        var plot = PlotOf(Make(0, DependentVarFormat.Db, default), Make(1, DependentVarFormat.Db, new AxisSlot(YAxisId.Y2)));
+        plot.Axes.WindowSecondary = new PlotRect(0, 0, 10, 1000);
+        PlotConfigLoader.RestoreAxes(plot, new AxesConfig
+        {
+            Y2Step = 0.5, WindowX = 0, WindowWidth = 10, WindowY = -20, WindowHeight = 20,
+            WindowSecondaryX = 0, WindowSecondaryWidth = 10, WindowSecondaryY = 0, WindowSecondaryHeight = 5,
+        });
+        Assert.Equal(11, plot.Axes.Ticks(minorTicks: false).MajorY.Count(v => double.IsFinite(v.Secondary)));
+    }
+
+    /// <summary>X's count of minor ticks is X's: a narrow log Y, numbered linearly, keeps its numbers.</summary>
+    [Fact]
+    public void XsMinorTicks_DoNotMoveALogYsNumbers()
+    {
+        var axes = new Axes { Window = new PlotRect(0, 1.1, 10, 0.5), YScale = AxisScale.Log };
+        var before = axes.Ticks(minorTicks: false).MajorY.Select(v => v.Primary).ToList();
+        Assert.True(before.Count > 2);
+        axes.SetLook(AxisId.X, new AxisLook(null, 9));
+        Assert.Equal(before, axes.Ticks(minorTicks: false).MajorY.Select(v => v.Primary));
+    }
+
+    /// <summary>Undo to before an axis was used clears what was set on it, so using it again starts afresh.</summary>
+    [Fact]
+    public void AFileThatDoesNotMentionAnAxis_ResetsIt()
+    {
+        var plot = PlotOf(Make(0, DependentVarFormat.Db, default), Make(1, DependentVarFormat.Db, new AxisSlot(YAxisId.Y3)));
+        plot.Axes.Y3.Autoscale = false;
+        plot.Axes.Y3.Step      = 7;
+        plot.Axes.Y3.SetRange(100, 200);
+        PlotConfigLoader.RestoreAxes(plot, new AxesConfig());
+        Assert.Equal((true, 0.0), (plot.Axes.Y3.Autoscale, plot.Axes.Y3.Step));
+        Assert.True(plot.Axes.Y3.Max < 100, "it is fitted to its trace");
+    }
+
+    /// <summary>A limit area gives X its label back when every trace is on X2, so the room under the plot is made again.</summary>
+    [Fact]
+    public void ALimitArea_MakesRoomForXsLabel()
+    {
+        var display = new DataDisplayViewModel(new DataSourceLibraryViewModel(), addEmptyPlot: false) { CanvasSizeProvider = () => (800.0, 600.0) };
+        var c    = display.AddPlot(PlotType.Rect);
+        var plot = c.PlotVM.Plot;
+        plot.Traces.Clear();
+        plot.Traces.Add(Make(0, DependentVarFormat.Db, new AxisSlot(YAxisId.Y, X2: true)));
+        plot.Axes.X2AtBottom = true;
+        plot.SetAxesViewport();
+        double bottom = plot.Viewport.Bottom;
+        c.Inspector.AddLimitAreaCommand.Execute(null);
+        Assert.True(plot.Viewport.Bottom < bottom - 0.05);
+    }
+
+    /// <summary>A vertical marker's line passes through its marker, on X2 as on X.</summary>
+    [Fact]
+    public void AVerticalMarkersLine_IsDrawnWhereItsMarkerIs()
+    {
+        var t = Make(1, DependentVarFormat.Db, new AxisSlot(YAxisId.Y3, X2: true));
+        var plot = PlotOf(Make(0, DependentVarFormat.Db, default), t);
+        plot.Axes.X2.SetRange(4, 6);
+        var marker = new Marker(t, 5e9, true, false, 1, FreqUnit.GHz);
+        var tf = PlotRenderer.BuildTransforms(plot, (400, 300));
+        using var bitmap = new SkiaSharp.SKBitmap(400, 300);
+        using (var canvas = new SkiaSharp.SKCanvas(bitmap))
+        {
+            canvas.Clear(SkiaSharp.SKColors.Transparent);
+            MarkerRenderer.DrawMultiMarkerLine(canvas, (400, 300), marker, t, tf, RenderTheme.Light);
+        }
+        int at = (int)Math.Round(tf.ToCanvas(5, 0, t.Slot).X);
+        Assert.Contains(Enumerable.Range(0, 300), y => Enumerable.Range(at - 2, 5).Any(x => bitmap.GetPixel(x, y).Alpha > 0));
+    }
+
+    private static Trace Power(AxisSlot slot, double[] x)
+    {
+        var t = new Trace(new SNP([1e9], 2), MatrixType.S, 0, 0, DependentVarFormat.Db, false) { CubeName = "Pout", Slot = slot };
+        t.SetCubeData(x, null, [.. x.Select((_, i) => 0.1 + 0.3 * i)], "Pin", "dBm", PlotType.Rect, FreqUnit.GHz);
+        return t;
     }
 }

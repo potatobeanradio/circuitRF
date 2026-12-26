@@ -401,6 +401,16 @@ public sealed class MissingVerbsCliTests(ITestOutputHelper output) : IDisposable
         var run = RunCli("plot", s2p, "-o", Path.Combine(dir, "q.svg"), "--json", "--trace", "cube=S,i=2,j=1,y=db20", "--axis", "y4:step=1");
         Assert.NotEqual(0, run.ExitCode);
         Assert.Contains("plot.axis.unused", Ids(run.StdOut));
+
+        // X2 is log as X is, so it is refused what X would be, and X's range is the same one however it was typed.
+        foreach (string[] bad in new[]
+                 { new[] { "--axis", "x2:step=0.1" }, ["--axis", "x2:range=-1:3"], ["--x", "0:3"] })
+        {
+            run = RunCli(["plot", s2p, "-o", Path.Combine(dir, "q.svg"), "--json", "--trace", "cube=S,i=2,j=1,y=db20,xaxis=x2",
+                          "--axis", "x:scale=log", .. bad]);
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains("plot.axis.malformed", Ids(run.StdOut));
+        }
     }
 
     /// <summary>An empty plot is a valid picture that exports cleanly and looks exactly like a

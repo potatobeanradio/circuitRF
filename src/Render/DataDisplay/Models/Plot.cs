@@ -201,6 +201,10 @@ namespace CircuitRF.Render.DataDisplay
         /// <summary>The same of the top X axis, whose traces may be of another quantity than X's.</summary>
         public bool X2TracksFreqUnit => X2Traces is { Count: > 0 } top && top.All(t => t.XIsFrequency);
 
+        /// <summary>The trace that says what X is: the first one on it, or the first of all when none is.</summary>
+        private Trace? XLeadTrace =>
+            (PlotType == PlotType.Rect ? Traces.FirstOrDefault(t => !t.OnX2) : null) ?? Traces.FirstOrDefault();
+
         private void RescalePinnedFrequencyWindow(FreqUnit from, FreqUnit to)
         {
             if (from == to) return;
@@ -506,16 +510,18 @@ namespace CircuitRF.Render.DataDisplay
         /// labelled axis of consecutive whole numbers, which is how a quantity "at each node" or "at each stage" comes
         /// out (the RF Chain Budget's levels, over IN and the stages from 0): the names are what that axis means, and
         /// the numbers were only its storage. One unlabelled curve, or two that disagree, and the axis stays numeric,
-        /// because a name at a whole number would then be a claim about a curve it does not describe.</para>
+        /// because a name at a whole number would then be a claim about a curve it does not describe. A trace on X2 is
+        /// not on this axis and says nothing about it.</para>
         /// </summary>
         public (IReadOnlyList<string> Labels, double First)? XCategories()
         {
             if (PlotType != PlotType.Rect) return null;
 
-            if (Traces.Any(t => t.DrawsBars))
+            var onX = Traces.Where(t => !t.OnX2).ToList();
+            if (onX.Any(t => t.DrawsBars))
             {
                 IReadOnlyList<string>? bars = null;
-                foreach (var t in Traces)
+                foreach (var t in onX)
                 {
                     if (!t.DrawsBars) continue;
                     if (t.CubeXLabels is not { Count: > 0 } l || t.CubeXValues is not { } xs || xs.Count != l.Count) return null;
@@ -528,7 +534,7 @@ namespace CircuitRF.Render.DataDisplay
 
             IReadOnlyList<string>? labels = null;
             double first = double.NaN;
-            foreach (var t in Traces)
+            foreach (var t in onX)
             {
                 // An annotation, or a curve with nothing to draw yet (a simulated level before its bench has run), says
                 // nothing about the axis.
@@ -874,9 +880,7 @@ namespace CircuitRF.Render.DataDisplay
 
                 // A trace on the top X axis names that one, not this.
                 if (Axes.XUnused) return "";
-                var lead = PlotType == PlotType.Rect ? Traces.FirstOrDefault(t => !t.OnX2) ?? Traces.FirstOrDefault()
-                                                     : Traces.FirstOrDefault();
-                if (lead is { IsCubeBound: true })
+                if (XLeadTrace is { IsCubeBound: true } lead)
                     return XLabelFor(lead);
 
                 // Network/SNP behavior (unchanged).
@@ -939,8 +943,8 @@ namespace CircuitRF.Render.DataDisplay
             get
             {
                 if (!PlotType.IsRect()) return "";
-                if (Traces.Count == 0 || !Traces[0].IsCubeBound) return $"({FreqUnits.Description()})";
-                string label = XLabelFor(Traces[0]);
+                if (XLeadTrace is not { IsCubeBound: true } lead) return $"({FreqUnits.Description()})";
+                string label = XLabelFor(lead);
                 int open = label.LastIndexOf('(');
                 return open >= 0 && label.EndsWith(")", StringComparison.Ordinal) ? label[open..] : "";
             }
@@ -1513,9 +1517,6 @@ namespace CircuitRF.Render.DataDisplay
                 if (!windowSecondaryValid) { if (_autoscaleRightY) RunAutoscale("rightY"); }
             }
             Axes.SnapshotForPan();
-
-            Axes.WindowState          = Axes.Window;
-            Axes.WindowSecondaryState = Axes.WindowSecondary;
         }
 
         private void RunAutoscale(string axes) => AutoscaleCore(axes);
@@ -1633,7 +1634,7 @@ namespace CircuitRF.Render.DataDisplay
                 // Cube-bound traces plot against a swept variable (Vgs, Vds, Pin, …) that can be
                 // negative, so the clamp must NOT apply there or a negative-X sweep is scrolled
                 // entirely off-screen (correct X-label, no visible trace).
-                bool xIsFrequency = !(Traces.Count > 0 && Traces[0].IsCubeBound);
+                bool xIsFrequency = XLeadTrace is not { IsCubeBound: true };
 
                 primary   = EnsureMinExtent(primary);
                 secondary = EnsureMinExtent(secondary);
@@ -1768,6 +1769,7 @@ namespace CircuitRF.Render.DataDisplay
             lo = double.PositiveInfinity; hi = double.NegativeInfinity;
             foreach (var t in Traces)
             {
+                if (t.OnX2) continue;      // it is on an axis of its own (FitExtra)
                 var (a, b, _) = t.PositiveXExtent();
                 if (double.IsFinite(a) && a < lo) lo = a;
                 if (double.IsFinite(b) && b > hi) hi = b;
@@ -1799,8 +1801,7 @@ namespace CircuitRF.Render.DataDisplay
             Axes.XScale = scale;                  // repairs both windows through their own setters
             if (_autoscaleX) RunAutoscale("x");
             if (Axes.X2.Show && Axes.X2.Autoscale) FitExtra(Axes.X2);
-            Axes.WindowState          = Axes.Window;
-            Axes.WindowSecondaryState = Axes.WindowSecondary;
+            Axes.SnapshotForPan();
         }
 
         /// <summary>

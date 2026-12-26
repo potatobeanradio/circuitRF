@@ -100,7 +100,8 @@ namespace CircuitRF.Render.DataDisplay
         public double XStep  { get => _xStep;  set { _xStep  = ValidStep(value); SetTicks(); } }
         /// <summary>The left Y axis's <see cref="XStep"/>.</summary>
         public double YStep  { get => _yStep;  set { _yStep  = ValidStep(value); SetTicks(); } }
-        /// <summary>The right (secondary) Y axis's <see cref="XStep"/>; it takes effect when the axes do not share a grid.</summary>
+        /// <summary>The right (secondary) Y axis's <see cref="XStep"/>; typed, it gives the
+        /// axis numbers of its own instead of the left axis's grid lines (<see cref="Y2OwnTicks"/>).</summary>
         public double Y2Step { get => _y2Step; set { _y2Step = ValidStep(value); SetTicks(); } }
         private double _xStep, _yStep, _y2Step;
 
@@ -112,6 +113,10 @@ namespace CircuitRF.Render.DataDisplay
 
         /// <summary>One major vertical grid line per MajorX minor ticks.</summary>
         public double MajorX { get; set; } = 2;
+
+        /// <summary><see cref="MajorX"/> before X's own count of minor ticks: what a log axis numbered linearly uses, since
+        /// that count is not a log axis's, nor Y's.</summary>
+        private double _autoMajorX = 2;
 
         /// <summary>One major horizontal grid line per MajorY minor ticks.</summary>
         public double MajorY { get; set; } = 2;
@@ -174,11 +179,8 @@ namespace CircuitRF.Render.DataDisplay
                 _xScale = value;
                 Window          = _window;            // re-runs the mode-dependent repair below
                 WindowSecondary = _windowSecondary;
-                if (value == AxisScale.Log && !(X2.Min > 0))
-                {
-                    var r = RepairLogWindow(new PlotRect(X2.Min, 0, X2.Span, 1));
-                    X2.SetRange(r.Left, r.Right);
-                }
+                X2.Log = value == AxisScale.Log;
+                X2.SetRange(X2.Min, X2.Max);
             }
         }
 
@@ -259,6 +261,7 @@ namespace CircuitRF.Render.DataDisplay
                 else if (value.X == 0)
                     value = new PlotRect(-1e-6, value.Y, value.Width + 1e-6, value.Height);
                 _windowSecondary = value;
+                SetTicks();
             }
         }
 
@@ -519,6 +522,7 @@ namespace CircuitRF.Render.DataDisplay
             MinorTransparencyScale = src.MinorTransparencyScale;
             Ticksize               = src.Ticksize;
             MajorX                 = src.MajorX;
+            _autoMajorX            = src._autoMajorX;
             MajorY                 = src.MajorY;
             _xStep                 = src._xStep;
             _yStep                 = src._yStep;
@@ -701,6 +705,7 @@ namespace CircuitRF.Render.DataDisplay
                 5 => numXTicks < 15 ? 2 : 5,
                 _ => 2
             };
+            _autoMajorX = MajorX;
 
             // A typed step replaces the automatic MAJOR spacing; the minor ticks split it in MajorX/MajorY.
             if (_xStep > 0 && _xScale != AxisScale.Log && Window.Width / _xStep <= MaxUserSteps)
@@ -934,7 +939,7 @@ namespace CircuitRF.Render.DataDisplay
             if (list.Count < 3 && lgHi - lgLo < 2.0)
             {
                 double step = CalcInterval(hi - lo);
-                int    majX = MajorStep(MajorX);
+                int    majX = MajorStep(_autoMajorX);
                 return major ? Lattice(lo, hi, step * majX)
                              : Lattice(lo, hi, step, skipEvery: majX);
             }

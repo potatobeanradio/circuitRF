@@ -2307,6 +2307,7 @@ public partial class TraceRowViewModel : ViewModelBase
             if (value == _trace.Slot) return;
             _trace.Slot = value;
             OnPropertyChanged(nameof(Slot));
+            OnPropertyChanged(nameof(UseSecondaryAxis));
             OnPropertyChanged(nameof(YAxisName));
             RefreshAxisFace();
             _parent.OnTraceSecondaryAxisChanged();
