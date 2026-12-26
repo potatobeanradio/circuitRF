@@ -110,7 +110,8 @@ public sealed class Em3dRenderExplainTests(ITestOutputHelper output) : IDisposab
             foreach (string ext in new[] { "svg", "pdf" })
             {
                 string outPath = Path.Combine(_root, $"{view.Plane}.{ext}");
-                var (exit, stdout, stderr) = RunCli(["render", ws.Cem3d, "-o", outPath, .. args]);
+                // --no-metadata: the picture itself is compared; ThreeDPictureDataTests holds the data block it otherwise carries.
+                var (exit, stdout, stderr) = RunCli(["render", ws.Cem3d, "-o", outPath, "--no-metadata", .. args]);
                 Assert.True(exit == 0, stderr + stdout);
 
                 byte[] inProcess = ext == "svg"

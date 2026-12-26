@@ -772,7 +772,8 @@ public sealed class ReferenceImageCliTests : IDisposable
         Assert.Contains("cannot be drawn", so + se);
 
         string svg = Path.Combine(_root, "iso.svg");
-        var (exit, stdout, stderr) = ReferenceImageTests.Cli("render", path, "-o", svg, "--iso", "--size", "400x300");
+        // --no-metadata: the picture itself is compared; ThreeDPictureDataTests holds the data block it otherwise carries.
+        var (exit, stdout, stderr) = ReferenceImageTests.Cli("render", path, "-o", svg, "--no-metadata", "--iso", "--size", "400x300");
         Assert.True(exit == 0, stderr + stdout);
         string fromCli = File.ReadAllText(svg);
         Assert.Contains("<image", fromCli);
