@@ -56,6 +56,10 @@ public sealed record TraceImpedanceOptions
     /// of the tolerance (owner, 2026-09-26); it must be wider than the tolerance and below 100 %.</summary>
     public double WarningPercent { get; init; } = DefaultWarningPercent;
 
+    /// <summary>The differential impedance pairs are checked against, by the same tolerance; null to check each strip as a line of its
+    /// own, as if its partner were ground.</summary>
+    public double? DifferentialOhms { get; init; }
+
     /// <summary>The highest frequency the traces carry, or null. When set, a stretch outside the
     /// warning band that is shorter than λ/<see cref="TraceImpedanceAnalysis.ShortFraction"/> there
     /// (λ from each station's own ε_eff) is a warning, not a fail: a neck-down into a pad is not what
@@ -144,8 +148,24 @@ public enum IssueSeverity
 public sealed record TraceIssue(
     TraceIssueKind Kind, IssueSeverity Severity, long X0, long Y0, long X1, long Y1, string Text)
 {
-    public long X => (X0 + X1) / 2;
-    public long Y => (Y0 + Y1) / 2;
+    /// <summary>Where the finding is marked: on the trace, half way along the stretch, which on a trace that bends is not half way
+    /// between its ends.</summary>
+    public long X => At?.X ?? (X0 + X1) / 2;
+    public long Y => At?.Y ?? (Y0 + Y1) / 2;
+    public (long X, long Y)? At { get; init; }
+
+    /// <summary>The cuts the finding covers, as indices into <see cref="TraceRun.Stations"/>; null for a pad.</summary>
+    public (int First, int Last)? Cuts { get; init; }
+
+    /// <summary>The cut that shows the finding best, an index into <see cref="TraceRun.Stations"/>: the furthest from the target, or the
+    /// middle one.</summary>
+    public int? ShownCut { get; init; }
+
+    /// <summary>The layer a return-path finding misses under or over the trace.</summary>
+    public string? MissingLayer { get; init; }
+
+    /// <summary>What its impedance is judged against when that is not the report's own target: a pair's.</summary>
+    public double? TargetOhms { get; init; }
 
     /// <summary>Whether this finding fails the trace.</summary>
     public bool Fails => Severity == IssueSeverity.Fail;
@@ -188,7 +208,11 @@ public sealed record TraceIssue(
 /// <param name="HoleRadius">The clearance hole's radius at the via: its centre to the nearest edge of the plane.</param>
 public sealed record TraceViaClearance(
     long X0, long Y0, long X1, long Y1, double SpanLength, string LayerName, string Where,
-    long ViaX, long ViaY, double HoleRadius, string Text);
+    long ViaX, long ViaY, double HoleRadius, string Text)
+{
+    /// <summary><see cref="TraceIssue.Cuts"/>.</summary>
+    public (int First, int Last)? Cuts { get; init; }
+}
 
 /// <summary>One cut along a trace. Coordinates and lengths in DBU.</summary>
 public sealed record TraceStation
@@ -222,6 +246,12 @@ public sealed record TraceStation
 
     /// <summary>Why there is no Z0 here, or null.</summary>
     public string? Refusal { get; init; }
+
+    /// <summary>False beside a via, where no finding is made and the trace's numbers leave the cut out.</summary>
+    public bool Checked { get; init; } = true;
+
+    /// <summary>What was solved here, to draw or to solve with another width; null where the cut left the copper.</summary>
+    public TraceSection? Section { get; init; }
 }
 
 /// <summary>
@@ -330,6 +360,18 @@ public sealed record TraceRun
     /// <summary>Length-weighted over the solved stations.</summary>
     public double? Z0Mean { get; init; }
 
+    /// <summary>What this trace is judged against when it is not the report's own target: a differential pair's, whose every impedance here
+    /// is then the pair's differential one.</summary>
+    public double? TargetOhms { get; init; }
+    public bool IsDifferential => TargetOhms is not null;
+
+    /// <summary>The trace this one runs beside as a pair, when that is in the report too, and the gap between them, DBU.</summary>
+    public string? PairWith { get; init; }
+    public double? PairGap { get; init; }
+
+    /// <summary>What its impedance is called.</summary>
+    public string Z0Name => IsDifferential ? "Zdiff" : "Z0";
+
     /// <summary>The fraction of the solved length inside target ± tolerance, 0–1.</summary>
     public double InTolerance { get; init; }
 
@@ -344,7 +386,7 @@ public sealed record TraceRun
 
     /// <summary>The line types in short form with their shares — "GCPW 80%, Microstrip 20%" — or the one
     /// type alone when there is only one.</summary>
-    public string TypeSummary => Configurations.Count switch
+    public string TypeSummary => (IsDifferential ? "Pair, " : "") + Configurations.Count switch
     {
         0 => "—",
         1 => TraceImpedanceReport.ShortType(Configurations[0].Name),
@@ -368,6 +410,54 @@ public sealed record TraceRun
     public IReadOnlyList<TraceViaClearance> ViaClearances { get; init; } = [];
 
     public TraceVerdict Verdict { get; init; }
+
+    /// <summary>The centre line over some of the cuts, bends and all: what a stretch is outlined, framed and marked along.</summary>
+    public IReadOnlyList<(long X, long Y)> Along((int First, int Last) cuts)
+    {
+        var line = new List<(long X, long Y)>();
+        for (int i = Math.Max(cuts.First, 0); i <= cuts.Last && i < Stations.Count; i++)
+        {
+            var s = Stations[i];
+            foreach (int way in new[] { -1, 1 })
+            {
+                var p = ((long)Math.Round(s.X + 0.5 * way * s.Length * s.Uy), (long)Math.Round(s.Y - 0.5 * way * s.Length * s.Ux));
+                if (line.Count == 0 || line[^1] != p) line.Add(p);
+            }
+        }
+        return line;
+    }
+
+    /// <summary>The centre line under a finding; the two ends of what it names where it covers no cuts.</summary>
+    public IReadOnlyList<(long X, long Y)> Along(TraceIssue issue) =>
+        issue is { Cuts: { } c } && issue.Kind != TraceIssueKind.ReferenceStep ? Along(c) : [(issue.X0, issue.Y0), (issue.X1, issue.Y1)];
+
+    /// <summary>The cut that shows a finding, or the trace: of those checked, and for a pair those with both traces in them, the one furthest from the target; null when none can be drawn.</summary>
+    public TraceStation? CutOf(TraceIssue? issue, double target)
+    {
+        if (issue?.ShownCut is { } at && at < Stations.Count && Stations[at].Section is not null) return Stations[at];
+        // A pad has no cut of its own: the nearest one
+        if (issue is not null) return Stations.Where(s => s.Section is not null).MinBy(s => Math.Pow(s.X - issue.X, 2) + Math.Pow(s.Y - issue.Y, 2));
+        return Stations.Where(s => s.Section is not null).MaxBy(s => (s.Checked, s.Section!.IsPair, s.Z0 is { } z ? Math.Abs(z - target) : -1));
+    }
+
+    /// <summary>The finding that a plane is missing over <paramref name="station"/>, or null.</summary>
+    public TraceIssue? MissingPlaneAt(TraceStation station)
+    {
+        int at = Stations.ToList().IndexOf(station);
+        return Issues.FirstOrDefault(i => i.Kind is TraceIssueKind.ReturnBroken or TraceIssueKind.PartialReference && i.Cuts is { } c && at >= c.First && at <= c.Last);
+    }
+
+    /// <summary>What to do about <paramref name="station"/>'s impedance: null inside the pass band, no width where a plane is missing, which
+    /// is what to mend there, and otherwise the width that meets the target.</summary>
+    public string? FixFor(TraceStation station, TraceImpedanceReport report, CancellationToken ct = default)
+    {
+        if (station.Section is not { } section || station.Z0 is not { } z0) return null;
+        double target = report.TargetOf(this), band = report.TolerancePercent / 100;
+        if (MissingPlaneAt(station) is { } broken) return broken.Kind == TraceIssueKind.ReturnBroken
+                ? $"Close the gap in '{broken.MissingLayer}' first." : $"Take '{broken.MissingLayer}' past both edges of the trace first.";
+        if (Math.Abs(z0 / target - 1) <= band) return null;
+        return section.SuggestWidth(target, report.DisplayUnit, ct).Text;
+    }
 
     /// <summary>The findings on this trace covered by an acceptance.</summary>
     public int AcceptedCount => Issues.Count(i => i.Accepted is not null);
@@ -439,6 +529,20 @@ public sealed record TraceImpedanceReport
     public double TolerancePercent { get; init; }
     public double LowOhms => TargetOhms * (1 - TolerancePercent / 100);
     public double HighOhms => TargetOhms * (1 + TolerancePercent / 100);
+
+    /// <summary>What a differential pair is judged against, or null when pairs were checked as single lines.</summary>
+    public double? DifferentialOhms { get; init; }
+
+    /// <summary>What <paramref name="trace"/> is judged against.</summary>
+    public double TargetOf(TraceRun trace) => trace.TargetOhms ?? TargetOhms;
+    public double TargetOf(TraceIssue issue) => issue.TargetOhms ?? TargetOhms;
+
+    /// <summary>How far an impedance is from what it is judged against, as a share of that.</summary>
+    public static double Off(double z0, double target) => (z0 - target) / target;
+
+    /// <summary>An impedance of <paramref name="trace"/> on the report's own scale: as far from <see cref="TargetOhms"/>, in proportion, as
+    /// it is from the trace's target.</summary>
+    public double OnScale(TraceRun trace, double z0) => trace.TargetOhms is { } t ? z0 * TargetOhms / t : z0;
 
     /// <summary>The warning band: outside the pass band but inside this warns.</summary>
     public double WarningPercent { get; init; }
@@ -845,6 +949,7 @@ public static partial class TraceImpedanceAnalysis
                     selected.Add(chosen?[i] ?? true);
                 }
                 lw = lw with { Chains = eligible };
+                FindPairs(lw, dbuPerMicron, c => selection.NetOf(lw, c));
                 int netless = selection.HasNets ? lw.Chains.Count(c => selection.NetOf(lw, c) is null) : 0;
                 if (scope is not null)
                 {
@@ -878,7 +983,7 @@ public static partial class TraceImpedanceAnalysis
 
                 control?.BeginStage($"{tag}: cutting");
                 var solves = new Dictionary<string, TraceCut>();
-                stationCount += Cut(lw, ctx, solves, dbuPerMicron, ct);
+                stationCount += Cut(lw, ctx, solves, options.DifferentialOhms is not null, dbuPerMicron, ct);
                 var armCuts = JunctionArmCuts(lw, ctx, solves, declaredPads, scope is null ? null : lw.Chains, dbuPerMicron);
 
                 var keys = solves.Keys.ToArray();
@@ -901,7 +1006,7 @@ public static partial class TraceImpedanceAnalysis
                 var padFmt = new TraceImpedanceReport { DbuPerMicron = dbuPerMicron, DisplayUnit = options.DisplayUnit ?? LayoutUnit.Um };
                 foreach (var chain in lw.Chains)
                 {
-                    var run = Assemble(chain, lw, answers, options, ctx.Copper, dbuPerMicron, ref id);
+                    var run = Assemble(chain, lw, answers, options, ctx, ref id);
                     // brief-dfr26-7 R-dfr26-7-5: a round pad hanging off either end, reported as the shunt it is.
                     // brief-dfr29-2 R-dfr29-2-1: one that loads the line at MaxFrequencyHz is a finding, not a note.
                     run = WithPadShunts(run, PadShunts(run, padSearch, ctx, padFmt, options));
@@ -915,6 +1020,18 @@ public static partial class TraceImpedanceAnalysis
                     }
                     runs.Add(run with { StartJunction = JunctionOf(chain.StartKey, true), EndJunction = JunctionOf(chain.EndKey, false) });
                 }
+                for (int k = 0; k < runs.Count; k++)
+                    if (lw.Chains[k].Pair is { } link)
+                    {
+                        string? with = runOf.GetValueOrDefault(link.Partner);
+                        runs[k] = runs[k] with
+                        {
+                            PairWith = with, PairGap = link.Gap,
+                            Notes = options.DifferentialOhms is not null ? runs[k].Notes :
+                                [.. runs[k].Notes, $"Looks like a pair{(with is null ? "" : $" with {with}")}, {units.Len(link.Gap)} apart, and is checked as " +
+                                                   "a single line. Give a differential target to check it as a pair."],
+                        };
+                    }
                 // brief-dfr29-2 R-dfr29-2-4: a pad reached from a trace's side through a stub too short to be a trace.
                 foreach (var (ri, shunt) in SidePadShunts(runs, band, padSearch, ctx, padFmt, options))
                     runs[ri] = WithPadShunts(runs[ri], [shunt]);
@@ -994,6 +1111,7 @@ public static partial class TraceImpedanceAnalysis
             TechnologyName = tech.Name,
             Technology = tech,
             TargetOhms = options.TargetOhms,
+            DifferentialOhms = options.DifferentialOhms,
             TolerancePercent = options.TolerancePercent,
             WarningPercent = options.WarningPercent,
             MaxFrequencyHz = options.MaxFrequencyHz,
@@ -1166,7 +1284,7 @@ public static partial class TraceImpedanceAnalysis
                                                           CancellationToken ct, ref int solveCount)
     {
         var chain = lw.Chains[0];
-        Cut(lw, ctx, new Dictionary<string, TraceCut>(), dbuPerMicron, ct);
+        Cut(lw, ctx, new Dictionary<string, TraceCut>(), pairs: false, dbuPerMicron, ct);
         double mid = 0.5 * chain.Length;
         var station = chain.Stations.Where(s => s.Cut is { Refusal: null })
                                     .OrderBy(s => Math.Abs(s.S - mid)).FirstOrDefault();
@@ -1666,7 +1784,7 @@ public static partial class TraceImpedanceAnalysis
         return off <= o.TolerancePercent ? TraceVerdict.Pass : off <= o.WarningPercent ? TraceVerdict.Warning : TraceVerdict.Fail;
     }
 
-    private static int Cut(LayerWork lw, TraceStack ctx, Dictionary<string, TraceCut> solves, int dbuPerMicron,
+    private static int Cut(LayerWork lw, TraceStack ctx, Dictionary<string, TraceCut> solves, bool pairs, int dbuPerMicron,
                            CancellationToken ct)
     {
         int stationCount = 0;
@@ -1695,7 +1813,8 @@ public static partial class TraceImpedanceAnalysis
                         qx += 0.5 * (q.T0 + q.T1) * ux; qy += 0.5 * (q.T0 + q.T1) * uy;
                         double w = q.T1 - q.T0;
                         var cut = TraceCrossSection.Cut(ctx, lw.Band, qx, qy, ux, uy, -0.5 * w, 0.5 * w,
-                                                        double.MaxValue, Math.Max(1.0 * dbuPerMicron, 0.015 * w));
+                                                        double.MaxValue, Math.Max(1.0 * dbuPerMicron, 0.015 * w),
+                                                        pairs && chain.Pair is { } pair ? PartnerAt(pair, lw.Copper, qx, qy, ux, uy, w) : null);
                         st.Cut = cut;
                         if (cut.Refusal is null) solves.TryAdd(cut.Key, cut);
                     }
@@ -1841,6 +1960,9 @@ public static partial class TraceImpedanceAnalysis
 
         /// <summary>Shorter than <see cref="MinAspect"/> widths: a trace only where a selector chooses it.</summary>
         public bool Short;
+
+        /// <summary>The trace this one runs beside as a differential pair, or null.</summary>
+        public PairLink? Pair;
     }
 
     private sealed class StationWork
@@ -2209,8 +2331,13 @@ public static partial class TraceImpedanceAnalysis
     private static TraceRun Assemble(
         ChainWork chain, LayerWork lw,
         System.Collections.Concurrent.ConcurrentDictionary<string, (double C, double C0, string? Refusal)> answers,
-        TraceImpedanceOptions options, Dictionary<int, TraceCopper> copper, int dbuPerMicron, ref int id)
+        TraceImpedanceOptions options, TraceStack ctx, ref int id)
     {
+        var (copper, dbuPerMicron) = (ctx.Copper, ctx.DbuPerMicron);
+        // A pair is judged on its differential impedance, against its own target
+        bool pair = options.DifferentialOhms is not null && chain.Pair is not null;
+        if (pair) options = options with { TargetOhms = options.DifferentialOhms!.Value };
+        string zName = pair ? "Zdiff" : "Z0";
         var fmt = new TraceImpedanceReport { DbuPerMicron = dbuPerMicron, DisplayUnit = options.DisplayUnit ?? LayoutUnit.Um };
         double lo = options.TargetOhms * (1 - options.TolerancePercent / 100);
         double hi = options.TargetOhms * (1 + options.TolerancePercent / 100);
@@ -2225,7 +2352,8 @@ public static partial class TraceImpedanceAnalysis
             string? refusal = cut is null ? "the cut left the copper" : cut.Refusal;
             if (cut is not null && cut.Refusal is null && answers.TryGetValue(cut.Key, out var a))
             {
-                if (a.Refusal is null) { z0 = TraceCrossSection.Z0(a.C, a.C0); eeff = a.C / a.C0; }
+                // Where its partner has turned away, a pair is two lines on their own
+                if (a.Refusal is null) { z0 = TraceCrossSection.Z0(a.C, a.C0) * (pair && cut.Partner is null ? 2 : 1); eeff = a.C / a.C0; }
                 else refusal = a.Refusal;
             }
             stations.Add(new TraceStation
@@ -2240,6 +2368,7 @@ public static partial class TraceImpedanceAnalysis
                 GapLeft = cut?.GapL, GapRight = cut?.GapR,
                 H = cut?.HDbu,
                 Refusal = refusal,
+                Section = cut is null ? null : TraceSection.Of(ctx, cut, st.Ux, st.Uy, pair),
             });
         }
 
@@ -2291,6 +2420,21 @@ public static partial class TraceImpedanceAnalysis
             var a = stations[i]; var b = stations[j];
             return ((long)Math.Round(a.X - 0.5 * a.Length * a.Uy), (long)Math.Round(a.Y + 0.5 * a.Length * a.Ux),
                     (long)Math.Round(b.X + 0.5 * b.Length * b.Uy), (long)Math.Round(b.Y - 0.5 * b.Length * b.Ux));
+        }
+        // The finding on the trace itself: its cuts, the one to show, and the middle of the stretch.
+        double? judged = pair ? options.TargetOhms : null;
+        TraceIssue On(TraceIssue issue, int i, int j, int? shown = null)
+        {
+            double middle = 0.5 * (stations[i].S - 0.5 * stations[i].Length + stations[j].S + 0.5 * stations[j].Length);
+            int m = Enumerable.Range(i, j - i + 1).MinBy(k => Math.Abs(stations[k].S - middle));
+            var s = stations[m];
+            // Between two cuts of one piece the middle is off either by less than half a cut
+            double along = Math.Clamp(middle - s.S, -0.5 * s.Length, 0.5 * s.Length);
+            return issue with
+            {
+                Cuts = (i, j), ShownCut = shown ?? m, TargetOhms = judged,
+                At = ((long)Math.Round(s.X + along * s.Uy), (long)Math.Round(s.Y - along * s.Ux)),
+            };
         }
         double SpanLen(int i, int j) => stations[j].S - stations[i].S + 0.5 * (stations[i].Length + stations[j].Length);
 
@@ -2348,7 +2492,7 @@ public static partial class TraceImpedanceAnalysis
                               $"is cleared {where} the trace from the via at {fmt.Pt(vx, vy)} to the edge of the hole round it " +
                               $"({fmt.Len(hole)} radius). The hole is the via's design, not a break in the return path, so this " +
                               "stretch is not a finding and is left out of the trace's numbers.";
-                clearances.Add(new TraceViaClearance(x0, y0, x1, y1, len, nearest.Layer.Name, where, vx, vy, hole, text));
+                clearances.Add(new TraceViaClearance(x0, y0, x1, y1, len, nearest.Layer.Name, where, vx, vy, hole, text) { Cuts = (i, j) });
                 runNotes.Add(text);
             }
         }
@@ -2377,14 +2521,20 @@ public static partial class TraceImpedanceAnalysis
             var zs = run.Select(s => s.Z0!.Value).ToList();
             var (x0, y0, x1, y1) = Span(i, j);
             double worst = zs.MaxBy(z => Math.Abs(z - options.TargetOhms));
+            // The cut to show: the worst, the nearest to the middle of those as bad. A pair's is where the two run side by side.
+            double Bad(TraceStation s) => Math.Abs(s.Z0!.Value - options.TargetOhms);
+            var beside = run.Where(s => s.Section?.IsPair == true).ToList();
+            var showable = beside.Count > 0 ? beside : run;
+            double most = showable.Max(Bad), middle = 0.5 * (run[0].S + run[^1].S);
+            int worstAt = i + run.IndexOf(showable.Where(s => Bad(s) >= most - 0.1).MinBy(s => Math.Abs(s.S - middle))!);
             string range = zs.Min() == zs.Max() || Math.Abs(zs.Max() - zs.Min()) < 0.05
                 ? $"{zs[0]:0.0} Ω" : $"{zs.Min():0.0}–{zs.Max():0.0} Ω";
-            string head = $"Z0 {range} over {fmt.Len(SpanLen(i, j))} from {fmt.Pt(x0, y0)} to {fmt.Pt(x1, y1)}, outside ";
+            string head = $"{zName} {range} over {fmt.Len(SpanLen(i, j))} from {fmt.Pt(x0, y0)} to {fmt.Pt(x1, y1)}, outside ";
             if (zs.All(z => z >= wlo && z <= whi))
             {
-                issues.Add(new TraceIssue(TraceIssueKind.OutOfTolerance, IssueSeverity.Warning, x0, y0, x1, y1,
+                issues.Add(On(new TraceIssue(TraceIssueKind.OutOfTolerance, IssueSeverity.Warning, x0, y0, x1, y1,
                     head + $"{options.TargetOhms:0.#} Ω ± {options.TolerancePercent:0.#} %, inside ± {options.WarningPercent:0.#} %.")
-                    { SpanLength = SpanLen(i, j), WorstOhms = worst });
+                    { SpanLength = SpanLen(i, j), WorstOhms = worst }, i, j, worstAt));
                 return;
             }
             string text = head + $"{options.TargetOhms:0.#} Ω ± {options.WarningPercent:0.#} %";
@@ -2398,8 +2548,8 @@ public static partial class TraceImpedanceAnalysis
                 if (waves < 1 / ShortFraction) { severity = IssueSeverity.Warning; text += $"; {at} — electrically short"; }
                 else text += $"; {at}";
             }
-            issues.Add(new TraceIssue(TraceIssueKind.OutOfTolerance, severity, x0, y0, x1, y1, text + ".")
-                { SpanLength = SpanLen(i, j), WorstOhms = worst });
+            issues.Add(On(new TraceIssue(TraceIssueKind.OutOfTolerance, severity, x0, y0, x1, y1, text + ".")
+                { SpanLength = SpanLen(i, j), WorstOhms = worst }, i, j, worstAt));
         });
 
         // The nearest layer on each side, walked along the whole trace.
@@ -2437,21 +2587,21 @@ public static partial class TraceImpedanceAnalysis
                 {
                     var (x0, y0, x1, y1) = Span(i, j);
                     string? refThere = cuts[i] is { } c ? refOf(c)?.Layer.Name : null;
-                    issues.Add(new TraceIssue(TraceIssueKind.ReturnBroken, IssueSeverity.Fail, x0, y0, x1, y1,
+                    issues.Add(On(new TraceIssue(TraceIssueKind.ReturnBroken, IssueSeverity.Fail, x0, y0, x1, y1,
                         $"'{nearest.Layer.Name}' is missing {where} the trace for {fmt.Len(SpanLen(i, j))}, from " +
                         $"{fmt.Pt(x0, y0)} to {fmt.Pt(x1, y1)}, but present elsewhere along it — the return path " +
                         $"is broken there ({(refThere is null ? $"no reference {where} there" : $"the reference there is '{refThere}'")}).")
-                        { SpanLength = SpanLen(i, j) });
+                        { SpanLength = SpanLen(i, j), MissingLayer = nearest.Layer.Name }, i, j));
                 }, mask);
             }
             Runs(i => status[i] == 1, (i, j) =>
             {
                 var (x0, y0, x1, y1) = Span(i, j);
                 double cov = skippedOf(cuts[i]!).First().Cov;
-                issues.Add(new TraceIssue(TraceIssueKind.PartialReference, IssueSeverity.Warning, x0, y0, x1, y1,
+                issues.Add(On(new TraceIssue(TraceIssueKind.PartialReference, IssueSeverity.Warning, x0, y0, x1, y1,
                     $"'{nearest.Layer.Name}' covers only {cov:P0} of the width {where} the trace for " +
                     $"{fmt.Len(SpanLen(i, j))}, from {fmt.Pt(x0, y0)} to {fmt.Pt(x1, y1)}: copper edge under the trace.")
-                    { SpanLength = SpanLen(i, j), Coverage = cov });
+                    { SpanLength = SpanLen(i, j), Coverage = cov, MissingLayer = nearest.Layer.Name }, i, j));
             }, mask);
 
             // The reference stepping between two stations neither of which the nearest layer covers.
@@ -2463,7 +2613,7 @@ public static partial class TraceImpedanceAnalysis
                 if (ra == rb || ra is null || rb is null) continue;
                 var s = stations[i];
                 issues.Add(new TraceIssue(TraceIssueKind.ReferenceStep, IssueSeverity.Warning, s.X, s.Y, s.X, s.Y,
-                    $"The reference {where} steps from '{ra}' to '{rb}' at {fmt.Pt(s.X, s.Y)}."));
+                    $"The reference {where} steps from '{ra}' to '{rb}' at {fmt.Pt(s.X, s.Y)}.") { Cuts = (i, i), ShownCut = i });
             }
         }
         if (chain.Stations.Select(st => st.Cut?.ImpliedBelow).FirstOrDefault(b => b is not null) is { } implied)
@@ -2476,17 +2626,17 @@ public static partial class TraceImpedanceAnalysis
         Runs(i => stations[i].Refusal == "no return conductor", (i, j) =>
         {
             var (x0, y0, x1, y1) = Span(i, j);
-            issues.Add(new TraceIssue(TraceIssueKind.NoReference, IssueSeverity.Fail, x0, y0, x1, y1,
+            issues.Add(On(new TraceIssue(TraceIssueKind.NoReference, IssueSeverity.Fail, x0, y0, x1, y1,
                 $"No copper covers the trace on any layer, and nothing is beside it, for {fmt.Len(SpanLen(i, j))} " +
                 $"from {fmt.Pt(x0, y0)} to {fmt.Pt(x1, y1)}: there is no return path to take an impedance against.")
-                { SpanLength = SpanLen(i, j) });
+                { SpanLength = SpanLen(i, j) }, i, j));
         });
         Runs(i => stations[i].Refusal is { } r && r != "no return conductor", (i, j) =>
         {
             var (x0, y0, x1, y1) = Span(i, j);
-            issues.Add(new TraceIssue(TraceIssueKind.Unsolved, IssueSeverity.Warning, x0, y0, x1, y1,
+            issues.Add(On(new TraceIssue(TraceIssueKind.Unsolved, IssueSeverity.Warning, x0, y0, x1, y1,
                 $"The cross-section could not be solved over {fmt.Len(SpanLen(i, j))} from {fmt.Pt(x0, y0)}: {stations[i].Refusal}.")
-                { SpanLength = SpanLen(i, j) });
+                { SpanLength = SpanLen(i, j) }, i, j));
         });
 
         // ── the numbers ─────────────────────────────────────────────────────────────────────────
@@ -2509,9 +2659,10 @@ public static partial class TraceImpedanceAnalysis
         return new TraceRun
         {
             Id = $"T{id}",
+            TargetOhms = pair ? options.TargetOhms : null,
             Layer = lw.Key,
             LayerName = lw.Name,
-            Stations = stations,
+            Stations = [.. stations.Select((s, i) => excused[i] ? s with { Checked = false } : s)],
             Pieces = [.. chain.Pieces.Select(p => p.Reversed
                 ? ((long)Math.Round(p.Piece.Bx), (long)Math.Round(p.Piece.By), (long)Math.Round(p.Piece.Ax), (long)Math.Round(p.Piece.Ay), p.Piece.Width)
                 : ((long)Math.Round(p.Piece.Ax), (long)Math.Round(p.Piece.Ay), (long)Math.Round(p.Piece.Bx), (long)Math.Round(p.Piece.By), p.Piece.Width))],

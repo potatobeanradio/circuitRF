@@ -53,12 +53,14 @@ public sealed partial class ImpedancePanelViewModel : ObservableObject
         if (oldValue is not null)
         {
             oldValue.PropertyChanged -= OnEditorPropertyChanged;
+            oldValue.ShowTraceSectionCommand.CanExecuteChanged -= OnCanShowSectionChanged;
             oldValue.ShowImpedanceScope = false;
             oldValue.IsImpedancePanelOpen = false;
         }
         if (newValue is not null)
         {
             newValue.PropertyChanged += OnEditorPropertyChanged;
+            newValue.ShowTraceSectionCommand.CanExecuteChanged += OnCanShowSectionChanged;
             newValue.ShowImpedanceScope = IsShown;
             newValue.IsImpedancePanelOpen = IsShown || IsOpen;
         }
@@ -157,6 +159,20 @@ public sealed partial class ImpedancePanelViewModel : ObservableObject
     [ObservableProperty] private string _warningText = "20";
     [ObservableProperty] private string _frequencyText = "";
 
+    /// <summary>What differential pairs are checked against; blank checks each strip as a line of its own.</summary>
+    [ObservableProperty] private string _differentialText = "";
+    partial void OnDifferentialTextChanged(string value) => SettingEdited();
+
+    private static bool TryDifferential(string? text, out double? ohms)
+    {
+        ohms = null;
+        string bare = (text ?? "").Trim().TrimEnd('Ω').TrimEnd();
+        if (bare.Length == 0) return true;
+        if (!TryNumber(bare, out double value) || !(value > 0)) return false;
+        ohms = value;
+        return true;
+    }
+
     /// <summary>How far from the land of a via on a trace the trace is not checked — a length, a bare
     /// number µm; 0 checks all of it (round-10 report: the antipad flagged every layer change).</summary>
     [ObservableProperty] private string _viaTransitionText = FormatMicrons(TraceImpedanceOptions.DefaultViaTransitionMicrons);
@@ -198,6 +214,7 @@ public sealed partial class ImpedancePanelViewModel : ObservableObject
             TargetText = saved.TargetOhms.ToString("0.##", CultureInfo.InvariantCulture);
             ToleranceText = saved.TolerancePercent.ToString("0.##", CultureInfo.InvariantCulture);
             WarningText = saved.WarningPercent.ToString("0.##", CultureInfo.InvariantCulture);
+            DifferentialText = saved.DifferentialOhms?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
             FrequencyText = saved.MaxFrequencyHz is { } hz ? TraceImpedanceReport.Hz(hz) : "";
             ViaTransitionText = FormatMicrons(saved.ViaTransitionOrDefault());
 
@@ -289,6 +306,8 @@ public sealed partial class ImpedancePanelViewModel : ObservableObject
         else if (!TryNumber(WarningText, out double warn) || !(warn > tol) || warn >= 100)
             problem = string.Create(CultureInfo.InvariantCulture,
                 $"Enter the warning band as a percentage wider than the tolerance (± {tol:0.##} %) and below 100, e.g. 20.");
+        else if (!TryDifferential(DifferentialText, out _))
+            problem = "Enter the differential impedance of the pairs in ohms, e.g. 100, or leave it blank.";
         else if (!TryFrequency(FrequencyText, out _))
             problem = "Enter the highest frequency with its unit, e.g. 6 GHz, or leave it blank.";
         else if (!TryViaTransition(ViaTransitionText, out _))
@@ -316,6 +335,7 @@ public sealed partial class ImpedancePanelViewModel : ObservableObject
         TryNumber(ToleranceText, out double tolerance);
         TryNumber(WarningText, out double warning);
         TryFrequency(FrequencyText, out double? maxFrequency);
+        TryDifferential(DifferentialText, out double? differential);
         TryViaTransition(ViaTransitionText, out double viaTransition);
         var enabled = Layers.Where(l => l.HasCopper).ToList();
         var scope = CurrentScope();
@@ -324,6 +344,7 @@ public sealed partial class ImpedancePanelViewModel : ObservableObject
             TargetOhms = target,
             TolerancePercent = tolerance,
             WarningPercent = warning,
+            DifferentialOhms = differential,
             MaxFrequencyHz = maxFrequency,
             // The default is not written, so a layout nobody changed it on saves as it always did.
             ViaTransitionMicrons = viaTransition == TraceImpedanceOptions.DefaultViaTransitionMicrons ? null : viaTransition,
@@ -678,6 +699,7 @@ public sealed partial class ImpedancePanelViewModel : ObservableObject
             TargetOhms = review.TargetOhms,
             TolerancePercent = review.TolerancePercent,
             WarningPercent = review.WarningPercent,
+            DifferentialOhms = review.DifferentialOhms,
             MaxFrequencyHz = review.MaxFrequencyHz,
             ViaTransitionMicrons = review.ViaTransitionOrDefault(),
             Layers = [.. chosen.Select(l => l.Choice.Key)],
@@ -834,7 +856,16 @@ public sealed partial class ImpedancePanelViewModel : ObservableObject
     {
         Editor?.SelectImpedance(value?.Trace, value?.Issue);
         ZoomToSelectedCommand.NotifyCanExecuteChanged();
+        ShowSectionCommand.NotifyCanExecuteChanged();
     }
+
+    private void OnCanShowSectionChanged(object? sender, EventArgs e) => ShowSectionCommand.NotifyCanExecuteChanged();
+
+    private bool CanShowSection() => Editor?.ShowTraceSectionCommand.CanExecute(null) == true;
+
+    /// <summary>The cross-section at the selected finding, under the layout.</summary>
+    [RelayCommand(CanExecute = nameof(CanShowSection))]
+    private void ShowSection() => Editor?.ShowTraceSectionCommand.Execute(null);
 
     private bool CanZoomToSelected() => SelectedRow is not null && Editor is not null;
 
@@ -1183,7 +1214,7 @@ public sealed partial class ImpedanceWidthRow : ObservableObject
             return;
         }
         WidthText = c.MaxMicrons - c.MinMicrons < 0.05
-            ? vm.FormatMicrons(c.NominalMicrons)
+            ? vm.FormatMicrons(TraceSection.Rounded(c.NominalMicrons))
             : $"{vm.FormatMicrons(c.MinMicrons)}–{vm.FormatMicrons(c.MaxMicrons)}";
         CountText = c.TraceCount == 1 ? "1 trace" : $"{c.TraceCount} traces";
         DetailText = $"{vm.FormatMicrons(c.TotalLengthMicrons)} · typical Z₀ " +

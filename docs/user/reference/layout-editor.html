@@ -344,12 +344,15 @@ would change meaning. The message names the layer.</p>
 </ol>
 <p>The part comes down until the first bump touches. Each bump then joins the pad to the metal under it, in LVS and in 3D. One that does not reach
 its land is reported with the distance.</p>
+<p>See <a href="flip-chip.html">Flip Chip, Bumps and Stacks</a> for the board's ground under the die, bump sizes and stacks.</p>
 <p><strong>Draw in</strong> says which cell gets the bumps. In the die, every placement of it has them. For a die that must not be changed, draw them in this
-layout under it. <strong>Design ▸ Add Bumps…</strong> does the same for the open layout.</p>
+layout under it. <strong>Design ▸ Add Bumps…</strong> does the same for the open layout. <strong>On</strong> is the metal the bumps are built on: for a package that
+stands face up, its bottom metal, with <em>Package ball 300</em>.</p>
 <p><strong>Lands.</strong> <em>Automatic</em> puts copper and a solder mask opening under each bump. They belong to the part, move with it, and are in the
 Gerber files, LVS and planar EM. For a land pattern of your own choose <em>None</em>, or press <strong>To Shapes</strong> and edit what it drew.</p>
 <p>The bump types are in the technology's <strong>Bumps</strong> tab: diameter, height, metal, solder cap and land. To make many bumps at once, place a cell or a
-<a href="components.html#bump">BUMP</a> as an array; every element is a bump of its own in LVS and 3D.</p>
+<a href="components.html#bump">BUMP</a> as an array; every element is a bump of its own in LVS and 3D. A bump map from a table is read by
+<a href="cli.html#import-bump-map"><code>import bump-map</code></a>. To simulate a die's bumps with their coupling, use <a href="components.html#bumps">BUMPS</a>.</p>
 <p>Two starter technologies ship. They differ <strong>only in data</strong>, never in code path:</p>
 <table>
 <thead>
@@ -448,6 +451,106 @@ overlapping shape — see <a href="#selection">Selection</a>.</p>
 changing them never marks anything unsaved, and they never affect an export, a design-rule check or a
 simulation. circuitRF keeps them, and the list's width, per layout in the workspace's <code>.cwsuser</code> file, so each layout reopens
 as you left it. A layout opened without a workspace keeps them until circuitRF closes.</p>
+<h2 id="side-view">Side View</h2>
+<p>The <strong>Side View</strong> button beside the <strong>Layers</strong> button, or <strong>V</strong>, or <strong>View ▸ Side View</strong>, opens a strip under the layout
+that shows a cut through it: the board, the parts standing on it, their bumps, and the bond wires. The same three close it again, as does the
+<strong>⌄</strong> button at its left. Drag its top edge to resize it; double-click the edge for the default height.</p>
+<p>It opens on the cut that goes through the most bumps, or bond wires where there are none. A dashed line on the layout shows where the cut is, and its
+arrows show which way you are looking. The line is there only while the strip is open.</p>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Move the cut</td>
+<td>Drag the square on the line, or type a position in the box</td>
+</tr>
+<tr>
+<td>Cut the other way</td>
+<td><strong>↔</strong> cuts left to right, <strong>↕</strong> bottom to top</td>
+</tr>
+<tr>
+<td>Cut along any line</td>
+<td>Click the line button, then drag a line on the layout</td>
+</tr>
+<tr>
+<td>Go back to the first cut</td>
+<td>Clear the position box</td>
+</tr>
+<tr>
+<td>Make heights easier to see</td>
+<td>Choose a <strong>Height</strong>. <strong>Auto</strong> fills the strip, to at most 3 times. <strong>1:1</strong> is true to scale</td>
+</tr>
+<tr>
+<td>Find out what something is</td>
+<td>Rest the pointer on it</td>
+</tr>
+</tbody>
+</table>
+<p>The picture says <strong>Heights × 2.7</strong>, for example, when heights are not drawn to the scale of the lengths. Bond wires that the cut misses are drawn faintly.</p>
+<p><strong>Pan and zoom</strong> work as on the layout: the wheel zooms about the pointer, the middle button drags, <strong>F</strong> fits everything, and <strong>Z</strong> then a box zooms to
+it. The box can be drawn in the strip or on the layout. A left-drag pans too. While the cut runs left to right, the strip stays lined up with the
+layout above it, and moving either moves both.</p>
+<p><strong>A picture of it:</strong> right-click ▸ <strong>Copy</strong> or <strong>Export…</strong>. The copy follows the Copy settings and has its own length ruler.</p>
+<p>The cut's position is saved with the layout once you move it. It changes nothing in the design.</p>
+<h3 id="trace-section">A trace's cross-section</h3>
+<p><strong>Trace</strong>, in the strip's top row, shows the cut across one trace instead, as the <a href="#impedance-analysis">Impedance Analysis</a> solved it.
+<strong>Layout</strong> goes back. With no results yet, <strong>Trace</strong> opens the Impedance panel; run it, and the strip shows the trace furthest from its
+target. <strong>Show section</strong> in that panel opens the strip on the selected finding, and while the strip is open it follows what you select.
+<a href="#trace-impedance">Trace impedance</a> on a right-click shows its cut here too when the strip is open.</p>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Step along the trace</td>
+<td><strong>‹</strong> and <strong>›</strong></td>
+</tr>
+<tr>
+<td>See the dimensions</td>
+<td><strong>Dimensions</strong>: width, gaps, metal thickness and the height to each plane</td>
+</tr>
+<tr>
+<td>See the fields</td>
+<td><strong>E</strong> for the electric field, <strong>H</strong> for the magnetic field, at the highest frequency given or 1 GHz</td>
+</tr>
+<tr>
+<td>Show which way a field points</td>
+<td><strong>↗</strong> draws arrows along it</td>
+</tr>
+<tr>
+<td>See how far a field spreads</td>
+<td><strong>dB</strong> colours it from 0 to −40 dB</td>
+</tr>
+<tr>
+<td>Look closer</td>
+<td>Pan and zoom as in the side view. A field is solved again for the part in view</td>
+</tr>
+<tr>
+<td>Take a picture</td>
+<td><strong>Ctrl+C</strong> (<strong>⌘C</strong>) with the strip in use, or right-click ▸ <strong>Copy</strong> or <strong>Export…</strong></td>
+</tr>
+<tr>
+<td>Work on the line</td>
+<td><strong>Open in Line Calculator</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Each cut is <strong>square to the trace</strong>, whatever its angle, so a 45° trace shows its true width. A dashed line on the layout marks it. It
+is drawn for you to see and is not saved.</p>
+<p>The line above the picture gives the impedance, the dimensions and the loss, then <strong>what would meet the target</strong>: a width, such as
+<em>W 300 µm → 360 µm gives Z0 50 Ω</em>, solved for this cut with the copper around it left where it is. Where a plane is missing it says to
+close the gap first, because no width mends that.</p>
+<p><strong>Open in Line Calculator</strong> picks the <a href="line-calculator.html">line</a> closest to the cut, fills it in, and says how close it is: <em>As cut
+55.2 Ω, as this line 55.3 Ω</em>. Anything the line cannot hold, such as ground on one side only, is named as left out.</p>
 <h2 id="tools">Drawing and editing</h2>
 <p><strong>Drawing tools:</strong> Select · Rect · RoundedRect · Circle · Polygon · Curve · Path · Label · Port ·
 Instance-place · Array · Ruler.</p>
@@ -2350,6 +2453,11 @@ wider than the tolerance. The panel shows both bands it gives you, for example
 <li><strong>Highest frequency</strong> — optional, blank by default. When given (<em>6 GHz</em>; a bare number is GHz),
 a stretch outside the warning band that is <strong>shorter than λ/20</strong> at that frequency is a warning
 rather than a fail — see <a href="#impedance-findings">electrically short</a>.</li>
+<li><strong>Pairs, Zdiff</strong> — optional, blank by default. When given (<em>100</em>), two traces of the same width running side by side are
+checked <strong>together</strong>, and their impedances are the differential ones. The tolerance and warning percentages apply to this target.
+Nets named as a pair (<em>D_P</em> and <em>D_N</em>, <em>CLK+</em> and <em>CLK−</em>) settle which two belong together; three or more alike with no such names
+are a bus, and each is checked alone. Where one runs on past the other, its Zdiff is twice its own Z0. Blank checks every trace alone
+and notes the ones that look like a pair.</li>
 <li><strong>Skip near vias</strong> — <em>400 µm</em> by default (about 16 mil). Trace within this distance of the land
 of a via <strong>on that trace</strong> is not checked: a plane is normally cleared round a via, so the last stretch
 of every trace into one has no reference under it by design, and would otherwise flag every layer
@@ -2385,6 +2493,7 @@ band, and its line type — the same text the PDF's table prints. The arrow besi
 findings, each with its severity, and its notes.</li>
 <li><strong>Selecting a row</strong> marks that trace, or that finding, on the canvas; <strong>double-clicking</strong> it zooms to
 the trace, or to the stretch the finding is about.</li>
+<li><strong>Show section</strong> opens the strip under the layout on <a href="#trace-section">the cross-section</a> at the selected finding.</li>
 </ul>
 <p><strong>On the canvas</strong>, while the panel has results, every reviewed trace's centre line is drawn in its Z0
 colour — the PDF map's scale: green inside the pass band, blue below, red above — with a
@@ -2403,7 +2512,7 @@ lists every trace, junction and finding; <strong>Summary</strong> keeps the map 
 too large to read trace by trace (see <a href="#impedance-report">The report</a>). Full is chosen unless it would
 run to more than 50 pages, when Summary is chosen instead. Whenever Full would run past 50 pages, the line
 under the choice says how long it is, whichever style you pick. The choice is yours either way.</p>
-<p><strong>The review is saved in the layout</strong> as you edit it: the target, both bands, the frequency, the layers
+<p><strong>The review is saved in the layout</strong> as you edit it: the targets, both bands, the frequency, the layers
 the trace widths ticked, and the regions, picks and nets are stored in the <code>.clay</code>, beside the layout's design-rule waivers, so the
 panel opens on them next time and <a href="cli.html#impedance"><code>circuitrf impedance</code></a> reviews the same traces
 headlessly. Like a waiver, it is a statement about this artwork: changing it marks the layout modified,
@@ -2632,6 +2741,9 @@ ticks. A trace outside the scope is plain grey copper — no colour, no label, n
 markers are too close to draw apart, one <strong>badge</strong> — a rounded label instead of a disc —
 stands for them, carrying their numbers (<em>232, 234–235, 239 +4</em>); the list after the table has each
 in full.</li>
+<li><strong>A page of cross-sections per layer</strong>: up to six of the cuts furthest from the target, each different one once, drawn with their
+dimensions and the width that would meet the target. A broken return path has its electric field beside it. A layer where every
+trace passes has no such page.</li>
 <li><strong>A table per layer</strong>: each trace's start and end, what each end is, its length and width, its line
 <strong>type</strong>, Z0 min, max and average, the share of its length inside the band, its reference layers,
 PASS, WARN or FAIL; then the layer's <strong>junctions</strong>, one row per arm with its trace, width, Z0 and
@@ -2651,6 +2763,7 @@ layer:</p>
 <li><strong>The map</strong>, coloured as in Full, with <strong>one marker per trace</strong> at its worst finding, carrying how many
 findings that trace has. Traces close together share one <strong>badge</strong> with their findings counted. Ids
 are shown only on traces that fail.</li>
+<li><strong>The cross-sections</strong>, as in Full.</li>
 <li><strong>The findings, grouped</strong>: one row per kind of finding, result (FAIL or WARN) and <strong>width class</strong>
 — the classes <a href="#impedance-scope">Choosing the traces</a> lists — with how many are open, how
 many are accepted, the worst of them (the largest Z0 excursion, the longest broken return, the

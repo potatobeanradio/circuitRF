@@ -1966,6 +1966,13 @@ internal static class ToolCatalog
                         new("warn", "--warn", OptKind.Number,
                             "The warning band, percent either side of the target: outside the tolerance but "
                           + "inside this is a warning, not a fail. Must be wider than the tolerance. Default 20."),
+                        new("diffTarget", "--diff-target", OptKind.Str,
+                            "The differential impedance, ohms, that pairs are checked against: two traces of one width "
+                          + "side by side, or named as a pair (D_P and D_N), are then solved together and their "
+                          + "impedances are Zdiff. 'off' drops a saved one. Default: the saved one, else each trace alone."),
+                        new("fix", "--fix", OptKind.Flag,
+                            "Also say, for each trace that does not pass, the width that meets the target at its worst "
+                          + "cut, solved there with the copper round it left as it is."),
                         new("maxFreq", "--max-freq", OptKind.Str,
                             "The highest frequency the traces carry, WITH its unit (6GHz); a bare number is "
                           + "refused. A stretch outside the warning band shorter than lambda/20 there is a "

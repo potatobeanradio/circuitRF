@@ -60,6 +60,7 @@
 <li><a href="#new"><code>new</code> — a workspace or a cell</a></li>
 <li><a href="#import"><code>import part</code> — a footprint and its symbol</a></li>
 <li><a href="#import-netlist"><code>import netlist</code> — a SPICE, ngspice or VACASK netlist, as a cell</a></li>
+<li><a href="#import-bump-map"><code>import bump-map</code> — a table of bumps, onto a die</a></li>
 <li><a href="#import-schematic"><code>import schematic</code> — another editor's schematic, as a cell</a></li>
 <li><a href="#export-part"><code>export part</code> — a cell as a model in a model library</a></li>
 <li><a href="#import-model"><code>import model</code> — a library model, as a workspace cell</a></li>
@@ -400,6 +401,12 @@ convention behind both.</p>
 <td>a SPICE, ngspice, VACASK, <code>.cnl</code> or <code>define … end</code> netlist</td>
 <td>The same code <strong>File ▸ Import ▸ Netlist…</strong> runs</td>
 <td>A cell folder with a drawn schematic, and a folder of the cells it calls beside it</td>
+</tr>
+<tr>
+<td><code>import bump-map</code></td>
+<td>a table of bumps: name, x, y, net</td>
+<td>The same bump types <strong>Add Bumps…</strong> draws</td>
+<td>Bumps in a die's layout</td>
 </tr>
 <tr>
 <td><code>import model</code></td>
@@ -2185,7 +2192,7 @@ the box is the plot area and the ranges are the values at its edges.</p>
 <p>A box given without both ranges is refused, naming the one missing. <strong>Exit 0</strong> when the CSV (and the Touchstone, when
 asked) was written, <strong>1</strong> when refused.</p>
 <h2 id="impedance"><code>impedance</code> — every trace against a target Z0</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf impedance &lt;layout&gt; [--target 50] [--tol 10] [--warn 20] [--max-freq 6GHz]
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf impedance &lt;layout&gt; [--target 50] [--diff-target 100|off] [--tol 10] [--warn 20] [--max-freq 6GHz] [--fix]
 <span class="prompt">  </span>[--layers "Top Copper,Inner 2"] [--max-width &lt;um&gt;] [--via-transition 400um] [--width "Top Copper=457"]… [--no-scope]
 <span class="prompt">  </span>[--region [&lt;layer&gt;@]x0,y0,x1,y1]… [--net &lt;name&gt;]… [--pick &lt;layer&gt;@&lt;x&gt;,&lt;y&gt;[:connected]]…
 <span class="prompt">  </span>[--whole-layer &lt;layer&gt;]…
@@ -2214,6 +2221,14 @@ the default. A saved layer the technology no longer has is skipped with a line o
 <tr>
 <td><code>--target &lt;ohms&gt;</code></td>
 <td>The target Z0. Default <code>50</code>. <code>50</code>, <code>50ohm</code> and <code>50R</code> all read as 50 Ω.</td>
+</tr>
+<tr>
+<td><code>--diff-target &lt;ohms&gt;\|off</code></td>
+<td>Checks two alike traces side by side as a <a href="layout-editor.html#impedance-analysis">differential pair</a> against this Zdiff; their impedances are then differential ones. <code>off</code> drops a saved one. Default the saved setting, else each trace alone.</td>
+</tr>
+<tr>
+<td><code>--fix</code></td>
+<td>Adds, under each trace that does not pass, the width that would meet the target at its worst cut (<code>→ W 300 µm → 360 µm gives Z0 50 Ω.</code>), solved with the copper around it left where it is.</td>
 </tr>
 <tr>
 <td><code>--tol &lt;percent&gt;</code></td>
@@ -2312,6 +2327,8 @@ and coordinates are in <strong>the layout's own unit</strong>. With <code>--json
 finding, with coordinates and lengths in <strong>µm</strong> whatever the layout's unit, so a script reads one unit;
 <code>warningCount</code> sits beside <code>pass</code> and <code>fail</code>, a trace's verdict can be <code>&quot;warning&quot;</code>, and every finding
 carries <code>&quot;severity&quot;: &quot;warning&quot;</code> or <code>&quot;fail&quot;</code> — and an accepted one <code>&quot;accepted&quot;: { &quot;reason&quot;, &quot;date&quot; }</code>.
+A trace checked as one of a pair carries its <code>targetOhms</code>, <code>pairWith</code> names the trace it runs beside, <code>differentialOhms</code> at the top is
+the pairs' target, and with <code>--fix</code> a trace's <code>fix</code> is the sentence printed under it.
 A test pad loading its line is a finding of kind <code>&quot;pad-shunt&quot;</code> whose <code>shunt</code> holds <code>padLayer</code>, <code>diameter</code> (µm),
 <code>planes</code>, <code>capacitance</code> (the pad's, F), <code>stubCapacitance</code> (pad, via barrel and unused pads, F), <code>inductance</code> (the
 via's, H; absent with no via), <code>resonanceHz</code>, <code>s11Db</code>, <code>atHz</code> and <code>lineOhms</code>.
@@ -3531,6 +3548,19 @@ the library, a library whose <code>library.clib</code> names no <code>Publisher<
 <code>--json</code> lists the two files and the fingerprint. <code>check</code> on a signed library reports what the signature means for
 you.</p>
 <hr />
+<h2 id="import-bump-map"><code>import bump-map</code> — a table of bumps, onto a die</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf import bump-map &lt;table&gt; --into &lt;cell | file.clay&gt; [--type T] [--on &lt;metal&gt;] [--units um|mm|mil|nm|in]</code></pre>
+<p>Draws a bump for each row of a table that has a name, an x, a y and a net, separated by commas, semicolons, tabs or spaces. It says which
+column it took for which, and lists every net that matches no pin of the die, every bump on another net's metal, and every row with no position.
+Bumps that are already there are left as they are.</p>
+<ul>
+<li><code>--units</code> is needed when the header does not state a unit, as <code>X (mm)</code> and <code>x_um</code> do. It is not guessed.</li>
+<li><code>--type</code> is the bump type. Without it: the technology's first, or <code>Cu pillar 75</code>, which is then added to the technology.</li>
+<li><code>--on</code> is the metal the bumps are built on. Without it: the topmost metal with pins. For a package's balls name its bottom metal; the
+type is then <code>Package ball 300</code> unless you say otherwise.</li>
+</ul>
+<p><code>convert</code> writes the same table from a layout:</p>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf convert Die/layout/Die.clay -o bumps.csv</code></pre>
 <h2 id="import-netlist"><code>import netlist</code> — a netlist, as a cell with a drawn schematic</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf import netlist &lt;file&gt; --into &lt;workspace-or-dir&gt; [--name N] [--cell DEF[,DEF]] [--section S] [--list]</code></pre>
 <p>The same code <strong>File ▸ Import ▸ Netlist…</strong> runs, on the same files: a SPICE or ngspice deck, a VACASK deck, a <code>.cnl</code>, or a

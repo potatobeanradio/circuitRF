@@ -2064,6 +2064,17 @@ public static class CrossSectionBemSolver
             return (z0, z0, z0, z0, eeff);
         }
 
+        // A pair takes its strips' symmetric average, as ModesAt does. In one dielectric throughout the two modes are equally fast, so an
+        // eigenvector basis is arbitrary there and gave odd and even numbers that belonged to neither.
+        if (nSig == 2)
+        {
+            var (inverse, none) = (MulticonductorLine.Invert(lExt), new Mat<double>(2, 2));
+            var (le, _, ce) = PairTerms(cComplex, inverse, none, +1);
+            var (lo, _, co) = PairTerms(cComplex, inverse, none, -1);
+            double odd = Math.Sqrt(lo / co.Real), even = Math.Sqrt(le / ce.Real);
+            return (2.0 * odd, 2.0 * odd, odd, even, lo * co.Real * EmConstants.C0 * EmConstants.C0);
+        }
+
         var stub = new RlgcModel(
             Enumerable.Range(0, nSig).Select(i => $"c{i}").ToArray(),
             cComplex, c0, lExt, 1.0, [], new Mat<double>(nSig, nSig), 0.0, 0, 0.0, []);

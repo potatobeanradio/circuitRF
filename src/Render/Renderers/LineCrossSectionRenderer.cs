@@ -57,7 +57,8 @@ public static partial class LineCrossSectionRenderer
         float slabRight = plot.Right;
         // With a field on, the colour and the metal share one rectangle. Otherwise the grounds,
         // which are drawn to the edge of the pane, run out past the heatmap.
-        if (opt.Field is { } shown)
+        bool windowed = section.Window is not null;   // a part of a board, which goes on past every edge of the drawing
+        if (opt.Field is { } shown && !windowed)
         {
             slabLeft = Math.Max(plot.Left, ToX(shown.XMin));
             slabRight = Math.Min(plot.Right, ToX(shown.XMax));
@@ -70,6 +71,9 @@ public static partial class LineCrossSectionRenderer
             canvas.Restore();
             return;
         }
+
+        canvas.Save();
+        if (windowed) canvas.ClipRect(new SKRect(plot.Left, plot.Top - PlaneThickPx, plot.Right, plot.Bottom + PlaneThickPx));
 
         // 1. Horizontal dielectric slabs (skip infinite air above the board).
         DrawDielectricSlabs(canvas, problem, slabLeft, slabRight, ToY, opt.Field is null, pal);
@@ -90,7 +94,7 @@ public static partial class LineCrossSectionRenderer
         if (problem.BottomGround is not null)
         {
             float yG = ToY(problem.BottomGround.Y);
-            DrawGroundPlane(canvas, new SKRect(slabLeft, yG, slabRight, yG + PlaneThickPx), "GND", pal);
+            DrawGroundPlane(canvas, new SKRect(slabLeft, yG, slabRight, yG + PlaneThickPx), section.PlaneName, pal);
         }
         if (problem.TopGround is not null)
         {
@@ -102,7 +106,7 @@ public static partial class LineCrossSectionRenderer
         foreach (var gc in problem.GroundConductors.Where(g => g.Finish is not null))
             DrawConductorPolygon(canvas, gc.Outline, ToX, ToY, pal.FinishFill, pal.FinishFill, "", pal.OnMetalInk, clipLeft: slabLeft, clipRight: slabRight);
         foreach (var gc in problem.GroundConductors)
-            DrawConductorPolygon(canvas, gc.Finish?.Core ?? gc.Outline, ToX, ToY, pal.CoplanarGroundFill, pal.CopperStroke, "GND", pal.OnMetalInk, clipLeft: slabLeft, clipRight: slabRight);
+            DrawConductorPolygon(canvas, gc.Finish?.Core ?? gc.Outline, ToX, ToY, pal.CoplanarGroundFill, pal.CopperStroke, section.NamesGrounds ? gc.Name : "GND", pal.OnMetalInk, clipLeft: slabLeft, clipRight: slabRight);
 
         // 5. Signal conductors (trapezoidal copper traces).
         // With a field, no further than it: a strip may have been dragged past the edge
@@ -115,11 +119,13 @@ public static partial class LineCrossSectionRenderer
             DrawConductorPolygon(canvas, sc.Finish?.Core ?? sc.Outline, ToX, ToY, pal.CopperFill, pal.CopperStroke, lbl, pal.OnMetalInk, cutLeft, cutRight);
         }
 
+        canvas.Restore();
+
         // 6. The dimensions, or the field's scale in the margin reserved for it.
         if (opt.Field is { } scaled)
             DrawFieldLegend(canvas, slabRight + 12f, plot.Top + 8f, plot.Height, opt.FieldBands, opt.FieldInDb, scaled.Magnetic, pal);
         else
-            DrawDimensions(canvas, bounds, section, slabLeft, slabRight, ToX, ToY, opt, pal);
+            DrawDimensions(canvas, bounds, section, slabLeft, slabRight, ToX, ToY, opt, pal, windowed ? plot : null);
 
         if (opt.Edit is { } edit) DrawGrips(canvas, frame, edit);
         canvas.Restore();
@@ -257,6 +263,7 @@ public static partial class LineCrossSectionRenderer
             (xMin, xMax, yMin, yMax) = (-1.02 * bore.Outside, 1.02 * bore.Outside, -1.02 * bore.Outside, 1.02 * bore.Outside);
             return;
         }
+        if (section.Window is { } window) { (xMin, xMax, yMin, yMax) = window; return; }
         ComputeWorldBounds(section.Problem, out xMin, out xMax, out yMin, out yMax);
         if (section.Problem.TopGround is null && section.AirShown is { } air) yMax += air - 0.12 * Board(section.Problem);
     }
@@ -433,10 +440,14 @@ public static partial class LineCrossSectionRenderer
     /// <param name="over">The window to solve it over, one shown already; null for the section's own.</param>
     /// <param name="draft">As fine as this instead of in full, for a picture that follows the mouse.</param>
     /// <param name="grid">From <see cref="FieldGrid"/>; null for the coarsest finished one.</param>
+    /// <param name="view">The part of the line to solve it over, of a drawing zoomed in on it.</param>
     public static CrossSectionFieldMap FieldMap(LineCrossSection section, double freqHz, bool magnetic, IReadOnlyList<double>? drive = null, CancellationToken ct = default,
-        CrossSectionFieldMap? over = null, LineFieldDetail? draft = null, (int Columns, int Rows)? grid = null)
+        CrossSectionFieldMap? over = null, LineFieldDetail? draft = null, (int Columns, int Rows)? grid = null, LineDrawingView? view = null)
     {
         ComputeWorldBounds(section, out double x0, out double x1, out double y0, out double y1);
+        if (view is not null) (x0, x1, y0, y1) = (view.XMin, view.XMax, view.YMin, view.YMax);
+        // There is no field under a plane
+        if (section.Window is not null && section.Problem.BottomGround is { } plane) y0 = Math.Min(Math.Max(y0, plane.Y), y1 - 0.01 * Math.Abs(y1 - plane.Y));
         // The window shown is kept across, and grows with a line that has come to reach past its top; a shell is solved to its edge
         if (over is not null && section.Bore is null) (x0, x1, y0, y1) = (over.XMin, over.XMax, over.YMin, section.Problem.TopGround is null ? Math.Max(over.YMax, y1) : y1);
         var (nx, ny) = grid ?? FieldGrid(section, 0, 0);
@@ -695,9 +706,9 @@ public static partial class LineCrossSectionRenderer
 
         float visMinX = clipLeft.HasValue ? Math.Max(minX, clipLeft.Value) : minX;
         float visMaxX = clipRight.HasValue ? Math.Min(maxX, clipRight.Value) : maxX;
-        if (visMaxX - visMinX >= 26f && maxY - minY >= 11f)
+        using var font = new SKFont(SkiaFonts.PlexBold, 9.5f);
+        if (visMaxX - visMinX >= Math.Max(26f, font.MeasureText(label) + 4f) && maxY - minY >= 11f)
         {
-            using var font = new SKFont(SkiaFonts.PlexBold, 9.5f);
             using var ink = new SKPaint { Color = labelCol, IsAntialias = true };
             canvas.DrawText(label, 0.5f * (visMinX + visMaxX), 0.5f * (minY + maxY) + 3.2f, SKTextAlign.Center, font, ink);
         }
@@ -709,7 +720,7 @@ public static partial class LineCrossSectionRenderer
     /// <summary>The section's own dimensions: widths and gaps in a lane under the board, or over it, and heights beside it.</summary>
     private static void DrawDimensions(
         SKCanvas canvas, SKRect bounds, LineCrossSection section, float slabLeft, float slabRight,
-        Func<double, float> toX, Func<double, float> toY, LineCrossSectionRenderOptions opt, Palette pal)
+        Func<double, float> toX, Func<double, float> toY, LineCrossSectionRenderOptions opt, Palette pal, SKRect? window = null)
     {
         using var line = new SKPaint { Color = pal.DimLine, Style = SKPaintStyle.Stroke, StrokeWidth = 1.0f, IsAntialias = true };
         using var font = new SKFont(SkiaFonts.PlexSemiBold, 10f);
@@ -722,10 +733,17 @@ public static partial class LineCrossSectionRenderer
         if (section.Bore is { } bore) (top, bottom) = (bore.Outside, -bore.Outside);
         float over = Math.Max(toY(top) - (problem.TopGround is null ? 0f : 14f) - 20f, bounds.Top + 20f);
         float under = Math.Min(toY(bottom) + (problem.BottomGround is null ? 0f : 14f) + 18f, bounds.Bottom - 30f);
+        if (window is { } w) under = Math.Min(w.Bottom + PlaneThickPx + 18f, bounds.Bottom - 30f);
+        // A dimension with an end out of sight would measure what is not shown
+        bool Shows(CrossSectionDimension d) => window is not { } seen || (d.Side is DimensionSide.Above or DimensionSide.Below
+            ? Math.Min(toX(d.From), toX(d.To)) >= seen.Left - 0.5f && Math.Max(toX(d.From), toX(d.To)) <= seen.Right + 0.5f
+              && toY(d.At) >= seen.Top && toY(d.At) <= seen.Bottom + 0.5f
+            : Math.Min(toY(d.From), toY(d.To)) >= seen.Top - 0.5f && Math.Max(toY(d.From), toY(d.To)) <= seen.Bottom + 0.5f
+              && (double.IsNaN(d.At) || toX(d.At) >= seen.Left && toX(d.At) <= seen.Right));
 
         List<(float X0, float X1, float YFeature, string Text)> above = [], below = [];
         List<(float X, float Y, string Text, bool Left)> beside = [];
-        foreach (var d in section.Dimensions)
+        foreach (var d in section.Dimensions.Where(Shows))
         {
             string text = $"{d.Name} {Fmt(d.Metres, opt)}";
             switch (d.Side)

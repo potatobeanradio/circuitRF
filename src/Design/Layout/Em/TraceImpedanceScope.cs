@@ -219,6 +219,9 @@ public sealed class TraceImpedanceReview
     public double TolerancePercent { get; set; } = TraceImpedanceOptions.DefaultTolerancePercent;
     public double WarningPercent { get; set; } = TraceImpedanceOptions.DefaultWarningPercent;
 
+    /// <summary>What differential pairs are checked against, or null to check each strip on its own; absent from the file then.</summary>
+    public double? DifferentialOhms { get; set; }
+
     /// <summary>The highest frequency the traces carry, Hz, or null for off.</summary>
     public double? MaxFrequencyHz { get; set; }
 
@@ -266,6 +269,7 @@ public sealed class TraceImpedanceReview
             TargetOhms = saved?.TargetOhms ?? TraceImpedanceOptions.DefaultTargetOhms,
             TolerancePercent = saved?.TolerancePercent ?? TraceImpedanceOptions.DefaultTolerancePercent,
             WarningPercent = saved?.WarningPercent ?? TraceImpedanceOptions.DefaultWarningPercent,
+            DifferentialOhms = saved?.DifferentialOhms,
             MaxFrequencyHz = saved?.MaxFrequencyHz,
             Layers = layers,
             ViaTransitionMicrons = saved?.ViaTransitionOrDefault() ?? TraceImpedanceOptions.DefaultViaTransitionMicrons,
@@ -290,7 +294,7 @@ public sealed class TraceImpedanceReview
     public TraceImpedanceReview Clone() => new()
     {
         TargetOhms = TargetOhms, TolerancePercent = TolerancePercent, WarningPercent = WarningPercent,
-        MaxFrequencyHz = MaxFrequencyHz, ViaTransitionMicrons = ViaTransitionMicrons,
+        DifferentialOhms = DifferentialOhms, MaxFrequencyHz = MaxFrequencyHz, ViaTransitionMicrons = ViaTransitionMicrons,
         Layers = Layers is null ? null : [.. Layers], Scope = Scope?.Clone(),
     };
 
@@ -303,7 +307,7 @@ public sealed class TraceImpedanceReview
         static bool SameList<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b) =>
             (a is null || a.Count == 0) ? (b is null || b.Count == 0) : b is not null && a.SequenceEqual(b);
         return TargetOhms == other.TargetOhms && TolerancePercent == other.TolerancePercent
-            && WarningPercent == other.WarningPercent && MaxFrequencyHz == other.MaxFrequencyHz
+            && WarningPercent == other.WarningPercent && MaxFrequencyHz == other.MaxFrequencyHz && DifferentialOhms == other.DifferentialOhms
             && ViaTransitionOrDefault() == other.ViaTransitionOrDefault()
             && SameList(Layers, other.Layers) && TraceImpedanceScope.Same(Scope, other.Scope);
     }

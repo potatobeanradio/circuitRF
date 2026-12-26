@@ -1,3 +1,4 @@
+using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.SideView;
 using CircuitRF.Engine.Em3d;
 using CircuitRF.WBond;
@@ -29,6 +30,67 @@ public sealed partial class LayoutEditorViewModel
     {
         if (value) RefreshSideView();
         else SideCutArmed = false;
+        // The next time it opens as the side view again, unless a section is asked for
+        if (!value) SideShowsTrace = false;
+        ShowTraceSectionCommand.NotifyCanExecuteChanged();
+    }
+
+    // ── a trace's section in its place ───────────────────────────────────────
+
+    /// <summary>The strip shows the cut across a trace, and not the cut through the layout.</summary>
+    [ObservableProperty] private bool _sideShowsTrace;
+
+    /// <summary>The cut across a trace it can show.</summary>
+    internal TraceCutViewModel TraceCut
+    {
+        get
+        {
+            if (_traceCut is null) (_traceCut = new(this)).Moved += ShowTraceSectionCommand.NotifyCanExecuteChanged;
+            return _traceCut;
+        }
+    }
+    private TraceCutViewModel? _traceCut;
+
+    partial void OnSideShowsTraceChanged(bool value)
+    {
+        SideCutArmed = false;
+        if (!value && ShowSideView) RefreshSideView();
+        SideCutChanged();
+        ShowTraceSectionCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand]
+    private void ShowLayoutCut() { SideShowsTrace = false; OnPropertyChanged(nameof(SideShowsTrace)); }
+
+    [RelayCommand]
+    private void ShowTraceCut()
+    {
+        if (TraceCut.Section is null && !ShowTraceOfReport())
+        {
+            // Nothing to show yet: the panel is where to get it, and the strip says so
+            OpenImpedancePanel?.Invoke();
+            SideShowsTrace = Technology is not null;
+        }
+        else SideShowsTrace = true;
+        OnPropertyChanged(nameof(SideShowsTrace));
+        OnPropertyChanged(nameof(NoTraceText));
+    }
+
+    /// <summary>Shows and focuses the Impedance panel for this layout.</summary>
+    internal Action? OpenImpedancePanel { get; set; }
+
+    /// <summary>What the strip says in place of a section, empty while it has one.</summary>
+    public string NoTraceText => TraceCut.Section is not null ? ""
+        : ImpedanceReport is null ? "Run the Impedance Analysis to see a trace's section." : "This run has no trace to show.";
+
+    /// <summary>Takes the selected trace, or the one furthest out.</summary>
+    private bool ShowTraceOfReport()
+    {
+        if (ImpedanceReport is not { } report) return false;
+        if (_impedanceSelectedTrace is { } selected && TraceCut.Show(report, selected, _impedanceSelectedIssue)) return true;
+        return report.AllTraces.OrderByDescending(t => t.Verdict == TraceVerdict.Fail ? 2 : t.Verdict == TraceVerdict.Warning ? 1 : 0)
+            .ThenByDescending(t => t.CutOf(null, report.TargetOf(t))?.Z0 is { } z ? Math.Abs(TraceImpedanceReport.Off(z, report.TargetOf(t))) : -1)
+            .Any(t => TraceCut.Show(report, t, null));
     }
 
     /// <summary>How tall the user dragged it, or null for a third of the tab. Saved with the Layers list's width.</summary>
@@ -68,7 +130,7 @@ public sealed partial class LayoutEditorViewModel
 
     private void RefreshSideView()
     {
-        if (!_sideViewStale) return;
+        if (!_sideViewStale || SideShowsTrace) return;   // a trace's section needs none of it
         _sideViewRead?.Cancel();
         _sideViewRead = new();
         SideViewRead = ReadSideViewAsync(SideViewRead, _sideViewRead.Token);

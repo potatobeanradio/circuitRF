@@ -94,6 +94,31 @@ public sealed partial class LineCalcViewModel
         Refresh();
     }
 
+    /// <summary>Fills every box from a cut of a trace, and says how near this line comes to it until something is changed.</summary>
+    public void Open(TraceLineMatch match)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        _layerChosen = match.Layer;
+        Element = LineCalcElements.Of(match.Part);
+        foreach (var box in Physical.Concat(Board)) if (match.Values.TryGetValue(box.Key, out double v)) box.Restore(v);
+        foreach (var box in Board) _typedBoard.Add(SubstrateKey(Element, box.Key));
+        _typedDetails = true;
+        _fillingBoard = true;
+        var d = match.Details;
+        List<(string, double)> over = [("LowerH", d.LowerH), ("Cutout", d.Cutout)];
+        if (d.Cover != LineCover.Air) over.AddRange([("CoverH", d.CoverH), ("CoverEr", d.CoverEr), ("CoverTanD", d.CoverTanD)]);
+        if (d.LowerH > 0) over.AddRange([("LowerEr", d.LowerEr), ("LowerTanD", d.LowerTanD)]);
+        foreach (var (key, value) in over) Details.First(b => b.Key == key).Restore(value);
+        Cover = CoverChoices.FirstOrDefault(c => c.Cover == d.Cover) ?? CoverChoices[0];
+        _fillingBoard = false;
+        UseDetails();
+        ShowDetails = !d.IsBare;
+        _opened = match.Text;
+        _ = Describe(Then.FillElectrical);
+    }
+
+    private string _opened = "";   // about the cut the boxes came from
+
     private void OfferLayers()
     {
         _fillingBoard = true;

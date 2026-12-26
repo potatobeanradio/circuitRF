@@ -2067,7 +2067,9 @@ public partial class LayoutEditorView : UserControl
     // for THIS layout — settings, Run, results on the canvas, Export PDF. It used to open a modal dialog
     // whose only way out was a PDF. Resolved through the workspace as OnCheckDesignRules is, because
     // this view's DataContext is a LayoutDocument; a torn-off window with no shell in reach says so.
-    private void OnImpedanceAnalysis(object? sender, RoutedEventArgs e)
+    private void OnImpedanceAnalysis(object? sender, RoutedEventArgs e) => OpenImpedancePanel();
+
+    internal void OpenImpedancePanel()
     {
         if (Vm is not { } vm) return;
         if (vm.Technology is null)

@@ -92,17 +92,25 @@
                             </StackPanel>
                         </StackPanel>
                     </Grid>
-                    <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="12">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="10">
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Classes="label" Text="Pairs, Zdiff"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBox Width="62" FontSize="12" HorizontalContentAlignment="Right" PlaceholderText="off" Text="{Binding Panel.DifferentialText}"
+                                         ToolTip.Tip="e.g. 100. Two alike traces side by side are checked together; blank checks each on its own."/>
+                                <TextBlock Classes="unit" Text="Ω"/>
+                            </StackPanel>
+                        </StackPanel>
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Classes="label" Text="Highest frequency (optional)"/>
-                            <TextBox Width="110" FontSize="12" HorizontalAlignment="Left" HorizontalContentAlignment="Right"
+                            <TextBlock Classes="label" Text="Highest frequency"/>
+                            <TextBox Width="96" FontSize="12" HorizontalAlignment="Left" HorizontalContentAlignment="Right"
                                      PlaceholderText="off" Text="{Binding Panel.FrequencyText}"
                                      ToolTip.Tip="e.g. 6 GHz (a bare number is GHz). A stretch outside the warning band shorter than λ/20 there warns rather than fails."/>
                         </StackPanel>
                         <!-- Round-10 report: the plane's clearance round a via flagged every layer change. -->
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Classes="label" Text="Skip near vias"/>
-                            <TextBox Width="90" FontSize="12" HorizontalAlignment="Left" HorizontalContentAlignment="Right"
+                            <TextBox Width="80" FontSize="12" HorizontalAlignment="Left" HorizontalContentAlignment="Right"
                                      Text="{Binding Panel.ViaTransitionText}"
                                      ToolTip.Tip="Trace within this distance of the land of a via on it is not checked, because a plane is normally cleared round a via. Each skipped stretch is listed in the trace's notes so the transition can be verified with an EM run. A bare number is µm; 0 checks every trace up to its via."/>
                         </StackPanel>
@@ -336,6 +344,7 @@
 
             <!-- Verdict tiles and the filter -->
             <StackPanel Grid.Row="5" Spacing="4" Margin="0,6,0,2" IsVisible="{Binding Panel.HasResults}">
+                <Grid ColumnDefinitions="*,Auto">
                 <WrapPanel Orientation="Horizontal">
                     <Border Classes="tile" Margin="0,0,6,4">
                         <StackPanel><TextBlock Classes="pass" Text="{Binding Panel.PassCount}" FontSize="16" FontWeight="SemiBold"/>
@@ -359,6 +368,14 @@
                                     <TextBlock Text="Out of scope" FontSize="10" Opacity="0.7"/></StackPanel>
                     </Border>
                 </WrapPanel>
+                    <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding Panel.ShowSectionCommand}" Padding="10,3" FontSize="12"
+                            ToolTip.Tip="The cross-section at the selected finding, under the layout">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <mi:MaterialIcon Kind="LayersOutline" Width="14" Height="14"/>
+                            <TextBlock Text="Show section" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
                 <TextBlock FontSize="11" Opacity="0.7" TextWrapping="Wrap" Text="{Binding Panel.ResultSummaryText}"/>
                 <StackPanel Orientation="Horizontal" Spacing="10">
                     <RadioButton Content="All" FontSize="11"

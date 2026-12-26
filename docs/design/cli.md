@@ -3694,6 +3694,9 @@ parsing, the layer-name lookup, refusals and reporting.
   writes anything, and the report's first page says it was cancelled.
 - **The findings are the report, not diagnostics.** Every `impedance.` id is a refusal of the verb's
   own; a failing trace is the verb working.
+- **`--diff-target`** sets the review's `DifferentialOhms` for the run and `off` clears a saved one. Which traces are a pair is
+  `TraceImpedanceAnalysis.FindPairs`'s to say. **`--fix`** prints `TraceRun.FixFor` at the cut that stands for each trace not passing. It
+  is asked for because it costs several solves a trace.
 - **`--report full|summary`** (brief-impedance-9) picks the PDF's style, `TraceImpedanceReportDocument.Pdf(report,
   style)`. **The default is Full and stays Full** (owner decision D1 (a)): a script that exported Full yesterday gets
   Full today. Only the panel pre-selects Summary, past 50 pages (`TraceImpedanceReportDocument.SummaryAbovePages`);

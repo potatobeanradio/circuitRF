@@ -1,5 +1,20 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A trace's cut: its section, its width, its line, and pairs (2026-12-25)
+
+`TraceSection`, `TraceLineMatch` and `TraceImpedanceAnalysis.Pairs.cs` in `Layout/Em`.
+
+- **The verdict and the picture have different solvers.** `TraceCrossSection.Solve`, lossless and with no etch, decides pass or fail; `CrossSectionBemSolver`
+  gives the field, the loss and the line match. Both read one `TraceSection`, so they cannot be shown different copper.
+- **A finding carries the cuts it covers** (`TraceIssue.Cuts`) and the one to show. Its two end points were joined straight before, which put the marker, the
+  zoom and the PDF's outline beside a trace that bends.
+- **A cut beside a via is solved but not checked** (`TraceStation.Checked`). Without that the worst cut of a sound trace was the one over the via's clearance,
+  and the width suggested from it was wrong by a third.
+- **One of a pair past its partner's end reads twice its own Z0** (`TraceSection.IsApart`). Everything that solves the cut again has to keep the factor: a width
+  worked out without it went the wrong way.
+- **A stackup's lowest dielectric has no floor in the solver.** `TraceLineMatch` takes it from the plane up; dropping it for being endless left no line at all.
+- **A trace drawn at an angle measures a fraction of a grid step off its width**, since its corners are on the grid. `TraceSection.Rounded` keeps four figures.
+
 ## Assembly rules for bumps (2026-12-25)
 
 `Layout/Drc/DrcBumpCheck.cs`; the design is `docs/design/flip-chip.md` §8.1.

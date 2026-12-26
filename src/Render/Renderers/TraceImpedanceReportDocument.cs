@@ -16,6 +16,9 @@
 //     warning band are on the page. A trace outside the review's scope (brief-impedance-2) is plain
 //     copper — no colour, no label, no marker — because it is not in the report at all; the summary
 //     counts it.
+//   * Per layer, one page of CROSS-SECTIONS: up to six of the worst cuts, each different one once, drawn
+//     as solved with their dimensions and what would bring them to the target. A broken return path has
+//     its electric field beside it. A layer with no finding to draw has no such page.
 //   * Per layer, the TABLE of its traces and the numbered FINDINGS, continued over as many pages as
 //     they need. A marker's number on the map is the finding's number in this list.
 //   * ACCEPTED FINDINGS (brief-impedance-5), when there are any: each one's trace, finding, reason and
@@ -41,6 +44,8 @@
 // Summary, and in Full the numbers it stands for, which the list after the table spells out. A map where
 // no two markers meet draws exactly what it drew before badges existed.
 
+using CircuitRF.Design.Layout.Em;
+using CircuitRF.Engine.Mom.LineSolver;
 using SkiaSharp;
 
 namespace CircuitRF.Render;
@@ -252,6 +257,7 @@ public static class TraceImpedanceReportDocument
                 // table already says so, and on a multilayer board the planes are most of the layers.
                 if (layer.Traces.Count == 0 && layer.JunctionReviews.Count == 0) continue;
                 LayerMap(layer);
+                LayerSections(layer);
                 if (IsSummary) LayerFindings(layer);
                 else LayerTable(layer);
             }
@@ -277,13 +283,15 @@ public static class TraceImpedanceReportDocument
             if (_canvas is null) return;
             // The units on EVERY page (owner, 2026-09-25): a page pulled out of the report and
             // filed on its own still says what its numbers are in.
-            ReportFurniture.Footer(C, $"Target {report.TargetOhms:0.##} Ω ± {report.TolerancePercent:0.##} % " +
+            ReportFurniture.Footer(C, $"Target {report.TargetOhms:0.##} Ω{Pairs} ± {report.TolerancePercent:0.##} % " +
                                       $"(warning ± {report.WarningPercent:0.##} %)  ·  " +
                                       $"Units: coordinates, lengths and widths in {report.Unit}; Z0 in Ω  ·  " +
                                       $"{report.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}  ·  circuitRF", _page, _small);
             document?.EndPage();
             _canvas = null;
         }
+
+        private string Pairs => report.DifferentialOhms is { } zd ? $", pairs {zd:0.##} Ω differential" : "";
 
         public void Finish() => EndPage();
 
@@ -339,7 +347,7 @@ public static class TraceImpedanceReportDocument
             {
                 ("Target", $"{report.TargetOhms:0.##} Ω ± {report.TolerancePercent:0.##} %  " +
                            $"(pass {report.LowOhms:0.0}–{report.HighOhms:0.0} Ω, " +
-                           $"warning {report.WarnLowOhms:0.0}–{report.WarnHighOhms:0.0} Ω)"),
+                           $"warning {report.WarnLowOhms:0.0}–{report.WarnHighOhms:0.0} Ω){Pairs}"),
                 ("Technology", report.TechnologyPath is { Length: > 0 } tp
                     ? $"{report.TechnologyName}  ({Path.GetFileName(tp)})" : report.TechnologyName),
                 ("Layers", report.LayersRequested.Count > 0 ? string.Join(", ", report.LayersRequested)
@@ -405,18 +413,17 @@ public static class TraceImpedanceReportDocument
             Header(cols, heads, x0 + leftW);
             foreach (var l in report.Layers)
             {
-                double? worst = l.Traces.SelectMany(t => new[] { t.Z0Min, t.Z0Max })
-                                        .Where(z => z is not null)
-                                        .Select(z => z!.Value)
-                                        .OrderByDescending(z => Math.Abs(z - report.TargetOhms))
-                                        .Cast<double?>().FirstOrDefault();
+                (double Z, double Off)? worst = l.Traces.SelectMany(t => new[] { t.Z0Min, t.Z0Max }.OfType<double>()
+                                            .Select(z => (z, TraceImpedanceReport.Off(z, report.TargetOf(t)))))
+                                        .OrderByDescending(z => Math.Abs(z.Item2))
+                                        .Cast<(double, double)?>().FirstOrDefault();
                 Row(cols, [l.Name, l.Traces.Count.ToString(),
                            l.Traces.Count(t => t.Verdict == TraceVerdict.Pass).ToString(),
                            l.Traces.Count(t => t.Verdict == TraceVerdict.Warning).ToString(),
                            l.Traces.Count(t => t.Verdict == TraceVerdict.Fail).ToString(),
                            l.PoursSkipped.ToString(),
                            l.OutOfScope.ToString(),
-                           worst is { } w ? $"{w:0.0} Ω ({(w - report.TargetOhms) / report.TargetOhms:+0%;-0%})" : "—"],
+                           worst is { } w ? $"{w.Z:0.0} Ω ({w.Off:+0%;-0%})" : "—"],
                     [Ink, Ink, PassInk, WarnInk, FailInk, Muted, Muted, Ink], right: x0 + leftW);
             }
             _y += 16;
@@ -579,6 +586,92 @@ public static class TraceImpedanceReportDocument
             DrawLegend(new SKRect(box.Right + 14, _y, PageW - Margin, Bottom), layer, badges);
         }
 
+        // ── the cross-sections ──────────────────────────────────────────────────────────────────
+
+        /// <summary>The pictures on a layer's page of cross-sections: three across, two down.</summary>
+        internal const int SectionsShown = 6;
+
+        /// <summary>One picture: a finding's cut, with its dimensions or, where its return path is broken, a second with its field.</summary>
+        private sealed record SectionPicture(int Number, TraceRun Trace, TraceIssue Issue, TraceStation Cut, bool Field);
+
+        /// <summary>The layer's worst cuts, each cross-section once, as many as one page takes, and how many there are in all.</summary>
+        private (List<SectionPicture> Shown, int Cuts) Sections(TraceLayerResult layer)
+        {
+            var shown = new List<SectionPicture>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            int cuts = 0;
+            bool full = false;
+            foreach (var (n, trace, issue) in ByWorst(Findings(layer).Where(f => f.Issue.Accepted is null && f.Issue.Kind != TraceIssueKind.PadShunt), f => f.Issue))
+            {
+                if (trace.CutOf(issue, report.TargetOf(trace)) is not { Section: { } section } cut
+                    || !seen.Add($"{section.Configuration} {section.WidthM:G3} {section.SpacingM:G3} {cut.Z0:0.0}")) continue;   // alike but for copper too far off to matter is alike
+                if (section.IsPair && !seen.Add("pair " + string.Join(" ", new[] { trace.Id, trace.PairWith }.Order(StringComparer.Ordinal)))) continue;   // its other half
+                cuts++;
+                bool broken = issue.Kind == TraceIssueKind.NoReference || trace.MissingPlaneAt(cut) is { Kind: TraceIssueKind.ReturnBroken };
+                if (full || shown.Count + (broken ? 2 : 1) > SectionsShown) { full = true; continue; }
+                shown.Add(new(n, trace, issue, cut, false));
+                if (broken) shown.Add(new(n, trace, issue, cut, true));
+            }
+            return (shown, cuts);
+        }
+
+        /// <summary>One page of the worst cuts as they were solved, dimensioned. A layer with none has no page.</summary>
+        public void LayerSections(TraceLayerResult layer)
+        {
+            var (shown, cuts) = Sections(layer);
+            if (shown.Count == 0) return;
+            NewPage($"{layer.Name} — cross-sections");
+            using var ink = Fill(Ink);
+            using var muted = Fill(Muted);
+            _y += 14;
+            string title = $"{layer.Name}: cross-sections";
+            C.DrawText(title, Margin, _y, SKTextAlign.Left, _h1, ink);
+            int drawn = shown.Count(p => !p.Field);
+            C.DrawText(string.Join(" ", new[] { drawn < cuts ? $"The {drawn} worst of {cuts} different cuts." : "", IsSummary ? "" : "Numbers are the map's." }.Where(t => t.Length > 0)),
+                       Margin + _h1.MeasureText(title) + 12, _y, SKTextAlign.Left, _body, muted);
+            _y += 10;
+            if (Counting) return;
+
+            const float gap = 14;
+            float w = (PageW - 2 * Margin - 2 * gap) / 3, h = (Bottom - _y - gap) / 2;
+            for (int k = 0; k < shown.Count; k++)
+            {
+                float x = Margin + k % 3 * (w + gap), y = _y + k / 3 * (h + gap);
+                Section(shown[k], new SKRect(x, y, x + w, y + h));
+            }
+        }
+
+        private void Section(SectionPicture p, SKRect cell)
+        {
+            var section = p.Cut.Section!;
+            using var ink = Fill(Ink);
+            using (var frame = Stroke(Rule, 0.6f)) C.DrawRoundRect(cell, 3, 3, frame);
+            const float inset = 7, scale = 0.66f;
+            float x = cell.Left + inset, y = cell.Top + 12, width = cell.Width - 2 * inset;
+            double f = report.MaxFrequencyHz ?? 1e9;
+            string z0 = p.Cut.Z0 is { } z ? $"{p.Trace.Z0Name} {z:0.0} Ω" : "no Z0";
+            C.DrawText(Clip($"{(IsSummary ? "" : p.Number + ". ")}{p.Trace.Id}  ·  {z0}{(p.Field ? "  ·  electric field" : "")}", _bold, width), x, y, SKTextAlign.Left, _bold, ink);
+            y += 3;
+            string says = p.Field ? $"At {TraceImpedanceReport.Hz(f)}, at {report.Pt((long)p.Cut.X, (long)p.Cut.Y)}"
+                                  : p.Trace.FixFor(p.Cut, report) ?? section.Configuration;
+            y = Paragraph(says, x, y, width, _small, p.Field ? Muted : Ink, 1.35f, y + 20) + 4;
+
+            // Drawn as on the screen and made smaller, so its words are no larger than the page's own
+            var box = new SKRect(0, 0, width / scale, (cell.Bottom - 4 - y) / scale);
+            CrossSectionFieldMap? map = null;
+            if (p.Field)
+            {
+                var frame = LineCrossSectionRenderer.FrameOf(box, section.Drawing, forField: true);
+                try { map = LineCrossSectionRenderer.FieldMap(section.Drawing, f, magnetic: false, view: frame.Seen); }
+                catch (TransmissionLineException e) { Paragraph(e.Message, x, y, width, _small, Muted); return; }
+            }
+            C.Save();
+            C.Translate(x, y);
+            C.Scale(scale);
+            LineCrossSectionRenderer.Draw(C, box, section.Drawing, new LineCrossSectionRenderOptions(false, report.Unit, LayoutUnits.Metres(report.DisplayUnit), map, FieldBands: 24));
+            C.Restore();
+        }
+
         /// <summary>A map's frame on the page: the board rectangle <see cref="MapFrame"/> chooses, scaled
         /// uniformly into the box and centred.</summary>
         internal sealed class MapView(SKRect box, Bbox ext, double s, double ox, double oy)
@@ -654,7 +747,7 @@ public static class TraceImpedanceReportDocument
                     var a = P(st.X - 0.5 * st.Length * dx, st.Y - 0.5 * st.Length * dy);
                     var b = P(st.X + 0.5 * st.Length * dx, st.Y + 0.5 * st.Length * dy);
                     float w = (float)Math.Max(st.Width * s, 1.4);
-                    using var paint = Stroke(st.Z0 is { } z ? Z0Color(z, report.TargetOhms, report.TolerancePercent) : Unsolved, w);
+                    using var paint = Stroke(st.Z0 is { } z ? Z0Color(report.OnScale(t, z), report.TargetOhms, report.TolerancePercent) : Unsolved, w);
                     paint.StrokeCap = SKStrokeCap.Butt;
                     C.DrawLine(a, b, paint);
                 }
@@ -670,15 +763,12 @@ public static class TraceImpedanceReportDocument
                 span.PathEffect = SKPathEffect.CreateDash([2.5f, 1.5f], 0);
                 float half = (float)Math.Max(trace.Stations.FirstOrDefault()?.Width * s ?? 2, 2) / 2 + 2.2f;
                 double len = Math.Max(1e-6, Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2)));
-                float nx = (float)(-(b.Y - a.Y) / len * half), ny = (float)((b.X - a.X) / len * half);
                 // A pad shunt's box is the pad's bounds (brief-dfr29-2): ring the pad.
                 if (issue.Kind == TraceIssueKind.PadShunt) C.DrawCircleDashSafe(P(issue.X, issue.Y), (float)(len / Math.Sqrt(8)) + 2.2f, span);
                 else if (len < 1) { C.DrawCircleDashSafe(a, half + 1, span); }
                 else
                 {
-                    using var path = new SKPath();
-                    path.MoveTo(a.X + nx, a.Y + ny); path.LineTo(b.X + nx, b.Y + ny);
-                    path.LineTo(b.X - nx, b.Y - ny); path.LineTo(a.X - nx, a.Y - ny); path.Close();
+                    using var path = Around(trace.Along(issue), half, P);
                     C.DrawPath(path, span);
                 }
             }
@@ -694,10 +784,7 @@ public static class TraceImpedanceReportDocument
                     float half = (float)Math.Max(trace.Stations.FirstOrDefault()?.Width * s ?? 2, 2) / 2 + 3.6f;
                     double len = Math.Max(1e-6, Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2)));
                     if (len < 1) { C.DrawCircle(a, half + 1, hollow); continue; }
-                    float nx = (float)(-(b.Y - a.Y) / len * half), ny = (float)((b.X - a.X) / len * half);
-                    using var path = new SKPath();
-                    path.MoveTo(a.X + nx, a.Y + ny); path.LineTo(b.X + nx, b.Y + ny);
-                    path.LineTo(b.X - nx, b.Y - ny); path.LineTo(a.X - nx, a.Y - ny); path.Close();
+                    using var path = Around(cl.Cuts is { } over ? trace.Along(over) : [(cl.X0, cl.Y0), (cl.X1, cl.Y1)], half, P);
                     C.DrawPath(path, hollow);
                 }
 
@@ -757,6 +844,17 @@ public static class TraceImpedanceReportDocument
             return marks.Any(k => k.Mark.Badge);
         }
 
+        /// <summary>The outline of a stretch of trace, <paramref name="half"/> either side of its centre line, round its bends.</summary>
+        private static SKPath Around(IReadOnlyList<(long X, long Y)> line, float half, Func<double, double, SKPoint> at)
+        {
+            using var along = new SKPath();
+            for (int i = 0; i < line.Count; i++)
+                if (i == 0) along.MoveTo(at(line[i].X, line[i].Y)); else along.LineTo(at(line[i].X, line[i].Y));
+            using var pen = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 2 * half, StrokeCap = SKStrokeCap.Butt, StrokeJoin = SKStrokeJoin.Miter };
+            var outline = pen.GetFillPath(along) ?? new SKPath();
+            return outline.Simplify() is { } simple ? simple : outline;
+        }
+
         /// <summary>A finding's colour on the map: grey when accepted, purple for a return-path finding,
         /// orange for Z0.</summary>
         private static SKColor ColorOf(TraceIssue issue) =>
@@ -765,7 +863,7 @@ public static class TraceImpedanceReportDocument
         /// <summary>The direction along the trace at a finding, in page space: its stretch's, or the
         /// trace's at the nearest station for a finding at a point.</summary>
         private static SKPoint AlongOf(TraceRun trace, TraceIssue issue, MapView v) =>
-            issue.X0 == issue.X1 && issue.Y0 == issue.Y1
+            issue.Cuts is not null || issue.X0 == issue.X1 && issue.Y0 == issue.Y1
                 ? NearestAlong(trace, issue.X, issue.Y)
                 : new SKPoint(v.P(issue.X1, issue.Y1).X - v.P(issue.X0, issue.Y0).X, v.P(issue.X1, issue.Y1).Y - v.P(issue.X0, issue.Y0).Y);
 
@@ -895,7 +993,7 @@ public static class TraceImpedanceReportDocument
         /// they cover; otherwise in their order on the layer.</summary>
         private IEnumerable<T> ByWorst<T>(IEnumerable<T> items, Func<T, TraceIssue> of) =>
             items.OrderByDescending(x => of(x).Fails)
-                 .ThenByDescending(x => of(x).WorstOhms is { } z ? Math.Abs(z - report.TargetOhms) : -1)
+                 .ThenByDescending(x => of(x).WorstOhms is { } z ? Math.Abs(TraceImpedanceReport.Off(z, report.TargetOf(of(x)))) : -1)
                  .ThenByDescending(x => of(x).SpanLength ?? 0);
 
         /// <summary>
@@ -1054,7 +1152,7 @@ public static class TraceImpedanceReportDocument
                 y = Paragraph("Ids are on the traces that fail.", r.Left, y - 1.5f, r.Width, _small, Muted, 1.35f) + 6;
             y += 10;
 
-            // A Summary's findings are counted here and grouped on the next page.
+            // A Summary's findings are counted here and grouped on the findings page.
             if (IsSummary)
             {
                 var all = layer.Traces.SelectMany(t => t.Issues).ToList();
@@ -1068,7 +1166,7 @@ public static class TraceImpedanceReportDocument
                 int accepted = all.Count(i => i.Accepted is not null);
                 Paragraph($"{all.Count:N0} on {layer.Traces.Count(t => t.Issues.Count > 0):N0} traces: " +
                           $"{all.Count(i => i.Accepted is null && i.Fails):N0} fail, {all.Count(i => i.Accepted is null && !i.Fails):N0} warning" +
-                          (accepted > 0 ? $", {accepted:N0} accepted" : "") + ". Grouped, with the worst in full, on the next page.",
+                          (accepted > 0 ? $", {accepted:N0} accepted" : "") + ". Grouped, with the worst in full, on the findings page.",
                           r.Left, y + 1, r.Width, _small, Ink, 1.35f);
                 return;
             }
@@ -1151,8 +1249,8 @@ public static class TraceImpedanceReportDocument
             switch (kind)
             {
                 case TraceIssueKind.OutOfTolerance when issues.Where(i => i.WorstOhms is not null)
-                                                              .MaxBy(i => Math.Abs(i.WorstOhms!.Value - report.TargetOhms)) is { WorstOhms: { } z }:
-                    return $"{z:0.0} Ω ({(z - report.TargetOhms) / report.TargetOhms:+0%;-0%})";
+                                                              .MaxBy(i => Math.Abs(TraceImpedanceReport.Off(i.WorstOhms!.Value, report.TargetOf(i)))) is { WorstOhms: { } z } most:
+                    return $"{z:0.0} Ω ({TraceImpedanceReport.Off(z, report.TargetOf(most)):+0%;-0%})";
                 case TraceIssueKind.PartialReference when issues.Min(i => i.Coverage) is { } cov:
                     return $"{cov:P0} covered";
                 case TraceIssueKind.PadShunt when issues.Max(i => i.S11Db) is { } db:

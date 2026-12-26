@@ -87,7 +87,7 @@ public sealed class TraceImpedanceAcceptance
             AcceptedUtc = acceptedUtc,
             LayerName = trace.LayerName,
             Summary = issue.FindingText,
-            WorstOhms = issue.Kind == TraceIssueKind.OutOfTolerance ? WorstOhmsOf(trace, report.TargetOhms) : null,
+            WorstOhms = issue.Kind == TraceIssueKind.OutOfTolerance ? WorstOhmsOf(trace, report.TargetOf(trace)) : null,
         };
     }
 
@@ -127,8 +127,8 @@ public sealed class TraceImpedanceAcceptance
                 if (!byKey.TryGetValue(KeyOf(trace, issue, report.DbuPerMicron), out var a)) { issues.Add(issue); continue; }
                 matched.Add(a);
                 if (issue.Kind == TraceIssueKind.OutOfTolerance && a.WorstOhms is { } then
-                    && WorstOhmsOf(trace, report.TargetOhms) is { } now
-                    && Math.Abs(now - report.TargetOhms) > Math.Abs(then - report.TargetOhms) + 1e-9)
+                    && WorstOhmsOf(trace, report.TargetOf(trace)) is { } now
+                    && Math.Abs(now - report.TargetOf(trace)) > Math.Abs(then - report.TargetOf(trace)) + 1e-9)
                 {
                     issues.Add(issue with
                     {

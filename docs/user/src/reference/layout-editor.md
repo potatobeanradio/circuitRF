@@ -252,6 +252,34 @@ layout above it, and moving either moves both.
 
 The cut's position is saved with the layout once you move it. It changes nothing in the design.
 
+### A trace's cross-section {#trace-section}
+
+**Trace**, in the strip's top row, shows the cut across one trace instead, as the [Impedance Analysis](#impedance-analysis) solved it.
+**Layout** goes back. With no results yet, **Trace** opens the Impedance panel; run it, and the strip shows the trace furthest from its
+target. **Show section** in that panel opens the strip on the selected finding, and while the strip is open it follows what you select.
+[Trace impedance](#trace-impedance) on a right-click shows its cut here too when the strip is open.
+
+| To | Do this |
+|---|---|
+| Step along the trace | **‹** and **›** |
+| See the dimensions | **Dimensions**: width, gaps, metal thickness and the height to each plane |
+| See the fields | **E** for the electric field, **H** for the magnetic field, at the highest frequency given or 1 GHz |
+| Show which way a field points | **↗** draws arrows along it |
+| See how far a field spreads | **dB** colours it from 0 to −40 dB |
+| Look closer | Pan and zoom as in the side view. A field is solved again for the part in view |
+| Take a picture | **Ctrl+C** (**⌘C**) with the strip in use, or right-click ▸ **Copy** or **Export…** |
+| Work on the line | **Open in Line Calculator** |
+
+Each cut is **square to the trace**, whatever its angle, so a 45° trace shows its true width. A dashed line on the layout marks it. It
+is drawn for you to see and is not saved.
+
+The line above the picture gives the impedance, the dimensions and the loss, then **what would meet the target**: a width, such as
+*W 300 µm → 360 µm gives Z0 50 Ω*, solved for this cut with the copper around it left where it is. Where a plane is missing it says to
+close the gap first, because no width mends that.
+
+**Open in Line Calculator** picks the [line](line-calculator.html) closest to the cut, fills it in, and says how close it is: *As cut
+55.2 Ω, as this line 55.3 Ω*. Anything the line cannot hold, such as ground on one side only, is named as left out.
+
 ## Drawing and editing {#tools}
 
 **Drawing tools:** Select · Rect · RoundedRect · Circle · Polygon · Curve · Path · Label · Port ·
@@ -1569,6 +1597,11 @@ the layout you are working in, and each layout keeps its own results.
 - **Highest frequency** &mdash; optional, blank by default. When given (*6 GHz*; a bare number is GHz),
   a stretch outside the warning band that is **shorter than λ/20** at that frequency is a warning
   rather than a fail &mdash; see [electrically short](#impedance-findings).
+- **Pairs, Zdiff** &mdash; optional, blank by default. When given (*100*), two traces of the same width running side by side are
+  checked **together**, and their impedances are the differential ones. The tolerance and warning percentages apply to this target.
+  Nets named as a pair (*D_P* and *D_N*, *CLK+* and *CLK−*) settle which two belong together; three or more alike with no such names
+  are a bus, and each is checked alone. Where one runs on past the other, its Zdiff is twice its own Z0. Blank checks every trace alone
+  and notes the ones that look like a pair.
 - **Skip near vias** &mdash; *400 µm* by default (about 16 mil). Trace within this distance of the land
   of a via **on that trace** is not checked: a plane is normally cleared round a via, so the last stretch
   of every trace into one has no reference under it by design, and would otherwise flag every layer
@@ -1605,6 +1638,7 @@ cancelled.
   findings, each with its severity, and its notes.
 - **Selecting a row** marks that trace, or that finding, on the canvas; **double-clicking** it zooms to
   the trace, or to the stretch the finding is about.
+- **Show section** opens the strip under the layout on [the cross-section](#trace-section) at the selected finding.
 
 **On the canvas**, while the panel has results, every reviewed trace's centre line is drawn in its Z0
 colour &mdash; the PDF map's scale: green inside the pass band, blue below, red above &mdash; with a
@@ -1627,7 +1661,7 @@ too large to read trace by trace (see [The report](#impedance-report)). Full is 
 run to more than 50 pages, when Summary is chosen instead. Whenever Full would run past 50 pages, the line
 under the choice says how long it is, whichever style you pick. The choice is yours either way.
 
-**The review is saved in the layout** as you edit it: the target, both bands, the frequency, the layers
+**The review is saved in the layout** as you edit it: the targets, both bands, the frequency, the layers
 the trace widths ticked, and the regions, picks and nets are stored in the `.clay`, beside the layout's design-rule waivers, so the
 panel opens on them next time and [`circuitrf impedance`](cli.html#impedance) reviews the same traces
 headlessly. Like a waiver, it is a statement about this artwork: changing it marks the layout modified,
@@ -1845,6 +1879,9 @@ not undone by **Undo**. [`circuitrf impedance`](cli.html#impedance) applies them
   markers are too close to draw apart, one **badge** &mdash; a rounded label instead of a disc &mdash;
   stands for them, carrying their numbers (*232, 234–235, 239 +4*); the list after the table has each
   in full.
+- **A page of cross-sections per layer**: up to six of the cuts furthest from the target, each different one once, drawn with their
+  dimensions and the width that would meet the target. A broken return path has its electric field beside it. A layer where every
+  trace passes has no such page.
 - **A table per layer**: each trace's start and end, what each end is, its length and width, its line
   **type**, Z0 min, max and average, the share of its length inside the band, its reference layers,
   PASS, WARN or FAIL; then the layer's **junctions**, one row per arm with its trace, width, Z0 and
@@ -1865,6 +1902,7 @@ layer:
 - **The map**, coloured as in Full, with **one marker per trace** at its worst finding, carrying how many
   findings that trace has. Traces close together share one **badge** with their findings counted. Ids
   are shown only on traces that fail.
+- **The cross-sections**, as in Full.
 - **The findings, grouped**: one row per kind of finding, result (FAIL or WARN) and **width class**
   &mdash; the classes [Choosing the traces](#impedance-scope) lists &mdash; with how many are open, how
   many are accepted, the worst of them (the largest Z0 excursion, the longest broken return, the

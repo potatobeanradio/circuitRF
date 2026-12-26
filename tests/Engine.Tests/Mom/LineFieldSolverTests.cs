@@ -337,6 +337,24 @@ public class LineFieldSolverTests
         Assert.Equal(0, one.IterativeKnots);
     }
 
+    /// <summary>In one dielectric the two modes are equally fast, and an eigenvector basis would be any mixture of them.</summary>
+    [Fact]
+    public void QuickImpedance_TellsAPairsModesApart_InOneDielectric()
+    {
+        const double w = 100e-6, s = 100e-6, t = 35e-6, b = 800e-6, h = 382.5e-6;
+        CrossSectionConductor Strip(string name, double x) => new(name, [new(x, h), new(x + w, h), new(x + w, h + t), new(x, h + t)], 5.8e7);
+        var pair = new CrossSectionProblem([Strip("a", -s / 2 - w), Strip("b", s / 2)], [],
+            [new DielectricSlab(0, b, new DispersiveDielectric(4.2, 0.0, DielectricDispersionKind.Constant))], [],
+            new CrossSectionPlane(0, 5.8e7), new CrossSectionPlane(b, 5.8e7), 1e-2);
+
+        var quick = CrossSectionBemSolver.QuickImpedance(pair, 1e9);
+        var (even, odd) = CrossSectionBemSolver.ModesAt(CrossSectionBemSolver.Prepare(pair, [1e9]), 0);
+
+        Assert.Equal(odd.Z0, quick.ZOdd, 0.01 * odd.Z0);
+        Assert.Equal(even.Z0, quick.ZEven, 0.01 * even.Z0);
+        Assert.Equal(2 * quick.ZOdd, quick.ZDiff, 1e-9);
+    }
+
     [Fact]
     public void QuickImpedance_MatchesTheLosslessSummary()
     {

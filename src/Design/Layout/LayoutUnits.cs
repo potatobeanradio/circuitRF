@@ -221,6 +221,9 @@ public static class LayoutUnits
     /// <summary>Short display suffix for a unit (e.g. for a "units reminder" label next to a
     /// dimension field) — the single source other call sites should share rather than
     /// re-deriving their own copy of this switch.</summary>
+    /// <summary>What one of the unit is, in metres.</summary>
+    public static double Metres(LayoutUnit unit) => NmPerUnit(unit) * 1e-9;
+
     public static string Suffix(LayoutUnit unit) => unit switch
     {
         LayoutUnit.Nm   => "nm",

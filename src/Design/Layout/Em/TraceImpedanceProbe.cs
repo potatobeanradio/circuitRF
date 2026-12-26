@@ -114,6 +114,11 @@ public sealed record TraceImpedanceResult
     public LayoutUnit DisplayUnit { get; init; } = LayoutUnit.Um;
     public int DbuPerMicron { get; init; } = LayoutUnits.DefaultDbuPerMicron;
 
+    /// <summary>What was solved, and the direction it was cut in.</summary>
+    public TraceSection? Section { get; init; }
+    public double CutUx { get; init; }
+    public double CutUy { get; init; }
+
     /// <summary>
     /// The ONE line a reviewer reads (owner, 2026-09-24: three lines were hard to read): Z0, ε_eff, the configuration, the dimensions in one unit, and a short tag per
     /// warning. The full warning and note sentences stay on the result.
@@ -676,6 +681,8 @@ public static class TraceImpedanceProbe
             Notes = notes,
             DisplayUnit = displayUnit,
             DbuPerMicron = dbuPerMicron,
+            Section = TraceSection.Of(ctx, cut, ux, uy),
+            CutUx = ux, CutUy = uy,
         };
     }
 

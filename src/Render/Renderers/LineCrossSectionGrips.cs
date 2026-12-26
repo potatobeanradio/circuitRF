@@ -9,6 +9,10 @@ public sealed record LineDrawingFrame(double CentreX, double CentreY, double Sca
 {
     public float X(double metres) => (float)(AtX + (metres - CentreX) * ScaleX);
     public float Y(double metres) => (float)(AtY - (metres - CentreY) * ScaleY);
+
+    /// <summary>All that the drawing shows, which is more than was asked for where its two scales are held together.</summary>
+    public LineDrawingView Seen => new(CentreX + (Plot.Left - AtX) / ScaleX, CentreX + (Plot.Right - AtX) / ScaleX,
+        CentreY - (Plot.Bottom - AtY) / ScaleY, CentreY - (Plot.Top - AtY) / ScaleY);
 }
 
 /// <summary>The part of a cross-section shown, in metres.</summary>

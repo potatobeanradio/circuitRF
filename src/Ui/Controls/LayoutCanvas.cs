@@ -610,7 +610,16 @@ public sealed class LayoutCanvas : Control
 
     private void ZoomToFitInternal()
     {
-        if (Bounds.Width < 1 || Bounds.Height < 1) return;
+        if (FitViewport() is { } vp) (_panX, _panY, _zoom) = (vp.PanX, vp.PanY, vp.Zoom);
+    }
+
+    /// <summary>Zoom to Fit would change nothing. It measures the whole layout, so it is not for every frame of a drag.</summary>
+    internal bool IsAtFit => FitViewport() is not { } fit
+        || Math.Abs(fit.Zoom / _zoom - 1) < 1e-6 && Math.Abs(fit.PanX - _panX) * _zoom < 0.5 && Math.Abs(fit.PanY - _panY) * _zoom < 0.5;
+
+    private LayoutViewport? FitViewport()
+    {
+        if (Bounds.Width < 1 || Bounds.Height < 1) return null;
 
         // Field report (2026-09-22): Zoom to Fit framed geometry on HIDDEN layers, so switching off a
         // board outline or a keep-out still left the visible artwork small in the middle of the canvas.
@@ -637,10 +646,9 @@ public sealed class LayoutCanvas : Control
         // layout fitted to an EMPTY extent and framed nothing the user could see.
         if (_canvasOverlay is { } overlay) bb = bb.Union(overlay.ContentBounds());
 
-        var vp = bb.IsEmpty
+        return bb.IsEmpty
             ? LayoutViewport.Default(Bounds.Width, Bounds.Height, _viewModel?.Model.SnapDbu ?? 0, _viewModel?.Model.DbuPerMicron ?? LayoutUnits.DefaultDbuPerMicron)
             : LayoutViewport.ZoomToFit(bb, Bounds.Width, Bounds.Height);
-        _panX = vp.PanX; _panY = vp.PanY; _zoom = vp.Zoom;
     }
 
     /// <summary>

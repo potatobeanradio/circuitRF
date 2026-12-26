@@ -101,7 +101,8 @@ public sealed class LayoutZoomToFitInstancesTests : IDisposable
         // Since 2026-09-22 the canvas's fit IS DocumentExtents' box (so hidden layers are left out, as
         // `render --fit` already left them out) — the instance union this pins lives there now.
         string canvas = ReadRepoFile(Path.Combine("src", "Ui", "Controls", "LayoutCanvas.cs"));
-        string fit    = MethodBody(canvas, "private void ZoomToFitInternal(");
+        Assert.Contains("FitViewport()", MethodBody(canvas, "private void ZoomToFitInternal("));
+        string fit    = MethodBody(canvas, "private LayoutViewport? FitViewport(");
         Assert.Contains("DocumentExtents.LayoutFitBox(", fit);
 
         string body = MethodBody(ReadRepoFile(Path.Combine("src", "Render", "DocumentExtents.cs")),

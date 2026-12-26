@@ -82,7 +82,7 @@ public static partial class TraceImpedanceAnalysis
     {
         var shunts = new List<TracePadShunt>();
         if (!ctx.BandOf.TryGetValue(run.Layer, out var band)) return shunts;
-        double z0 = run.Z0Mean ?? options.TargetOhms;
+        double z0 = LineOhms(run, options);
         foreach (bool atStart in new[] { true, false })
         {
             string kind = atStart ? run.StartsAt : run.EndsAt;
@@ -96,6 +96,10 @@ public static partial class TraceImpedanceAnalysis
 
     /// <summary><paramref name="run"/> with <paramref name="shunts"/> added: each judged one a finding whose box is the
     /// pad's bounds, each other a note (brief-dfr29-2 R-dfr29-2-1), and the verdict taken again.</summary>
+    /// <summary>The line a pad hangs on: one strip of a pair.</summary>
+    private static double LineOhms(TraceRun run, TraceImpedanceOptions options) =>
+        run.Z0Mean is { } z ? z * (run.IsDifferential ? 0.5 : 1) : options.TargetOhms;
+
     private static TraceRun WithPadShunts(TraceRun run, IReadOnlyList<TracePadShunt> shunts)
     {
         if (shunts.Count == 0) return run;
@@ -155,7 +159,7 @@ public static partial class TraceImpedanceAnalysis
                               || Dist(r.EndX, r.EndY, via.X, via.Y) <= land + r.WidthMax)) continue;
 
             string where = bestD > w / 2 ? $"this trace through a {fmt.Len(bestD - w / 2)} stub" : "this trace";
-            if (PadShuntAt(via.X, via.Y, w, band, search, ctx, fmt, options.MaxFrequencyHz, run.Z0Mean ?? options.TargetOhms, where) is { } s)
+            if (PadShuntAt(via.X, via.Y, w, band, search, ctx, fmt, options.MaxFrequencyHz, LineOhms(run, options), where) is { } s)
                 yield return (best, s);
         }
     }

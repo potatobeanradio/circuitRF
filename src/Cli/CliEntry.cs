@@ -3475,6 +3475,8 @@ static int PrintHelp()
     Console.WriteLine();
     Console.WriteLine("impedance options:   <layout> is a .clay or a cell folder holding one");
     Console.WriteLine("  --target 50             the target Z0, ohms. Default 50.");
+    Console.WriteLine("  --diff-target 100       check two alike traces side by side as a pair against this Zdiff; off checks each alone.");
+    Console.WriteLine("  --fix                   say the width that meets the target at each trace that does not pass.");
     Console.WriteLine("  --tol 10                the tolerance, percent either side. Default 10.");
     Console.WriteLine("  --warn 20               the warning band, percent either side; wider than --tol. Default 20.");
     Console.WriteLine("  --max-freq 6GHz         a stretch under λ/20 here warns rather than fails; test pads are judged here. Unit required.");

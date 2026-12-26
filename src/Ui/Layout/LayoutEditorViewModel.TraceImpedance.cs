@@ -9,6 +9,7 @@
 // it did. The panel itself is Layout/Impedance/ImpedancePanelViewModel.
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Extraction;
 using CircuitRF.Engine;
@@ -63,6 +64,10 @@ public partial class LayoutEditorViewModel
             if (result.Ok && result.Flags.Count == 0) messages.Info(result.Summary());
             else messages.Warning(result.Summary());
         }
+        // Its section, where one is on show already
+        var review = SavedImpedanceReview;
+        if (TraceCut.Show(result, review?.TargetOhms ?? 50, review?.TolerancePercent ?? 10, ImpedanceReport?.MaxFrequencyHz ?? review?.MaxFrequencyHz) && ShowSideView)
+            SideShowsTrace = true;
         return result;
     }
 
@@ -165,6 +170,11 @@ public partial class LayoutEditorViewModel
     {
         _impedanceSelectedTrace = null;
         _impedanceSelectedIssue = null;
+        // The section on show follows its trace into the new run
+        if (TraceCut.IsOfReport && !TraceCut.Follow(value)) { TraceCut.Clear(); if (value is null) SideShowsTrace = false; }
+        if (SideShowsTrace && TraceCut.Section is null) ShowTraceOfReport();
+        OnPropertyChanged(nameof(NoTraceText));
+        ShowTraceSectionCommand.NotifyCanExecuteChanged();
         RebuildOverlay();
     }
 
@@ -176,6 +186,7 @@ public partial class LayoutEditorViewModel
     internal void MarkImpedanceStaleOnEdit()
     {
         if (ImpedanceReport is not null && !IsImpedanceStale) IsImpedanceStale = true;
+        if (TraceCut.Section is not null) TraceCut.IsStale = true;
     }
 
     /// <summary>
@@ -343,7 +354,21 @@ public partial class LayoutEditorViewModel
                                                 && b.MinX == p.X0 && b.MinY == p.Y0 && b.MaxX == p.X1 && b.MaxY == p.Y1).ToList();
             if (pads.Count > 0) SelectShapes(pads);
         }
+        ShowTraceSectionCommand.NotifyCanExecuteChanged();
+        if (ShowSideView && trace is not null && ImpedanceReport is { } report && TraceCut.Show(report, trace, issue)) SideShowsTrace = true;
         RebuildOverlay();
+    }
+
+    private bool CanShowTraceSection() => ImpedanceReport is { } r && _impedanceSelectedTrace is { } t && t.CutOf(_impedanceSelectedIssue, r.TargetOf(t)) is not null
+        && !(ShowSideView && SideShowsTrace && TraceCut.IsOn(r, t, _impedanceSelectedIssue));
+
+    /// <summary>Opens the strip under the layout on the section of the selected finding.</summary>
+    [RelayCommand(CanExecute = nameof(CanShowTraceSection))]
+    private void ShowTraceSection()
+    {
+        if (!TraceCut.Show(ImpedanceReport!, _impedanceSelectedTrace!, _impedanceSelectedIssue)) return;
+        SideShowsTrace = true;   // first, so that opening it does not read the layout
+        ShowSideView = true;
     }
 
     /// <summary>
@@ -356,8 +381,10 @@ public partial class LayoutEditorViewModel
         long pad = (long)Math.Ceiling(Math.Max(trace.WidthMax, Model.DbuPerMicron));
         Bbox box;
         if (issue is { } i)
-            box = new Bbox(Math.Min(i.X0, i.X1) - 2 * pad, Math.Min(i.Y0, i.Y1) - 2 * pad,
-                           Math.Max(i.X0, i.X1) + 2 * pad, Math.Max(i.Y0, i.Y1) + 2 * pad);
+        {
+            var line = trace.Along(i);
+            box = new Bbox(line.Min(p => p.X) - 2 * pad, line.Min(p => p.Y) - 2 * pad, line.Max(p => p.X) + 2 * pad, line.Max(p => p.Y) + 2 * pad);
+        }
         else if (trace.Pieces.Count > 0)
             box = new Bbox(trace.Pieces.Min(p => Math.Min(p.X0, p.X1)) - pad, trace.Pieces.Min(p => Math.Min(p.Y0, p.Y1)) - pad,
                            trace.Pieces.Max(p => Math.Max(p.X0, p.X1)) + pad, trace.Pieces.Max(p => Math.Max(p.Y0, p.Y1)) + pad);
@@ -387,7 +414,8 @@ public partial class LayoutEditorViewModel
                 double dx = st.Uy, dy = -st.Ux;   // along the trace; (Ux, Uy) is the cut's normal
                 stretches.Add(new ImpedanceStretch(
                     (long)Math.Round(st.X - 0.5 * st.Length * dx), (long)Math.Round(st.Y - 0.5 * st.Length * dy),
-                    (long)Math.Round(st.X + 0.5 * st.Length * dx), (long)Math.Round(st.Y + 0.5 * st.Length * dy), st.Z0));
+                    (long)Math.Round(st.X + 0.5 * st.Length * dx), (long)Math.Round(st.Y + 0.5 * st.Length * dy),
+                    st.Z0 is { } z ? r.OnScale(t, z) : null));
             }
             traces.Add(new ImpedanceTraceMarker(stretches,
                 ReferenceEquals(t, _impedanceSelectedTrace) && _impedanceSelectedIssue is null));

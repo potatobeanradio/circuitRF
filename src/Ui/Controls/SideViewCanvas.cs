@@ -76,7 +76,14 @@ public sealed class SideViewCanvas : Control
         (_own, _up) = (null, null);
         if (LinedUp) Plan?.ZoomToFit();
         InvalidateVisual();
+        ViewMoved?.Invoke();
     }
+
+    /// <summary><see cref="Fit"/> would move something.</summary>
+    internal bool CanFit => _cut is not null && (_up is not null || (LinedUp ? Plan?.IsAtFit == false : _own is not null));
+
+    /// <summary>Raised when it was panned or zoomed, or fitted.</summary>
+    internal event Action? ViewMoved;
 
     /// <summary>Back to the heights it opens on.</summary>
     public void FitHeights() { _up = null; InvalidateVisual(); }
@@ -241,12 +248,16 @@ public sealed class SideViewCanvas : Control
 
     // ── The keys, while it has the focus ─────────────────────────────────────
 
+    /// <summary>Ctrl+C with the focus here: this picture, and not what is selected on the layout.</summary>
+    public event Action? CopyRequested;
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         bool ctrl = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         var middle = new Point(Bounds.Width / 2, Bounds.Height / 2);
-        if (!ctrl && e.Key == Key.F) Fit();
+        if (ctrl && e.Key == Key.C && (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Alt)) == 0) CopyRequested?.Invoke();
+        else if (!ctrl && e.Key == Key.F) Fit();
         else if (!ctrl && e.Key == Key.Z) ToggleZoomBox();
         else if (e.Key == Key.Escape && Armed) { _box = null; Plan!.DisarmZoomBox(); InvalidateVisual(); }
         else if (ctrl && e.Key is Key.OemPlus or Key.Add) Zoom(Step, middle);
@@ -307,5 +318,6 @@ public sealed class SideViewCanvas : Control
         }
         else _own = along;
         InvalidateVisual();
+        ViewMoved?.Invoke();
     }
 }

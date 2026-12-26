@@ -1543,7 +1543,7 @@ asked) was written, **1** when refused.
 
 ## `impedance` — every trace against a target Z0 {#impedance}
 
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf impedance &lt;layout&gt; [--target 50] [--tol 10] [--warn 20] [--max-freq 6GHz]
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf impedance &lt;layout&gt; [--target 50] [--diff-target 100|off] [--tol 10] [--warn 20] [--max-freq 6GHz] [--fix]
 <span class="prompt">  </span>[--layers "Top Copper,Inner 2"] [--max-width &lt;um&gt;] [--via-transition 400um] [--width "Top Copper=457"]… [--no-scope]
 <span class="prompt">  </span>[--region [&lt;layer&gt;@]x0,y0,x1,y1]… [--net &lt;name&gt;]… [--pick &lt;layer&gt;@&lt;x&gt;,&lt;y&gt;[:connected]]…
 <span class="prompt">  </span>[--whole-layer &lt;layer&gt;]…
@@ -1568,6 +1568,8 @@ the default. A saved layer the technology no longer has is skipped with a line o
 | Option | Meaning |
 |---|---|
 | `--target <ohms>` | The target Z0. Default `50`. `50`, `50ohm` and `50R` all read as 50 Ω. |
+| `--diff-target <ohms>\|off` | Checks two alike traces side by side as a [differential pair](layout-editor.html#impedance-analysis) against this Zdiff; their impedances are then differential ones. `off` drops a saved one. Default the saved setting, else each trace alone. |
+| `--fix` | Adds, under each trace that does not pass, the width that would meet the target at its worst cut (`→ W 300 µm → 360 µm gives Z0 50 Ω.`), solved with the copper around it left where it is. |
 | `--tol <percent>` | ± this many percent passes. Default `10`. |
 | `--warn <percent>` | ± this many percent is a **warning** rather than a fail. Default `20`; it must be wider than `--tol`, so a `--tol` of 20 or more needs a wider `--warn` too. |
 | `--max-freq <freq>` | The highest frequency the traces carry. A stretch outside the warning band shorter than **λ/20** there warns rather than fails &mdash; see [electrically short](layout-editor.html#impedance-findings) &mdash; and a [test pad hanging off a trace](layout-editor.html#impedance-pads) is judged there. **The unit is required** (`6GHz`); a bare number is refused. Default off. |
@@ -1615,6 +1617,8 @@ and coordinates are in **the layout's own unit**. With `--json` the result carri
 finding, with coordinates and lengths in **µm** whatever the layout's unit, so a script reads one unit;
 `warningCount` sits beside `pass` and `fail`, a trace's verdict can be `"warning"`, and every finding
 carries `"severity": "warning"` or `"fail"` &mdash; and an accepted one `"accepted": { "reason", "date" }`.
+A trace checked as one of a pair carries its `targetOhms`, `pairWith` names the trace it runs beside, `differentialOhms` at the top is
+the pairs' target, and with `--fix` a trace's `fix` is the sentence printed under it.
 A test pad loading its line is a finding of kind `"pad-shunt"` whose `shunt` holds `padLayer`, `diameter` (µm),
 `planes`, `capacitance` (the pad's, F), `stubCapacitance` (pad, via barrel and unused pads, F), `inductance` (the
 via's, H; absent with no via), `resonanceHz`, `s11Db`, `atHz` and `lineOhms`.

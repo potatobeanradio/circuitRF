@@ -1,5 +1,14 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A trace's cross-section in the side view (2026-12-25)
+
+- **The strip has two pictures and one set of controls.** `SideShowsTrace` chooses; while it is on the 3D read of the layout is not made at all.
+- **A field is solved for what is in sight.** Panning keeps the old map until the new one lands, so a copy waits for it (`TraceSectionCanvas.PictureAsync`):
+  one made right after E or a zoom had the dimensions, or the old view, in it.
+- **Every control in the strip is enabled in one place** (`SideViewPane.Enable`): off when it would do nothing. What is lit because it is on show takes no press
+  but stays lit. Whether Fit would move the layout means measuring all of it, so that waits until the view has been still for a moment.
+- **Ctrl+C goes to whichever picture has the focus.** Without a handler of their own the strips passed it on, and the shapes selected on the layout were copied.
+
 ## The Side View under the layout (2026-12-25)
 
 - **One magnifier for both views.** `LayoutCanvas` holds whether it is armed; the strip arms, reads and disarms that, so Z, the two buttons and Esc cannot disagree.

@@ -263,6 +263,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
     partial void OnElementChanged(LineCalcElement value)
     {
         HoldsView = false;
+        _opened = "";
         _place = default;
         var before = Physical;
         bool reread = _instance is not null && _reading?.Part != value.Part && before.Count > 0;
@@ -378,6 +379,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
     private void Edited(LineCalcField box)
     {
         if (!Shown.Concat(Details).Contains(box)) return;   // being filled, not typed
+        _opened = "";
         Took(box);
         Refresh();
     }
@@ -601,7 +603,7 @@ public sealed partial class LineCalcViewModel : ObservableObject
             foreach (var (key, value) in answer.Electrical) this[key].Value = value;
         ShowRows();
         if (then is null) return;
-        (IsError, Status) = (false, string.Join(" ", answer.Warnings));
+        (IsError, Status) = (false, string.Join(" ", answer.Warnings.Prepend(_opened).Where(w => w.Length > 0)));
         if (then == Then.Compare && Status.Length == 0 && !answer.Electrical.All(e => Agrees(this[e.Key], e.Value)))
             Status = "Physical and Electrical differ. Analyze updates Electrical; Synthesize updates Physical.";
         if (Shield && CanShield && !UsesField) Status = $"{LineBoardDetails.FormulaHasNoShield} {Status}".TrimEnd();

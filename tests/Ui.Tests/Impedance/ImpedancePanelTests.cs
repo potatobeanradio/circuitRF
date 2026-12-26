@@ -117,6 +117,51 @@ public class ImpedancePanelTests
         finally { File.Delete(pdf); }
     }
 
+    /// <summary>Trace in the side view, pressed with no run, opens the panel and says what to do; the run then shows its worst trace.</summary>
+    [Fact]
+    public async Task TraceWithNoRun_OpensThePanel_AndTheRunFillsTheStrip()
+    {
+        var vm = Board();
+        int opened = 0;
+        vm.OpenImpedancePanel = () => opened++;
+        vm.SideShowsTrace = false;
+        vm.ShowTraceCutCommand.Execute(null);
+        Assert.Equal(1, opened);
+        Assert.True(vm.SideShowsTrace);
+        Assert.NotEmpty(vm.NoTraceText);
+
+        await vm.RunTraceImpedanceAsync(new TraceImpedanceOptions { Layers = [Top] }, new RunControl());
+        Assert.Empty(vm.NoTraceText);
+        Assert.Contains("W 100", vm.TraceCut.Readout);   // the narrow one is far off the target
+
+        vm.ShowLayoutCutCommand.Execute(null);
+        vm.ShowTraceCutCommand.Execute(null);
+        Assert.Equal((1, true), (opened, vm.SideShowsTrace));
+    }
+
+    /// <summary>Show section can be pressed while it would change what is shown, and not once the strip is on that cut.</summary>
+    [Fact]
+    public async Task ShowSection_IsOffWhenItIsAlreadyShown()
+    {
+        var vm = Board();
+        var panel = new ImpedancePanelViewModel();
+        panel.SetEditor(vm);
+        Assert.False(panel.ShowSectionCommand.CanExecute(null));
+        var report = await vm.RunTraceImpedanceAsync(new TraceImpedanceOptions { Layers = [Top] }, new RunControl());
+        vm.SelectImpedance(report!.AllTraces.Last(), null);
+
+        int told = 0;
+        panel.ShowSectionCommand.CanExecuteChanged += (_, _) => told++;
+        Assert.True(panel.ShowSectionCommand.CanExecute(null));
+        panel.ShowSectionCommand.Execute(null);
+        Assert.False(panel.ShowSectionCommand.CanExecute(null));
+        Assert.True(told > 0);
+
+        var step = vm.TraceCut.NextCutCommand.CanExecute(null) ? vm.TraceCut.NextCutCommand : vm.TraceCut.PreviousCutCommand;
+        step.Execute(null);
+        Assert.True(panel.ShowSectionCommand.CanExecute(null));   // back to the finding
+    }
+
     /// <summary>§5.2 — the filter's three settings, on one trace of each verdict. The default is
     /// Warnings and failures; a trace that could not be solved was not reviewed, so it is a failure.</summary>
     [Fact]

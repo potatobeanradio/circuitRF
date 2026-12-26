@@ -113,6 +113,12 @@ internal sealed class TraceCut
     public CrossSectionExtractor.Band? ImpliedBelow { get; init; }
 
     public List<EmConductor> Conductors { get; init; } = [];
+
+    /// <summary>The other strip of a differential pair, or null for one line. It is <see cref="Conductors"/>[1], a second signal.</summary>
+    public (double A, double B)? Partner { get; init; }
+
+    /// <summary>The copper held at ground, in the order of its <see cref="Conductors"/>.</summary>
+    public List<(CrossSectionExtractor.Band Band, double A, double B)> Grounds { get; init; } = [];
     public double? GapL { get; init; }
     public double? GapR { get; init; }
     public int Grounded { get; init; }
@@ -163,11 +169,15 @@ internal static class TraceCrossSection
     /// <param name="reachLimit">The most copper may be gathered either side of the cut point — the
     /// probe's window edge; unbounded for the whole-layout analysis.</param>
     /// <param name="quantumDbu">The key's resolution.</param>
+    /// <param name="partner">The other strip of a differential pair, on the signal's own layer. The copper beside the line is then
+    /// what is beside the pair; the references are still those of this strip.</param>
     public static TraceCut Cut(TraceStack s, CrossSectionExtractor.Band signal,
                                double cx, double cy, double ux, double uy, double sa, double sb,
-                               double reachLimit, double quantumDbu)
+                               double reachLimit, double quantumDbu, (double A, double B)? partner = null)
     {
         double w = sb - sa;
+        // From edge to edge of the whole line: a pair's two strips, or the one.
+        double lo = Math.Min(sa, partner?.A ?? sa), hi = Math.Max(sb, partner?.B ?? sb);
         // A conductor stacked ON the signal with no dielectric between (a plating layer) is in contact
         // with it wherever both are drawn, so it can never be the reference (brief-impedance-6 §3).
         var below = s.Bands.Where(b => b.TopM <= signal.BottomM && !Stacked(b, signal)).OrderByDescending(b => b.TopM).ToList();
@@ -226,11 +236,12 @@ internal static class TraceCrossSection
         }
 
         double hDbu = (hBelow ?? hAbove ?? w * metresPerDbu) / metresPerDbu;
-        double reach = 0.5 * w + Math.Max(6 * hDbu, 3 * w);
+        double reach = 0.5 * w + (hi - lo - w) + Math.Max(6 * hDbu, 3 * w);
         reach = Math.Min(reach, reachLimit);
 
         double sliver = Math.Max(1.0 * s.DbuPerMicron, 0.01 * w);
         double mid = 0.5 * (sa + sb);
+        bool IsPartner(double a, double b) => partner is { } p && a <= 0.5 * (p.A + p.B) && b >= 0.5 * (p.A + p.B);
 
         // Coplanar ground nearer than the reference bounds the field: a trace 99 µm wide with ground
         // 150 µm either side and its reference 1.4 mm away has nothing to learn from copper 8 mm off,
@@ -241,13 +252,13 @@ internal static class TraceCrossSection
             foreach (var (t0, t1) in own.Intervals(cx, cy, ux, uy, reach + 1))
             {
                 double a = Math.Max(t0, -reach), b = Math.Min(t1, reach);
-                if (b - a < sliver || (a <= mid && b >= mid)) continue;
+                if (b - a < sliver || (a <= mid && b >= mid) || IsPartner(a, b)) continue;
                 if (a < sb + sliver && b > sa - sliver) continue;       // touching: part of the signal
-                if (b <= sa) nl = Math.Min(nl ?? double.MaxValue, sa - b);
-                if (a >= sb) nr = Math.Min(nr ?? double.MaxValue, a - sb);
+                if (b <= lo) nl = Math.Min(nl ?? double.MaxValue, lo - b);
+                if (a >= hi) nr = Math.Min(nr ?? double.MaxValue, a - hi);
             }
             if (nl is { } l && nr is { } r)
-                reach = Math.Min(reach, 0.5 * w + Math.Max(3 * w, 6 * (Math.Min(l, r) + w)));
+                reach = Math.Min(reach, 0.5 * w + (hi - lo - w) + Math.Max(3 * w, 6 * (Math.Min(l, r) + w)));
         }
 
         // ── the conductors ──────────────────────────────────────────────────────────────────────
@@ -267,8 +278,8 @@ internal static class TraceCrossSection
         long D(double t, bool far)
         {
             double f = far ? KeyFarFraction : KeyDistanceFraction;
-            double d = t > sb ? t - sb : t < sa ? sa - t : 0;
-            int sign = t > sb ? 1 : t < sa ? -1 : 0;
+            double d = t > hi ? t - hi : t < lo ? lo - t : 0;
+            int sign = t > hi ? 1 : t < lo ? -1 : 0;
             double knee = q / f;
             long bucket = d <= knee
                 ? (long)Math.Round(d / q)
@@ -291,6 +302,11 @@ internal static class TraceCrossSection
         // the width is keyed absolutely, to within one quantum.
         key.Append(signal.Index).Append(':').Append(Q(sb - sa)).Append('/').Append((long)Math.Round(q));
         key.Append(plane ? "|P" : "|N").Append(groundM.ToString("R", CultureInfo.InvariantCulture));
+        if (partner is { } other)
+        {
+            conductors.Add(Rect("signal 2", other.A, other.B, signal));
+            key.Append("|&").Append(Q(other.A - sa)).Append(',').Append(Q(other.B - other.A));
+        }
 
         int grounded = 0, joined = 0;
         var candidates = new List<(double Distance, CrossSectionExtractor.Band Band, double A, double B)>();
@@ -306,9 +322,9 @@ internal static class TraceCrossSection
             {
                 double a = Math.Max(t0, -reach), b = Math.Min(t1, reach);
                 if (b - a < sliver) continue;
-                if (band.Index == signal.Index && a <= mid && b >= mid) continue;   // the signal itself
-                if (b <= sa) { if (left is null || b > left.Value.B) left = (a, b); }
-                else if (a >= sb) { if (right is null || a < right.Value.A) right = (a, b); }
+                if (band.Index == signal.Index && (a <= mid && b >= mid || IsPartner(a, b))) continue;   // the signal itself
+                if (b <= lo) { if (left is null || b > left.Value.B) left = (a, b); }
+                else if (a >= hi) { if (right is null || a < right.Value.A) right = (a, b); }
                 else kept.Add((a, b));
             }
             if (left is { } lft) kept.Add(lft);
@@ -330,11 +346,11 @@ internal static class TraceCrossSection
                 }
                 if (band.Index == signal.Index)
                 {
-                    if (b <= sa) gapL = Math.Min(gapL ?? double.MaxValue, sa - b);
-                    if (a >= sb) gapR = Math.Min(gapR ?? double.MaxValue, a - sb);
+                    if (b <= lo) gapL = Math.Min(gapL ?? double.MaxValue, lo - b);
+                    if (a >= hi) gapR = Math.Min(gapR ?? double.MaxValue, a - hi);
                 }
                 // Distance from the signal's rectangle, for the cap below.
-                double lateral = b <= sa ? sa - b : a >= sb ? a - sb : 0;
+                double lateral = b <= lo ? lo - b : a >= hi ? a - hi : 0;
                 double vertical = band.TopM <= signal.BottomM ? (signal.BottomM - band.TopM) / metresPerDbu
                                 : band.BottomM >= signal.TopM ? (band.BottomM - signal.TopM) / metresPerDbu : 0;
                 candidates.Add((Math.Sqrt(lateral * lateral + vertical * vertical), band, a, b));
@@ -352,7 +368,7 @@ internal static class TraceCrossSection
         foreach (var (_, band, a, b) in candidates)
         {
             conductors.Add(Rect($"ground {++grounded}", a, b, band));
-            key.Append('|').Append(band.Index).Append(':').Append(D(a, a < sb)).Append(',').Append(D(b, b > sa));
+            key.Append('|').Append(band.Index).Append(':').Append(D(a, a < hi)).Append(',').Append(D(b, b > lo));
         }
 
         // ── naming ──────────────────────────────────────────────────────────────────────────────
@@ -377,7 +393,7 @@ internal static class TraceCrossSection
             Plane = plane, GroundM = groundM, HBelow = hBelow, HAbove = hAbove, HDbu = hDbu, Reach = reach,
             StackupBottomUsed = stackupBottom,
             ImpliedBelow = impliedBelow,
-            Conductors = conductors, GapL = gapL, GapR = gapR, Grounded = grounded, Joined = joined,
+            Conductors = conductors, Partner = partner, Grounds = [.. candidates.Select(c => (c.Band, c.A, c.B))], GapL = gapL, GapR = gapR, Grounded = grounded, Joined = joined,
             Configuration = config,
             Refusal = !plane && grounded == 0 ? "no return conductor" : null,
             Key = key.ToString(),
@@ -393,24 +409,37 @@ internal static class TraceCrossSection
     /// <summary>C and C₀ of the cut (F/m), or the solver's own reason there are none.</summary>
     public static (double C, double C0, string? Refusal) Solve(TraceStack s, TraceCut cut, CancellationToken ct = default)
     {
-        var regions = CrossSectionExtractor.BuildRegions(s.Stack, cut.GroundM, out _);
-        if (!cut.Plane)
+        var (c, c0, refusal) = Solve(Regions(s.Stack, cut.GroundM, cut.Plane), cut.Conductors, cut.Plane, cut.Partner is not null, cut.Width * s.MetresPerDbu, ct);
+        return (c, c0, refusal);
+    }
+
+    /// <summary>The dielectrics of <paramref name="stack"/>, heights from <paramref name="groundM"/>.</summary>
+    internal static List<EmDielectricRegion> Regions(List<CrossSectionExtractor.Band> stack, double groundM, bool plane)
+    {
+        var regions = CrossSectionExtractor.BuildRegions(stack, groundM, out _);
+        if (!plane)
         {
             // No image plane: below the stack is air, not the bottom dielectric extended to −∞.
             var first = regions[0];
             regions[0] = first with { YBottom = 0 };
             regions.Insert(0, new EmDielectricRegion(double.NegativeInfinity, 0, EmMaterial.Air));
         }
+        return regions;
+    }
 
-        var problem = new EmProblem(cut.Conductors, regions,
-                                    cut.Plane ? new EmGroundPlane(0, double.PositiveInfinity) : null,
-                                    [], cut.Width * s.MetresPerDbu);
+    /// <summary>C and C₀ of a cross-section whose first conductor is the line. With <paramref name="pair"/> the first two are, and the
+    /// two numbers are those between the strips, half their odd mode's to ground, so <see cref="Z0"/> of them is the differential
+    /// impedance. Strips that see different copper take their average, as the Line Calculator's do.</summary>
+    internal static (double C, double C0, string? Refusal) Solve(List<EmDielectricRegion> regions, IReadOnlyList<EmConductor> conductors,
+        bool plane, bool pair, double widthM, CancellationToken ct = default)
+    {
+        var problem = new EmProblem(conductors, regions, plane ? new EmGroundPlane(0, double.PositiveInfinity) : null, [], widthM);
         try
         {
             var mesh = BoundaryMesher.Mesh(problem, MeshSettings).Mesh;
             ct.ThrowIfCancellationRequested();
-            double c  = ChargeSolver.MaxwellCapacitance(mesh)[0, 0].Real;
-            double c0 = ChargeSolver.MaxwellCapacitance(ChargeSolver.AirFilled(mesh))[0, 0].Real;
+            double c  = Of(ChargeSolver.MaxwellCapacitance(mesh));
+            double c0 = Of(ChargeSolver.MaxwellCapacitance(ChargeSolver.AirFilled(mesh)));
             if (!(c > 0) || !(c0 > 0)) return (0, 0, "solved to no capacitance");
             return (c, c0, null);
         }
@@ -418,6 +447,9 @@ internal static class TraceCrossSection
         {
             return (0, 0, ex.Message);
         }
+
+        double Of(NumFlat.Mat<System.Numerics.Complex> m) =>
+            !pair ? m[0, 0].Real : 0.25 * (m[0, 0] + m[1, 1] - m[0, 1] - m[1, 0]).Real;
     }
 
     /// <summary>

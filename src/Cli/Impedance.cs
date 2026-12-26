@@ -50,6 +50,11 @@ internal static partial class Impedance
         public double? Target;
         public double? Tolerance;
         public double? Warn;
+        /// <summary>What pairs are checked against; <see cref="PairsOff"/> drops the saved one.</summary>
+        public double? Differential;
+        public bool PairsOff;
+        /// <summary>Say the width that would meet the target at each failing or warning trace.</summary>
+        public bool Fix;
         public double? MaxFrequencyHz;
         public bool WarningsFail;
         public readonly List<string> Layers = [];
@@ -227,6 +232,7 @@ internal static partial class Impedance
             TargetOhms = o.Target ?? savedOptions.TargetOhms,
             TolerancePercent = o.Tolerance ?? savedOptions.TolerancePercent,
             WarningPercent = o.Warn ?? savedOptions.WarningPercent,
+            DifferentialOhms = o.PairsOff ? null : o.Differential ?? savedOptions.DifferentialOhms,
             MaxFrequencyHz = o.MaxFrequencyHz ?? savedOptions.MaxFrequencyHz,
             Layers = layers,
             MaxWidthMicrons = o.MaxWidthMicrons,
@@ -266,8 +272,9 @@ internal static partial class Impedance
         if (!o.IgnoreAccepted) report = TraceImpedanceAcceptance.Apply(report, source.View.ImpedanceAcceptances);
 
         foreach (string note in report.Notes) Console.Error.WriteLine($"[circuitRF] {note}");
-        Console.Write(Text(report));
-        JsonRun.Impedance = Project(report);
+        var fixes = o.Fix ? Fixes(report) : [];
+        Console.Write(Text(report, fixes));
+        JsonRun.Impedance = Project(report, fixes);
 
         if (o.Output is { } path && report.Layers.Count > 0)
         {
@@ -368,7 +375,7 @@ internal static partial class Impedance
     private static int Usage()
     {
         Console.Error.WriteLine(
-            "Usage: circuitrf impedance <layout> [--target 50] [--tol 10] [--warn 20] [--max-freq 6GHz]\n" +
+            "Usage: circuitrf impedance <layout> [--target 50] [--diff-target 100|off] [--tol 10] [--warn 20] [--max-freq 6GHz] [--fix]\n" +
             "                           [--layers \"Top Copper,Inner 2\"] [--max-width <um>] [--via-transition 400um]\n" +
             "                           [--width \"Top Copper=457\"]... [--no-scope] [--survey]\n" +
             "                           [--region [<layer>@]x0,y0,x1,y1]... [--net <name>]... [--pick <layer>@<x>,<y>[:connected]]...\n" +
@@ -414,6 +421,13 @@ internal static partial class Impedance
                     o.Tolerance = tol;
                     continue;
                 }
+                case "--diff-target" when i + 1 < args.Length:
+                    if (args[++i].Equals("off", StringComparison.OrdinalIgnoreCase)) { (o.PairsOff, o.Differential) = (true, null); break; }
+                    if (!double.TryParse(args[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double pairs) || !(pairs > 0) || !double.IsFinite(pairs))
+                        return JsonRun.Fail(CliDiagnostics.ImpedanceBadNumber("--diff-target", args[i], "an impedance in ohms, or off"));
+                    (o.PairsOff, o.Differential) = (false, pairs);
+                    break;
+                case "--fix": o.Fix = true; break;
                 case "--warn" when i + 1 < args.Length:
                 {
                     if (!double.TryParse(args[++i].TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out double warn)
@@ -543,7 +557,7 @@ internal static partial class Impedance
     /// <summary>The flags that review a drawn layout, which the line calculator refuses by name.</summary>
     private static readonly HashSet<string> ReviewOnly =
     [
-        "-o", "--output", "--target", "--tol", "--tolerance", "--warn", "--max-freq", "--severity", "--max-width",
+        "-o", "--output", "--target", "--diff-target", "--tol", "--tolerance", "--warn", "--max-freq", "--severity", "--max-width",
         "--via-transition", "--report", "--region", "--net", "--pick", "--whole-layer", "--no-scope", "--survey", "--ignore-accepted",
     ];
 
@@ -625,12 +639,21 @@ internal static partial class Impedance
         return 0;
     }
 
+    /// <summary>What would bring each trace that does not pass to its target, at its worst cut.</summary>
+    private static Dictionary<TraceRun, string> Fixes(TraceImpedanceReport r)
+    {
+        var all = new Dictionary<TraceRun, string>(ReferenceEqualityComparer.Instance);
+        foreach (var t in r.AllTraces.Where(t => t.Verdict is TraceVerdict.Fail or TraceVerdict.Warning))
+            if (t.CutOf(null, r.TargetOf(t)) is { } cut && t.FixFor(cut, r, RunHost.Cancellation) is { } fix) all[t] = fix;
+        return all;
+    }
+
     // ── the text report (stdout) ─────────────────────────────────────────────────────────────
 
-    private static string Text(TraceImpedanceReport r)
+    private static string Text(TraceImpedanceReport r, IReadOnlyDictionary<TraceRun, string> fixes)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Trace impedance: {r.Title} — target {r.TargetOhms:0.##} Ω ± {r.TolerancePercent:0.##} % " +
+        sb.AppendLine($"Trace impedance: {r.Title} — target {r.TargetOhms:0.##} Ω{(r.DifferentialOhms is { } zd ? $", pairs {zd:0.##} Ω differential" : "")} ± {r.TolerancePercent:0.##} % " +
                       $"(pass {r.LowOhms:0.0}–{r.HighOhms:0.0} Ω, warning {r.WarnLowOhms:0.0}–{r.WarnHighOhms:0.0} Ω)" +
                       (r.MaxFrequencyHz is { } f ? $"; under λ/{TraceImpedanceAnalysis.ShortFraction:0} at {TraceImpedanceReport.Hz(f)} is electrically short" : ""));
         if (r.ScopeText.Length > 0) sb.AppendLine(r.ScopeText);
@@ -642,11 +665,12 @@ internal static partial class Impedance
             foreach (var t in layer.Traces)
             {
                 sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                    $"  {t.Id,-5} {Verdict(t.Verdict),-4}  Z0 {Z(t.Z0Min)}–{Z(t.Z0Max)} Ω (avg {Z(t.Z0Mean)}), {t.InTolerance:0%} in band, {t.TypeSummary}, {r.Len(t.Length)}, {r.Pt(t.StartX, t.StartY)} → {r.Pt(t.EndX, t.EndY)} [{t.StartsAt} / {t.EndsAt}]"));
+                    $"  {t.Id,-5} {Verdict(t.Verdict),-4}  {t.Z0Name} {Z(t.Z0Min)}–{Z(t.Z0Max)} Ω (avg {Z(t.Z0Mean)}), {t.InTolerance:0%} in band, {t.TypeSummary}, {r.Len(t.Length)}, {r.Pt(t.StartX, t.StartY)} → {r.Pt(t.EndX, t.EndY)} [{t.StartsAt} / {t.EndsAt}]"));
                 foreach (var issue in t.Issues)
                     sb.AppendLine(issue.Accepted is { } a
                         ? $"        ✓ ACCEPTED ({a.Reason}; {a.AcceptedUtc:yyyy-MM-dd}): {issue.Text}"
                         : $"        {(issue.Fails ? '!' : '?')} {issue.Text}");
+                if (fixes.GetValueOrDefault(t) is { } fix) sb.AppendLine($"        → {fix}");
                 foreach (var note in t.Notes) sb.AppendLine($"        · {note}");
             }
             // R-dfr22-3-6: each junction under the traces, arm by arm.
@@ -683,7 +707,7 @@ internal static partial class Impedance
 
     // ── --json ───────────────────────────────────────────────────────────────────────────────
 
-    private static ImpedanceReportJson Project(TraceImpedanceReport r)
+    private static ImpedanceReportJson Project(TraceImpedanceReport r, IReadOnlyDictionary<TraceRun, string> fixes)
     {
         double Um(double dbu) => dbu / r.DbuPerMicron;
         return new ImpedanceReportJson(
@@ -705,7 +729,7 @@ internal static partial class Impedance
                                                         sh.Capacitance + sh.BarrelCapacitance + sh.UnusedPadCapacitance,
                                                         sh.ViaInductance, sh.ResonanceHz, sh.S11Db, sh.JudgedAtHz, sh.LineOhms)
                             : null))],
-                    t.Notes))],
+                    t.Notes, t.TargetOhms, t.PairWith, fixes.GetValueOrDefault(t)))],
                 l.JunctionReviews.Count == 0 ? null : [.. l.JunctionReviews.Select(j => new ImpedanceJunctionJson(
                     j.Id, j.Kind, j.Verdict.ToString().ToLowerInvariant(), [Um(j.X), Um(j.Y)],
                     [.. j.Arms.Select(a => new ImpedanceJunctionArmJson(
@@ -713,7 +737,7 @@ internal static partial class Impedance
             r.AcceptedCount,
             [.. r.StaleAcceptances.Select(a => new ImpedanceStaleAcceptanceJson(
                 a.Key, IssueId(a.Kind), a.LayerName, a.Summary, a.Reason, a.AcceptedUtc))],
-            r.JunctionCount == 0 ? null : r.JunctionCount);
+            r.JunctionCount == 0 ? null : r.JunctionCount, r.DifferentialOhms);
     }
 
     private static string IssueId(TraceIssueKind k) => k switch

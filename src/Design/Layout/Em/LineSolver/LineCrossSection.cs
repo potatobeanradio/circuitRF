@@ -129,6 +129,13 @@ public sealed record LineCrossSection(CrossSectionProblem Problem, IReadOnlyList
     /// <summary>The plane over the line is a shield, not one of the board's.</summary>
     public bool HasShield { get; init; }
 
+    /// <summary>The copper at ground is labelled with its own names, which are its layers', and the plane under it with <see cref="PlaneName"/>.</summary>
+    public bool NamesGrounds { get; init; }
+    public string PlaneName { get; init; } = "GND";
+
+    /// <summary>What a drawing opens on, in metres, where that is not all of the line.</summary>
+    public (double XMin, double XMax, double YMin, double YMax)? Window { get; init; }
+
     /// <summary>Where a coaxial line's pin is from the middle of its shell.</summary>
     public EmPoint PinOffset { get; init; }
 

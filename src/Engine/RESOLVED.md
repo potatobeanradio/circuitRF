@@ -5,6 +5,12 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## Two strips in one dielectric have equal speeds, not equal impedances (2026-12-25)
+
+`CrossSectionBemSolver`'s quick summary told a pair's modes apart by their speeds. In one dielectric the speeds are equal and the eigenvectors arbitrary, so odd
+and even came back as mixtures. For two alike strips the modes are known: they are formed by symmetry. Test:
+`QuickImpedance_TellsAPairsModesApart_InOneDielectric`.
+
 ## ngspice for DC, S-parameters and noise: what it does without saying (2026-12-21, ngspice 47)
 
 - **Several analysis lines of one kind come back as plots in the reverse of their order, and a plot's name says nothing about its line.** `.sp` plots are matched by

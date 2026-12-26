@@ -624,6 +624,14 @@ if (Array.IndexOf(args, "--float-capture") is int floatAt and >= 0 && floatAt + 
     return FloatCapture.Run(Path.GetFullPath(args[floatAt + 1]), output, SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default,
                             copyAsync: args.Contains("--copy-async"), copyVector: args.Contains("--copy-vector"));
 }
+// --impedance-window <clay>: the workspace window with a finding's section under its layout (ImpedanceWindow.cs).
+if (Array.IndexOf(args, "--impedance-window") is int reviewAt and >= 0 && reviewAt + 1 < args.Length && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    return ImpedanceWindow.Run(Path.GetFullPath(args[reviewAt + 1]), output,
+        name => Array.IndexOf(args, name) is int at and >= 0 && at + 1 < args.Length ? args[at + 1] : null);
+}
 // An .svg output: controls that rasterise for live-frame speed draw as geometry, as in a docs figure.
 if (output is not null && SnapshotSave.IsSvg(output) && SnapshotSave.WindowCapture is null)
 {

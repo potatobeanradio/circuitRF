@@ -75,8 +75,9 @@ internal sealed class ImpedanceCheck : ReviewCheck
     {
         var found = TraceRun.VerdictOf(t.Z0Min is not null, t.Issues.Select(i => i with { Accepted = null }));
         string verdict = found == TraceVerdict.Unsolved ? "UNSOLVED" : TraceImpedanceReport.VerdictText(found);
-        double? worst = TraceImpedanceAcceptance.WorstOhmsOf(t, report.TargetOhms);
-        string worstText = worst is null ? "no Z0 solved" : $"worst Z0 {TraceImpedanceReport.OhmsText(worst)} Ω";
+        double? worst = TraceImpedanceAcceptance.WorstOhmsOf(t, report.TargetOf(t));
+        if (t.IsDifferential) band = string.Create(CultureInfo.InvariantCulture, $"{t.TargetOhms:0.##} Ω ± {report.TolerancePercent:0.##} %");
+        string worstText = worst is null ? "no Z0 solved" : $"worst {t.Z0Name} {TraceImpedanceReport.OhmsText(worst)} Ω";
         var kinds = t.Issues.Select(i => i.Kind).Distinct().Select(TraceImpedanceReport.IssueKindText).ToList();
         string sentence = $"{verdict} {t.Id}: {worstText} against {band} ({t.TypeSummary})"
                         + (kinds.Count > 0 ? $"; {string.Join(", ", kinds)}" : "");
@@ -112,10 +113,16 @@ internal sealed class ImpedanceCheck : ReviewCheck
         if (t.Issues.Count == 0)
             foreach (var (x0, y0, x1, y1, w) in t.Pieces) paths.Add(Strip(x0, y0, x1, y1, Math.Max(w / 2, 1)));
         foreach (var i in t.Issues)
-            paths.Add(i.Kind == TraceIssueKind.PadShunt
-                ? Clipper.MakePath(new long[] {Math.Min(i.X0, i.X1), Math.Min(i.Y0, i.Y1), Math.Max(i.X0, i.X1), Math.Min(i.Y0, i.Y1),
-                                    Math.Max(i.X0, i.X1), Math.Max(i.Y0, i.Y1), Math.Min(i.X0, i.X1), Math.Max(i.Y0, i.Y1)})
-                : Strip(i.X0, i.Y0, i.X1, i.Y1, half));
+        {
+            if (i.Kind != TraceIssueKind.PadShunt)
+            {
+                var line = t.Along(i);
+                for (int k = 1; k < line.Count; k++) paths.Add(Strip(line[k - 1].X, line[k - 1].Y, line[k].X, line[k].Y, half));
+                continue;
+            }
+            paths.Add( Clipper.MakePath(new long[] {Math.Min(i.X0, i.X1), Math.Min(i.Y0, i.Y1), Math.Max(i.X0, i.X1), Math.Min(i.Y0, i.Y1),
+                                    Math.Max(i.X0, i.X1), Math.Max(i.Y0, i.Y1), Math.Min(i.X0, i.X1), Math.Max(i.Y0, i.Y1)}));
+        }
         return Clipper.Union(paths, LayoutClipper.Rule);
     }
 
@@ -168,6 +175,7 @@ internal sealed class ImpedanceCheck : ReviewCheck
         if (s.Widths.Count > 0) chosen.Add(N(s.Widths.Count, "width class"));
         return string.Create(CultureInfo.InvariantCulture,
             $"target {saved.TargetOhms:0.##} Ω ± {saved.TolerancePercent:0.##} %, warning ± {saved.WarningPercent:0.##} %")
+             + (saved.DifferentialOhms is { } zd ? string.Create(CultureInfo.InvariantCulture, $", pairs {zd:0.##} Ω") : "")
              + (saved.Layers is { Count: > 0 } layers ? $", layers {string.Join(", ", layers)}" : ", every copper layer")
              + $", scope {string.Join(", ", chosen)} ({where}).";
     }

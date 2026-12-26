@@ -31,12 +31,23 @@ public sealed class SideCutOverlay : Control, ICustomHitTest
     // Its ends on the screen: right across for a cut along x or y.
     private (Point A, Point B, bool Drawn)? Ends()
     {
-        if (Plan is not { } plan || Vm is not { ShowSideView: true, SideCutNow: { } cut } vm) return null;
+        if (Plan is not { } plan || Vm is not { ShowSideView: true, SideShowsTrace: false, SideCutNow: { } cut } vm) return null;
         double dbu = vm.Model.DbuPerMicron * 1e6;
         var a = plan.WorldToScreen(cut.From.X * dbu, cut.From.Y * dbu);
         var b = plan.WorldToScreen(cut.To.X * dbu, cut.To.Y * dbu);
         if (vm.Model.SideCut?.Line is not null) return (new(a.X, a.Y), new(b.X, b.Y), true);
         return cut.IsHorizontal ? (new(Edge, a.Y), new(Bounds.Width - Edge, a.Y), false) : (new(a.X, Bounds.Height - Edge), new(a.X, Edge), false);
+    }
+
+    // A trace's cut, as wide as its picture opens and at the trace's own angle. It is only shown: the review put it there.
+    private (Point A, Point B)? TraceEnds()
+    {
+        if (Plan is not { } plan || Vm is not { ShowSideView: true, SideShowsTrace: true, TraceCut: { Place: { } at, Section: { } section } }) return null;
+        var (cx, cy) = plan.WorldToScreen(at.X, at.Y);
+        var window = section.Drawing.Window!.Value;
+        double dbu = Vm.Model.DbuPerMicron * 1e6 * plan.CurrentZoom;
+        double left = Math.Max(-window.XMin * dbu, 24), right = Math.Max(window.XMax * dbu, 24);
+        return (new(cx - left * at.Ux, cy + left * at.Uy), new(cx + right * at.Ux, cy - right * at.Uy));
     }
 
     private static Point Middle(Point a, Point b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2);
@@ -50,13 +61,18 @@ public sealed class SideCutOverlay : Control, ICustomHitTest
         return Near(Middle(e.A, e.B)) || !e.Drawn && (Near(e.A) || Near(e.B)) ? Grip.Middle : Grip.None;
     }
 
-    public bool HitTest(Point point) => Vm is { ShowSideView: true } vm
+    public bool HitTest(Point point) => Vm is { ShowSideView: true, SideShowsTrace: false } vm
         && (vm.SideCutArmed || _held != Grip.None || Plan?.ZoomBoxArmed != true && At(point) != Grip.None);
 
     public override void Render(DrawingContext g)
     {
+        if (TraceEnds() is { } cut) { Draw(g, cut.A, cut.B, []); return; }
         if (Vm?.SideCutArmed == true && _held != Grip.New || Ends() is not { } e) return;
-        var (a, b) = (e.A, e.B);
+        Draw(g, e.A, e.B, e.Drawn ? [e.A, Middle(e.A, e.B), e.B] : [Middle(e.A, e.B)]);
+    }
+
+    private static void Draw(DrawingContext g, Point a, Point b, IEnumerable<Point> grips)
+    {
         double l = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
         if (l < 1) return;
         // To the left of the line on the layout is where the view looks; the screen's y runs down.
@@ -68,7 +84,7 @@ public sealed class SideCutOverlay : Control, ICustomHitTest
             g.DrawLine(Line, p, p + look * 12);
             g.DrawGeometry(Ink, null, new PolylineGeometry([p + look * 11 - along * 4, p + look * 11 + along * 4, p + look * 18], true));
         }
-        foreach (var p in e.Drawn ? new[] { a, Middle(a, b), b } : [Middle(a, b)]) g.DrawRectangle(Brushes.White, Line, new Rect(p.X - 4, p.Y - 4, 8, 8));
+        foreach (var p in grips) g.DrawRectangle(Brushes.White, Line, new Rect(p.X - 4, p.Y - 4, 8, 8));
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

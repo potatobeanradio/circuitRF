@@ -1827,7 +1827,8 @@ namespace RfCore.Export
         IReadOnlyList<ImpedanceLayerJson>  Layers,
         int                                Accepted = 0,
         IReadOnlyList<ImpedanceStaleAcceptanceJson>? StaleAcceptances = null,
-        int?                               Junctions = null);
+        int?                               Junctions = null,
+        double?                            DifferentialOhms = null);
 
     /// <summary>
     /// What <c>review</c> found — a projection of the Layout Review's result (brief-review-2 R-rev2-10).
@@ -1951,6 +1952,10 @@ namespace RfCore.Export
     /// <param name="Types">Every line type the trace is along some of its length, most first — a
     /// trace that is grounded CPW where its side ground runs beside it and microstrip where it
     /// falls away is both, and says so.</param>
+    /// <param name="TargetOhms">For a trace checked as one of a differential pair, what it is judged against; its impedances are then
+    /// the pair's differential ones. Absent otherwise.</param>
+    /// <param name="PairWith">The trace it runs beside as a pair, or absent.</param>
+    /// <param name="Fix">With <c>--fix</c>, what would bring its worst cut to the target.</param>
     public sealed record ImpedanceTraceJson(
         string                             Id,
         string                             Verdict,
@@ -1969,7 +1974,10 @@ namespace RfCore.Export
         IReadOnlyList<ImpedanceTypeJson>   Types,
         IReadOnlyList<string>              References,
         IReadOnlyList<ImpedanceIssueJson>  Issues,
-        IReadOnlyList<string>              Notes);
+        IReadOnlyList<string>              Notes,
+        double?                            TargetOhms = null,
+        string?                            PairWith = null,
+        string?                            Fix = null);
 
     /// <summary>One line type a trace is along part of its length — microstrip, grounded coplanar
     /// waveguide, stripline… — and the share of its solved length it is, 0–1.</summary>

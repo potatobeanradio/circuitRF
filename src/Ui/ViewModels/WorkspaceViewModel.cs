@@ -11133,6 +11133,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
     private ThreeD.C3dEditorViewModel? ActiveThreeD() => (_factory.DocumentDock?.ActiveDockable as ThreeD.C3dEditorDocument)?.ViewModel;
 
+    /// <summary>A trace's cut in the Line Calculator, as the line nearest to it, on the layout's board.</summary>
+    public void OpenInLineCalculator(CircuitRF.Design.Layout.Em.TraceLineMatch match, Technology? technology)
+    {
+        var window = Views.LineCalc.LineCalcWindow.ShowStandalone(ResolveOwner(null), technology, PreferredUnits.Length, PreferredUnits.Frequency,
+            () => _lastActiveSchematicDoc?.ActiveViewModel, ActiveThreeD, () => CurrentWorkspaceRoot);
+        (window.DataContext as LineCalc.LineCalcViewModel)?.Open(match);
+    }
+
     /// <summary>A schematic's Open in Line Calculator: the calculator on that part, which it writes back to.</summary>
     public void OpenInLineCalculator(SchematicDocument doc, SchematicViewModel schematic, EditableComponent comp)
     {

@@ -25,6 +25,11 @@
                         <Button x:Name="ZoomBoxBtn" Padding="5,3" Margin="0,0,10,0" Click="OnZoomBox" ToolTip.Tip="Zoom Box (Z) — drag a box here or on the layout">
                             <mi:MaterialIcon Kind="MagnifyPlusOutline" Width="14" Height="14"/>
                         </Button>
+                        <ToggleButton x:Name="OfLayout" Padding="6,3" FontSize="11" Content="Layout" Command="{Binding ShowLayoutCutCommand}" ToolTip.Tip="A cut through the layout"/>
+                        <ToggleButton x:Name="OfTrace" Padding="6,3" FontSize="11" Content="Trace" Margin="0,0,10,0" Command="{Binding ShowTraceCutCommand}"
+                                      ToolTip.Tip="A cut across a trace, from the Impedance Analysis"/>
+                        <Panel>
+                        <StackPanel x:Name="LayoutTools" Orientation="Horizontal" Spacing="4">
                         <TextBlock Text="Cut:" FontSize="11" VerticalAlignment="Center"/>
                         <ToggleButton x:Name="AlongX" Padding="5,3" IsChecked="{Binding IsSideCutAlongX, Mode=OneWay}"
                                       Command="{Binding CutAlongCommand}" CommandParameter="x" ToolTip.Tip="Cut left to right">
@@ -41,10 +46,33 @@
                         <TextBlock Text="{Binding SideCutAxisText}" Width="24" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"/>
                         <TextBox x:Name="PositionBox" Text="{Binding SideCutPositionText, Mode=OneWay}" Width="84" FontSize="11" Padding="4,2" MinHeight="0"
                                  VerticalContentAlignment="Center" LostFocus="OnPositionCommit" KeyDown="OnPositionKeyDown"
-                                 IsEnabled="{Binding !IsSideCutDrawn}"
                                  ToolTip.Tip="Where the cut is, saved with the layout. Clear it to cut through the most bumps."/>
+                        </StackPanel>
+                        <StackPanel x:Name="TraceTools" x:DataType="lay:TraceCutViewModel" Orientation="Horizontal" Spacing="4">
+                            <Button Padding="5,3" Command="{Binding PreviousCutCommand}" ToolTip.Tip="The cut before, along the trace">
+                                <mi:MaterialIcon Kind="ChevronLeft" Width="14" Height="14"/>
+                            </Button>
+                            <Button Padding="5,3" Margin="0,0,10,0" Command="{Binding NextCutCommand}" ToolTip.Tip="The next cut along the trace">
+                                <mi:MaterialIcon Kind="ChevronRight" Width="14" Height="14"/>
+                            </Button>
+                            <ToggleButton x:Name="DimensionsBtn" Padding="6,3" FontSize="11" Content="Dimensions" IsChecked="{Binding ShowsDimensions, Mode=OneWay}"
+                                          Command="{Binding ShowCommand}" CommandParameter="Dimensions"/>
+                            <ToggleButton x:Name="ElectricBtn" Padding="8,3" FontSize="11" Content="E" IsChecked="{Binding ShowsElectric, Mode=OneWay}"
+                                          Command="{Binding ShowCommand}" CommandParameter="Electric" ToolTip.Tip="Electric field"/>
+                            <ToggleButton x:Name="MagneticBtn" Padding="8,3" FontSize="11" Content="H" IsChecked="{Binding ShowsMagnetic, Mode=OneWay}"
+                                          Command="{Binding ShowCommand}" CommandParameter="Magnetic" ToolTip.Tip="Magnetic field"/>
+                            <ToggleButton x:Name="FieldArrowsBtn" Padding="5,3" Margin="6,0,0,0" IsChecked="{Binding FieldArrows}"
+                                          ToolTip.Tip="Arrows: which way the field points">
+                                <mi:MaterialIcon Kind="ArrowTopRight" Width="14" Height="14"/>
+                            </ToggleButton>
+                            <ToggleButton x:Name="FieldDbBtn" Padding="5,3" FontSize="11" Content="dB" IsChecked="{Binding FieldInDb}"
+                                          ToolTip.Tip="Colours the field from 0 to −40 dB, which shows how far it spreads"/>
+                        </StackPanel>
+                        </Panel>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                    <Button x:Name="LineCalcBtn" Grid.Column="1" x:DataType="lay:TraceCutViewModel" Padding="8,3" FontSize="11"
+                            Command="{Binding OpenInLineCalculatorCommand}" Content="Open in Line Calculator" ToolTip.Tip="Opens the line nearest to this cut"/>
+                    <StackPanel x:Name="HeightTools" Grid.Column="1" Orientation="Horizontal" Spacing="4">
                         <TextBlock Text="Height:" FontSize="11" VerticalAlignment="Center"/>
                         <ComboBox x:Name="ScaleBox" ItemsSource="{x:Static lay:SideHeightScale.All}" SelectedItem="{Binding SideHeightScale, Mode=TwoWay}"
                                   FontSize="11" Width="72" MinHeight="0" Padding="6,2"
@@ -53,6 +81,22 @@
                 </Grid>
             </DockPanel>
         </Border>
+        <Grid x:Name="TraceLine" x:DataType="lay:TraceCutViewModel" DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*" Height="20" Margin="10,2,8,0">
+            <TextBlock x:Name="TraceReadout" Text="{Binding Readout}" FontSize="11" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="Layout changed since" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center"
+                       Foreground="{DynamicResource CrfWarningBrush}" IsVisible="{Binding IsStale}"/>
+            <TextBlock Grid.Column="2" Text="{Binding Fix}" FontSize="11" FontWeight="SemiBold" Margin="16,0,0,0" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Fix}"/>
+        </Grid>
+        <Panel>
+        <ctrl:TraceSectionCanvas x:Name="TracePicture">
+            <ctrl:TraceSectionCanvas.ContextMenu>
+                <ContextMenu Opening="OnTraceMenuOpening">
+                    <MenuItem x:Name="CopyTraceItem" Header="Copy" Click="OnCopyPicture"><MenuItem.Icon><mi:MaterialIcon Kind="ContentCopy"/></MenuItem.Icon></MenuItem>
+                    <MenuItem x:Name="ExportTraceItem" Header="Export…" Click="OnExportPicture"><MenuItem.Icon><mi:MaterialIcon Kind="FileExportOutline"/></MenuItem.Icon></MenuItem>
+                </ContextMenu>
+            </ctrl:TraceSectionCanvas.ContextMenu>
+        </ctrl:TraceSectionCanvas>
         <ctrl:SideViewCanvas x:Name="Picture">
             <ctrl:SideViewCanvas.ContextMenu>
                 <ContextMenu x:Name="PictureMenu" Opening="OnMenuOpening">
@@ -61,5 +105,7 @@
                 </ContextMenu>
             </ctrl:SideViewCanvas.ContextMenu>
         </ctrl:SideViewCanvas>
+        <TextBlock x:Name="NoTrace" IsVisible="False" FontSize="12" Opacity="0.7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Panel>
     </DockPanel>
 </UserControl>
