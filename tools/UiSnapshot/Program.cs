@@ -589,7 +589,7 @@ for (int i = 0; i < args.Length; i++)
             width = double.Parse(wh[0]); height = double.Parse(wh[1]);
             sizeGiven = true;
             break;
-        case "--click" or "--dclick" or "--drag" or "--drag-hold" or "--key" or "--shot" or "--rclick" or "--menu" or "--type" or "--button" or "--hover" or "--wait" or "--chars"
+        case "--click" or "--dclick" or "--drag" or "--drag-hold" or "--key" or "--shot" or "--rclick" or "--menu" or "--submenu" or "--type" or "--button" or "--hover" or "--wait" or "--chars"
             or "--unit" or "--rename-stackup" or "--rename-tech" or "--kit-row" or "--c3d-pick" or "--c3d-pick-add" or "--c3d-boolean-menu" or "--c3d-menu"
             when i + 1 < args.Length:
             steps.Add((args[i], args[++i]));
@@ -2422,13 +2422,27 @@ foreach (var (kind, arg) in steps)
             host.MouseUp(p, MouseButton.Right, RawInputModifiers.None);
             break;
         }
+        case "--submenu":
+        {
+            // Opens a row's submenu and leaves it open, for a --shot.
+            var menu = OpenContextMenu() ?? throw new InvalidOperationException("--submenu: no context menu is open");
+            var parent = menu.Items.OfType<MenuItem>().First(m => m.Header is string h && h.StartsWith(arg, StringComparison.Ordinal));
+            parent.IsSubMenuOpen = true;
+            Pump();
+            break;
+        }
         case "--menu":
         {
             // The item's own Click handler, raised on the real MenuItem the menu was built with; then the menu closes,
             // as a click on an item closes it.
             var menu = OpenContextMenu() ?? throw new InvalidOperationException("--menu: no context menu is open");
             var all = MenuItems(menu.Items.OfType<MenuItem>()).ToList();
-            var item = all.FirstOrDefault(m => m.Header is string h && h.StartsWith(arg, StringComparison.Ordinal));
+            var item = all.FirstOrDefault(m => m.Header is string h && h.StartsWith(arg, StringComparison.Ordinal))
+                // "Copy to Layer/Outline": a submenu's row by the text it shows, its header being a swatch and a name.
+                ?? (arg.Split('/') is [var parent, var row]
+                    ? all.FirstOrDefault(m => m.Header is string h && h.StartsWith(parent, StringComparison.Ordinal))?.Items.OfType<MenuItem>()
+                         .FirstOrDefault(m => m.Header is Panel p && p.Children.OfType<TextBlock>().Any(t => t.Text == row))
+                    : null);
             if (item is null)
                 throw new InvalidOperationException($"--menu '{arg}': the menu has {string.Join(" | ", all.Select(m => m.Header))}");
             if (!item.IsEnabled) Console.WriteLine($"--menu '{arg}': the item is disabled ({ToolTip.GetTip(item)})");

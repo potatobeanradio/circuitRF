@@ -1392,6 +1392,8 @@ public sealed class LayoutCanvas : Control
             items.Add(deleteVertex);
         }
 
+        AddLayerMenuItems(items, wx, wy);
+
         // docs/sonnet-briefs/brief-layout-bitmaps-and-insert-button.md — click-target-scoped, same
         // shape as the edge/vertex items above: only present when the right-click actually landed on
         // a bitmap.
@@ -1508,6 +1510,52 @@ public sealed class LayoutCanvas : Control
         if (items.Count > 0) combined.Add(new Separator());
         combined.AddRange(items);
         return combined;
+    }
+
+    /// <summary>Layer ▸ (a tick on the layer the shapes are on; another one moves them) and Copy to Layer ▸.</summary>
+    private void AddLayerMenuItems(List<object> items, double wx, double wy)
+    {
+        if (_viewModel is not { } vm || vm.LayerMenuShapes(wx, wy, HitTolDbu()) is not { Count: > 0 } shapes) return;
+        // A placed part selected with them stays as it is, so the row says how many shapes it is about.
+        bool parts = vm.SelectedInstanceIndices.Count > 0;
+        string count = shapes.Count > 1 ? $" ({shapes.Count} shapes)" : parts ? " (1 shape)" : "";
+        var choices = vm.ShapeLayerChoices(shapes);
+
+        MenuItem Submenu(string header, bool copy)
+        {
+            var menu = new MenuItem { Header = header + count, ItemsSource = Rows(copy) };
+            if (parts) ToolTip.SetTip(menu, "Placed parts are not included. Their shapes are in their own cells.");
+            return menu;
+        }
+
+        List<MenuItem> Rows(bool copy) =>
+            [.. choices.Select(c =>
+            {
+                var can = copy ? c.Copy : c.Move;
+                var name = new TextBlock { Text = c.Layer.Name, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+                var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
+                row.Children.Add(new Border
+                {
+                    Width = 12, Height = 12, CornerRadius = new CornerRadius(2), BorderThickness = new Thickness(1),
+                    BorderBrush = Brushes.Gray, Background = new SolidColorBrush(c.Layer.SwatchColor),
+                });
+                row.Children.Add(name);
+                if (c.Hidden) row.Children.Add(new Material.Icons.Avalonia.MaterialIcon { Kind = Material.Icons.MaterialIconKind.EyeOffOutline, Width = 14, Height = 14, Opacity = 0.6 });
+                var mi = new MenuItem { Header = row, IsEnabled = can.CanExecute || (!copy && c.Holds) };
+                if (!copy) (mi.ToggleType, mi.IsChecked) = (MenuItemToggleType.CheckBox, c.Holds);
+                if ((can.DisabledReason ?? (c.Hidden ? "Hidden in this view." : null)) is { } tip) ToolTip.SetTip(mi, tip);
+                mi.Click += (_, _) =>
+                {
+                    if (!can.CanExecute) return;
+                    if (copy) vm.CopyShapesToLayer(shapes, c.Layer.Key); else vm.MoveShapesToLayer(shapes, c.Layer.Key);
+                    InvalidateVisual();
+                };
+                return mi;
+            })];
+
+        if (items.Count > 0) items.Add(new Separator());
+        items.Add(Submenu("Layer", copy: false));
+        if (vm.CanCopyToLayer(shapes)) items.Add(Submenu("Copy to Layer", copy: true));
     }
 
     /// <summary>

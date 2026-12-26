@@ -512,6 +512,19 @@ rounding shows at any scale. Type a length to fix the radius, or **auto** to go 
 Self-intersection is allowed during a drag, flagged on release, and offered an automatic repair — it is
 not rejected mid-gesture.
 
+### Changing or copying to another layer {#shape-layer}
+
+Right-click a shape. **Layer** has a tick on the layer it is on; choose another to move it there. **Copy to Layer** puts a
+copy on the layer you choose, at the same place &mdash; the board outline onto the ground plane, say &mdash; and selects the copy.
+
+- **Several shapes:** select them first. Both rows act on the whole selection, wherever you right-click, and say how many
+  shapes that is. Each layer in use has a tick. It is one undo step.
+- **Placed parts** in the selection are left as they are. Their shapes are in their own cells.
+- **Ports** move with the metal they are on, and are not copied. **Vias** go only on a via layer.
+- A crossed-out eye marks a layer that is hidden in this view.
+
+The **Layer** box in the Properties panel moves the selected shapes too.
+
 ### Locking {#locking}
 
 Lock what should not move, then edit around it. **Lock Position** (right-click, or the **Locked** box in the

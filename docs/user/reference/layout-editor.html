@@ -807,6 +807,17 @@ redrawn.</p>
 rounding shows at any scale. Type a length to fix the radius, or <strong>auto</strong> to go back.</p>
 <p>Self-intersection is allowed during a drag, flagged on release, and offered an automatic repair — it is
 not rejected mid-gesture.</p>
+<h3 id="shape-layer">Changing or copying to another layer</h3>
+<p>Right-click a shape. <strong>Layer</strong> has a tick on the layer it is on; choose another to move it there. <strong>Copy to Layer</strong> puts a
+copy on the layer you choose, at the same place — the board outline onto the ground plane, say — and selects the copy.</p>
+<ul>
+<li><strong>Several shapes:</strong> select them first. Both rows act on the whole selection, wherever you right-click, and say how many
+shapes that is. Each layer in use has a tick. It is one undo step.</li>
+<li><strong>Placed parts</strong> in the selection are left as they are. Their shapes are in their own cells.</li>
+<li><strong>Ports</strong> move with the metal they are on, and are not copied. <strong>Vias</strong> go only on a via layer.</li>
+<li>A crossed-out eye marks a layer that is hidden in this view.</li>
+</ul>
+<p>The <strong>Layer</strong> box in the Properties panel moves the selected shapes too.</p>
 <h3 id="locking">Locking</h3>
 <p>Lock what should not move, then edit around it. <strong>Lock Position</strong> (right-click, or the <strong>Locked</strong> box in the
 Properties panel) locks the whole selection: shapes, placed parts, sub-cells and wires, in one undo step.

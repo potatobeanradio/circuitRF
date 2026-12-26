@@ -4038,7 +4038,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     private void CommitLayer(LayerKey key)
     {
         if (DragBlocksEdits()) return;
-        ApplyToEach<LayerKey>("Layer", s => s.Layer, (s, v) => s.Layer = v, key);
+        _vm?.MoveShapesToLayer(_vm.SelectedIndices.Where(i => i >= 0 && i < _vm.Model.Shapes.Count).ToList(), key);
     }
 
     /// <summary>Folds one <see cref="SetShapeFieldCommand{T}"/> per applicable, actually-changing

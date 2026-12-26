@@ -360,7 +360,8 @@ Messages print as they are posted. Besides the steps below:
 | `@x,y` | Any step's point in the layout's micrometres instead of window DIPs, through the canvas's viewport. |
 | `--export-picture <file>` | Writes **Export Picture…** of the view (`.svg`, `.pdf` or `.png`) without its file dialog, with the metadata Settings gives. Works with `--schematic` too. |
 | `--rclick x,y` | Right press and release: the canvas's context menu opens. It is drawn in the window's own frame. |
-| `--menu <header>` | Clicks the open context menu's item whose header starts with this (submenus searched), then closes it. A miss lists the headers. |
+| `--menu <header>` | Clicks the open context menu's item whose header starts with this (submenus searched), then closes it. A miss lists the headers. `"Copy to Layer/Outline"` is a row of a submenu, by its text. |
+| `--submenu <header>` | Opens that row's submenu and leaves it open, for a capture. |
 | `--type <text>` | Types into the open dialog's first text box, replacing what is there. `--type Name=text` sets the text box of that `x:Name` instead (an inline box such as `SizeInput`); with `--cem` and no dialog open it types into the EM Setup editor (`--type SnpOutputPathBox=out.s2p --key Enter`), and `--button Mesh` presses a toolbar button by its label. |
 | `--button <label>` | A real click on the open dialog's visible button with this label. A miss lists the buttons. |
 | `--impedance <freq\|none>` | Runs the editor's own Impedance Analysis with that highest frequency (`6GHz`, or `none`) before the steps, and prints each trace's findings. The canvas shows its overlay. |
