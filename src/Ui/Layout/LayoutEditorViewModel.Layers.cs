@@ -58,6 +58,64 @@ public sealed partial class LayoutEditorViewModel
         set { if (_portsLocked == !value) return; _portsLocked = !value; DropUnpickablePorts(); LayerViewEdited(); }
     }
 
+    // ── The Chips and Bond wires rows ────────────────────────────────────────────────────────────
+    //
+    // A chip is drawn in its own technology's layers and a bond wire on none, so no layer row turns either off. Each has a row while the
+    // layout holds one. What the placed cells hold is told by the frame that drew them.
+    private bool _chipsHidden, _wiresHidden, _placesChips, _placesWires;
+
+    public bool HasChips => _placesChips || _chipsHidden;
+    public bool HasWires => _placesWires || _wiresHidden || WireDesign?.AllWires().Any() == true;
+
+    /// <summary>The Chips row's Vis box: off, no placed die or package of another technology is drawn or picked.</summary>
+    public bool ChipsVisible { get => !_chipsHidden; set => ShowChipsAndWires(value, WiresVisible); }
+
+    /// <summary>The Bond wires row's Vis box: off, no bond wire is drawn or picked, the layout's own or a placed cell's.</summary>
+    public bool WiresVisible { get => !_wiresHidden; set => ShowChipsAndWires(ChipsVisible, value); }
+
+    private void ShowChipsAndWires(bool chips, bool wires)
+    {
+        if (!SetChipsAndWires(chips, wires)) return;
+        LayerViewEdited();
+    }
+
+    private bool SetChipsAndWires(bool chips, bool wires)
+    {
+        if (chips == ChipsVisible && wires == WiresVisible) return false;
+        (_chipsHidden, _wiresHidden) = (!chips, !wires);
+        if (WireEditor is { } editor) editor.Hidden = _wiresHidden;
+        // What is selected and can no longer be seen leaves the selection, or Delete would remove it.
+        if (_wiresHidden) { WireDrawArmed = WireRotateArmed = false; ClearWireSelection(); }
+        if (_chipsHidden && _selectedInstanceIndices.Any(i => i >= 0 && i < Model.Instances.Count && !ChipRowAllowsPick(Model.Instances[i])))
+            SetInstanceSelection([.. _selectedInstanceIndices.Where(i => i >= 0 && i < Model.Instances.Count && ChipRowAllowsPick(Model.Instances[i]))], clearOtherKind: false);
+        _cycleCache.Clear();
+        return true;
+    }
+
+    /// <summary>Whether a click, marquee or Select All may take <paramref name="inst"/> as far as the Chips row is concerned.</summary>
+    internal bool ChipRowAllowsPick(LayoutInstance inst) => !_chipsHidden
+        || CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology) is not { State: CellLayoutState.Resolved, SourceView: { } cell, ResolvedCellDir: { } dir }
+        || !CircuitRF.Design.Layout.Footprints.ChipCells.IsChip(inst, cell, dir, Technology);
+
+    /// <summary>What a frame found in the placed cells: each kind gets its row the first time it is met.</summary>
+    internal void NotePlaced(CircuitRF.Render.LayoutRenderResult drawn)
+    {
+        if (drawn.PlacedLayers is { Count: > 0 } keys) NoteUndefinedLayers(keys);
+        if ((_placesChips || !drawn.PlacesChips) && (_placesWires || !drawn.PlacesWires)) return;
+        _placesChips |= drawn.PlacesChips;
+        _placesWires |= drawn.PlacesWires;
+        NotifyChipsAndWires();
+    }
+
+    private void NotifyChipsAndWires()
+    {
+        OnPropertyChanged(nameof(HasChips));
+        OnPropertyChanged(nameof(HasWires));
+        OnPropertyChanged(nameof(ChipsVisible));
+        OnPropertyChanged(nameof(WiresVisible));
+        NotifyBulkLayerToggles();
+    }
+
     /// <summary>A port already selected when its row goes off leaves the selection — otherwise Delete would
     /// remove a port the user had just said they could not pick, and with Vis off could not see.</summary>
     private void DropUnpickablePorts()
@@ -180,7 +238,7 @@ public sealed partial class LayoutEditorViewModel
     }
 
     /// <summary>True while any layer is hidden or locked — the only state in which Show all does anything.</summary>
-    public bool HasLayerOverrides => _hiddenLayers.Count > 0 || _lockedLayers.Count > 0 || _portsHidden || _portsLocked;
+    public bool HasLayerOverrides => _hiddenLayers.Count > 0 || _lockedLayers.Count > 0 || _portsHidden || _portsLocked || _chipsHidden || _wiresHidden;
 
     /// <summary>Every row back to visible and selectable. Disabled, not hidden, while nothing is off.</summary>
     [RelayCommand(CanExecute = nameof(HasLayerOverrides))]
@@ -190,6 +248,7 @@ public sealed partial class LayoutEditorViewModel
         _hiddenLayers.Clear();
         _lockedLayers.Clear();
         _portsHidden = _portsLocked = false;
+        SetChipsAndWires(true, true);
         LayerViewEdited();
     }
 
@@ -199,12 +258,19 @@ public sealed partial class LayoutEditorViewModel
     // useful operation. Setter-not-command, so the ToggleButton's own checked state IS the answer to
     // "is every listed layer visible?" with no second source of truth to keep in step.
 
-    /// <summary>True while every listed row is visible; setting it shows or hides every listed row.</summary>
+    /// <summary>True while every listed row is visible; setting it shows or hides every listed row. The Chips and Bond wires rows count
+    /// while no filter narrows the list; the Ports row never does, as a port shows with its copper hidden.</summary>
     public bool AllListedLayersVisible
     {
-        get => FilteredLayerRows.Count > 0 && FilteredLayerRows.All(r => r.Visible);
-        set => SetListedLayers(_hiddenLayers, hide: !value);
+        get => FilteredLayerRows.Count > 0 && FilteredLayerRows.All(r => r.Visible) && (ListIsFiltered || (ChipsVisible && WiresVisible));
+        set
+        {
+            bool others = !ListIsFiltered && SetChipsAndWires(value || !HasChips, value || !HasWires);
+            SetListedLayers(_hiddenLayers, hide: !value, others);
+        }
     }
+
+    private bool ListIsFiltered => LayerListFilter.Trim().Length > 0;
 
     /// <summary>True while every listed row's Sel box is on; setting it turns every listed row's Sel on
     /// or off.</summary>
@@ -216,9 +282,8 @@ public sealed partial class LayoutEditorViewModel
 
     /// <summary>One change for the whole sweep, so the canvas repaints once and the
     /// <c>.cwsuser</c> is told once.</summary>
-    private void SetListedLayers(HashSet<LayerKey> set, bool hide)
+    private void SetListedLayers(HashSet<LayerKey> set, bool hide, bool changed = false)
     {
-        bool changed = false;
         foreach (var row in FilteredLayerRows)
             changed |= hide ? set.Add(row.Key) : set.Remove(row.Key);
         if (changed) LayerViewEdited();
@@ -269,6 +334,7 @@ public sealed partial class LayoutEditorViewModel
         foreach (var k in stored?.Locked ?? []) _lockedLayers.Add(k);
         _portsHidden = stored?.PortsHidden ?? false;
         _portsLocked = stored?.PortsLocked ?? false;
+        SetChipsAndWires(stored?.ChipsHidden != true, stored?.WiresHidden != true);
         _applyingLayerView = true;
         try { SelectCurrentLayerOnly = stored?.CurrentLayerOnly ?? false; }
         finally { _applyingLayerView = false; }
@@ -292,6 +358,8 @@ public sealed partial class LayoutEditorViewModel
             CurrentLayerOnly = SelectCurrentLayerOnly,
             PortsHidden = _portsHidden,
             PortsLocked = _portsLocked,
+            ChipsHidden = _chipsHidden,
+            WiresHidden = _wiresHidden,
             ListWidth = widthIsDefault ? null : LayerListWidth,
             SideViewHeight = SideViewHeight,
         };
@@ -312,6 +380,7 @@ public sealed partial class LayoutEditorViewModel
         OnPropertyChanged(nameof(PortsVisible));
         OnPropertyChanged(nameof(PortsSelectable));
         OnPropertyChanged(nameof(PortsRowStatusText));
+        NotifyChipsAndWires();
         ShowAllLayersCommand.NotifyCanExecuteChanged();
     }
 
@@ -400,6 +469,7 @@ public sealed partial class LayoutEditorViewModel
             // ANDed with what the copy already says rather than overwriting it: a technology read from
             // a .ctech is all-on, so this is the view's choice alone, and one built in memory with a
             // layer already off keeps it off.
+            (copy.ChipsVisible, copy.WiresVisible) = (ChipsVisible, WiresVisible);
             foreach (var l in copy.Layers)
             {
                 l.Visible    &= IsLayerShown(l.Key);

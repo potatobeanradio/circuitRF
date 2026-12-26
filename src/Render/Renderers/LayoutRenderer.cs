@@ -494,7 +494,12 @@ public readonly record struct LayoutRenderResult(
     /// <summary>brief-ipx-1 R-ipx1-2f — draw calls this frame spent on the Nets panel's highlighted nets: at most two per
     /// layer per net, whatever the net's shape count, which is what keeps a net of very many shapes from costing a repaint
     /// proportional to the board.</summary>
-    int NetHighlightDrawCalls = 0);
+    int NetHighlightDrawCalls = 0,
+    /// <summary>What the placed cells brought that no shape of the layout itself shows: a chip, a bond wire, and the layers their artwork is
+    /// on. A Layers list needs a row for each, or it could not be turned off.</summary>
+    bool PlacesChips = false,
+    bool PlacesWires = false,
+    IReadOnlyCollection<LayerKey>? PlacedLayers = null);
 
 /// <summary>Plain-field, no-dictionary per-frame work counters (L2a) — threaded through the private
 /// draw helpers below by reference. A class (not a struct) so passing it around never copies; fields
@@ -516,6 +521,10 @@ internal sealed class LayoutFrameCounters
 
     /// <summary>See <see cref="LayoutRenderResult.NetHighlightDrawCalls"/>.</summary>
     public int NetHighlightDrawCalls;
+
+    /// <summary>See <see cref="LayoutRenderResult.PlacesChips"/>.</summary>
+    public bool PlacesChips, PlacesWires;
+    public readonly HashSet<LayerKey> PlacedLayers = [];
 
     /// <summary>Cells rasterized this frame by the raster tier. Kept apart from
     /// <see cref="DrawCalls"/> deliberately: a build is amortized over every placement it serves and
@@ -1002,7 +1011,7 @@ public static partial class LayoutRenderer
                     DrawCutMarks(canvas, cutMarks, theme, ps, scaleUm, !opts.HidePorts, counters);
 
                 if (opts.BondWires is not null || counters.InstancesExamined > 0)
-                    DrawBondWires(canvas, view, tech, instanceCandidates, instanceDragOverrides, opts, ps, scaleUm,
+                    DrawBondWires(canvas, view, tech, instanceCandidates, instanceDragOverrides, opts, ps, scaleUm, counters,
                                   NormalizedRect(ps.X(vp.VisibleMinX), ps.Y(vp.VisibleMinY), ps.X(vp.VisibleMaxX), ps.Y(vp.VisibleMaxY)));
 
                 if (opts.ShiftedPlanes is { Count: > 0 } shifted)
@@ -1212,7 +1221,10 @@ public static partial class LayoutRenderer
                 TilesBuilt: counters.TilesBuilt,
                 TilesBlitted: counters.TilesBlitted,
                 PortNamesNotInFull: counters.PortNamesNotInFull is { Count: > 0 } notInFull ? notInFull.ToArray() : [],
-                NetHighlightDrawCalls: counters.NetHighlightDrawCalls);
+                NetHighlightDrawCalls: counters.NetHighlightDrawCalls,
+                PlacesChips: counters.PlacesChips,
+                PlacesWires: counters.PlacesWires,
+                PlacedLayers: counters.PlacedLayers);
         }
         finally
         {

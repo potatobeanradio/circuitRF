@@ -96,6 +96,7 @@ public sealed partial class LayoutEditorViewModel
     partial void OnWireDrawArmedChanged(bool value)
     {
         if (value && WireOverlay is null && EnsureWireLayer() is null) { WireDrawArmed = false; return; }
+        if (value) WiresVisible = true;   // what it draws is to be seen
 
         if (value)
         {
@@ -188,6 +189,7 @@ public sealed partial class LayoutEditorViewModel
     partial void OnWireRotateArmedChanged(bool value)
     {
         if (value && WireOverlay is null) { WireRotateArmed = false; return; }
+        if (value) WiresVisible = true;
 
         if (value)
         {
@@ -214,7 +216,7 @@ public sealed partial class LayoutEditorViewModel
     {
         ArgumentNullException.ThrowIfNull(design);
 
-        WireEditor = new WBondViewModel(design) { PlaneOf = a => Bonds.PlaneOf(a, Model.DbuPerMicron), LandingAt = BondSpotAt };
+        WireEditor = new WBondViewModel(design) { PlaneOf = a => Bonds.PlaneOf(a, Model.DbuPerMicron), LandingAt = BondSpotAt, Hidden = _wiresHidden };
         WireEditor.UpdatePlanes();
         WireDesignPath = wBondPath;
         _wireSavedStamp = WireEditor.TopUndoStamp;

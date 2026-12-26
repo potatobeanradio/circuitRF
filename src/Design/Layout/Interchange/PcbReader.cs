@@ -568,7 +568,7 @@ public static class PcbReader
                 if (pts.Count < 6) return;
                 if (IsFilled(node))
                 {
-                    Add(into, new PolygonShape { Xy = [.. pts], Net = net }, layer);
+                    AddFilled(into, pts, net, layer);
                 }
                 else
                 {
@@ -918,9 +918,9 @@ public static class PcbReader
     /// 20171130/20211014/20221018 (one 15,410-point outline, 192 repeated vertices) — by the same slit
     /// construction.</para>
     ///
-    /// <para>So the fill imports VERBATIM as one <see cref="PolygonShape"/> per node, with no holes and
-    /// no matching: the slit outline is exactly the copper the originating tool draws. Nothing here
-    /// needs <c>PolygonShape.Holes</c> and nothing needs per-polygon hole matching.</para>
+    /// <para>So the outline is taken apart at its doubled edges (<see cref="KeyholeRing"/>) into real holes, and
+    /// into one polygon per merged island. Kept verbatim it covers the same copper, but every slit is
+    /// drawn as an edge, a line across the pour from each hole to the outline.</para>
     /// </summary>
     private static void ReadZone(PcbNode node, Ctx ctx)
     {
@@ -950,7 +950,7 @@ public static class PcbReader
             // A filled_polygon states its own layer from the 20211014 epoch on; before that it inherits
             // the zone's.
             string layer = fill.ChildAtom("layer") ?? LayerNameOf(node);
-            Add(ctx.Board.Shapes, new PolygonShape { Xy = [.. pts], Net = net }, layer);
+            AddFilled(ctx.Board.Shapes, pts, net, layer);
         }
     }
 
@@ -1692,6 +1692,13 @@ public static class PcbReader
 
     /// <summary>Records a shape against its SOURCE layer name. A via additionally records the name of
     /// its landing (pad) layer, which <c>PcbImport</c> resolves once the keys are known.</summary>
+    /// <summary>One filled outline as this format states it, its slits turned back into holes.</summary>
+    private static void AddFilled(List<PcbImportedShape> into, List<long> pts, string? net, string layerName)
+    {
+        foreach (var (xy, holes) in KeyholeRing.Split([.. pts]))
+            Add(into, new PolygonShape { Xy = xy, Holes = holes, Net = net }, layerName);
+    }
+
     private static void Add(List<PcbImportedShape> into, LayoutShape shape, string layerName,
                             string? padLayerName = null, string? spanFromName = null, string? spanToName = null)
         => into.Add(new PcbImportedShape(shape, layerName, padLayerName, spanFromName, spanToName));

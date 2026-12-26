@@ -607,7 +607,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         {
             ReplaceMixedSelection(SelectableShapeIndices().Where(i => LockedSelection.Selectable || !Model.Shapes[i].Locked),
                                   Enumerable.Range(0, Model.Instances.Count)
-                                            .Where(i => LockedSelection.Selectable || !Model.Instances[i].Locked),
+                                            .Where(i => (LockedSelection.Selectable || !Model.Instances[i].Locked) && ChipRowAllowsPick(Model.Instances[i])),
                                   Enumerable.Range(0, Model.Rulers.Count));
             _cycleCache.Clear();
         });
@@ -2861,6 +2861,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             {
                 if (entry.Index < 0 || entry.Index >= Model.Instances.Count) continue;
                 if (Model.Instances[entry.Index].Locked && !LockedSelection.Selectable) continue;
+                if (!ChipRowAllowsPick(Model.Instances[entry.Index])) continue;
                 var bb = InstanceBboxFor(Model.Instances[entry.Index]);
                 if (bb.IsEmpty) continue;
 

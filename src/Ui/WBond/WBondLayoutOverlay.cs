@@ -456,7 +456,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
 
     public void Draw(SKCanvas canvas, LayoutViewport viewport, LayoutRenderTheme layoutTheme)
     {
-        if (IsAtDepth && !CanPlaceAtDepth) return;
+        if ((IsAtDepth && !CanPlaceAtDepth) || _vm.Hidden) return;
 
         // CLIPPED to the canvas, because nothing else clips this pass. The layout underneath is culled
         // against the viewport before it is drawn; wires are not — every wire in the design is drawn
@@ -525,7 +525,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
 
     /// <summary>The wires <see cref="DrawPicture"/> draws, for the picture's data; null when it draws none.</summary>
     internal CircuitRF.Design.PictureData.PictureWires? PictureWires
-        => IsAtDepth && !CanPlaceAtDepth || !_vm.Design.AllWires().Any()
+        => IsAtDepth && !CanPlaceAtDepth || _vm.Hidden || !_vm.Design.AllWires().Any()
             ? null : new(_vm.Design, WBondDescent.FrameTransform(DescentChain, DbuPerMicron));
 
     // ---------------------------------------------------------------- pointer
@@ -545,7 +545,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
         // guaranteed to arrive" rule OnFocusLost exists for.
         _companionMarquee = false;
 
-        if (IsAtDepth) return false;   // locked reference — every gesture belongs to the layout editor
+        if (IsAtDepth || _vm.Hidden) return false;   // locked reference, or not shown — every gesture belongs to the layout editor
 
         long xNm = WBondSnap.ToNm(worldX, DbuPerMicron);
         long yNm = WBondSnap.ToNm(worldY, DbuPerMicron);
@@ -1293,7 +1293,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
     /// </summary>
     public Bbox ContentBounds()
     {
-        if (IsAtDepth && !CanPlaceAtDepth) return Bbox.Empty;
+        if ((IsAtDepth && !CanPlaceAtDepth) || _vm.Hidden) return Bbox.Empty;
 
         var transform = WBondDescent.FrameTransform(DescentChain, DbuPerMicron);
         var bb = Bbox.Empty;

@@ -818,11 +818,15 @@ public sealed partial class WBondViewModel : ObservableObject
     /// <summary>Whether wire <paramref name="wire"/> can be selected now: always, unless it is locked and Edit ▸ Select
     /// Locked Items is off (<see cref="CircuitRF.Ui.Layout.LockedSelection"/>).</summary>
     public bool IsWireSelectable(int wire) =>
-        CircuitRF.Ui.Layout.LockedSelection.Selectable || _design.AllWires().ElementAtOrDefault(wire) is not { Locked: true };
+        !Hidden && (CircuitRF.Ui.Layout.LockedSelection.Selectable || _design.AllWires().ElementAtOrDefault(wire) is not { Locked: true });
+
+    /// <summary>The layout's Layers list has its Bond wires row off: no wire is drawn there or picked.</summary>
+    public bool Hidden { get; set; }
 
     /// <summary><paramref name="selection"/> without the wires <see cref="IsWireSelectable"/> refuses — itself when none is.</summary>
     public WireSelection SelectableOnly(WireSelection selection)
     {
+        if (Hidden) return new WireSelection();
         if (CircuitRF.Ui.Layout.LockedSelection.Selectable) return selection;
         var locked = _design.AllWires().Select((w, i) => (w, i)).Where(t => t.w.Locked).Select(t => t.i).ToHashSet();
         if (locked.Count == 0 || !selection.TouchedWires().Any(locked.Contains)) return selection;

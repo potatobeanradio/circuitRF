@@ -183,6 +183,7 @@ public static class TechPersistence
     {
         var clone = DeserializeUnresolved(Serialize(tech));
         clone.UnplacedFilmLayers = [.. tech.UnplacedFilmLayers];
+        (clone.ChipsVisible, clone.WiresVisible) = (tech.ChipsVisible, tech.WiresVisible);
         for (int i = 0; i < tech.Layers.Count && i < clone.Layers.Count; i++)
         {
             clone.Layers[i].Visible    = tech.Layers[i].Visible;

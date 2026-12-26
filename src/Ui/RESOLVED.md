@@ -1,5 +1,16 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## With every layer off, something was still drawn (2026-12-26)
+
+- **The Layers list had rows for the layout's own technology and its own shapes only.** Chips are drawn in their own technology's layers, bond wires on none, and a placed
+  cell can use a layer the technology does not define: none could be turned off. Chips and Bond wires now have a row while the layout holds one, and an undefined
+  layer inside a placed cell gets a layer row. The frame that draws the cells says what they hold (`LayoutRenderResult.PlacesChips`, `PlacesWires`, `PlacedLayers`).
+- **Pin squares, the face-down outline and the small-instance mark ignored visibility.** A pin's mark goes with its layer, the outline and a chip's pins with the chip.
+- **The switches are on `Technology`** (`ChipsVisible`, `WiresVisible`), view state never saved, so everything handed `DrawTechnology` has them.
+- Ports keep showing with their copper hidden, and rulers are on no layer. `render --hide-layers` does not hide chips or wires.
+
+Gate: `MixedTechnologyLayoutTests.WithEveryRowOfTheLayersListOff_NothingIsDrawn`.
+
 ## Add Bumps… and mounted parts: review (2026-12-25)
 
 - **Add Bumps… was greyed once a part had any bump**, so a pad too small for the first type could never get a smaller one. It stays on; pads with a bump, in the die or

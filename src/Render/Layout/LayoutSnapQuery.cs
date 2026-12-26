@@ -132,7 +132,11 @@ public static class LayoutSnapQuery
         string subBaseDir = CellHierarchy.LayoutBaseDirOf(res.ResolvedCellDir!);
         int rows = Math.Max(1, inst.Rows), cols = Math.Max(1, inst.Cols);
         // A chip's layers are shown and hidden by its own technology, as they are drawn.
-        if (ChipCells.OwnTechnologyOfChip(inst, res.SourceView!, res.ResolvedCellDir!, tech) is { } own) (tech, layerVisible) = (own, new LayerVisibility(own));
+        if (ChipCells.OwnTechnologyOfChip(inst, res.SourceView!, res.ResolvedCellDir!, tech) is { } own)
+        {
+            if (tech is { ChipsVisible: false }) return;
+            (tech, layerVisible) = (own, new LayerVisibility(own));
+        }
 
         bool AcceptVisible(IntrinsicSnapFeature f) => layerVisible[f.Layer];
 
@@ -219,7 +223,7 @@ public static class LayoutSnapQuery
         if (res.State != CellLayoutState.Resolved) return;
         if (ChipCells.OwnTechnologyOfChip(inst, res.SourceView!, res.ResolvedCellDir!, tech) is { } own)
         {
-            if (layers is not null) return;   // no layer of a chip's is one of the board's, whatever its number
+            if (layers is not null || tech is { ChipsVisible: false }) return;   // no layer of a chip's is one of the board's, whatever its number
             tech = own;
         }
         var layerVisible = new LayerVisibility(tech);

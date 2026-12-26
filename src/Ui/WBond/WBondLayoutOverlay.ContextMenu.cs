@@ -45,7 +45,7 @@ public sealed partial class WBondLayoutOverlay
     {
         // At depth the wires are a locked reference (WB27) — every gesture there belongs to the layout
         // editor, and offering wire commands that cannot fire would be worse than offering none.
-        if (IsAtDepth) return [];
+        if (IsAtDepth || _vm.Hidden) return [];
 
         // A right-click means no drag is running. Any that is still open was STRANDED — its release
         // went somewhere else — and a stranded drag can leave a wire collapsed to its two feet, which

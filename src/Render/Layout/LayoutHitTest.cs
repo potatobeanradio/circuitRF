@@ -205,6 +205,8 @@ public static class LayoutHitTest
                               out int r0, out int r1, out int c0, out int c1))
             return false;
 
+        if (tech is { ChipsVisible: false } && ChipCells.IsChip(inst, step.SourceView!, step.ResolvedCellDir!, tech)) return false;
+
         visiting.Add(step.ResolvedCellDir!);
         var readIn = ChipCells.ReadIn(inst, step.SourceView!, step.ResolvedCellDir!, tech);
         bool found = false;
@@ -334,6 +336,8 @@ public static class LayoutHitTest
             if (!ArrayCellsToTest(nested, CellHierarchy.BasePlacementBbox(nested, baseDir), x, y, tolDbu,
                                   out int r0, out int r1, out int c0, out int c1))
                 continue;
+
+            if (tech is { ChipsVisible: false } && ChipCells.IsChip(nested, step.SourceView!, step.ResolvedCellDir!, tech)) continue;
 
             visiting.Add(step.ResolvedCellDir!);
             var readIn = ChipCells.ReadIn(nested, step.SourceView!, step.ResolvedCellDir!, tech);

@@ -1003,6 +1003,29 @@
                                        ToolTip.Tip="Every port label in this layout, on whichever layer it sits"/>
                         </Grid>
                     </Border>
+                    <!-- What is drawn on none of the layers below, each shown while the layout holds one. -->
+                    <Border DockPanel.Dock="Top" Classes="LayerRow" Margin="0,0,0,2" IsVisible="{Binding ActiveViewModel.HasChips}">
+                        <Grid ColumnDefinitions="24,24,18,*" Margin="0,1">
+                            <CheckBox Grid.Column="0" x:Name="ChipsVisibleBox" Padding="0" MinWidth="0" HorizontalAlignment="Center"
+                                      IsChecked="{Binding ActiveViewModel.ChipsVisible, Mode=TwoWay}"
+                                      ToolTip.Tip="Draw chips in this view"/>
+                            <mi:MaterialIcon Grid.Column="2" Kind="Chip" Width="12" Height="12"
+                                             VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="3" Margin="8,0,0,0" Text="Chips" FontSize="11" VerticalAlignment="Center"
+                                       ToolTip.Tip="Dies and packages of another technology, drawn in their own layers"/>
+                        </Grid>
+                    </Border>
+                    <Border DockPanel.Dock="Top" Classes="LayerRow" Margin="0,0,0,2" IsVisible="{Binding ActiveViewModel.HasWires}">
+                        <Grid ColumnDefinitions="24,24,18,*" Margin="0,1">
+                            <CheckBox Grid.Column="0" x:Name="WiresVisibleBox" Padding="0" MinWidth="0" HorizontalAlignment="Center"
+                                      IsChecked="{Binding ActiveViewModel.WiresVisible, Mode=TwoWay}"
+                                      ToolTip.Tip="Draw bond wires in this view"/>
+                            <mi:MaterialIcon Grid.Column="2" Kind="VectorCurve" Width="12" Height="12"
+                                             VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="3" Margin="8,0,0,0" Text="Bond wires" FontSize="11" VerticalAlignment="Center"
+                                       ToolTip.Tip="This layout's bond wires, and those inside its parts"/>
+                        </Grid>
+                    </Border>
                     <ScrollViewer x:Name="LayerListScroll" HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl ItemsSource="{Binding ActiveViewModel.FilteredLayerRows}">
                             <ItemsControl.ItemTemplate>

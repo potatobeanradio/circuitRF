@@ -594,6 +594,7 @@ public sealed class LayoutCanvas : Control
             r => Dispatcher.UIThread.Post(() =>
             {
                 FrameUnknownLayers?.Invoke(r.UnknownLayers);
+                _viewModel?.NotePlaced(r);
                 _portNamesNotInFull = r.PortNamesNotInFull ?? [];
                 if (r.MissingInstanceCellRefs is { Count: > 0 } missing)
                     FrameMissingInstanceCellRefs?.Invoke(missing);

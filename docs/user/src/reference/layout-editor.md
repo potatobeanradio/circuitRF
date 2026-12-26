@@ -212,10 +212,14 @@ build a selection of shapes for a boolean without picking up the ports between t
 click, a marquee and Select All, the Port tool still places them, and the status bar says **Ports not selectable**.
 **Vis** off draws no port at all. A picture made with [`render`](cli.html#render) is unaffected.
 
+**Chips** and **Bond wires** have a row each while the layout holds one. A die or a package of another technology is
+drawn in its own layers, and a bond wire is on none, so the layer rows do not reach them. The button above the **Vis**
+column turns them off with the layers. Only the ports stay, as they have their own row.
+
 **Select on the current layer only** (the target button in the list's header) lets a click pick only
 shapes on the drawing layer, whatever the **Sel** column says. It is the quick way to work on a trace
 that lies on a ground plane: choose the trace's layer, turn it on, and the plane can no longer be
-picked. **Show all** makes every layer, and the Ports row, visible and selectable again.
+picked. **Show all** makes every row visible and selectable again.
 
 **Click again to select the next shape underneath.** A second click at the same spot moves to the next
 overlapping shape — see [Selection](#selection).

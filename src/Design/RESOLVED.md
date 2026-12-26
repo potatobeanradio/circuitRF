@@ -1,5 +1,15 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A board's pour imports with real holes (2026-12-26)
+
+- **Thin lines ran across every imported pour.** A `.kicad_pcb` fill is one outline whose holes are joined to it by zero-width slits. It was kept as read, and a layout
+  draws a polygon's outline, so each slit showed as a line from a hole to the edge of the copper. `KeyholeRing.Split` takes the outline apart at every edge walked both
+  ways: the loops left are outlines and holes, and islands an older file merged into one outline come apart. The copper area is unchanged to the last digit.
+- **What a loop is comes from how deep it sits, not from its winding.** `PcbWriter.Keyhole` bridges a hole in with whatever winding the model gave it, so a hole wound
+  like its outline comes back that way.
+- It covers zone fills and filled graphic polygons, a footprint's included: a drilled pad's other holes were filled in when the drill was cut from the slit outline.
+  A stream file's keyholed polygons (GDSII, OASIS) are still read as written.
+
 ## Mixed-technology sub-cells, bumps and stacks: review (2026-12-25)
 
 - **An array of modules had its inside parts found in the first element only**, and an array inside a turned or mirrored cell kept its pitch along the wrong axis.

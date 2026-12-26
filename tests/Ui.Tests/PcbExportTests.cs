@@ -453,22 +453,45 @@ public class PcbExportTests : IDisposable
     // ── Fidelity limits, all reported ───────────────────────────────────────────────────────────
 
     [Fact]
-    public void AHoleIsWrittenAsThisFormatsOwnSlit_AndComesBackAsOneOutline()
+    public void HolesAreWrittenAsThisFormatsOwnSlits_AndComeBackAsHoles()
     {
+        // Two holes in a row: the second one's slit starts on the first, so the slits nest.
         var cellDir = CreateCell("BOARD", v => v.Shapes.Add(new PolygonShape
         {
             Layer = TopCu,
             Xy = [0, 0, 10_000_000, 0, 10_000_000, -10_000_000, 0, -10_000_000],
-            Holes = [[3_000_000, -3_000_000, 7_000_000, -3_000_000, 7_000_000, -7_000_000, 3_000_000, -7_000_000]],
+            Holes = [[1_000_000, -1_000_000, 4_000_000, -1_000_000, 4_000_000, -4_000_000, 1_000_000, -4_000_000],
+                     [5_000_000, -5_000_000, 7_000_000, -5_000_000, 7_000_000, -7_000_000, 5_000_000, -7_000_000]],
         }));
 
         var (plan, text) = ExportOf(cellDir);
-        Assert.Equal(1, plan.Summary.HolesKeyholed);
+        Assert.Equal(2, plan.Summary.HolesKeyholed);
 
-        // One self-touching outline, exactly as a real board's own filled zones are built.
+        // No slit is left in the outline: it was drawn as a line across the copper.
         var fill = Assert.Single(ReadBack(text).Shapes.Select(s => s.Shape).OfType<PolygonShape>());
-        Assert.Null(fill.Holes);
-        Assert.True(fill.Xy.Length >= 20, "the slit must carry the hole's own vertices into the outline");
+        Assert.Equal(4, fill.Xy.Length / 2);
+        Assert.Equal([4, 4], fill.Holes!.Select(h => h.Length / 2));
+        Assert.Equal(100.0 - 9.0 - 4.0, NetAreaMm2(fill), 6);
+    }
+
+    /// <summary>Two islands merged into one outline by a slit, the second with a hole, come back as two polygons.</summary>
+    [Fact]
+    public void IslandsMergedByASlit_ComeBackApart()
+    {
+        var parts = KeyholeRing.Split(
+        [
+            0, 0, 10, 0, 10, 5, 20, 5, 20, 0,                                       // first island, out along the slit
+            40, 0, 40, 20, 20, 20, 20, 15,                                          // second island
+            25, 15, 25, 18, 30, 18, 30, 15, 25, 15, 20, 15,                         // its hole, in and back
+            20, 5, 10, 5, 10, 10, 0, 10,                                            // back along the slit
+        ]);
+
+        Assert.Equal(2, parts.Count);
+        Assert.Null(Assert.Single(parts, p => p.Xy.Max() == 10).Holes);
+        Assert.Single(Assert.Single(parts, p => p.Xy.Max() == 40).Holes!);
+
+        long[] plain = [0, 0, 10, 0, 10, 10];
+        Assert.Same(plain, Assert.Single(KeyholeRing.Split(plain)).Xy);
     }
 
     [Fact]
@@ -831,14 +854,11 @@ public class PcbExportTests : IDisposable
         // the offset, exactly as the previous test pins.
         Assert.Contains("(drill 0.8 (offset 1.4 0))", text);
 
-        // Re-imported, the drill re-punches its own hole. (A KEYHOLED hole is a zero-width slit, and a
-        // slit does not survive the Clipper difference that re-punches the drill — so the second hole
-        // fills back in. That is a limitation of stating a hole as a slit in a format whose graphics
-        // have no inner rings, not of this omission rule; without the rule BOTH holes were lost.)
+        // Re-imported, the drill re-punches its own hole and the slit opens into the other one.
         var cell = Assert.Single(ReadBack(text).FootprintCells.Values);
         var copper = Assert.Single(cell.Shapes, sh => sh.Shape is not ViaShape).Shape;
-        Assert.Equal(2, LayoutFlattener.Flatten(copper, 200).Count);
-        Assert.Equal(12.0 - Math.PI * 0.4 * 0.4, NetAreaMm2(copper), 2);
+        Assert.Equal(3, LayoutFlattener.Flatten(copper, 200).Count);
+        Assert.Equal(12.0 - Math.PI * 0.4 * 0.4 - 0.8 * 0.8, NetAreaMm2(copper), 2);
     }
 
     /// <summary>

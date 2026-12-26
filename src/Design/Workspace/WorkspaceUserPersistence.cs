@@ -101,6 +101,12 @@ public sealed class CwsLayoutLayerView
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool PortsLocked { get; set; }
 
+    /// <summary>The Chips and Bond wires rows with their Vis box off.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ChipsHidden { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WiresHidden { get; set; }
+
     /// <summary>How wide the user dragged the Layers list, in device-independent pixels. Null is the
     /// default width, so a list nobody resized writes nothing.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -792,6 +792,11 @@ public sealed class LvsToleranceRule
 public sealed class Technology
 {
     public string Name { get; set; } = "";
+
+    /// <summary>Whether a view draws the chips placed in it (<see cref="Footprints.ChipCells"/>) and its bond wires, which are on none of these
+    /// layers. View state, for <see cref="LayerDef.Visible"/>'s reason.</summary>
+    [JsonIgnore] public bool ChipsVisible { get; set; } = true;
+    [JsonIgnore] public bool WiresVisible { get; set; } = true;
     public LayoutUnit DefaultDisplayUnit { get; set; }
     public long DefaultSnapDbu { get; set; }
     public long DefaultFlattenTolDbu { get; set; }

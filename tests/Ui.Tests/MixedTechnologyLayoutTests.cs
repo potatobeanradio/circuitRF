@@ -290,6 +290,54 @@ public sealed class MixedTechnologyLayoutTests : IDisposable
         Assert.Single(vm.Model.Instances);
     }
 
+    /// <summary>With everything in the Layers list off nothing is left: not a chip, its pins or its face-down outline, a bond wire, nor a placed
+    /// cell's artwork on a layer the board does not have. What is not drawn is not picked, and it all comes back.</summary>
+    [Fact]
+    public void WithEveryRowOfTheLayersListOff_NothingIsDrawn()
+    {
+        Cell("Mark", "pcb", [Rect(77, -500, -500, 500, 500)], []);
+        var view = LayoutPersistence.LoadFromFile(_board);
+        view.Instances.Add(new LayoutInstance { CellRef = "../../Mark", X = 0, Y = 4_000_000, Mag = 1, RefDes = "M" });
+        view.Instances.Add(new LayoutInstance { CellRef = "../../Die", X = 0, Y = -4_000_000, Mag = 1, RefDes = "F", FaceDown = true });
+        var vm = new LayoutEditorViewModel(view, _board);
+        vm.ApplyTechResolution(new TechResolution(_pcb, Path.Combine(_root, "pcb.ctech"), TechResolutionSource.WorkspaceDefault, []));
+        var wires = new WBondDesign();
+        wires.Arrays.Add(new WireArray { Name = "G", Wires = { new Wire { DiameterNm = 25_400, Material = "Gold", Points = { new(-3_000_000, 3_000_000, 100_000), new(0, 3_000_000, 500_000), new(3_000_000, 3_000_000, 100_000) } } } });
+        vm.AttachWireDesign(wires, Path.ChangeExtension(_board, ".wBond"));
+
+        var vp = LayoutViewport.ZoomToFit(new Bbox(-7_000_000, -7_000_000, 11_000_000, 7_000_000), 600, 400, 0.05);
+        byte[] Draw(LayoutView drawn)
+        {
+            using var surface = SKSurface.Create(new SKImageInfo(600, 400));
+            vm.NotePlaced(LayoutRenderer.Draw(surface.Canvas, drawn, vm.DrawTechnology, vp, new LayoutRenderOptions { Theme = LayoutRenderTheme.Light, BaseDir = vm.InstanceBaseDir, ShowPCellPins = true }));
+            if (ReferenceEquals(drawn, view)) vm.WireOverlay!.Draw(surface.Canvas, vp, LayoutRenderTheme.Light);
+            using var image = surface.Snapshot();
+            return image.PeekPixels().GetPixelSpan().ToArray();
+        }
+
+        var all = Draw(view);
+        Assert.True(vm.HasChips && vm.HasWires);
+        Assert.Contains(vm.LayerRows, r => r.Key == new LayerKey(77, 0));
+        Assert.Contains(vm.PickStackForTest(8_600_000, 0, 0), p => p.Kind == LayoutPickKind.Instance);
+
+        vm.AllListedLayersVisible = false;
+        Assert.False(vm.AllListedLayersVisible);
+        Assert.Equal(Draw(new LayoutView { DbuPerMicron = 1000 }), Draw(view));
+        Assert.Empty(vm.PickStackForTest(8_600_000, 0, 0));
+        vm.SelectAllCommand.Execute(null);
+        Assert.Equal([2], vm.SelectedInstanceIndices);   // the board's own part
+        var kept = vm.LayerViewToPersist()!;
+        Assert.True(kept.ChipsHidden && kept.WiresHidden);
+
+        vm.ShowAllLayersCommand.Execute(null);
+        vm.DeselectAllCommand.Execute(null);
+        Assert.Equal(all, Draw(view));
+
+        vm.ChipsVisible = false;   // the board alone, its bumps' lands and wires with it
+        Assert.NotEqual(all, Draw(view));
+        Assert.DoesNotContain(vm.PickStackForTest(8_600_000, 0, 0), p => p.Kind == LayoutPickKind.Instance);
+    }
+
     private void Stack(params (string Cell, long X, long Y, string Des)[] placed)
     {
         var process = StarterTechnologies.MmicGaAs();   // whose back metal is drawn

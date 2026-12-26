@@ -1274,12 +1274,20 @@ else if (clay is not null)
         foreach (var q in planesVm.ShiftedPlanes) Console.WriteLine($"port {q.Port} plane ({q.A.X * 1e3:0.###}, {q.A.Y * 1e3:0.###})-({q.B.X * 1e3:0.###}, {q.B.Y * 1e3:0.###}) mm");
     }
     CircuitRF.Ui.WBond.WBondCellAttach.TryAttach(layoutVm, clay, Console.WriteLine);   // the cell's bond wires, as opening the layout brings them
+    bool hideAll = false;
     foreach (var (name, hide) in layerToggles)
     {
         // The Ports row (brief-dfr33-1) governs every port label whatever its layer; it is not one of LayerRows.
         if (name == "Ports")
         {
             if (hide) layoutVm.PortsVisible = false; else layoutVm.PortsSelectable = false;
+            continue;
+        }
+        if (hide && name is "Chips" or "Bond wires" or "all")
+        {
+            if (name == "Chips") layoutVm.ChipsVisible = false;
+            else if (name == "Bond wires") layoutVm.WiresVisible = false;
+            else hideAll = true;   // the eye above the list, once a frame has said what the layout holds
             continue;
         }
         var row = layoutVm.LayerRows.FirstOrDefault(r => r.Name == name);
@@ -1307,6 +1315,13 @@ else if (clay is not null)
     host.Show();
     Pump();
     layoutCanvas = host.GetVisualDescendants().OfType<LayoutCanvas>().First();
+    if (hideAll)
+    {
+        host.CaptureRenderedFrame()?.Dispose();
+        Pump();
+        layoutVm.AllListedLayersVisible = false;
+        Pump();
+    }
     if (place is not null)
     {
         // The layout palette's own drop, at the origin: what a user placing the part gets.

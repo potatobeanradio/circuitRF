@@ -352,7 +352,7 @@ Messages print as they are posted. Besides the steps below:
 
 | Option | |
 |---|---|
-| `--hide`, `--lock` | Untick a layer's row in the layer list (its own `Visible`/`Selectable`). Repeat for several. `Ports` names the list's Ports row. |
+| `--hide`, `--lock` | Untick a layer's row in the layer list (its own `Visible`/`Selectable`). Repeat for several. `Ports` names the list's Ports row; `--hide` also takes `Chips`, `Bond wires`, and `all` for the button above the Vis column. |
 | `--layer-list` | Opens the Layers list beside the canvas. |
 | `--inspector` | Docks the Properties Inspector (`LayoutShapePropertiesView`) to the canvas's right, on the editor's own selection: click a shape with a step to fill it, or name a placement with `--select <designator>`. |
 | `@x,y` | Any step's point in the layout's micrometres instead of window DIPs, through the canvas's viewport. |

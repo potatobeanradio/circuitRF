@@ -12,8 +12,10 @@ public static partial class LayoutRenderer
     private const double WireLodPixels = 4;
 
     private static void DrawBondWires(SKCanvas canvas, LayoutView view, Technology? tech, IReadOnlyList<LayoutSpatialEntry> candidates,
-                                      IReadOnlyDictionary<int, LayoutInstance> dragOverrides, LayoutRenderOptions opts, PathSpace ps, double scaleUm, SKRect visible)
+                                      IReadOnlyDictionary<int, LayoutInstance> dragOverrides, LayoutRenderOptions opts, PathSpace ps, double scaleUm,
+                                      LayoutFrameCounters counters, SKRect visible)
     {
+        if (tech is { WiresVisible: false }) return;
         double dbuPerNm = view.DbuPerMicron / 1000.0;
         using var pen = new SKPaint { Style = SKPaintStyle.Stroke, IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round, Color = opts.Theme.BondWire };
 
@@ -45,6 +47,7 @@ public static partial class LayoutRenderer
                 var step = CellHierarchy.ResolveForWalk(inst, opts.BaseDir ?? "", new HashSet<string>(StringComparer.OrdinalIgnoreCase), 0, tech);
                 steps[inst.CellRef] = wires = step.State == InstanceResolutionState.Resolved ? PlacedWires.Of(step.SourceView!, step.ResolvedCellDir!) : PlacedWires.None;
             }
+            counters.PlacesWires |= wires.Wires.Count > 0;
             if (wires.Wires.Count == 0 || Math.Max(wires.MaxX - wires.MinX, wires.MaxY - wires.MinY) / 1000.0 * inst.Mag * scaleUm < WireLodPixels) continue;
 
             double[] box = [wires.MinX, wires.MinY, wires.MaxX, wires.MinY, wires.MaxX, wires.MaxY, wires.MinX, wires.MaxY];

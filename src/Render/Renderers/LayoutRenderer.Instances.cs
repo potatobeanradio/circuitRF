@@ -923,6 +923,8 @@ public static partial class LayoutRenderer
         Dictionary<LayerKey, LayerDef>? LayerMapOf(Technology own)
             => chipLayerMaps.TryGetValue(own, out var map) ? map : chipLayerMaps[own] = LayerCanvasContrast.DrawnLayerMap(own, opts.Theme.Background);
 
+        bool chipsVisible = tech is not { ChipsVisible: false }, anyLayerVisible = tech is null || tech.Layers.Exists(l => l.Visible);
+
         // One answer per distinct cell per frame, for frameResolutions' reason: each costs a file stat or two.
         var frameOwners = new Dictionary<(LayoutView View, bool OwnDie), (Technology? Tech, bool Chip, IReadOnlySet<LayerKey>? Layers)>();
         var frameCompiled = new Dictionary<(LayoutView View, long Detail, Technology? Tech), CompiledCellGeometry>();
@@ -994,8 +996,12 @@ public static partial class LayoutRenderer
             double screenH = (overallBbox.MaxY - overallBbox.MinY) * devicePxPerDbu;
             if (Math.Max(screenW, screenH) < lodThreshold)
             {
-                DrawMinimalInstanceMark(canvas, overallBbox, ps, scaleUm);
-                counters.InstancesDrawn++;
+                // The mark stands for the cell's artwork, so it goes when that does.
+                if ((chipsVisible && anyLayerVisible) || (OwnerOf(inst, step.SourceView!, step.ResolvedCellDir!, tech).Chip ? chipsVisible : anyLayerVisible))
+                {
+                    DrawMinimalInstanceMark(canvas, overallBbox, ps, scaleUm);
+                    counters.InstancesDrawn++;
+                }
                 continue;
             }
 
@@ -1086,9 +1092,20 @@ public static partial class LayoutRenderer
                 var own = compiledLayer.Own ?? cellTech ?? (cellOwner.Layers?.Contains(compiledLayer.Key) == true ? cellOwner.Tech : null);
                 var map = own is null ? layerMap : LayerMapOf(own);
                 var def = map is not null && map.TryGetValue(compiledLayer.Key, out var found) ? found : FallbackPalette.For(compiledLayer.Key);
-                // The board's own artwork on a layer it numbers differently is hidden with the board's layer of that name.
-                if (own is not null && cellTech is null && compiledLayer.Above == 0
-                    && tech?.Layers.FirstOrDefault(l => LayoutLayerMapping.NamesMatch(l.Name, def.Name)) is { Visible: false }) continue;
+                if (cellOwner.Chip || compiledLayer.Above > 0)
+                {
+                    counters.PlacesChips = true;
+                    if (!chipsVisible) continue;
+                }
+                else if (own is null) counters.PlacedLayers.Add(compiledLayer.Key);
+                // The board's own artwork on a layer it numbers differently is hidden with the board's layer of that name, or with
+                // that number when it has none.
+                else if (tech?.Layers.FirstOrDefault(l => LayoutLayerMapping.NamesMatch(l.Name, def.Name)) is { } named) { if (!named.Visible) continue; }
+                else
+                {
+                    counters.PlacedLayers.Add(compiledLayer.Key);
+                    if (layerMap is not null && layerMap.TryGetValue(compiledLayer.Key, out var numbered) && !numbered.Visible) continue;
+                }
                 orderedLayers.Add((compiledLayer, def, own ?? tech));
             }
             orderedLayers.Sort(static (x, y) =>
@@ -1328,8 +1345,8 @@ public static partial class LayoutRenderer
                     else DrawCellGeometry(canvas, localVisible, counters);
                     canvas.Restore();
                     counters.InstancesDrawn++;
-                    foreach (var corners in compiled.FaceDown) DrawFaceDownOutline(canvas, m.MapPoints(corners), visiblePathRect, opts.Theme, scaleUm, counters);
-                    if (inst.FaceDown && !compiled.Bounds.IsEmpty)
+                    if (chipsVisible) foreach (var corners in compiled.FaceDown) DrawFaceDownOutline(canvas, m.MapPoints(corners), visiblePathRect, opts.Theme, scaleUm, counters);
+                    if (inst.FaceDown && (cellOwner.Chip ? chipsVisible : anyLayerVisible) && !compiled.Bounds.IsEmpty)
                         DrawFaceDownOutline(canvas, m.MapPoints(CornersOf(compiled.Bounds)), visiblePathRect, opts.Theme, scaleUm, counters);
                 }
             }
@@ -1350,7 +1367,9 @@ public static partial class LayoutRenderer
             // was what made an IMPORTED cell's pins invisible: it has none, so the overlay was
             // skipped before it could ever look at the cell's own pin list.
             if (opts.ShowPCellPins && (subView.Pins.Count > 0 || subView.PCellOrigin is not null))
-                DrawPCellPinOverlay(canvas, inst, subView, tech, ps, scaleUm, opts.Theme, rows, cols);
+                DrawPCellPinOverlay(canvas, inst, subView, tech, ps, scaleUm, opts.Theme, rows, cols,
+                                    // A pin's mark goes with the layer it is on, a chip's with the chip.
+                                    layer => cellOwner.Chip ? chipsVisible : layerMap is null || !layerMap.TryGetValue(layer, out var on) || on.Visible);
 
             // MW2 R-mw2-13 marked a RESOLVED external cell with a dashed surround and an [alias] tag.
             // WITHDRAWN (owner, 2026-09-04): "a referenced cell in layout should render just like a
@@ -1464,10 +1483,10 @@ public static partial class LayoutRenderer
     /// <see cref="LayoutPin.OutwardDeg"/> in the model and consumed by connectivity, not by this
     /// overlay. <b>Do not re-add a line here.</b></para></summary>
     private static void DrawPCellPinOverlay(SKCanvas canvas, LayoutInstance inst, LayoutView subView, Technology? tech,
-        PathSpace ps, double scaleUm, LayoutRenderTheme theme, int rows, int cols)
+        PathSpace ps, double scaleUm, LayoutRenderTheme theme, int rows, int cols, Func<LayerKey, bool> shown)
     {
         var pins = CellPins.Resolve(subView, tech);
-        if (pins.Count == 0) return;
+        if (!pins.Any(p => shown(p.Layer))) return;
 
         float half = DevicePixelsToPathSpace(scaleUm, PinMarkerHalfDevicePixels);
         using var dotPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = theme.PCellPin };
@@ -1476,6 +1495,7 @@ public static partial class LayoutRenderer
         for (int col = 0; col < cols; col++)
         foreach (var pin in pins)
         {
+            if (!shown(pin.Layer)) continue;
             var (wx, wy) = LayoutInstanceTransform.TransformPoint(pin.X, pin.Y, inst, r, col);
             float cx = ps.X(wx), cy = ps.Y(wy);
             canvas.DrawRect(cx - half, cy - half, half * 2, half * 2, dotPaint);
