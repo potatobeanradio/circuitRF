@@ -988,6 +988,6 @@ public sealed class MatchRound7Tests(ITestOutputHelper output)
         // and RestoreDirtyFlags with it, which is what the two assertions above pin.
         Assert.Contains("ApplyScan(", Between(src, "public void Refresh()"), StringComparison.Ordinal);
         Assert.Contains("RebuildVmTree(expandedPaths);",
-                        Between(src, "private void ApplyScan(ProjectTreeNode scanned)"), StringComparison.Ordinal);
+                        Between(src, "private void ApplyScan(ProjectTreeNode scanned, IReadOnlyDictionary<string, DateTime> times)"), StringComparison.Ordinal);
     }
 }

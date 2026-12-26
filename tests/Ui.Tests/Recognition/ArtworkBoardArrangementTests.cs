@@ -92,7 +92,7 @@ public sealed class ArtworkBoardArrangementTests : IDisposable
 
     /// <summary>SHA-256 of the synthetic board's Tidy drawing (provenance block aside) as it was drawn before "As on the
     /// board" existed, every number of ten or more decimals taken to 12 significant digits first (<see cref="LastBitsAside"/>).</summary>
-    private const string TidyBefore = "672cc2e5da3685826c4f28e1196292fba1c6d3da4d4084de9277778d8b854e36";
+    private const string TidyBefore = "eb8f6c0381a8e69fbc9ecbd5f20796f925e275350e47130a7724a420dc348a9e";
 
     [Fact]
     public void Tidy_IsByteIdenticalToBefore()

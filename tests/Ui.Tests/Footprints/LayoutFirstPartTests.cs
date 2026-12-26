@@ -377,7 +377,8 @@ public sealed class LayoutFirstPartTests : IDisposable
 
         Assert.Contains("\"PartKind\": \"Resistor\"", with, StringComparison.Ordinal);
         Assert.Equal(FormatVersionOf(without), FormatVersionOf(with));
-        Assert.Equal(LayoutPersistence.CurrentFormatVersion, FormatVersionOf(with));
+        // Only a face-down part needs a later version, so an earlier circuitRF still opens this one.
+        Assert.Equal(1, FormatVersionOf(with));
     }
 
     // ══ 14. The sibling is read ONCE ════════════════════════════════════════════════════════════

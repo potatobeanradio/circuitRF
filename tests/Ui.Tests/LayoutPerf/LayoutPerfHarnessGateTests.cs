@@ -232,6 +232,17 @@ public class LayoutPerfHarnessGateTests : System.IDisposable
                 Assert.Null(f.GetValue(new LayoutFrameCounters()));
                 continue;
             }
+            // What the placed parts bring, for the Layers list: two flags, and the set of layers they draw on, one for a frame.
+            if (f.Name is nameof(LayoutFrameCounters.PlacesChips) or nameof(LayoutFrameCounters.PlacesWires))
+            {
+                Assert.Equal(typeof(bool), f.FieldType);
+                continue;
+            }
+            if (f.Name == nameof(LayoutFrameCounters.PlacedLayers))
+            {
+                Assert.Equal(typeof(HashSet<LayerKey>), f.FieldType);
+                continue;
+            }
             Assert.Equal(typeof(int), f.FieldType);
         }
     }

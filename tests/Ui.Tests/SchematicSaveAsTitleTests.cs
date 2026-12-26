@@ -146,7 +146,7 @@ public sealed class SchematicSaveAsTitleTests
         string body = src[at..(at + 1600)];
 
         Assert.Contains("ResolveActiveDocumentForCommands() as SchematicDocument", body);
-        Assert.Contains("?? _scratchDocs.FirstOrDefault(d => d.IsDirty)", body);
+        Assert.Contains("?? _scratchDocs.FirstOrDefault(d => d.HasOwnUnsavedWork)", body);
         Assert.DoesNotContain("if (doc is null || !doc.IsScratch)", body);
     }
 

@@ -5,6 +5,11 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## BUMP and BUMPS state their net counts (2026-12-26)
+
+`InstanceNetContract` had no row for either, so a netlist line with too few or too many nets elaborated without the usual refusal. `BUMP` takes 2; `BUMPS`
+takes two for each net its `Map` names, which `reference components` states as a rule, since a count would be that of the default map.
+
 ## A bump's inductance is not that of the bump by itself (2026-12-25, FC-5)
 
 The partial inductance of a rod in space is far too high for a bump in a circuit whose lines end under its centre: 75 µm across, 60 µm high, 150 µm apart,

@@ -65,7 +65,7 @@ public sealed class SelectAllMovePreviewTests
         vm.UndoRedo.Undo();
         Assert.Equal(ports, Offsets());
         Assert.Equal(board, BoardX());
-        Assert.True(SpinWait.SpinUntil(() => vm.AdoptedGeneration == vm.Viewer.Source.Requested, TimeSpan.FromSeconds(120)));
+        Settle(vm, _posted);
 
         vm.Viewer.SelectAllObjects();
         Assert.True(vm.DeleteSelection());
@@ -239,13 +239,17 @@ public sealed class SelectAllMovePreviewTests
         return vm;
     }
 
-    private static C3dEditorViewModel Open()
+    /// <summary>What the editor posts from the thread that builds its scenes. Run on the test's own thread, as the application runs it on the
+    /// UI thread: run where it is posted, a scene that finishes before its request returns is dropped and never adopted.</summary>
+    private readonly BlockingCollection<Action> _posted = [];
+
+    private C3dEditorViewModel Open()
     {
         string ws = Path.Combine(PalaceBackendTests.RepoRoot(), "examples", "3D Connector"), c3d = Path.Combine(ws, "Launch", "3d", "Launch.c3d");
-        var vm = new C3dEditorViewModel(c3d, C3dPersistence.LoadFromFile(c3d), () => new PatchRecordingBackend(), () => Path.Combine(ws, ".cws"), a => a());
+        var vm = new C3dEditorViewModel(c3d, C3dPersistence.LoadFromFile(c3d), () => new PatchRecordingBackend(), () => Path.Combine(ws, ".cws"), _posted.Add);
         vm.Viewer.Resized(400, 300);
         vm.Start();
-        Assert.True(SpinWait.SpinUntil(() => vm.AdoptedGeneration == vm.Viewer.Source.Requested, TimeSpan.FromSeconds(120)));
+        Settle(vm, _posted);
         return vm;
     }
 

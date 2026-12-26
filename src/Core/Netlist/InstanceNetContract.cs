@@ -78,6 +78,9 @@ public static class InstanceNetContract
         BondPadModel                                                                          => 1,
         // A device package: every lead and the pad, outside then inside.
         PackageModel package                                                                  => package.PortCount,
+        // A bump: the part's side and the board's. A bump map: that pair for each net the map names.
+        BumpModel                                                                             => 2,
+        BumpsModel bumps                                                                      => bumps.PortCount,
         // The MMIC passives (AA-1): two terminals over the implicit reference, as MLIN; the air bridge
         // three — its two landings and the line it crosses.
         MimCapModel or SpiralInductorModel or ThinFilmResistorModel                          => 2,
@@ -300,6 +303,8 @@ public static class InstanceNetContract
         [ComponentModelFactory.MShapeTypeName] =
             "One net per pin: PinX[k]=… for k = 1, 2, … names pin k, so the count is the instance's to state. "
           + "Each is over the implicit reference.",
+        [BumpsModel.TypeName] =
+            "Two nets for each net named in Map, in the order the map first names them: the part's side, then the board's.",
         ["OpAmp"] =
             "3 nets (in+, in−, out; the output referenced to ground), or 5 with Pins=5, adding the "
           + "supply pins V+ and V−, which carry no current.",

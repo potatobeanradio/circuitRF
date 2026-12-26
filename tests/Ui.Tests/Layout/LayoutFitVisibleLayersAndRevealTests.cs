@@ -46,7 +46,7 @@ public sealed class LayoutFitVisibleLayersAndRevealTests
         // The canvas no longer keeps a union of its own; it asks the function above, with the
         // document's technology — which is where LayerDef.Visible lives.
         string src = StripComments(Src("src/Ui/Controls/LayoutCanvas.cs"));
-        var fit = Regex.Match(src, @"private void ZoomToFitInternal\(\)\s*\{(?<body>[\s\S]*?)\n    \}").Groups["body"].Value;
+        var fit = Regex.Match(src, @"private LayoutViewport\? FitViewport\(\)\s*\{(?<body>[\s\S]*?)\n    \}").Groups["body"].Value;
         Assert.Contains("DocumentExtents.LayoutFitBox(model, _viewModel.DrawTechnology", fit);
         Assert.DoesNotContain("foreach (var shape in model.Shapes)", fit);
     }

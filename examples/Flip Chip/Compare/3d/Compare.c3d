@@ -20,14 +20,8 @@
 			"Plane": "YZ",
 			"Offset": -2000000,
 			"Rect": {
-				"Min": [
-					845000,
-					216000
-				],
-				"Size": [
-					110000,
-					60000
-				]
+				"Min": [845000, 216000],
+				"Size": [110000, 60000]
 			},
 			"Z0": "50"
 		},
@@ -38,14 +32,8 @@
 			"Plane": "YZ",
 			"Offset": 2000000,
 			"Rect": {
-				"Min": [
-					845000,
-					216000
-				],
-				"Size": [
-					110000,
-					60000
-				]
+				"Min": [845000, 216000],
+				"Size": [110000, 60000]
 			},
 			"Z0": "50"
 		},
@@ -56,14 +44,8 @@
 			"Plane": "YZ",
 			"Offset": -2000000,
 			"Rect": {
-				"Min": [
-					-955000,
-					216000
-				],
-				"Size": [
-					110000,
-					60000
-				]
+				"Min": [-955000, 216000],
+				"Size": [110000, 60000]
 			},
 			"Z0": "50"
 		},
@@ -74,18 +56,22 @@
 			"Plane": "YZ",
 			"Offset": 2000000,
 			"Rect": {
-				"Min": [
-					-955000,
-					216000
-				],
-				"Size": [
-					110000,
-					60000
-				]
+				"Min": [-955000, 216000],
+				"Size": [110000, 60000]
 			},
 			"Z0": "50"
 		}
 	],
+	"Look": {
+		"ShowEdges": true,
+		"ShowGrid": true,
+		"ShowOverlays": true,
+		"ShowAirBox": true,
+		"ShowPorts": true,
+		"ShowBoundaries": true,
+		"ShowImages": true,
+		"ShowProbes": true
+	},
 	"Setups": [
 		{
 			"FormatVersion": 1,
@@ -126,15 +112,5 @@
 				"LinearSolver": "Iterative"
 			}
 		}
-	],
-	"Look": {
-		"ShowEdges": true,
-		"ShowGrid": true,
-		"ShowOverlays": true,
-		"ShowAirBox": true,
-		"ShowPorts": true,
-		"ShowBoundaries": true,
-		"ShowImages": true,
-		"ShowProbes": true
-	}
+	]
 }

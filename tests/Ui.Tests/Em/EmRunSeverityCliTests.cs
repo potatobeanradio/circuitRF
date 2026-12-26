@@ -188,10 +188,10 @@ public sealed class EmRunSeverityCliTests(ITestOutputHelper output) : IDisposabl
 
         // Every line asserted on is printed before the first frequency point is solved, so the run is
         // stopped there on purpose: a machine memory limit (`--memory-limit`, Settings ▸ Solvers headless)
-        // too small for the DUT and its calibration standards, so the run is asked about its size and,
+        // too small for the DUT even as Uncalibrated Ports, so the run is asked about its size and,
         // with no --force to say yes, declined before anything is filled. Solved, it took a Debug build
         // 17 minutes.
-        var (_, _, stderr) = RunCli("em", cemPath, "--memory-limit", "0.01");
+        var (_, _, stderr) = RunCli("em", cemPath, "--memory-limit", "0.005");
         output.WriteLine("stderr:\n" + (stderr.Length > 6000 ? stderr[..6000] + " …" : stderr));
 
         var lines = stderr.Split('\n');

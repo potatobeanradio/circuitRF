@@ -159,7 +159,7 @@ public sealed class TechnologyPartConversionTests : IDisposable
                 .ToList()))
             .Where(s => s.Predicates.Count > 0)
             .ToList();
-        Assert.Equal(["BroadsideSubstrateInjection", "MicrostripSubstrateInjection", "MmicPassiveInjection",
+        Assert.Equal(["BroadsideSubstrateInjection", "BumpInjection", "MicrostripSubstrateInjection", "MmicPassiveInjection",
                       "PlanarLineSubstrateInjection", "TestPadInjection", "ViaSubstrateInjection"],
                      seams.Select(s => s.Type.Name).Order(StringComparer.Ordinal));
         foreach (var (seam, predicates) in seams)
