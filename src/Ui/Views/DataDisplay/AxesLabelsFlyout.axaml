@@ -85,6 +85,19 @@
                           Padding="4,2"/>
             </Grid>
 
+            <ItemsControl ItemsSource="{Binding ExtraAxes}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ExtraAxisRowViewModel">
+                        <Grid ColumnDefinitions="Auto,*" Margin="0,2">
+                            <CheckBox IsChecked="{Binding LabelOn, Mode=TwoWay}" Content="{Binding Name}"
+                                      VerticalAlignment="Center" Width="80" ToolTip.Tip="{Binding Tip}"/>
+                            <TextBox Grid.Column="1" Text="{Binding Label, Mode=TwoWay}" IsEnabled="{Binding LabelOn}"
+                                     PlaceholderText="{Binding Placeholder}" FontSize="11" Height="24" Padding="4,2"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
             <Separator/>
 
             <Button Content="Close"

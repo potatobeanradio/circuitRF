@@ -2850,7 +2850,8 @@ they carry is full of commas.
 | `cube` | the cube, bare or with a slice and a transform. Required. |
 | `i`, `j` | pin the cube's axes named `i` and `j` by **port number**. Refused alongside a bracketed slice. |
 | `y` | `db`, `db10`, `db20`, `mag`, `phase`, `real`, `imag`, `conj` — folded in as the transform prefix, so there is one table of those names and it is the parser's. |
-| `axis` | `left` (default) or `right`. |
+| `axis` | `left`/`y` (default), `right`/`y2`, `y3` or `y4`. |
+| `xaxis` | `x` (default) or `x2`. |
 | `label` | the trace's own name — `label="As built"`, quoted when it holds a comma. It replaces the generated name in the legend, the Y-axis title, the marker box and a table header, with no source prefix and no quantity after it; `--write-cdd` writes it as the trace's `Label`. |
 | `probe` | the WSProbe a metric is taken at, by the LABEL `__WspProbes` carries. Turns the trace into a probe metric. |
 | `with` | the second probe of a pair, for the `wsp_block_calc` metrics. |
@@ -2938,7 +2939,15 @@ no frequency axis, because that is the axis [E] Fig. 6–9 read the margin again
 
 `--x`/`--y`/`--y2` are optional and independent — an axis without one autoscales, which works because
 `Plot.RestoreAxesFromConfig` re-autoscales only the axes whose own flag is still set. They are refused
-on a Smith or Polar chart, whose window is the complex plane framed on the unit circle. **This is the
+on a Smith or Polar chart, whose window is the complex plane framed on the unit circle.
+
+**`--axis <name>:<key>=<value>,…`** is the Axes section of the Plot Inspector: `range`, `step`, `minor`, `color` and `label`
+on any of `x`, `x2`, `y`, `y2`, `y3`, `y4`; `scale` on `x` and `y`; `at=top|bottom`, `width` and `offset` (percent of the box) on `x2`. One option over six axes rather
+than six options each: `--x`, `--y`, `--y2` and the three `--*label` options are the short spellings of its `range` and
+`label`, and both land in the same field, the later one winning. Given twice for one axis, the settings add. It writes
+`AxesConfig` fields only (`XStep`, `Y3`/`Y4`/`X2`, `X2AtBottom`, `X2Width`, `X2Offset`, `Looks`). **An option that could not show is refused**:
+an axis no trace is on (`plot.axis.unused`), any axis of a plot that is not rectangular (`plot.axis.needs-rect`), a
+`step` or `minor` on a log axis (`plot.axis.malformed`). **This is the
 convenience over `.cdd` authoring, not a replacement for it**: everything a display can express stays
 reachable by writing one and calling `render`.
 

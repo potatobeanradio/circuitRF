@@ -4,6 +4,7 @@
              xmlns:vm="using:CircuitRF.Ui.DataDisplay.ViewModels"
              xmlns:cv="using:CircuitRF.Ui.DataDisplay.Converters"
              xmlns:ctl="using:CircuitRF.Ui.DataDisplay.Controls"
+             xmlns:v="using:CircuitRF.Ui.Views.DataDisplay"
              xmlns:mi="using:Material.Icons.Avalonia"
              xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              x:DataType="vm:PlotInspectorViewModel"
@@ -880,18 +881,9 @@
                                             </ctl:IconSelectButton.ItemTemplate>
                                         </ctl:IconSelectButton>
 
-                                        <!-- Col 3: →R secondary-axis toggle (Rect only) -->
-                                        <Button Grid.Column="3"
-                                                Command="{Binding ToggleSecondaryAxisCommand}"
-                                                IsVisible="{Binding IsRectPlot}"
-                                                Width="26"
-                                                HorizontalContentAlignment="Center"
-                                                Padding="3,2"
-                                                Margin="0,0,0,0"
-                                                ToolTip.Tip="Toggle right Y axis">
-                                            <mi:MaterialIcon Kind="{Binding SecondaryAxisIcon}"
-                                                             Width="14" Height="14"/>
-                                        </Button>
+                                        <!-- Col 3: the axes it is drawn against (Rect only). One 26 px button, whatever
+                                             the plot has: the axes themselves are in its popup. -->
+                                        <v:TraceAxisPicker Grid.Column="3" Width="26" IsVisible="{Binding IsRectPlot}"/>
                                     </Grid>
 
                                     <!-- ── Network-metric card body (stability / passivity) ──────
@@ -2497,7 +2489,7 @@
                  A label that is off shows the generated one; on, it shows what is typed. -->
             <Panel IsVisible="{Binding IsLabelsSection}">
                 <Grid DataContext="{Binding Labels}" x:DataType="vm:AxesLabelsViewModel"
-                      ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                      ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
                       Margin="0,4,0,2">
                     <CheckBox Grid.Row="0" Grid.Column="0" Classes="sec" Content="Title" Width="64"
                               IsChecked="{Binding TitleOn, Mode=TwoWay}"/>
@@ -2530,8 +2522,21 @@
                               Text="{Binding Y2Label, Mode=TwoWay}" IsEnabled="{Binding Y2LabelOn}"
                               PlaceholderText="Right Y-axis label"/>
 
+                    <ItemsControl Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" ItemsSource="{Binding ExtraAxes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ExtraAxisRowViewModel">
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,4,0,0">
+                                    <CheckBox Classes="sec" Content="{Binding Name}" Width="64" ToolTip.Tip="{Binding Tip}"
+                                              IsChecked="{Binding LabelOn, Mode=TwoWay}"/>
+                                    <TextBox  Grid.Column="1" Classes="sec" IsEnabled="{Binding LabelOn}"
+                                              Text="{Binding Label, Mode=TwoWay}" PlaceholderText="{Binding Placeholder}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
                     <!-- brief-ddl-5: the plot on the rounded card display controls and marker boxes sit on. -->
-                    <CheckBox Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Classes="sec" Content="Card"
+                    <CheckBox Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Classes="sec" Content="Card"
                               Margin="0,6,0,0"
                               IsChecked="{Binding Card, Mode=TwoWay}"
                               ToolTip.Tip="Draw this plot on a rounded card, like the display's controls"/>
@@ -2604,15 +2609,17 @@
                     </StackPanel>
                 </WrapPanel>
                 <Grid DataContext="{Binding Limits}" x:DataType="vm:AxesLimitsViewModel"
-                      ColumnDefinitions="30,*,14,*,6,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                      ColumnDefinitions="30,*,14,*,6,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
 
                     <TextBlock Grid.Row="0" Grid.Column="1" Text="Min"  FontSize="10" Opacity="0.7" Margin="2,0,0,2"/>
                     <TextBlock Grid.Row="0" Grid.Column="3" Text="Max"  FontSize="10" Opacity="0.7" Margin="2,0,0,2"/>
                     <TextBlock Grid.Row="0" Grid.Column="5" Text="Step" FontSize="10" Opacity="0.7" Margin="2,0,0,2"
                                IsVisible="{Binding ShowStep}"/>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="X"
-                               ToolTip.Tip="{Binding XUnitLabel}"/>
+                    <!-- A rectangular plot's axis names are buttons: colour, minor ticks and X2's side are behind them. -->
+                    <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="X" IsVisible="{Binding !IsRect}"/>
+                    <v:AxisLookButton Grid.Row="1" Grid.Column="0" DataContext="{Binding XLook}" HorizontalAlignment="Left" Margin="0,0,0,6"
+                                       IsVisible="{Binding $parent[Grid].((vm:AxesLimitsViewModel)DataContext).IsRect}"/>
                     <TextBox   Grid.Row="1" Grid.Column="1" Classes="sec" Margin="0,0,0,6"
                                Text="{Binding XMinText, Mode=TwoWay}" IsEnabled="{Binding XFieldsEnabled}"
                                ToolTip.Tip="Minimum"/>
@@ -2628,7 +2635,9 @@
                                IsChecked="{Binding XAutoscale, Mode=TwoWay}"
                                ToolTip.Tip="Fit this axis to the data after every run and every edit"/>
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="Y"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="Y" IsVisible="{Binding !IsRect}"/>
+                    <v:AxisLookButton Grid.Row="2" Grid.Column="0" DataContext="{Binding YLook}" HorizontalAlignment="Left" Margin="0,0,0,6"
+                                       IsVisible="{Binding $parent[Grid].((vm:AxesLimitsViewModel)DataContext).IsRect}"/>
                     <TextBox   Grid.Row="2" Grid.Column="1" Classes="sec" Margin="0,0,0,6"
                                Text="{Binding YMinText, Mode=TwoWay}" IsEnabled="{Binding YFieldsEnabled}"
                                ToolTip.Tip="Minimum"/>
@@ -2644,7 +2653,8 @@
                                IsChecked="{Binding YAutoscale, Mode=TwoWay}"
                                ToolTip.Tip="Fit this axis to the data after every run and every edit"/>
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="Y2" IsVisible="{Binding ShowY2}"/>
+                    <v:AxisLookButton Grid.Row="3" Grid.Column="0" DataContext="{Binding Y2Look}" HorizontalAlignment="Left" Margin="0,0,0,6"
+                                       IsVisible="{Binding $parent[Grid].((vm:AxesLimitsViewModel)DataContext).ShowY2}"/>
                     <TextBox   Grid.Row="3" Grid.Column="1" Classes="sec" Margin="0,0,0,6" IsVisible="{Binding ShowY2}"
                                Text="{Binding Y2MinText, Mode=TwoWay}" IsEnabled="{Binding Y2FieldsEnabled}"
                                ToolTip.Tip="Minimum"/>
@@ -2661,8 +2671,30 @@
                                IsChecked="{Binding Y2Autoscale, Mode=TwoWay}"
                                ToolTip.Tip="Fit the right-hand axis to its data after every run and every edit"/>
 
+                    <!-- Y3, Y4 and X2, a row each while a trace is on it, in the columns above. -->
+                    <ItemsControl Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="7" ItemsSource="{Binding ExtraAxes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ExtraAxisRowViewModel">
+                                <Grid ColumnDefinitions="30,*,14,*,6,*,Auto">
+                                    <v:AxisLookButton DataContext="{Binding Look}" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                                    <TextBox   Grid.Column="1" Classes="sec" Margin="0,0,0,6" IsEnabled="{Binding FieldsEnabled}"
+                                               Text="{Binding MinText, Mode=TwoWay}" ToolTip.Tip="Minimum"/>
+                                    <TextBlock Grid.Column="2" Classes="label" Text="–" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                    <TextBox   Grid.Column="3" Classes="sec" Margin="0,0,0,6" IsEnabled="{Binding FieldsEnabled}"
+                                               Text="{Binding MaxText, Mode=TwoWay}" ToolTip.Tip="Maximum"/>
+                                    <TextBox   Grid.Column="5" Classes="sec" Margin="0,0,0,6" IsEnabled="{Binding StepEnabled}"
+                                               Text="{Binding StepText, Mode=TwoWay}" PlaceholderText="Auto"
+                                               ToolTip.Tip="Spacing of the numbered ticks. Empty is automatic."/>
+                                    <CheckBox  Grid.Column="6" Classes="sec" Content="Auto" Margin="8,0,0,6"
+                                               IsChecked="{Binding Autoscale, Mode=TwoWay}"
+                                               ToolTip.Tip="Fit this axis to its data after every run and every edit"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
                     <!-- The X axis's mapping and the 1:1 scale: Rect only. -->
-                    <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="6"
+                    <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="6"
                                 Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowXScale}">
                         <RadioButton Content="Linear X" FontSize="11" MinHeight="0"
                                      IsChecked="{Binding !XLogScale}"/>
@@ -2672,7 +2704,7 @@
                                   ToolTip.Tip="One unit as long along X as along Y: the plot box narrows to keep it. Linear axes only."/>
                     </StackPanel>
                     <!-- The left Y axis's mapping: Rect only; the right-hand axis stays linear. -->
-                    <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="6" Margin="0,4,0,0"
+                    <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="6" Margin="0,4,0,0"
                                 Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowYScale}">
                         <RadioButton Content="Linear Y" FontSize="11" MinHeight="0"
                                      IsChecked="{Binding !YLogScale}"/>
@@ -2714,10 +2746,11 @@
                                     <TextBox   Grid.Column="5" Classes="sec"
                                                Text="{Binding ToText, Mode=TwoWay}" PlaceholderText="right"
                                                ToolTip.Tip="End along X; empty runs it to the right edge"/>
-                                    <CheckBox  Grid.Column="6" Classes="sec" Content="Y2" Margin="6,0,0,0"
+                                    <ComboBox  Grid.Column="6" Width="50" Margin="4,0,0,0"
                                                IsVisible="{Binding ShowSecondaryToggle}"
-                                               IsChecked="{Binding OnSecondaryAxis, Mode=TwoWay}"
-                                               ToolTip.Tip="Against the right-hand axis"/>
+                                               ItemsSource="{Binding AxisChoices}"
+                                               SelectedItem="{Binding AxisName, Mode=TwoWay}"
+                                               ToolTip.Tip="The Y axis it is read on"/>
                                     <Button    Grid.Column="7" Classes="removeTrace" Command="{Binding RemoveCommand}"
                                                ToolTip.Tip="Remove this area">
                                         <mi:MaterialIcon Kind="TrashCanOutline" Width="14" Height="14"/>

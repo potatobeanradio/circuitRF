@@ -1709,7 +1709,7 @@ internal static class ToolCatalog
                           + "(cube=mag(Pout)) work too; i and j pin the cube's i/j axes by PORT NUMBER and are "
                           + "refused alongside a bracketed slice. y is db20 (S, V, I), db10 (power), mag, phase, real or "
                           + "imag; a bare db is refused as ambiguous. "
-                          + "axis is left (default) or right. label=\"As built\" names the trace: it replaces the "
+                          + "axis is left (default), right, y3 (outer left) or y4 (outer right); xaxis=x2 draws it against the second X axis. label=\"As built\" names the trace: it replaces the "
                           + "generated name in the legend, the axis title and the marker box. A cube already in dB (PSD, VSD) takes y=real. "
                           + "A labelled axis pins by name: cube=PSD[\"Iout\",:]. An antenna pattern: cube=farfield.U (F1.farfield.U from a "
                           + "fields analysis), cut=<phi deg> for the plane at that bearing or cut=all for every phi, port=<n> for a port "
@@ -1746,6 +1746,11 @@ internal static class ToolCatalog
                             "X window as lo:hi, in the plot's own units. Omit for autoscale. Refused on smith/polar."),
                         new("y",  "--y",  OptKind.Str, "Left Y window as lo:hi. Omit for autoscale."),
                         new("y2", "--y2", OptKind.Str, "Right Y window as lo:hi. Omit for autoscale."),
+                        new("axis", "--axis", OptKind.StrRepeat,
+                            "One axis of a rect plot, as name:key=value,...: x2:range=1:1.26,step=0.05,minor=4,color=#cc0000,"
+                          + "label=\"Passband\",at=bottom. The name is x, x2, y, y2, y3 or y4. color is also plot (as the rest of the plot) or trace (as the first trace on it). minor is how many ticks between two "
+                          + "numbered ones, 0 to 20. x and y also take scale=log; x2 takes at=top (default) or bottom, and width and offset in percent, which put it and its traces in part of the plot's width. To zoom one "
+                          + "feature beside the whole sweep, plot the trace twice, the second with axis=y3,xaxis=x2. An axis no trace is on is refused."),
                         new("size", "--size", OptKind.Str,
                             "Page size as WxH. Device pixels for png, points for svg and pdf. Default 792x612."),
                         new("scale", "--scale", OptKind.Number,

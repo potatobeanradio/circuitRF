@@ -561,13 +561,20 @@ namespace CircuitRF.Render.DataDisplay
             Derived == DerivedParameters.LoadStabilityCircle ||
             Derived == DerivedParameters.SourceStabilityCircle;
 
-        // ---- Secondary axis ---------------------------------------------
+        // ---- The axes it is drawn against --------------------------------
 
-        private bool _useSecondaryAxis;
+        /// <summary>The Y axis, and whether X is the top one: what every world↔canvas map of this trace takes.</summary>
+        public AxisSlot Slot { get; set; }
+
+        public YAxisId YAxisId  { get => Slot.Y;    set => Slot = Slot with { Y = value }; }
+        public bool    OnX2   { get => Slot.X2; set => Slot = Slot with { X2 = value }; }
+
+        /// <summary>On Y2, the right axis. Setting it moves the trace between Y and Y2. A map takes <see cref="Slot"/>,
+        /// which also says Y3, Y4 and X2.</summary>
         public bool UseSecondaryAxis
         {
-            get => _useSecondaryAxis;
-            set => _useSecondaryAxis = value;
+            get => Slot.Y == YAxisId.Y2;
+            set => YAxisId = value ? YAxisId.Y2 : YAxisId.Y;
         }
 
         // ---- Display / serialisation properties -------------------------
@@ -1893,7 +1900,7 @@ namespace CircuitRF.Render.DataDisplay
             _yAxis            = yAxis;
             _row              = row;
             _col              = col;
-            _useSecondaryAxis = secondaryAxis;
+            Slot              = secondaryAxis;
             Properties        = properties ?? new TraceProperties();
             _z0               = new Complex(data.Z0.Real, data.Z0.Imaginary);
         }
@@ -1905,7 +1912,7 @@ namespace CircuitRF.Render.DataDisplay
             _yAxis            = src.YAxis;
             _row              = src.Row;
             _col              = src.Col;
-            _useSecondaryAxis = src.UseSecondaryAxis;
+            Slot              = src.Slot;
             _derived          = src.Derived;
             Properties        = new TraceProperties(src.Properties, incrementColorBy);
             _z0               = src.Z0;
@@ -4938,14 +4945,14 @@ namespace CircuitRF.Render.DataDisplay
         {
             int best = -1;
             distance = double.PositiveInfinity;
-            var q = tf is { } t ? t.ToCanvas(query.X, query.Y, UseSecondaryAxis) : default;
+            var q = tf is { } t ? t.ToCanvas(query.X, query.Y, Slot) : default;
             for (int i = 0; i < pts.Count; i++)
             {
                 if (!float.IsFinite(pts[i].X) || !float.IsFinite(pts[i].Y)) continue;
                 double d;
                 if (tf is { } t2)
                 {
-                    var c = t2.ToCanvas(pts[i].X, pts[i].Y, UseSecondaryAxis);
+                    var c = t2.ToCanvas(pts[i].X, pts[i].Y, Slot);
                     d = Math.Sqrt((c.X - q.X) * (c.X - q.X) + (c.Y - q.Y) * (c.Y - q.Y));
                 }
                 else d = Dist(query, pts[i]);

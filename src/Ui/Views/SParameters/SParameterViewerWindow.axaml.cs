@@ -535,7 +535,7 @@ public partial class SParameterViewerWindow : Window, ICrfMenuWindow
         {
             for (int i = 0; i < trace.Points.Count; i++)
             {
-                var c = tf.ToCanvas(trace.Points[i].X, trace.Points[i].Y, trace.UseSecondaryAxis);
+                var c = tf.ToCanvas(trace.Points[i].X, trace.Points[i].Y, trace.Slot);
                 double dx = c.X - pos.X, dy = c.Y - pos.Y;
                 double d = Math.Sqrt(dx * dx + dy * dy);
                 if (d < best)

@@ -46,7 +46,7 @@ public static class PlotCanvasGeometry
         var tf = PlotRenderer.BuildTransforms(plot, (canvasWidth, canvasHeight));
         var resolved = plot.ResolveMarker(trace, marker);
         var dl = trace.GetMarkerDataLocation(resolved);
-        var px = tf.ToCanvas(dl.X, dl.Y, trace.UseSecondaryAxis);
+        var px = tf.ToCanvas(dl.X, dl.Y, trace.Slot);
 
         // Offset 15/10 px from the symbol, clamped inside the container bounds.
         double sxPx = Math.Clamp((double)px.X + 15, 0, Math.Max(0, canvasWidth  - 80));

@@ -131,6 +131,7 @@ public static class PlotConfigLoader
         plot.Axes.XStep  = savedAxes.XStep;
         plot.Axes.YStep  = savedAxes.YStep;
         plot.Axes.Y2Step = savedAxes.Y2Step;
+        savedAxes.ApplyLooks(plot.Axes);
         plot.RestoreAxesFromConfig(
             savedAxes.AutoscaleX, savedAxes.AutoscaleY,
             savedAxes.AutoscaleRightY, savedAxes.AutoscaleMag,
@@ -138,6 +139,18 @@ public static class PlotConfigLoader
                      savedAxes.WindowWidth, savedAxes.WindowHeight),
             new PlotRect(savedAxes.WindowSecondaryX, savedAxes.WindowSecondaryY,
                      savedAxes.WindowSecondaryWidth, savedAxes.WindowSecondaryHeight));
+        plot.SyncAxesInUse();
+        Restore(plot.Axes.Y3, savedAxes.Y3);
+        Restore(plot.Axes.Y4, savedAxes.Y4);
+        Restore(plot.Axes.X2, savedAxes.X2);
+        plot.SetAxesViewport();
+        plot.Axes.SnapshotForPan();
+
+        // A document written by hand may name the axis on a trace and give it no range: it is fitted.
+        void Restore(ExtraAxis axis, ExtraAxisConfig? saved)
+        {
+            if (saved?.ApplyTo(axis) != true && axis.Show) plot.FitExtra(axis);
+        }
     }
 
 
@@ -323,7 +336,7 @@ public static class PlotConfigLoader
             // Use a placeholder SNP (or the actual SNP if the file has one).
             var placeholderSnp = snp ?? new SNP(new double[] { 1e9 }, 2);
             trace = new Trace(placeholderSnp, MatrixType.S, 0, 0,
-                              DependentVarFormat.Db, traceConfig.UseSecondaryAxis);
+                              DependentVarFormat.Db) { Slot = traceConfig.Slot };
             trace.CubeName   = traceConfig.CubeName;
             trace.Transform  = traceConfig.CubeTransform;
             trace.MirrorPatternAngle = traceConfig.MirrorPatternAngle;
@@ -357,7 +370,7 @@ public static class PlotConfigLoader
         else
         {
             trace = new Trace(snp!, traceConfig.MatrixType, traceConfig.Row,
-                              traceConfig.Col, traceConfig.YAxis, traceConfig.UseSecondaryAxis);
+                              traceConfig.Col, traceConfig.YAxis) { Slot = traceConfig.Slot };
             trace.Derived = traceConfig.Derived;
         }
 

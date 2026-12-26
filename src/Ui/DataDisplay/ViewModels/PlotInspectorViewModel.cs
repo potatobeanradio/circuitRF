@@ -1833,11 +1833,12 @@ public partial class PlotInspectorViewModel : ViewModelBase
     /// </summary>
     public void OnTraceSecondaryAxisChanged()
     {
-        _plot.Axes.ShowSecondary = _plot.NeedsSecondary;
+        _plot.SyncAxesInUse();
         // Always update viewport: moving a trace between axes shifts the left/right
         // trace counts, which changes the Rect margin widths.
         _plot.SetAxesViewport();
         _plot.Autoscale();
+        RefreshAxesEditors();      // the Labels and Axes sections have a row per axis in use
         PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
         PlotStructureChanged?.Invoke(this, EventArgs.Empty);
     }

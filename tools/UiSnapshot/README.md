@@ -25,6 +25,8 @@ dotnet run --project tools/UiSnapshot --no-build -- <file.cdd> -o out.png [--vie
 | `--view canvas` | The active tab's plot canvas (`PlotCanvasView`): plots, legends, label strips, marker info boxes. The default. |
 | `--view inspector` | Plot *n*'s Plot Inspector (`PlotInspectorView`): the trace cards. |
 | `--view display` | The whole Data Display document view (`DataDisplayView`): toolbar, canvas and tab strip, and its **key bindings** — the view to use for `--key`. |
+| `--view axes-limits` / `axes-labels` | Plot *n*'s limits or labels flyout, which a plot whose properties are not edited opens in place of the inspector. |
+| `--workspace-window <.cws>` | The whole workspace window on that workspace, with the `<file.cdd>` open in front. Set `CRF_STATE_DIR` to a scratch folder. With `--window-capture` it is what Copy Window copies. |
 | `--view control-inspector` | The Properties panel (`PropertiesView`) on the active tab's first display control, selected: the control inspector. After opening and after every edit it prints the control's name, size, frame, domain, stops, value and problem line, and for a bound slider what its Source, Quantity and Axis pickers list. Type into a field with `--type NameBox=text --key Enter` (`LabelBox`, `StartBox`, `StopBox`, `StepBox`, `PointsBox`). |
 | `--plot n` | Which plot, 1-based, for `--view inspector`. Default 1. |
 | `--size WxH` | The headless window, in DIPs. Default 1000x700. The inspector scrolls inside its own region, so a taller window does not show more cards. |

@@ -13,10 +13,12 @@
 
 using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using Avalonia;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CircuitRF.Ui.DataDisplay;
+using CircuitRF.Ui.Theming;
 
 namespace CircuitRF.Ui.DataDisplay.ViewModels;
 
@@ -75,6 +77,8 @@ public partial class AxesLimitsViewModel : ViewModelBase
         _plot.SetXScale(value ? AxisScale.Log : AxisScale.Linear);
         OnPropertyChanged(nameof(XStepEnabled));
         RefreshXText();
+        foreach (var row in ExtraAxes) row.RefreshFromPlot();      // X2 maps as X does
+        XLook.RefreshFromPlot();
         RaiseRedraw();
     }
 
@@ -143,6 +147,7 @@ public partial class AxesLimitsViewModel : ViewModelBase
         _plot.SetYScale(value ? AxisScale.Log : AxisScale.Linear);
         OnPropertyChanged(nameof(YStepEnabled));
         RefreshYText();
+        YLook.RefreshFromPlot();
         RaiseRedraw();
     }
 
@@ -201,6 +206,20 @@ public partial class AxesLimitsViewModel : ViewModelBase
 
     private static string FormatStep(double v) => v > 0 ? FormatValue(v) : "";
 
+    /// <summary>Y3, Y4 and X2, each while a trace is on it.</summary>
+    public System.Collections.Generic.IReadOnlyList<ExtraAxisRowViewModel> ExtraAxes { get; }
+
+    // ---- Each axis's colour, minor ticks and side ---------------------------
+
+    public AxisLookViewModel XLook  { get; }
+    public AxisLookViewModel YLook  { get; }
+    public AxisLookViewModel Y2Look { get; }
+
+    /// <summary>Shows the colour picker, over a window only the host knows.</summary>
+    public Func<Rgba, Task<Rgba?>>? ColorPicker { get; set; }
+
+    private Task<Rgba?> PickColor(Rgba seed) => ColorPicker?.Invoke(seed) ?? Task.FromResult<Rgba?>(null);
+
     // ---- Constructor -----------------------------------------------------
 
     public AxesLimitsViewModel(Plot plot, Action close)
@@ -232,6 +251,10 @@ public partial class AxesLimitsViewModel : ViewModelBase
 #pragma warning restore MVVMTK0034
         }
         finally { _suppressApply = false; }
+        ExtraAxes = ExtraAxisRowViewModel.RowsFor(_plot, RaiseRedraw, PickColor);
+        XLook  = new AxisLookViewModel(_plot, AxisId.X,  RaiseRedraw, PickColor);
+        YLook  = new AxisLookViewModel(_plot, AxisId.Y,  RaiseRedraw, PickColor);
+        Y2Look = new AxisLookViewModel(_plot, AxisId.Y2, RaiseRedraw, PickColor);
     }
 
     [RelayCommand]
@@ -261,6 +284,8 @@ public partial class AxesLimitsViewModel : ViewModelBase
             RefreshY2Text();
         }
         finally { _suppressApply = saved; }
+        foreach (var row in ExtraAxes) row.RefreshFromPlot();
+        foreach (var look in new[] { XLook, YLook, Y2Look }) look.RefreshFromPlot();
         OnPropertyChanged(nameof(XFieldsEnabled));
         OnPropertyChanged(nameof(YFieldsEnabled));
         OnPropertyChanged(nameof(Y2FieldsEnabled));

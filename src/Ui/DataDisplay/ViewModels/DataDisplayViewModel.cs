@@ -452,16 +452,21 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
         PlotContainerViewModel container,
         PlotRect oldWindow, PlotRect oldSecondary,
         bool coalesce = false)
+        => PushAxesWindowChange(container,
+               container.PlotVM.Plot.Axes.Ranges with { Window = oldWindow, WindowSecondary = oldSecondary }, coalesce);
+
+    /// <summary><inheritdoc cref="PushAxesWindowChange(PlotContainerViewModel, PlotRect, PlotRect, bool)"/></summary>
+    internal void PushAxesWindowChange(PlotContainerViewModel container, AxesRanges before, bool coalesce = false)
     {
         var axes = container.PlotVM.Plot.Axes;
-        if (axes.Window == oldWindow && axes.WindowSecondary == oldSecondary) return;
+        if (axes.Ranges == before) return;
 
         // top.Coalescable is what stops a run from swallowing whatever preceded it: an entry is
         // only extendable if a repeated gesture created it. A pan's entry is closed on push.
         if (coalesce && UndoRedo.Top is AxesWindowCommand { Coalescable: true } top
                      && top.Container == container)
         {
-            top.ExtendTo(axes.Window, axes.WindowSecondary);
+            top.ExtendTo(axes.Ranges);
             // The entry it extends is the undo step for this change too, so it is not an edit to record.
             RebaseEditHistory();
             RaiseContentChanged();
@@ -469,8 +474,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
         }
 
         UndoRedo.Push(new AxesWindowCommand(
-            container, oldWindow, oldSecondary, axes.Window, axes.WindowSecondary,
-            coalescable: coalesce));
+            container, before, axes.Ranges, coalescable: coalesce));
     }
 
     /// <summary>
@@ -2473,6 +2477,13 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 XStep                   = Finite(plot.Axes.XStep),
                 YStep                   = Finite(plot.Axes.YStep),
                 Y2Step                  = Finite(plot.Axes.Y2Step),
+                Y3                      = ExtraAxisConfig.From(plot.Axes.Y3),
+                Y4                      = ExtraAxisConfig.From(plot.Axes.Y4),
+                X2                      = ExtraAxisConfig.From(plot.Axes.X2),
+                X2AtBottom              = plot.Axes.X2AtBottom,
+                X2Width                 = plot.Axes.X2Width  < 1 ? plot.Axes.X2Width  : null,
+                X2Offset                = plot.Axes.X2Offset > 0 ? plot.Axes.X2Offset : null,
+                Looks                   = AxesConfig.LooksOf(plot.Axes),
             },
         };
         foreach (var t in plot.Traces)
@@ -2534,7 +2545,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
             PassivityWholeNetwork = t.PassivityWholeNetwork,
             PassiveExtraction     = t.PassiveExtraction,
             YAxis                 = t.YAxis,
-            UseSecondaryAxis      = t.UseSecondaryAxis,
+            Slot                  = t.Slot,
             Z0                    = ComplexStringHelper.Format(t.Z0),
             Z0Override            = t.Z0OverrideEnabled,
             MatrixFormat          = t.MatrixFormat,

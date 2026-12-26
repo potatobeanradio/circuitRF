@@ -53,7 +53,7 @@ public static class TrialPick
                     for (int p = 0; p < t.Points.Count && p < el.Count; p++)
                     {
                         if (el[p].Length == 0 || NotDrawn(t, p) || !tf.XIsPlottable(t.Points[p].X)) continue;
-                        var c = tf.ToCanvas(t.Points[p].X, t.Points[p].Y, t.UseSecondaryAxis);
+                        var c = tf.ToCanvas(t.Points[p].X, t.Points[p].Y, t.Slot);
                         double d = Math.Sqrt((c.X - at.X) * (c.X - at.X) + (c.Y - at.Y) * (c.Y - at.Y));
                         if (d <= bestD) { bestD = d; best = new TrialHit(t, el[p]); }
                     }
@@ -63,7 +63,7 @@ public static class TrialPick
                     for (int k = 0; k < t.FamilyCurves.Count && k < el.Count; k++)
                     {
                         if (NotDrawn(t, k)) continue;
-                        double d = DistanceToPolyline(t.FamilyCurves[k].Points, tf, t.UseSecondaryAxis, at);
+                        double d = DistanceToPolyline(t.FamilyCurves[k].Points, tf, t.Slot, at);
                         if (d <= bestD) { bestD = d; best = new TrialHit(t, el[k]); }
                     }
                     break;
@@ -98,7 +98,7 @@ public static class TrialPick
     private static bool NotDrawn(Trace t, int k)
         => t.MemberCategories is { } c && k < c.Length && c[k] == TrialCategory.NotEvaluated;
 
-    private static double DistanceToPolyline(IReadOnlyList<System.Numerics.Vector2> pts, TransformSet tf, bool sec, SKPoint at)
+    private static double DistanceToPolyline(IReadOnlyList<System.Numerics.Vector2> pts, TransformSet tf, AxisSlot sec, SKPoint at)
     {
         double best = double.PositiveInfinity;
         SKPoint? prev = null;

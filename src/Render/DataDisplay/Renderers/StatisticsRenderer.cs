@@ -29,7 +29,7 @@ namespace CircuitRF.Render.DataDisplay
         public static IReadOnlyList<IReadOnlyList<SKRect>> BarRects(Trace trace, TransformSet tf, FreqUnit freqUnit)
         {
             double width = trace.DisplayBarWidth(freqUnit);
-            bool   sec   = trace.UseSecondaryAxis;
+            AxisSlot   sec   = trace.Slot;
             var curves = trace.IsFamily
                 ? trace.FamilyCurves.Select(c => (IReadOnlyList<System.Numerics.Vector2>)c.Points).ToList()
                 : [trace.Points];
@@ -96,7 +96,7 @@ namespace CircuitRF.Render.DataDisplay
             // Step. With a bin width (a histogram drawn as an outline) the path is the bars' tops joined at their
             // shared edges; without one (an empirical CDF) it is the post-step through the points themselves.
             outline.StrokeWidth = lw * (float)props.LineWidth;
-            bool sec = trace.UseSecondaryAxis;
+            AxisSlot sec = trace.Slot;
             var curves = trace.IsFamily ? trace.FamilyCurves.Select(c => c.Points).ToList() : [trace.Points];
             foreach (var pts in curves)
             {
@@ -136,7 +136,7 @@ namespace CircuitRF.Render.DataDisplay
         {
             if (trace.NormalFit is not { } fit || !(fit.Sigma > 0)) return;
             double scale = trace.CubeXDisplayScale(plot.FreqUnits);
-            var    win   = plot.Axes.Window;
+            var    win   = plot.Axes.WindowFor(trace.Slot);
             float  lw    = (float)(Math.Min(canvasSize.W, canvasSize.H) / 200.0);
             const int n  = 200;
 
@@ -148,7 +148,7 @@ namespace CircuitRF.Render.DataDisplay
                 if (!tf.XIsPlottable(xd)) { first = true; continue; }
                 double z = (xd / scale - fit.Mean) / fit.Sigma;
                 double y = fit.Area * Math.Exp(-z * z / 2) / (Math.Sqrt(2 * Math.PI) * fit.Sigma);
-                var p = tf.ToCanvas(xd, y, trace.UseSecondaryAxis);
+                var p = tf.ToCanvas(xd, y, trace.Slot);
                 if (first) { path.MoveTo(p); first = false; } else path.LineTo(p);
             }
             using var paint = new SKPaint
@@ -167,9 +167,8 @@ namespace CircuitRF.Render.DataDisplay
         public static void DrawSpecLines(SKCanvas canvas, (double W, double H) canvasSize, Plot plot, TransformSet tf,
                                          RenderTheme theme)
         {
-            var clip  = PlotRenderer.ViewportClipRect(tf.Viewport, canvasSize);
             float lw  = (float)(Math.Min(canvasSize.W, canvasSize.H) / 200.0);
-            var drawn = new HashSet<(string, bool, double, double, double, double, bool)>();
+            var drawn = new HashSet<(string, bool, double, double, double, double, AxisSlot)>();
 
             using var paint = new SKPaint
             {
@@ -184,7 +183,10 @@ namespace CircuitRF.Render.DataDisplay
             foreach (var trace in plot.Traces)
             {
                 double scale = trace.CubeXDisplayScale(plot.FreqUnits);
-                bool   sec   = trace.UseSecondaryAxis;
+                AxisSlot   sec   = trace.Slot;
+                var        clip  = tf.ClipFor(sec);
+                using var  part  = new SKAutoCanvasRestore(canvas);
+                canvas.ClipRect(clip);
                 foreach (var line in trace.SpecLines)
                 {
                     if (!drawn.Add((line.Label, line.Vertical, line.X0, line.X1, line.Y0, line.Y1, sec))) continue;
@@ -225,7 +227,7 @@ namespace CircuitRF.Render.DataDisplay
                         continue;
                     }
 
-                    var win = plot.Axes.Window;
+                    var win = plot.Axes.WindowFor(sec);
                     double x0 = double.IsNaN(line.X0) ? win.Left  : line.X0 * scale;
                     double x1 = double.IsNaN(line.X1) ? win.Right : line.X1 * scale;
                     if (!tf.XIsPlottable(x0) || !tf.XIsPlottable(x1)) continue;

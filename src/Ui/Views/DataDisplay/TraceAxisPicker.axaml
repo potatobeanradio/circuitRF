@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CircuitRF.Ui.DataDisplay.ViewModels"
+             x:DataType="vm:TraceRowViewModel"
+             x:Class="CircuitRF.Ui.Views.DataDisplay.TraceAxisPicker">
+
+    <!-- Which axes a trace is drawn against: one button on the card, and a popup laid out as the plot is, each
+         axis where it is drawn. Nothing outside the popup moves whatever is chosen. -->
+    <UserControl.Styles>
+        <Style Selector="Button.axis">
+            <Setter Property="Width"      Value="26"/>
+            <Setter Property="Height"     Value="22"/>
+            <Setter Property="Padding"    Value="0"/>
+            <Setter Property="Margin"     Value="1"/>
+            <Setter Property="FontSize"   Value="10"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment"   Value="Center"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Panel>
+        <Button x:Name="Face" Width="26" Padding="0" VerticalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                ToolTip.Tip="{Binding AxisTooltip}">
+            <Panel>
+                <TextBlock Text="{Binding YAxisName}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <!-- The edge X2 is on: also drawn against X2. -->
+                <Border Height="2" Margin="3,1,3,0" VerticalAlignment="Top" Background="{DynamicResource SystemAccentColor}"
+                        IsVisible="{Binding OnX2Top}"/>
+                <Border Height="2" Margin="3,0,3,1" VerticalAlignment="Bottom" Background="{DynamicResource SystemAccentColor}"
+                        IsVisible="{Binding OnX2Bottom}"/>
+            </Panel>
+        </Button>
+
+        <Popup x:Name="Picker" Placement="BottomEdgeAlignedRight" IsLightDismissEnabled="True"
+               PlacementTarget="{Binding #Face}">
+            <Border Background="{DynamicResource SystemChromeMediumLowColor}"
+                    BorderBrush="{DynamicResource SystemBaseMediumLowColor}"
+                    BorderThickness="1" CornerRadius="4" Padding="4">
+                <Grid x:Name="Choices" ColumnDefinitions="Auto,Auto,40,Auto,Auto" RowDefinitions="Auto,30,Auto,Auto">
+                    <Button Grid.Row="0" Grid.Column="2" Classes="seg-btn axis" Tag="X2" Content="X2" HorizontalAlignment="Center" ToolTip.Tip="Second X axis"/>
+                    <Button Grid.Row="1" Grid.Column="0" Classes="seg-btn axis" Tag="Y3" Content="Y3" ToolTip.Tip="Outer left Y axis"/>
+                    <Button Grid.Row="1" Grid.Column="1" Classes="seg-btn axis" Tag="Y"  Content="Y"  ToolTip.Tip="Left Y axis"/>
+                    <Border Grid.Row="1" Grid.Column="2" Margin="3,2" BorderThickness="1"
+                            BorderBrush="{DynamicResource SystemBaseMediumColor}"/>
+                    <Button Grid.Row="1" Grid.Column="3" Classes="seg-btn axis" Tag="Y2" Content="Y2" ToolTip.Tip="Right Y axis"/>
+                    <Button Grid.Row="1" Grid.Column="4" Classes="seg-btn axis" Tag="Y4" Content="Y4" ToolTip.Tip="Outer right Y axis"/>
+                    <Button Grid.Row="2" Grid.Column="2" Classes="seg-btn axis" Tag="X"  Content="X"  HorizontalAlignment="Center" ToolTip.Tip="X axis"/>
+                </Grid>
+            </Border>
+        </Popup>
+    </Panel>
+</UserControl>

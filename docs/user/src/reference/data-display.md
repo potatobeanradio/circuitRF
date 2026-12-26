@@ -72,8 +72,8 @@ through a drag. Shift also keeps a marker info box or floating legend to one axi
 macOS) while dragging inside a plot to pan its axes instead of moving the plot. The
 **Plot Inspector** — one panel per selected plot — is where the plot's type, its traces and its axes are
 edited. On a rectangular, Smith or polar plot it has three sections: **Traces** (the trace cards),
-**Labels** (the title and axis labels) and **Axes** (limits, autoscale and limit areas). The plot's
-right-click **Axes Limits** and **Axes Labels…** open it on the matching section.
+**Labels** (the title and axis labels) and **Axes** (limits, autoscale, colors, ticks and limit areas). The plot's
+right-click **Axes…** and **Axes Labels…** open it on the matching section.
 
 **Card**, in the Labels section, puts the plot on a card: a panel a shade off the background, with a hairline
 border and rounded corners, as the display's controls and marker boxes are drawn. The plot's right-click
@@ -329,17 +329,54 @@ them as plain dots without an outline, which keeps a family of 20,000-sample clo
 ## Axes and limits {#axes}
 
 Each plot carries axis labels and limits of its own, edited in the Plot Inspector's **Labels** and
-**Axes** sections. A trace may be
-assigned to a **secondary (right-hand) Y axis** on a rectangular plot, which is how gain in dB and
-efficiency in per cent share one frame legibly. Each axis has its own **Auto** box. With it ticked, the
+**Axes** sections. Each axis has its own **Auto** box. With it ticked, the
 axis is fitted to the data after every run and every edit; untick it to type limits, and a figure you
 have framed deliberately does not re-frame itself on the next run. **Fit now** fits every axis once and
 leaves the Auto boxes as they are. Autoscale belongs to each plot, not to the display.
 
+### More than one X or Y axis {#more-axes}
+
+On a rectangular plot, the **axis button** on a trace card picks the axes that trace is drawn against. Its popup is laid
+out as the plot is: **Y3** and **Y** on the left, **Y2** and **Y4** on the right, and **X2** where the second X axis is
+drawn. An axis is on the plot while a trace is using it, so there is none to add or remove. Gain in dB on **Y** and
+efficiency in per cent on **Y2** share one frame legibly.
+
+Y3, Y4 and X2 each have a line, ticks and numbers of their own, and no grid. With one trace on it, such an axis starts
+in that trace's color; with more, in the plot's. **X2** is linear or log as **X** is. To pan or zoom one of these axes alone, drag or scroll over
+its numbers.
+
+**To show one feature enlarged beside the whole sweep**, add the same trace twice. Leave the first on **Y** and **X**, and
+put the second on **Y3** and **X2**. Then type the feature's limits for **Y3** and **X2** in the **Axes** section: a filter's
+passband at 0.5 dB per division, for example, over its full rejection at 10 dB.
+
+**To set two sets of data side by side** when their X values are far apart, such as 1 GHz and 28 GHz, put the second on
+**X2** and give X2 part of the plot's width. A **Width** of 45 and an **Offset** of 55 put it, and the traces on it, in the
+right-hand part. Then type a larger **Max** for **X**, so that the first set ends before X2 begins.
+
+### An axis's color, minor ticks and place {#axis-look}
+
+In the **Axes** section, an axis's name is a button.
+
+- **Color** is the color of the axis's line, ticks, numbers and typed label. The swatch opens the color picker, **Plot**
+  matches the rest of the plot, and **Trace** matches the first trace on the axis. A bar on the axis's button shows a
+  color that is not the plot's.
+- **Minor ticks** is how many stand between two numbered ticks, from 0 to 20. Empty is automatic. The numbers stay where
+  they are. A log axis marks 2 to 9 of each decade and has no such setting.
+- **Side**, on **X2** alone, draws it along the **Top** of the plot or at the **Bottom**, under **X** and its label. A
+  legend placed **Below** the plot stays under both.
+- **Width %** and **Offset %**, on **X2** alone, are how much of the plot's width it takes, from 5 to 100, and where it
+  starts from the left edge. Its traces are drawn inside that part and nowhere else. A width that would run past the right
+  edge stops there. To set both by hand, hold **Ctrl** (Command on macOS) over the plot and drag the grips on X2's line:
+  an end changes the width, and the middle moves it.
+
+These are saved in the `.cdd`, and [`circuitrf plot --axis`](cli.html#plot) sets the same.
+
+### Limit areas and steps {#limit-areas}
+
 **Limit areas** hatch the side of a limit a curve must stay out of — a filter's rejection, a passband's
 ripple floor. In the **Axes** section of a rectangular plot, **+ Area** adds one. **Max** hatches above
 the limit and **Min** below it. **from** and **to** bound it along X, in the units the X axis shows; leave
-either empty to run the area to that edge of the plot. **Y2** draws it against the right-hand axis. Areas
+either empty to run the area to that edge of the plot. With more than one Y axis, choose the one it is read against. Areas
 are saved in the `.cdd`, and `circuitrf render` draws them too.
 
 **Step**, beside each axis's limits on a rectangular plot, sets the spacing of its numbered grid lines in
@@ -347,7 +384,7 @@ the axis's own units, such as 10 for every 10 dB. Leave it empty for automatic s
 **Auto** on as well, and on a linear axis only. A step that would draw more than 200 lines across the plot
 is ignored until the limits are narrower. It is saved in the `.cdd`.
 
-**Log Y**, below **Log X** in a rectangular plot's **Axes** section (and in **Axes Limits**), maps the left Y
+**Log Y**, below **Log X** in a rectangular plot's **Axes** section, maps the left Y
 axis in decades. A level that spans several decades, such as a probability or a noise floor, becomes
 readable. With **Auto** on, the axis is fitted to the enclosing decades of the left-axis traces. A value at
 or below zero has no place on a log axis. The curve breaks there instead of being drawn across the gap,
@@ -355,7 +392,7 @@ and a note beside the X-axis label says how many points are hidden. A limit type
 ignored, as it is for **Log X**, and **Step** does not apply. The right-hand axis stays linear. Log Y is
 saved in the `.cdd` only when it is on.
 
-**Equal X and Y scale (1:1)**, in a rectangular plot's **Axes Limits**, draws one unit as long along X as
+**Equal X and Y scale (1:1)**, in a rectangular plot's **Axes** section (**1:1**), draws one unit as long along X as
 along Y. The plot box narrows to keep it and the limits stay as they are. A constellation needs it, so
 that a circle of error looks like a circle. It is off by default, applies to linear axes only, and is
 saved in the `.cdd`.

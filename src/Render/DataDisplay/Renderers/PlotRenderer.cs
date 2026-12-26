@@ -40,6 +40,31 @@ namespace CircuitRF.Render.DataDisplay
         /// <summary>Secondary axis world→canvas map, on the same terms.</summary>
         public (double XScale, double YScale, double XOffset, double YOffset) Secondary;
 
+        /// <summary>The outer left and outer right Y axes' world→canvas maps, always linear.</summary>
+        public (double Scale, double Offset) Y3, Y4;
+
+        /// <summary>The top X axis's world→canvas map: per decade when <see cref="XLog"/>.</summary>
+        public (double Scale, double Offset) X2;
+
+        /// <summary>X2's part of the box's width (<see cref="Axes.X2Part"/>); null for all of it.</summary>
+        public (double From, double To)? X2Part;
+
+        /// <summary>Where a trace on <paramref name="slot"/> is drawn: the plot box, or X2's part of it.</summary>
+        public readonly SKRect ClipFor(AxisSlot slot)
+        {
+            var box = PlotRenderer.ViewportClipRect(Viewport, CanvasSize);
+            return !slot.X2 || X2Part is not { } p ? box
+                 : new SKRect((float)(box.Left + p.From * box.Width), box.Top, (float)(box.Left + p.To * box.Width), box.Bottom);
+        }
+
+        /// <summary>False for a point of a trace on X2 that lies outside X2's part of the box, and so is not drawn.</summary>
+        public readonly bool Draws(AxisSlot slot, float x)
+        {
+            if (!slot.X2 || X2Part is null) return true;
+            var clip = ClipFor(slot);
+            return x >= clip.Left - 0.5f && x <= clip.Right + 0.5f;
+        }
+
         public (double W, double H) CanvasSize;
 
         /// <summary>
@@ -92,8 +117,8 @@ namespace CircuitRF.Render.DataDisplay
         /// <summary><see cref="XIsPlottable"/>, and on a log left Y axis a positive finite y too (discussion #52): a trace
         /// breaks there rather than diving off the plot, and <see cref="Plot.LogYHiddenPointNote"/> says so. The
         /// secondary axis is never log.</summary>
-        public bool IsPlottable(double wx, double wy, bool secondary)
-            => XIsPlottable(wx) && (secondary || !YLog || (wy > 0 && double.IsFinite(wy)));
+        public bool IsPlottable(double wx, double wy, AxisSlot secondary)
+            => XIsPlottable(wx) && (secondary.Y != YAxisId.Y || !YLog || (wy > 0 && double.IsFinite(wy)));
 
         private double MapYPrimary(double wy) =>
             YLog ? (wy > 0 ? Math.Log10(wy) * Primary.YScale + Primary.YOffset : CanvasSize.H * 4)
@@ -115,16 +140,50 @@ namespace CircuitRF.Render.DataDisplay
         public SKPoint SecondaryToCanvas(double wx, double wy) =>
             SecondaryToCanvas((float)wx, (float)wy);
 
-        public SKPoint ToCanvas(double wx, double wy, bool useSecondary) =>
-            useSecondary ? SecondaryToCanvas(wx, wy) : PrimaryToCanvas(wx, wy);
+        /// <summary>World → canvas for a trace drawn against <paramref name="useSecondary"/> — a <see cref="Trace.Slot"/>,
+        /// or the two-axis true/false.</summary>
+        public SKPoint ToCanvas(double wx, double wy, AxisSlot useSecondary)
+        {
+            if (useSecondary == new AxisSlot(YAxisId.Y))  return PrimaryToCanvas(wx, wy);
+            if (useSecondary == new AxisSlot(YAxisId.Y2)) return SecondaryToCanvas(wx, wy);
+            var (x, y) = ToCanvasPrecise((float)wx, (float)wy, useSecondary);
+            return new SKPoint((float)x, (float)y);
+        }
+
+        private (double Scale, double Offset) XMap(AxisSlot slot) =>
+            slot.X2 ? X2
+          : slot.Y == YAxisId.Y2 ? (Secondary.XScale, Secondary.XOffset)
+          : (Primary.XScale, Primary.XOffset);
+
+        /// <summary>The Y map of any axis but the left one, which alone can be logarithmic.</summary>
+        private (double Scale, double Offset) LinearYMap(YAxisId y) => y switch
+        {
+            YAxisId.Y3 => Y3,
+            YAxisId.Y4 => Y4,
+            _          => (Secondary.YScale, Secondary.YOffset),
+        };
 
         /// <summary>World → canvas with no float rounding on the way: <see cref="ToCanvas"/> rounds
         /// its inputs to float, which at a stability circle's centre a million pixels away moves the
         /// part that is on screen by a tenth of a pixel or more.</summary>
-        public (double X, double Y) ToCanvasPrecise(double wx, double wy, bool useSecondary) =>
-            useSecondary
-                ? (MapX(wx, Secondary.XScale, Secondary.XOffset), wy * Secondary.YScale + Secondary.YOffset)
-                : (MapX(wx, Primary.XScale, Primary.XOffset), MapYPrimary(wy));
+        public (double X, double Y) ToCanvasPrecise(double wx, double wy, AxisSlot useSecondary)
+        {
+            var x = XMap(useSecondary);
+            double cx = MapX(wx, x.Scale, x.Offset);
+            if (useSecondary.Y == YAxisId.Y) return (cx, MapYPrimary(wy));
+            var y = LinearYMap(useSecondary.Y);
+            return (cx, wy * y.Scale + y.Offset);
+        }
+
+        /// <summary>Canvas → world for a trace drawn against <paramref name="slot"/>: the inverse of <see cref="ToCanvas"/>.</summary>
+        public (double Wx, double Wy) FromCanvas(float cx, float cy, AxisSlot slot)
+        {
+            var x = XMap(slot);
+            double wx = UnmapX(cx, x.Scale, x.Offset);
+            if (slot.Y == YAxisId.Y) return (wx, PrimaryFromCanvas(cx, cy).Wy);
+            var y = LinearYMap(slot.Y);
+            return (wx, (cy - y.Offset) / y.Scale);
+        }
 
         public (double Wx, double Wy) PrimaryFromCanvas(float cx, float cy) =>
             (UnmapX(cx, Primary.XScale, Primary.XOffset),
@@ -225,9 +284,20 @@ namespace CircuitRF.Render.DataDisplay
             // if an Axes were handed it directly.
             bool xLog = plot.PlotType == PlotType.Rect && plot.Axes.XScale == AxisScale.Log;
             bool yLog = plot.PlotType == PlotType.Rect && plot.Axes.YScale == AxisScale.Log;
+            var (x2Min, x2Max) = plot.Axes.X2BoxRange;
+            var extraLeft  = WorldToCanvasParams(new PlotRect(x2Min, plot.Axes.Y3.Min, x2Max - x2Min, plot.Axes.Y3.Span),
+                                                 vp, canvasSize, xLog);
+            var extraRight = WorldToCanvasParams(new PlotRect(0, plot.Axes.Y4.Min, 1, plot.Axes.Y4.Span), vp, canvasSize);
+            var primary = WorldToCanvasParams(plot.Axes.Window, vp, canvasSize, xLog, yLog);
+            // Only a rectangular plot has them: on another a trace naming one is drawn on the plot's own axes.
+            if (plot.PlotType != PlotType.Rect) extraLeft = extraRight = primary;
             return new TransformSet
             {
-                Primary    = WorldToCanvasParams(plot.Axes.Window,          vp, canvasSize, xLog, yLog),
+                Y3         = (extraLeft.YScale,  extraLeft.YOffset),
+                Y4         = (extraRight.YScale, extraRight.YOffset),
+                X2         = (extraLeft.XScale,  extraLeft.XOffset),
+                X2Part     = plot.PlotType == PlotType.Rect && plot.Axes.X2Part is var part && part != (0, 1) ? part : null,
+                Primary    = primary,
                 Secondary  = WorldToCanvasParams(plot.Axes.WindowSecondary, vp, canvasSize, xLog),
                 CanvasSize = canvasSize,
                 Viewport   = vp,
@@ -417,8 +487,9 @@ namespace CircuitRF.Render.DataDisplay
             {
                 case PlotType.Rect:
                     var categories = plot.XCategories();
-                    AxesRenderer.DrawRectGrid(canvas, canvasSize, plot.Axes, tf, detail, theme,
+                    AxesRenderer.DrawRectGrid(canvas, canvasSize, plot, tf, detail, theme,
                                               xCategories: categories?.Labels, xCategoryFirst: categories?.First ?? 1);
+                    AxesRenderer.DrawExtraAxes(canvas, canvasSize, plot, tf, detail, theme);
                     break;
                 case PlotType.Polar:
                     AxesRenderer.DrawPolarGrid(canvas, canvasSize, plot.Axes, tf, theme, plot.PatternScale,
@@ -514,8 +585,13 @@ namespace CircuitRF.Render.DataDisplay
             //  is the ordinary trace draw.
             bool plotIsRect = plot.PlotType == PlotType.Rect;
             foreach (var ghost in plot.GhostTraces)
+            {
+                int whole = canvas.Save();
+                canvas.ClipRect(tf.ClipFor(ghost.Slot));
                 TraceRenderer.Draw(canvas, canvasSize, ghost, tf, theme,
                     stemMode: plotIsRect && (ghost.IsHarmonicStem || ghost.IsMixIndexStem));
+                canvas.RestoreToCount(whole);
+            }
 
             // ---- Traces --------------------------------------------------
             var lastContour = plot.Traces.LastOrDefault(t => t.IsContourTrace && !t.IsHidden);
@@ -552,6 +628,9 @@ namespace CircuitRF.Render.DataDisplay
                 }
                 // A trace whose analysis the optimizer is not running is stale (R-to10-7): dimmed.
                 bool dim = plot.DimmedTraces.Contains(trace);
+                // A trace on an X2 that takes part of the width stays in that part.
+                bool inPart = plotIsRect && trace.OnX2 && tf.X2Part is not null;
+                if (inPart) { canvas.Save(); canvas.ClipRect(tf.ClipFor(trace.Slot)); }
                 if (dim) canvas.SaveLayer(DimPaint);
                 // Bars and steps (brief-yield-8 R-ya8-1) are a Rect plot's; elsewhere the style is inert.
                 if (plotIsRect && trace.DrawsBars)
@@ -576,6 +655,7 @@ namespace CircuitRF.Render.DataDisplay
                 if (plotIsRect && trace.NormalFit is not null)
                     StatisticsRenderer.DrawNormalFit(canvas, canvasSize, trace, plot, tf, theme);
                 if (dim) canvas.Restore();
+                if (inPart) canvas.Restore();
                 if (bleed > 0f)
                 {
                     canvas.Restore();
@@ -625,7 +705,12 @@ namespace CircuitRF.Render.DataDisplay
                 foreach (var trace in plot.Traces)
                     foreach (var marker in trace.Markers)
                         if (marker.IsMulti && !trace.IsHidden)
+                        {
+                            canvas.Save();
+                            canvas.ClipRect(tf.ClipFor(trace.Slot));
                             MarkerRenderer.DrawMultiMarkerLine(canvas, canvasSize, marker, trace, tf, theme);
+                            canvas.Restore();
+                        }
                 canvas.Restore();
             }
 
@@ -643,10 +728,10 @@ namespace CircuitRF.Render.DataDisplay
 
             if (detail == PlotDetail.Full)
             {
-                var viewportClip = ViewportClipRect(tf.Viewport, canvasSize);
                 foreach (var trace in plot.Traces)
                     foreach (var marker in trace.Markers)
                     {
+                        var viewportClip = tf.ClipFor(trace.Slot);
                         if (trace.IsHidden) continue;
                         var resolvedMarker = plot.ResolveMarker(trace, marker);
                         if (resolvedMarker.Unavailable) continue;
@@ -826,7 +911,7 @@ namespace CircuitRF.Render.DataDisplay
             SKCanvas canvas, (double W, double H) canvasSize, Plot plot, TransformSet tf,
             RenderTheme theme)
         {
-            var drawn = new HashSet<(double Level, bool Secondary, bool Dashed)>();
+            var drawn = new HashSet<(double Level, YAxisId Axis, bool Dashed)>();
             var clip  = ViewportClipRect(tf.Viewport, canvasSize);
 
             foreach (var trace in plot.Traces)
@@ -843,9 +928,9 @@ namespace CircuitRF.Render.DataDisplay
             {
                 double level = trace.WspMarginLevelInDisplayUnits(db);
                 if (!double.IsFinite(level)) return;
-                if (!drawn.Add((level, trace.UseSecondaryAxis, dashed))) return;
+                if (!drawn.Add((level, trace.YAxisId, dashed))) return;
 
-                var p0 = tf.ToCanvas(0, level, trace.UseSecondaryAxis);
+                var p0 = tf.ToCanvas(0, level, trace.Slot);
                 if (p0.Y < clip.Top || p0.Y > clip.Bottom) return;   // outside the framed window
 
                 using var paint = new SKPaint

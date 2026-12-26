@@ -3866,7 +3866,8 @@ One plot, one axis pair, without writing a data display first.
 | `cube` | Which cube. Required. It is the same shorthand the trace card's spec box takes, so `S`, `S[:,2,1]`, `Pout` and `mag(V[:,"X1.drain"])` all work, and so does [plotting against another quantity](data-display.html#versus): `cube=Gain[~,:] vs Pout_dBm` draws gain against output power, one curve per value of the outer sweep. An X side that does not resolve is refused (`plot.trace.unresolved`). |
 | `i`, `j` | The **port numbers** of a matrix cube — `i=2,j=1` is S21. Refused together with a bracketed slice: they are the convenience over writing one. |
 | `y` | `db20` (20·log₁₀ — S-parameters, voltages, currents, a probe margin), `db10` (10·log₁₀ — powers), `mag`, `phase`, `real`, `imag` or `conj`. A bare `db` is refused as ambiguous (`plot.trace.db-ambiguous`): in a data display it means 10·log₁₀, while a measurement's `dB()` is 20·log₁₀, and the wrong one draws an S-parameter at half its depth. |
-| `axis` | `left` (the default) or `right`. |
+| `axis` | The Y axis: `left` (the default) or `right`, which are also `y` and `y2`; or `y3` (outer left) or `y4` (outer right). |
+| `xaxis` | `x` (the default) or `x2`, the second X axis. |
 | `label` | The trace's own name, quoted when it holds a comma: `label="As built, rev B"`. It replaces the generated name in the legend, the axis title and the marker box, exactly as the trace card's Label box does, and `--write-cdd` writes it. |
 | `file` | Another result for this trace to read instead of the one the command names, so two runs share one plot: `--trace cube=S,i=2,j=1,y=db20 --trace cube=S,i=2,j=1,y=db20,file=../rev-b/pad.s2p`. A relative path is read from the folder you run in, as the result is; `--write-cdd` writes it relative to the document. |
 | `cut` | An antenna pattern cut: a bearing in degrees pins the cube's `phi` axis and sweeps `theta`; `all` keeps every `phi` as a curve family. The verb prints the φ it landed on. |
@@ -3896,6 +3897,7 @@ from. A cube the file does not hold is refused, listing the ones it does.
 | `--title-size <%>` | The title's size, 30 to 200; 100 is the ordinary size. |
 | `--trace …,opacity=0.4` | Fades a trace's line, above 0 and up to 1. |
 | `--x lo:hi`, `--y lo:hi`, `--y2 lo:hi` | Axis windows. An axis you leave out autoscales. Refused on a Smith or Polar chart, whose window is the complex plane. |
+| `--axis <name>:<key>=<value>,…` | One axis of a rectangular plot: `x`, `x2`, `y`, `y2`, `y3` or `y4`. See [below](#plot-axes). Repeatable. |
 | `--size WxH`, `--scale`, `--dpi` | The page. Default 792×612 points — the same page **File ▸ Export** writes. `--scale`/`--dpi` are `.png` only. |
 | `--variant light\|dark`, `--background opaque\|transparent` | As `render`. |
 | `--outline-text` | `.svg` only: labels as glyph outlines, so no viewer substitutes a font. As [`render`](#render). |
@@ -3909,6 +3911,36 @@ from. A cube the file does not hold is refused, listing the ones it does.
 | `--angle-labels` | Print the bearing every 30° outside the disc, with a spoke to each, the way an antenna-range plot is drawn. Polar only, either radial mode. The disc shrinks to make room rather than the numbers overprinting the outer ring. |
 | `--legend off\|inside\|below\|floating` | Where the legend goes. |
 | `--write-cdd <path>` | Also write the data display this drew. |
+
+### `--axis` — one axis's range, ticks, color and place {#plot-axes}
+
+```text
+# the whole response on x and y, and its passband enlarged on x2 and y3
+circuitrf plot bpf.s2p -o bpf.svg --legend below \
+  --trace cube=S,i=2,j=1,y=db20 \
+  --trace cube=S,i=2,j=1,y=db20,axis=y3,xaxis=x2,color=green,label="Passband" \
+  --axis x2:range=1:1.26,at=bottom --axis y3:range=-3:0.5,minor=4 --axis y:color=#cc0000
+```
+
+| Key | What it sets |
+|---|---|
+| `range` | `lo:hi`, in the axis's own units. Left out, the axis autoscales. |
+| `step` | The spacing of the numbered ticks. |
+| `minor` | How many minor ticks stand between two numbered ones, 0 to 20. |
+| `color` | The line, ticks, numbers and label: `#rrggbb`, one of a trace's color names, `plot` to match the rest of the plot, or `trace` to match the first trace on the axis. |
+| `label` | The axis's label, quoted when it holds a comma. |
+| `scale` | `x` and `y` only: `linear` or `log`. `x2` follows `x`. |
+| `at` | `x2` only: `top` (the default) or `bottom`, under `x`. |
+| `width`, `offset` | `x2` only: the part of the plot's width it and its traces take, and where that starts, in percent. |
+
+```text
+# two bands far apart, side by side: x is widened so its data ends before x2 begins
+circuitrf plot low.s2p -o bands.svg --axis x:range=0.5:3 --axis x2:width=45,offset=55 \
+  --trace cube=S,i=2,j=1,y=db20 --trace cube=S,i=2,j=1,y=db20,file=high.s2p,xaxis=x2
+```
+
+They are the settings of the Data Display's [Axes section](data-display.html#axis-look). An axis no trace is on is
+refused (`plot.axis.unused`), because it would not be drawn. A log axis takes no `step` or `minor`.
 
 ```text
 circuitrf plot run.npy -o eplane.svg --type polar --radial db --db-unit "dB(W/sr)" \

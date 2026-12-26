@@ -174,6 +174,11 @@ namespace CircuitRF.Render.DataDisplay
                 _xScale = value;
                 Window          = _window;            // re-runs the mode-dependent repair below
                 WindowSecondary = _windowSecondary;
+                if (value == AxisScale.Log && !(X2.Min > 0))
+                {
+                    var r = RepairLogWindow(new PlotRect(X2.Min, 0, X2.Span, 1));
+                    X2.SetRange(r.Left, r.Right);
+                }
             }
         }
 
@@ -313,6 +318,166 @@ namespace CircuitRF.Render.DataDisplay
         public bool SecondaryShareGrid { get; set; } = true;
         public bool ShowSecondary      { get; set; } = false;
 
+        /// <summary>Y2's numbers stand on its own spacing rather than on the left axis's grid lines: a step typed for it
+        /// says so.</summary>
+        public bool Y2OwnTicks => !SecondaryShareGrid || (_y2Step > 0 && WindowSecondary.Height / _y2Step <= MaxUserSteps);
+
+        /// <summary>Nothing is read against Y while Y3 or Y4 is: its grid stays and its numbers, which would name no
+        /// trace, are not drawn. Kept by <c>Plot.SyncAxesInUse</c>.</summary>
+        public bool YUnused            { get; set; }
+
+        /// <summary>The same of X, while every trace is on X2, whose grid is drawn instead.</summary>
+        public bool XUnused            { get; set; }
+
+        // ---- The axes beyond X, Y and Y2 (discussion #144) ----------------
+
+        /// <summary>The outer left Y axis.</summary>
+        public ExtraAxis Y3 { get; private set; } = new();
+        /// <summary>The outer right Y axis.</summary>
+        public ExtraAxis Y4 { get; private set; } = new();
+        /// <summary>The second X axis, mapped linear or log as <see cref="XScale"/> says.</summary>
+        public ExtraAxis X2 { get; private set; } = new();
+
+        /// <summary>X2 is drawn under X rather than along the top.</summary>
+        public bool X2AtBottom { get; set; }
+
+        /// <summary>How much of the plot box's width X2 takes, and how far from its left edge it starts, each a fraction of
+        /// that width. Traces on X2 are drawn inside that part alone, so data at a far-off X can stand beside the rest.</summary>
+        public double X2Width  { get => _x2Width;  set => _x2Width  = double.IsFinite(value) ? Math.Clamp(value, MinX2Width, 1) : 1; }
+        public double X2Offset { get => _x2Offset; set => _x2Offset = double.IsFinite(value) ? Math.Clamp(value, 0, 1 - MinX2Width) : 0; }
+        private double _x2Width = 1, _x2Offset;
+        public const double MinX2Width = 0.05;
+
+        /// <summary>X2's part of the box, from left to right as fractions: a width that runs past the right edge stops there.</summary>
+        public (double From, double To) X2Part => (_x2Offset, Math.Min(1, _x2Offset + _x2Width));
+
+        /// <summary>Puts X2's part where a drag of <paramref name="grip"/> by <paramref name="by"/> (a fraction of the box's
+        /// width) takes it from <paramref name="start"/>. What moves lands on a whole per cent; what does not, stays.</summary>
+        public void DragX2(X2Grip grip, (double From, double To) start, double by)
+        {
+            var (from, to) = start;
+            double width = to - from;
+            switch (grip)
+            {
+                case X2Grip.Left:  from = Math.Clamp(Math.Round(from + by, 2), 0, to - MinX2Width); break;
+                case X2Grip.Right: to   = Math.Clamp(Math.Round(to + by, 2), from + MinX2Width, 1); break;
+                case X2Grip.Move:  from = Math.Clamp(Math.Round(from + by, 2), 0, 1 - width); to = from + width; break;
+                default: return;
+            }
+            X2Offset = Math.Round(from, 4);
+            X2Width  = Math.Round(to - from, 4);
+        }
+
+        /// <summary>The range X2 would have if it ran the whole width of the box at its own scale: what maps it to the canvas.</summary>
+        public (double Min, double Max) X2BoxRange
+        {
+            get
+            {
+                var (from, to) = X2Part;
+                if (from == 0 && to == 1) return (X2.Min, X2.Max);
+                bool log = _xScale == AxisScale.Log && X2.Min > 0;
+                double a = log ? Math.Log10(X2.Min) : X2.Min, b = log ? Math.Log10(X2.Max) : X2.Max;
+                double box = (b - a) / (to - from), left = a - from * box;
+                return log ? (Math.Pow(10, left), Math.Pow(10, left + box)) : (left, left + box);
+            }
+        }
+
+        private readonly AxisLook[] _looks = new AxisLook[Enum.GetValues<AxisId>().Length];
+
+        /// <summary>An axis's colour and minor ticks.</summary>
+        public AxisLook Look(AxisId id) => _looks[(int)id];
+
+        public void SetLook(AxisId id, AxisLook look)
+        {
+            if (look.MinorTicks is < 0 or > AxisLook.MaxMinorTicks) look = look with { MinorTicks = null };
+            if (look.Color is not null) look = look with { From = AxisColorFrom.Auto };
+            _looks[(int)id] = look;
+            SetTicks();
+        }
+
+        /// <summary>Every range a pan or a zoom moves. Setting it also restarts the pan snapshots.</summary>
+        public AxesRanges Ranges
+        {
+            get => new(Window, WindowSecondary, (Y3.Min, Y3.Max), (Y4.Min, Y4.Max), (X2.Min, X2.Max));
+            set
+            {
+                Window          = value.Window;
+                WindowSecondary = value.WindowSecondary;
+                Y3.SetRange(value.Y3.Min, value.Y3.Max);
+                Y4.SetRange(value.Y4.Min, value.Y4.Max);
+                X2.SetRange(value.X2.Min, value.X2.Max);
+                SnapshotForPan();
+            }
+        }
+
+        /// <summary>Marks where every axis is as the start of a pan.</summary>
+        public void SnapshotForPan()
+        {
+            WindowState          = Window;
+            WindowSecondaryState = WindowSecondary;
+            Y3.SnapshotState();
+            Y4.SnapshotState();
+            X2.SnapshotState();
+        }
+
+        /// <summary>The range of a slot's X axis.</summary>
+        public (double Min, double Max) XRange(AxisSlot slot) =>
+            slot.X2 ? (X2.Min, X2.Max)
+          : slot.Y == YAxisId.Y2 ? (WindowSecondary.Left, WindowSecondary.Right)
+          : (Window.Left, Window.Right);
+
+        /// <summary>The window a trace on <paramref name="slot"/> is seen through.</summary>
+        public PlotRect WindowFor(AxisSlot slot)
+        {
+            var (x0, x1) = XRange(slot);
+            var (y0, y1) = YRange(slot);
+            return new PlotRect(x0, y0, x1 - x0, y1 - y0);
+        }
+
+        /// <summary>The range of a slot's Y axis.</summary>
+        public (double Min, double Max) YRange(AxisSlot slot) => slot.Y switch
+        {
+            YAxisId.Y2 => (WindowSecondary.Top, WindowSecondary.Bottom),
+            YAxisId.Y3 => (Y3.Min, Y3.Max),
+            YAxisId.Y4 => (Y4.Min, Y4.Max),
+            _          => (Window.Top, Window.Bottom),
+        };
+
+        /// <summary>The numbered ticks of an extra axis and the spacing they fall on (zero on a log X2, whose ticks are
+        /// its decades).</summary>
+        public (List<double> Ticks, double Step) ExtraTicks(ExtraAxis axis)
+        {
+            if (ReferenceEquals(axis, X2) && _xScale == AxisScale.Log)
+                return (LogLattice(axis.Min, axis.Max, major: true), 0);
+            double step;
+            if (axis.Step > 0 && axis.Span / axis.Step <= MaxUserSteps) step = axis.Step;
+            else
+            {
+                // In a part of the width there is room for that part of the numbers, but never fewer than about two.
+                double part = ReferenceEquals(axis, X2) ? X2Part.To - X2Part.From : 1;
+                do { step = NiceStep(axis.Span / part); part *= 1.3; } while (axis.Span / step < 2 && part < 1);
+            }
+            return (Lattice(axis.Min, axis.Max, step), step);
+        }
+
+        /// <summary>The unnumbered ticks between an extra axis's <see cref="ExtraTicks"/>: one, or as many as its look says.</summary>
+        public List<double> ExtraMinorTicks(ExtraAxis axis)
+        {
+            if (ReferenceEquals(axis, X2) && _xScale == AxisScale.Log)
+                return LogLattice(axis.Min, axis.Max, major: false);
+            var id  = ReferenceEquals(axis, X2) ? AxisId.X2 : ReferenceEquals(axis, Y3) ? AxisId.Y3 : AxisId.Y4;
+            int per = (Look(id).MinorTicks ?? 1) + 1;
+            return Lattice(axis.Min, axis.Max, ExtraTicks(axis).Step / per, skipEvery: per);
+        }
+
+        /// <summary>1, 2 or 5 times a power of ten giving four to nine intervals over <paramref name="range"/>.</summary>
+        private static double NiceStep(double range)
+        {
+            double x = Math.Pow(10.0, Math.Floor(Math.Log10(range)));
+            double n = range / x;                                     // 1 … 10
+            return n >= 5 ? x : n >= 2 ? x / 2 : x / 5;
+        }
+
         // ---- Viewport (fractional sub-region of the canvas) -------------
 
         public PlotRect Viewport { get; set; } = new PlotRect(0.15, 0.05, 0.80, 0.88);
@@ -346,6 +511,8 @@ namespace CircuitRF.Render.DataDisplay
             YTick                  = src.YTick;
             Y2Tick                 = src.Y2Tick;
             ShowSecondary          = src.ShowSecondary;
+            YUnused                = src.YUnused;
+            XUnused                = src.XUnused;
             SecondaryShareGrid     = src.SecondaryShareGrid;
             GridThicknessFactor    = src.GridThicknessFactor;
             TickThicknessFactor    = src.TickThicknessFactor;
@@ -356,6 +523,13 @@ namespace CircuitRF.Render.DataDisplay
             _xStep                 = src._xStep;
             _yStep                 = src._yStep;
             _y2Step                = src._y2Step;
+            Y3                     = src.Y3.Clone();
+            Y4                     = src.Y4.Clone();
+            X2                     = src.X2.Clone();
+            X2AtBottom             = src.X2AtBottom;
+            _x2Width               = src._x2Width;
+            _x2Offset              = src._x2Offset;
+            src._looks.CopyTo(_looks, 0);
         }
 
         // ---- Panning helpers --------------------------------------------
@@ -461,6 +635,31 @@ namespace CircuitRF.Render.DataDisplay
         }
 
         /// <summary>
+        /// The Y3, Y4 and X2 half of <see cref="TranslateFromPointer"/>, on the same terms: whole pixels, each axis through
+        /// its own scale. With <paramref name="only"/>, that one axis alone moves (a drag over its numbers).
+        /// </summary>
+        public void TranslateExtrasFromPointer(double dxPx, double dyPx, TransformSet tf, bool evenIfLocked = false,
+                                               ExtraAxis? only = null)
+        {
+            if (LockedPanning && !evenIfLocked) return;
+            dxPx = Math.Round(dxPx);
+            dyPx = Math.Round(dyPx);
+            void Slide(ExtraAxis a, double d, bool log)
+            {
+                if (!a.Show || only is not null && !ReferenceEquals(only, a)) return;
+                if (log)
+                {
+                    double f = Math.Pow(10.0, -d), ratio = a.Max / a.Min;
+                    a.SetRange(a.MinState * f, a.MinState * f * ratio);
+                }
+                else a.SetRange(a.MinState - d, a.MinState - d + a.Span);
+            }
+            Slide(Y3, dyPx / tf.Y3.Scale, false);
+            Slide(Y4, dyPx / tf.Y4.Scale, false);
+            Slide(X2, dxPx / tf.X2.Scale, tf.XLog);
+        }
+
+        /// <summary>
         /// The right-button drag, which pans the SECONDARY Y axis alone. Same whole-pixel
         /// quantization as <see cref="TranslateFromPointer"/>, for the same reason — the right
         /// axis's own numbers shimmer under a sub-pixel delta just as readily.
@@ -506,10 +705,24 @@ namespace CircuitRF.Render.DataDisplay
             // A typed step replaces the automatic MAJOR spacing; the minor ticks split it in MajorX/MajorY.
             if (_xStep > 0 && _xScale != AxisScale.Log && Window.Width / _xStep <= MaxUserSteps)
                 XTick = _xStep / MajorStep(MajorX);
+            MajorY = 2;
             if (_yStep > 0 && _yScale != AxisScale.Log && Window.Height / _yStep <= MaxUserSteps)
                 YTick = _yStep / MajorStep(MajorY);
             if (_y2Step > 0 && WindowSecondary.Height / _y2Step <= MaxUserSteps)
                 Y2Tick = _y2Step / MajorStep(MajorY);
+
+            // A typed count of minor ticks splits the same major spacing into that many more parts.
+            if (Look(AxisId.X).MinorTicks is { } nx)
+            {
+                XTick *= MajorStep(MajorX) / (nx + 1.0);
+                MajorX = nx + 1;
+            }
+            if (Look(AxisId.Y).MinorTicks is { } ny)
+            {
+                YTick  *= MajorStep(MajorY) / (ny + 1.0);
+                Y2Tick *= MajorStep(MajorY) / (ny + 1.0);       // Y2's major spacing is MajorY of them too
+                MajorY  = ny + 1;
+            }
         }
 
         // ---- Tick position calculation ----------------------------------
@@ -530,13 +743,14 @@ namespace CircuitRF.Render.DataDisplay
             var majorXTicks = _xScale == AxisScale.Log
                 ? LogLattice(Window.Left, Window.Right, major: true)
                 : Lattice(Window.Left, Window.Right,  dmx);
+            if (XUnused) majorXTicks = ExtraTicks(X2).Ticks.ConvertAll(XUnderX2);
             var majorYTicks = _yScale == AxisScale.Log
                 ? LogLattice(Window.Top, Window.Bottom, major: true)
                 : Lattice(Window.Top,  Window.Bottom, dmy);
 
             // Secondary Y major ticks
             var majorY2Ticks = new List<double>();
-            if (SecondaryShareGrid)
+            if (!Y2OwnTicks)
             {
                 foreach (var y in majorYTicks)
                 {
@@ -564,13 +778,24 @@ namespace CircuitRF.Render.DataDisplay
                 minorX = _xScale == AxisScale.Log
                     ? LogLattice(Window.Left, Window.Right, major: false)
                     : Lattice(Window.Left, Window.Right,  XTick, skipEvery: majX);
+                if (XUnused) minorX = ExtraMinorTicks(X2).ConvertAll(XUnderX2);
                 minorY = _yScale == AxisScale.Log
                     ? LogLattice(Window.Top, Window.Bottom, major: false)
                     : Lattice(Window.Top,  Window.Bottom, YTick, skipEvery: majY);
 
-                if (ShowSecondary)
+                // Y2's own count splits its major spacing wherever that falls: on the shared grid it starts from where the
+                // left axis's zero lies on the right one.
+                if (ShowSecondary && Look(AxisId.Y2).MinorTicks is { } n2 && (Y2OwnTicks || _yScale != AxisScale.Log))
                 {
-                    if (SecondaryShareGrid)
+                    double ratio = WindowSecondary.Height / Window.Height;
+                    double major = Y2OwnTicks ? Y2Tick * majY : dmy * ratio;
+                    double zero  = Y2OwnTicks ? 0 : WindowSecondary.Top - Window.Top * ratio;
+                    minorY2 = Lattice(WindowSecondary.Top - zero, WindowSecondary.Bottom - zero, major / (n2 + 1), skipEvery: n2 + 1)
+                              .ConvertAll(v => v + zero);
+                }
+                else if (ShowSecondary)
+                {
+                    if (!Y2OwnTicks)
                     {
                         foreach (var y in minorY)
                         {
@@ -598,6 +823,16 @@ namespace CircuitRF.Render.DataDisplay
         }
 
         // ---- Private helpers --------------------------------------------
+
+        /// <summary>The X value drawn where X2 has <paramref name="v"/>: with nothing on X, the grid is X2's.</summary>
+        private double XUnderX2(double v)
+        {
+            var (min, max) = X2BoxRange;
+            if (_xScale != AxisScale.Log)
+                return Window.Left + (v - min) / (max - min) * Window.Width;
+            double f = Math.Log(v / min) / Math.Log(max / min);
+            return Window.Left * Math.Pow(Window.Right / Window.Left, f);
+        }
 
         /// <summary>Hard cap on how many ticks one axis may generate, so a degenerate interval
         /// (a hand-set tick spacing orders of magnitude below the range) cannot allocate without

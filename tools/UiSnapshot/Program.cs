@@ -301,6 +301,7 @@ bool scrollEnd = false;
 bool openExpanders = false;
 double width = 1000, height = 700;
 var steps = new List<(string Kind, string Arg)>();
+string? workspaceWindow = null;
 for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -504,6 +505,7 @@ for (int i = 0; i < args.Length; i++)
         case "--csym" when i + 1 < args.Length: csym = Path.GetFullPath(args[++i]); break;
         case "--pick" when i + 1 < args.Length: csymPick = args[++i]; break;
         case "--dark": dark = true; break;
+        case "--workspace-window" when i + 1 < args.Length: workspaceWindow = Path.GetFullPath(args[++i]); break;
         case "--figure" when i + 1 < args.Length: figureId = args[++i]; break;
         case "--messages" or "--film-prompt" or "--run-progress" or "--copy-midway" or "--run-buttons": break;
         case "--run-messages" when i + 1 < args.Length: i++; break;
@@ -1031,7 +1033,7 @@ if (netsPanel is not null && output is not null)
     return ShowSeededNetsPanel(netsPanel, output, sizeGiven ? width : 320, sizeGiven ? height : 460);
 }
 bool vendorMode = placeInstance3d is not null || projectTree is not null || palette is not null || schematic is not null || archive is not null || manageLibraries is not null || addVendorLibrary is not null || exportToLibrary is not null || importSchematic is not null || gdsfactory is not null || csym is not null || repointQuestion is not null;
-if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && (lineCalc ?? lineCalcInstance) is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
+if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && (lineCalc ?? lineCalcInstance) is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector" or "axes-limits" or "axes-labels"))
 {
     Console.Error.WriteLine("usage: UiSnapshot <file.cdd> -o <out.png> [--view canvas|inspector|display|display-properties] [--plot n] [--size WxH] "
                           + "[--results <dir>] [--click x,y] [--drag x0,y0:x1,y1] [--key <Key>] [--shot <png>] ...\n"
@@ -1114,6 +1116,24 @@ else if (hznOpen is not null)
                             sizeGiven ? width : 1100, sizeGiven ? height : 700, hznLook);
     host.Show();
     Pump();
+}
+else if (workspaceWindow is not null)
+{
+    // The workspace window itself on a .cws, with the .cdd (if one was given) in front: for a picture of a panel where
+    // the user has it. CRF_STATE_DIR keeps the run off this computer's own settings and recent list.
+    var shell = new CircuitRF.Ui.ViewModels.WorkspaceViewModel();
+    host = new CircuitRF.Ui.Views.WorkspaceWindow { DataContext = shell };
+    host.Width = sizeGiven ? width : 1440;
+    host.Height = sizeGiven ? height : 900;
+    host.Show();
+    Pump();
+    Task opening = shell.OpenWorkspacePathAsync(workspaceWindow);
+    for (var clock = System.Diagnostics.Stopwatch.StartNew(); !opening.IsCompleted && clock.Elapsed.TotalSeconds < 30; Thread.Sleep(5)) Pump();
+    if (!opening.IsCompleted) { Console.Error.WriteLine($"--workspace-window: {workspaceWindow} did not open in 30 s"); return 2; }
+    opening.GetAwaiter().GetResult();
+    Pump();
+    if (cdd is not null) shell.OpenDataDisplayDocument(Path.GetFullPath(cdd));
+    for (int k = 0; k < 40; k++) { Pump(); Thread.Sleep(10); }
 }
 else if (wbondWire)
 {
@@ -2141,7 +2161,16 @@ else
         case "labels": shownInspector.ShowLabelsSectionCommand.Execute(null); break;
         case "axes": shownInspector.ShowAxesSectionCommand.Execute(null); break;
     }
-    content = new PlotInspectorView { DataContext = shownInspector };
+    // The limits and labels flyouts a plot whose properties are not edited opens in place of the inspector.
+    var shownPlot = plots[plotIndex - 1].PlotVM.Plot;
+    content = view switch
+    {
+        "axes-limits" => new CircuitRF.Ui.Views.DataDisplay.AxesLimitsView
+            { DataContext = new AxesLimitsViewModel(shownPlot, () => { }), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top },
+        "axes-labels" => new CircuitRF.Ui.Views.DataDisplay.AxesLabelsFlyout
+            { DataContext = new AxesLabelsViewModel(shownPlot, () => { }), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top },
+        _ => new PlotInspectorView { DataContext = shownInspector },
+    };
 }
 
 host = new Window { Width = width, Height = height, Content = content };
@@ -2352,8 +2381,19 @@ foreach (var (kind, arg) in steps)
             break;
         }
         case "--hover":
-            host.MouseMove(PointOf(arg), RawInputModifiers.None);
+        {
+            // "Ctrl+x,y" hovers with the key held.
+            var mods = RawInputModifiers.None;
+            var at = arg;
+            while (at.IndexOf('+') is var plus and > 0)
+            {
+                string m = at[..plus];
+                mods |= Enum.Parse<RawInputModifiers>(m.Equals("Ctrl", StringComparison.OrdinalIgnoreCase) ? "Control" : m, ignoreCase: true);
+                at = at[(plus + 1)..];
+            }
+            host.MouseMove(PointOf(at), mods);
             break;
+        }
         case "--wait":
         {
             // Real time passes with the dispatcher's MAIN LOOP running, so a DispatcherTimer the view runs fires: RunJobs alone
@@ -3309,6 +3349,10 @@ Window? TopDialog() => host.OwnedWindows.LastOrDefault(w => w.IsVisible);
 ContextMenu? OpenContextMenu()
     => layoutCanvas?.ContextMenu is { IsOpen: true } m ? m
      : host.GetVisualDescendants().OfType<SchematicCanvas>().FirstOrDefault()?.ContextMenu is { IsOpen: true } s ? s
+     // A plot opens the menu it keeps, which is no control's ContextMenu.
+     : host.GetVisualDescendants().OfType<CircuitRF.Ui.DataDisplay.Controls.PlotControl>()
+           .Select(p => p.GetType().GetField("_contextMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(p) as ContextMenu)
+           .FirstOrDefault(c => c is { IsOpen: true }) is { } plotMenu ? plotMenu
      // Any other control's own menu, open: the RF Chain Budget's Blocks view's, for one.
      : host.GetVisualDescendants().OfType<Control>().Select(c => c.ContextMenu).FirstOrDefault(m => m is { IsOpen: true });
 

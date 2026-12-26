@@ -37,8 +37,15 @@ public sealed class LimitArea
     /// <summary>Where the area ends along X; NaN runs it to the plot's right edge.</summary>
     public double XEnd { get; set; } = double.NaN;
 
+    /// <summary>The Y axis it is drawn against; one that is not shown falls back to the left.</summary>
+    public YAxisId Axis { get; set; }
+
     /// <summary>Drawn against the right-hand (secondary) Y axis.</summary>
-    public bool OnSecondaryAxis { get; set; }
+    public bool OnSecondaryAxis
+    {
+        get => Axis == YAxisId.Y2;
+        set => Axis = value ? YAxisId.Y2 : YAxisId.Y;
+    }
 
     public LimitArea Clone() => (LimitArea)MemberwiseClone();
 }
@@ -54,12 +61,18 @@ public sealed class LimitAreaConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool    OnSecondaryAxis { get; set; }
 
+    /// <summary>Y3 or Y4; Y and Y2 are said by <see cref="OnSecondaryAxis"/>, as before there were others.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public YAxisId OuterAxis { get; set; }
+
     public static LimitAreaConfig From(LimitArea a) => new()
     {
         Side = a.Side, Limit = a.Limit,
         XStart = double.IsFinite(a.XStart) ? a.XStart : null,
         XEnd   = double.IsFinite(a.XEnd)   ? a.XEnd   : null,
         OnSecondaryAxis = a.OnSecondaryAxis,
+        OuterAxis = a.Axis is YAxisId.Y3 or YAxisId.Y4 ? a.Axis : YAxisId.Y,
     };
 
     public LimitArea ToArea() => new()
@@ -67,6 +80,6 @@ public sealed class LimitAreaConfig
         Side = Side, Limit = Limit,
         XStart = XStart ?? double.NaN,
         XEnd   = XEnd   ?? double.NaN,
-        OnSecondaryAxis = OnSecondaryAxis,
+        Axis = OuterAxis != YAxisId.Y ? OuterAxis : OnSecondaryAxis ? YAxisId.Y2 : YAxisId.Y,
     };
 }

@@ -825,20 +825,7 @@ public partial class TraceRowViewModel : ViewModelBase
     private static Rgba SkColorToRgba(SKColor c) => new Rgba(c.Red, c.Green, c.Blue, c.Alpha);
     private static SKColor RgbaToSkColor(Rgba r)  => new SKColor(r.R, r.G, r.B, r.A);
 
-    private async Task<Rgba?> ShowColorPickerAsync(Rgba initial)
-    {
-        var owner = _parent.GetOwnerWindow?.Invoke();
-        if (owner is null) return null;
-        _parent.RaiseColorPickStarted();
-        try
-        {
-            return await new ColorPickerDialog(initial).ShowDialog<Rgba?>(owner);
-        }
-        finally
-        {
-            _parent.RaiseColorPickEnded();
-        }
-    }
+    private Task<Rgba?> ShowColorPickerAsync(Rgba initial) => _parent.ShowColorPickerAsync(initial);
 
     private async Task PickGridPointColorAsync()
     {
@@ -2308,23 +2295,43 @@ public partial class TraceRowViewModel : ViewModelBase
         _parent.RebuildAndNotify();
     }
 
-    // ---- Secondary axis -----------------------------------------------------
+    // ---- Axes ---------------------------------------------------------------
 
-    [ObservableProperty]
-    private bool _useSecondaryAxis;
-
-    partial void OnUseSecondaryAxisChanged(bool value)
+    /// <summary>The axes this trace is drawn against. Choosing one no trace was on adds it to the plot, and leaving one
+    /// empty takes it away.</summary>
+    public AxisSlot Slot
     {
-        _trace.UseSecondaryAxis = value;
-        OnPropertyChanged(nameof(SecondaryAxisIcon));
-        _parent.OnTraceSecondaryAxisChanged();
+        get => _trace.Slot;
+        set
+        {
+            if (value == _trace.Slot) return;
+            _trace.Slot = value;
+            OnPropertyChanged(nameof(Slot));
+            OnPropertyChanged(nameof(YAxisName));
+            RefreshAxisFace();
+            _parent.OnTraceSecondaryAxisChanged();
+        }
     }
 
-    /// <summary>Icon that reflects current secondary-axis state.</summary>
-    public MaterialIconKind SecondaryAxisIcon =>
-        UseSecondaryAxis ? MaterialIconKind.ArrowRight : MaterialIconKind.ArrowLeft;
+    /// <summary>On Y2, the right axis.</summary>
+    public bool UseSecondaryAxis
+    {
+        get => Slot.Y == YAxisId.Y2;
+        set => Slot = Slot with { Y = value ? YAxisId.Y2 : YAxisId.Y };
+    }
 
-    public IRelayCommand ToggleSecondaryAxisCommand { get; }
+    public string YAxisName   => Slot.Y.ToString();
+    public bool   OnX2        => Slot.X2;
+    public bool   X2AtBottom  => _parent.Plot.Axes.X2AtBottom;
+    public bool   OnX2Top     => OnX2 && !X2AtBottom;
+    public bool   OnX2Bottom  => OnX2 && X2AtBottom;
+
+    internal void RefreshAxisFace()
+    {
+        foreach (var p in new[] { nameof(OnX2), nameof(OnX2Top), nameof(OnX2Bottom), nameof(AxisTooltip) }) OnPropertyChanged(p);
+    }
+
+    public string AxisTooltip => $"Axis: {YAxisName}" + (OnX2 ? ", X2" : "");
 
     public IRelayCommand ToggleShowAllCommand { get; }
 
@@ -2800,7 +2807,6 @@ public partial class TraceRowViewModel : ViewModelBase
         _parent = parent;
 
         _matrixType       = trace.MatrixType;
-        _useSecondaryAxis = trace.UseSecondaryAxis;
         _mirrorPatternAngle = trace.MirrorPatternAngle;
         _patternWholePlane  = trace.PatternWholePlane;
 
@@ -2836,7 +2842,6 @@ public partial class TraceRowViewModel : ViewModelBase
             .FirstOrDefault(t => t.Transform == trace.DisplayTransform);
 
         RemoveCommand              = Gesture.Command("row.remove", () => Spec, () => _parent.RemoveTrace(this));
-        ToggleSecondaryAxisCommand = new RelayCommand(() => UseSecondaryAxis = !UseSecondaryAxis);
         ToggleShowAllCommand       = new RelayCommand(() => ShowAll = !ShowAll);
 
         SetConstraintCompressionCommand  = new RelayCommand(() => ContourConstraintKind = ConstraintKind.Compression);

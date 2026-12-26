@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:CircuitRF.Ui.DataDisplay.ViewModels"
+             xmlns:v="using:CircuitRF.Ui.Views.DataDisplay"
              x:DataType="vm:AxesLimitsViewModel"
              x:Class="CircuitRF.Ui.Views.DataDisplay.AxesLimitsView"
              Width="300">
@@ -10,7 +11,7 @@
             Padding="12">
         <StackPanel Spacing="8">
 
-            <TextBlock Text="Axes Limits"
+            <TextBlock Text="Axes"
                        FontWeight="SemiBold"
                        FontSize="13"
                        HorizontalAlignment="Center"/>
@@ -20,6 +21,7 @@
             <!-- ── X Axis ─────────────────────────────────── -->
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <v:AxisLookButton DataContext="{Binding XLook}" IsVisible="{Binding $parent[StackPanel].((vm:AxesLimitsViewModel)DataContext).IsRect}"/>
                     <TextBlock Text="X Axis"
                                FontWeight="SemiBold"
                                FontSize="11"
@@ -95,11 +97,10 @@
 
             <!-- ── Y Axis (primary left) ──────────────────── -->
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0"
-                           Text="Y Axis"
-                           FontWeight="SemiBold"
-                           FontSize="11"
-                           VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <v:AxisLookButton DataContext="{Binding YLook}" IsVisible="{Binding $parent[StackPanel].((vm:AxesLimitsViewModel)DataContext).IsRect}"/>
+                    <TextBlock Text="Y Axis" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center"/>
+                </StackPanel>
                 <CheckBox Grid.Column="1"
                           IsChecked="{Binding YAutoscale, Mode=TwoWay}"
                           Content="Autoscale"
@@ -162,11 +163,10 @@
             <Separator IsVisible="{Binding ShowY2}"/>
 
             <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowY2}">
-                <TextBlock Grid.Column="0"
-                           Text="Y2 Axis (Right)"
-                           FontWeight="SemiBold"
-                           FontSize="11"
-                           VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <v:AxisLookButton DataContext="{Binding Y2Look}" IsVisible="{Binding $parent[StackPanel].((vm:AxesLimitsViewModel)DataContext).IsRect}"/>
+                    <TextBlock Text="Y2 Axis (Right)" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center"/>
+                </StackPanel>
                 <CheckBox Grid.Column="1"
                           IsChecked="{Binding Y2Autoscale, Mode=TwoWay}"
                           Content="Autoscale"
@@ -206,6 +206,32 @@
                            Padding="4,2"
                            ToolTip.Tip="Spacing of the numbered grid lines on the right-hand axis, in its units. Empty is automatic."/>
             </Grid>
+
+            <!-- Y3, Y4 and X2, each while a trace is on it: one row, as in the inspector's Axes section. -->
+            <Separator IsVisible="{Binding ExtraAxes.Count}"/>
+            <Grid ColumnDefinitions="32,*,4,*,4,*,60" IsVisible="{Binding ExtraAxes.Count}">
+                <TextBlock Grid.Column="1" Text="Min"  FontSize="11"/>
+                <TextBlock Grid.Column="3" Text="Max"  FontSize="11"/>
+                <TextBlock Grid.Column="5" Text="Step" FontSize="11"/>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding ExtraAxes}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ExtraAxisRowViewModel">
+                        <Grid ColumnDefinitions="32,*,4,*,4,*,60" Margin="0,2">
+                            <v:AxisLookButton DataContext="{Binding Look}" HorizontalAlignment="Left"/>
+                            <TextBox Grid.Column="1" Text="{Binding MinText, Mode=TwoWay}" IsEnabled="{Binding FieldsEnabled}"
+                                     FontSize="11" Height="24" Padding="4,2" MinWidth="0" ToolTip.Tip="Minimum"/>
+                            <TextBox Grid.Column="3" Text="{Binding MaxText, Mode=TwoWay}" IsEnabled="{Binding FieldsEnabled}"
+                                     FontSize="11" Height="24" Padding="4,2" MinWidth="0" ToolTip.Tip="Maximum"/>
+                            <TextBox Grid.Column="5" Text="{Binding StepText, Mode=TwoWay}" IsEnabled="{Binding StepEnabled}"
+                                     PlaceholderText="Auto" FontSize="11" Height="24" Padding="4,2" MinWidth="0"
+                                     ToolTip.Tip="Spacing of the numbered ticks. Empty is automatic."/>
+                            <CheckBox Grid.Column="6" Content="Auto" FontSize="11" Margin="6,0,0,0"
+                                      IsChecked="{Binding Autoscale, Mode=TwoWay}"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <!-- One world unit as many pixels along X as along Y (Rect, brief NZ-8): a constellation's circle of error
                  stays a circle. The plot box narrows; the limits above are unchanged. -->

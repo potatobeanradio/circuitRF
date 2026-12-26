@@ -376,6 +376,33 @@ public sealed class MissingVerbsCliTests(ITestOutputHelper output) : IDisposable
         Assert.Null(traces[1].Label);
     }
 
+    /// <summary><c>--axis</c> writes what the Axes section writes, and an axis no trace is on is refused: it is not drawn, so
+    /// the picture would look like the one asked for without it.</summary>
+    [Fact]
+    public void AnAxisOption_IsWrittenToTheCdd_AndRefusedOnAnAxisNothingUses()
+    {
+        string dir = Dir("axis"), s2p = Sparam(dir);
+        string cdd = Path.Combine(dir, "one.cdd");
+
+        Assert.Equal(0, RunCli("plot", s2p, "-o", Path.Combine(dir, "p.svg"), "--write-cdd", cdd,
+                               "--trace", "cube=S,i=2,j=1,y=db20", "--trace", "cube=S,i=2,j=1,y=db20,axis=y3,xaxis=x2",
+                               "--axis", "x2:range=1:1.3,step=0.1,at=bottom,label=\"Pass, zoomed\"",
+                               "--axis", "x2:minor=4,color=#112233,width=40,offset=60%", "--axis", "y:scale=log").ExitCode);
+
+        var plot = JsonSerializer.Deserialize<DataDisplayConfig>(File.ReadAllText(cdd), DataDisplayJson.Options)!.Tabs[0].Plots[0];
+        Assert.Equal(new AxisSlot(YAxisId.Y3, X2: true), plot.Traces[1].Slot);
+        var axes = plot.Axes!;
+        Assert.Equal((1.0, 1.3, 0.1, false, "Pass, zoomed"), (axes.X2!.Min, axes.X2.Max, axes.X2.Step, axes.X2.Autoscale, axes.X2.Label));
+        Assert.True(axes.X2AtBottom);
+        Assert.Equal((0.4, 0.6), (axes.X2Width!.Value, axes.X2Offset!.Value));
+        Assert.Equal(("#112233", (int?)4), (axes.Looks![AxisId.X2].Color, axes.Looks[AxisId.X2].MinorTicks));
+        Assert.Equal(AxisScale.Log, axes.YScale);
+
+        var run = RunCli("plot", s2p, "-o", Path.Combine(dir, "q.svg"), "--json", "--trace", "cube=S,i=2,j=1,y=db20", "--axis", "y4:step=1");
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("plot.axis.unused", Ids(run.StdOut));
+    }
+
     /// <summary>An empty plot is a valid picture that exports cleanly and looks exactly like a
     /// measurement that came back empty (R-rnd4-4). A plot with no trace is that picture, and it is
     /// refused rather than drawn.</summary>

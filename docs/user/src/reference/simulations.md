@@ -1111,7 +1111,7 @@ and `check` says when there is nothing to split.
 **In the Data Display.** **Signal quality** (on the toolbar, and **Open Signal Quality** on a result
 file's menu) adds the picture, a table of every measure the result holds, and the output spectrum, at
 the probe carrying the signal. The constellation plots `imag(Const[…])` against `real(Const[…])`,
-points only, with **Equal X and Y scale** set in Axes Limits, so a circle of error looks like a
+points only, with **1:1** set in the plot's **Axes** section, so a circle of error looks like a
 circle. FSK's picture is the frequency at each bit, received over sent. CSS has the table and the
 spectrum.
 

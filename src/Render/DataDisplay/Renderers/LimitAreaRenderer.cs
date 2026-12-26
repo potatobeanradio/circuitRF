@@ -36,8 +36,8 @@ namespace CircuitRF.Render.DataDisplay
             foreach (var area in plot.LimitAreas)
             {
                 if (!double.IsFinite(area.Limit)) continue;
-                bool sec = area.OnSecondaryAxis && plot.Axes.ShowSecondary;
-                var  win = sec ? plot.Axes.WindowSecondary : plot.Axes.Window;
+                AxisSlot sec = new(plot.IsAxisShown(area.Axis) ? area.Axis : YAxisId.Y);
+                var (winMin, winMax) = plot.Axes.YRange(sec);
 
                 double x0 = double.IsFinite(area.XStart) ? area.XStart : plot.Axes.Window.Left;
                 double x1 = double.IsFinite(area.XEnd)   ? area.XEnd   : plot.Axes.Window.Right;
@@ -47,8 +47,8 @@ namespace CircuitRF.Render.DataDisplay
 
                 // The window's Top is its minimum and its Bottom its maximum (world Y).
                 double yFar = area.Side == LimitAreaSide.Above
-                    ? Math.Max(win.Bottom, area.Limit)
-                    : Math.Min(win.Top, area.Limit);
+                    ? Math.Max(winMax, area.Limit)
+                    : Math.Min(winMin, area.Limit);
 
                 var a = tf.ToCanvas(x0, area.Limit, sec);
                 var b = tf.ToCanvas(x1, yFar, sec);

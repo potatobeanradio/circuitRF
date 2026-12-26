@@ -659,6 +659,27 @@ public sealed class DataDisplayEditUndoTests : IDisposable
         Assert.False(w.HasUnsavedChanges());
     }
 
+    [Fact]
+    public async Task AnAxissMinorTicksAndWidth_AreEachUndone()
+    {
+        var w = await OpenSavedDisplayAsync();
+        var d = w.DataDisplay!;
+        var c = d.Plots[0];
+        c.Inspector.Traces[0].Slot = new AxisSlot(YAxisId.Y3, X2: true);
+        int before = UndoDepth(d);
+        c.Inspector.Limits.YLook.MinorText = "3";
+        Assert.Equal(before + 1, UndoDepth(d));
+        d.UndoRedo.Undo();
+        Assert.Null(c.PlotVM.Plot.Axes.Look(AxisId.Y).MinorTicks);
+
+        c.Inspector.Limits.ExtraAxes.Single(r => r.Name == "X2").Look.WidthText = "40";
+        Assert.Equal(before + 1, UndoDepth(d));
+        d.UndoRedo.Undo();
+        Assert.Equal(1, c.PlotVM.Plot.Axes.X2Width);
+        UndoAll(d);
+        Assert.False(w.HasUnsavedChanges());
+    }
+
     private static int UndoDepth(DataDisplayViewModel d)
     {
         // The stack is private; count by undoing onto a scratch copy is not possible, so read it the

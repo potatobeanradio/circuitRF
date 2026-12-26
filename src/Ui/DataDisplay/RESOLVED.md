@@ -1,5 +1,44 @@
 # DataDisplay — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## 2026-12-26 — Y3, Y4 and X2: more axes on a rectangular plot (discussion #144)
+
+A trace carries an `AxisSlot` (Y, Y2, Y3 or Y4, and whether it is on X2). **An axis has no existence of its
+own**: `Plot.SyncAxesInUse` shows it while a trace is on it, so there is no list of axes to manage and the only control on
+the card is the axis button, whose popup is laid out as the plot is (`TraceAxisPicker`). The Labels and Axes sections have
+one row per axis in use. `UseSecondaryAxis` is Y2 and reads and writes the slot.
+
+- The extra axes are linear, except that X2 maps as X does. They draw a line, ticks and numbers, and no grid.
+- `AxesRenderer.LayoutYAxes` is the one arrangement of the Y axes: drawing, label hit tests, the card's width and the
+  strip a drag or the wheel moves by itself (`HitTestExtraAxis`) all read it.
+- A `.cdd` says `OuterAxis`, `OnX2`, `Y3`, `Y4`, `X2` only when used; a display without them saves the same bytes.
+- Whatever compares or converts X must ask per X axis: the frequency-unit rescale of a pinned range, the clamp at 0 of a
+  frequency axis, and the "dimension mismatch" label all took the bottom axis for both at first. Only a plot of a
+  frequency sweep beside a power sweep shows it.
+
+- **What is not a range is behind the axis's name** (`AxisLookButton`, `AxisLookViewModel`): colour, minor ticks and X2's
+  place. The six rows of limits gained no column, and both the Axes section and the compact dialog use the one control.
+  `Axes.Look(AxisId)` holds it, `AxesConfig.Looks` saves it, only for an axis that sets something. Colours are drawn
+  through `RenderTheme.ToSKColor`, as a trace's are, so a dark one stays visible on a dark plot. `Plot.AxisColor` is the one
+  rule for which it is: a picked colour, the plot's, or the first trace's; unset, an extra axis with one trace takes the trace's.
+- **A count of minor ticks never moves the numbers**: `SetTicks` divides the major spacing it had already chosen.
+- **X2 at the bottom takes its own band** (`Plot.BottomAxisBand`) between X's label and a Below legend, so X's label is
+  centred above `AxesRenderer.XLabelFloor`, not above the legend. With nothing on X there is no label to stand under, and
+  X2 is the box's bottom edge. The vertical grid is then X2's, since X's numbers are not drawn.
+- **X2 in part of the width** (`Axes.X2Width`, `X2Offset`): `X2.Min`/`Max` stay the typed, visible range, which is what
+  ticks, fits, marker searches and goals read (`WindowFor`). Only the transform uses `X2BoxRange`, the range X2 would have
+  over the whole box, so a pan or a zoom needs no special case. `TransformSet.ClipFor(slot)` is where a trace is drawn, and
+  `Draws` says whether a point of it is, so a hover or a double-click cannot find a curve that is clipped away. Ctrl/Cmd
+  shows grips on X2's line (`AxesRenderer.X2Grips`, `Axes.DragX2`). The display's gesture checkpoint records the drag as one
+  undo step, so it has no command of its own; Ctrl/Cmd-drag over X2's numbers, off the grips, still pans X2.
+- The compact dialog closes when the colour picker takes the focus, so it is shown again from `Closed` while picking.
+
+**Y2's Step did nothing.** `SecondaryShareGrid` is on and nothing turns it off, so Y2's numbers always stood on the left
+axis's grid lines. A typed step now gives Y2 its own (`Axes.Y2OwnTicks`), without a second grid. The tick loop skipped a row
+whose LEFT value was padding, which would have dropped the right axis's extra ticks.
+
+**With no trace on the left axis, X was wrong before this**: the bottom axis kept the window it had, padded 10 % again at
+every autoscale, while the traces were drawn against the right axis's X. It now frames whatever is on the bottom axis.
+
 ## 2026-12-16 — a marker on a loadpull gave no load when the result came from a CLI run
 
 `lp -o` writes one analysis's cubes ungrouped, and `DataSet` lets `LP1.GammaLoad` read `GammaLoad` there.

@@ -175,8 +175,8 @@ through a drag. Shift also keeps a marker info box or floating legend to one axi
 macOS) while dragging inside a plot to pan its axes instead of moving the plot. The
 <strong>Plot Inspector</strong> — one panel per selected plot — is where the plot's type, its traces and its axes are
 edited. On a rectangular, Smith or polar plot it has three sections: <strong>Traces</strong> (the trace cards),
-<strong>Labels</strong> (the title and axis labels) and <strong>Axes</strong> (limits, autoscale and limit areas). The plot's
-right-click <strong>Axes Limits</strong> and <strong>Axes Labels…</strong> open it on the matching section.</p>
+<strong>Labels</strong> (the title and axis labels) and <strong>Axes</strong> (limits, autoscale, colors, ticks and limit areas). The plot's
+right-click <strong>Axes…</strong> and <strong>Axes Labels…</strong> open it on the matching section.</p>
 <p><strong>Card</strong>, in the Labels section, puts the plot on a card: a panel a shade off the background, with a hairline
 border and rounded corners, as the display's controls and marker boxes are drawn. The plot's right-click
 <strong>Card Background</strong> does the same. It is saved with the plot. <strong>Settings ▸ General ▸ Appearance ▸ Background cards</strong>,
@@ -622,29 +622,58 @@ a family by itself and draws one cloud per drive level. A trace of more than 5,0
 them as plain dots without an outline, which keeps a family of 20,000-sample clouds quick to redraw.</p>
 <h2 id="axes">Axes and limits</h2>
 <p>Each plot carries axis labels and limits of its own, edited in the Plot Inspector's <strong>Labels</strong> and
-<strong>Axes</strong> sections. A trace may be
-assigned to a <strong>secondary (right-hand) Y axis</strong> on a rectangular plot, which is how gain in dB and
-efficiency in per cent share one frame legibly. Each axis has its own <strong>Auto</strong> box. With it ticked, the
+<strong>Axes</strong> sections. Each axis has its own <strong>Auto</strong> box. With it ticked, the
 axis is fitted to the data after every run and every edit; untick it to type limits, and a figure you
 have framed deliberately does not re-frame itself on the next run. <strong>Fit now</strong> fits every axis once and
 leaves the Auto boxes as they are. Autoscale belongs to each plot, not to the display.</p>
+<h3 id="more-axes">More than one X or Y axis</h3>
+<p>On a rectangular plot, the <strong>axis button</strong> on a trace card picks the axes that trace is drawn against. Its popup is laid
+out as the plot is: <strong>Y3</strong> and <strong>Y</strong> on the left, <strong>Y2</strong> and <strong>Y4</strong> on the right, and <strong>X2</strong> where the second X axis is
+drawn. An axis is on the plot while a trace is using it, so there is none to add or remove. Gain in dB on <strong>Y</strong> and
+efficiency in per cent on <strong>Y2</strong> share one frame legibly.</p>
+<p>Y3, Y4 and X2 each have a line, ticks and numbers of their own, and no grid. With one trace on it, such an axis starts
+in that trace's color; with more, in the plot's. <strong>X2</strong> is linear or log as <strong>X</strong> is. To pan or zoom one of these axes alone, drag or scroll over
+its numbers.</p>
+<p><strong>To show one feature enlarged beside the whole sweep</strong>, add the same trace twice. Leave the first on <strong>Y</strong> and <strong>X</strong>, and
+put the second on <strong>Y3</strong> and <strong>X2</strong>. Then type the feature's limits for <strong>Y3</strong> and <strong>X2</strong> in the <strong>Axes</strong> section: a filter's
+passband at 0.5 dB per division, for example, over its full rejection at 10 dB.</p>
+<p><strong>To set two sets of data side by side</strong> when their X values are far apart, such as 1 GHz and 28 GHz, put the second on
+<strong>X2</strong> and give X2 part of the plot's width. A <strong>Width</strong> of 45 and an <strong>Offset</strong> of 55 put it, and the traces on it, in the
+right-hand part. Then type a larger <strong>Max</strong> for <strong>X</strong>, so that the first set ends before X2 begins.</p>
+<h3 id="axis-look">An axis's color, minor ticks and place</h3>
+<p>In the <strong>Axes</strong> section, an axis's name is a button.</p>
+<ul>
+<li><strong>Color</strong> is the color of the axis's line, ticks, numbers and typed label. The swatch opens the color picker, <strong>Plot</strong>
+matches the rest of the plot, and <strong>Trace</strong> matches the first trace on the axis. A bar on the axis's button shows a
+color that is not the plot's.</li>
+<li><strong>Minor ticks</strong> is how many stand between two numbered ticks, from 0 to 20. Empty is automatic. The numbers stay where
+they are. A log axis marks 2 to 9 of each decade and has no such setting.</li>
+<li><strong>Side</strong>, on <strong>X2</strong> alone, draws it along the <strong>Top</strong> of the plot or at the <strong>Bottom</strong>, under <strong>X</strong> and its label. A
+legend placed <strong>Below</strong> the plot stays under both.</li>
+<li><strong>Width %</strong> and <strong>Offset %</strong>, on <strong>X2</strong> alone, are how much of the plot's width it takes, from 5 to 100, and where it
+starts from the left edge. Its traces are drawn inside that part and nowhere else. A width that would run past the right
+edge stops there. To set both by hand, hold <strong>Ctrl</strong> (Command on macOS) over the plot and drag the grips on X2's line:
+an end changes the width, and the middle moves it.</li>
+</ul>
+<p>These are saved in the <code>.cdd</code>, and <a href="cli.html#plot"><code>circuitrf plot --axis</code></a> sets the same.</p>
+<h3 id="limit-areas">Limit areas and steps</h3>
 <p><strong>Limit areas</strong> hatch the side of a limit a curve must stay out of — a filter's rejection, a passband's
 ripple floor. In the <strong>Axes</strong> section of a rectangular plot, <strong>+ Area</strong> adds one. <strong>Max</strong> hatches above
 the limit and <strong>Min</strong> below it. <strong>from</strong> and <strong>to</strong> bound it along X, in the units the X axis shows; leave
-either empty to run the area to that edge of the plot. <strong>Y2</strong> draws it against the right-hand axis. Areas
+either empty to run the area to that edge of the plot. With more than one Y axis, choose the one it is read against. Areas
 are saved in the <code>.cdd</code>, and <code>circuitrf render</code> draws them too.</p>
 <p><strong>Step</strong>, beside each axis's limits on a rectangular plot, sets the spacing of its numbered grid lines in
 the axis's own units, such as 10 for every 10 dB. Leave it empty for automatic spacing. It applies with
 <strong>Auto</strong> on as well, and on a linear axis only. A step that would draw more than 200 lines across the plot
 is ignored until the limits are narrower. It is saved in the <code>.cdd</code>.</p>
-<p><strong>Log Y</strong>, below <strong>Log X</strong> in a rectangular plot's <strong>Axes</strong> section (and in <strong>Axes Limits</strong>), maps the left Y
+<p><strong>Log Y</strong>, below <strong>Log X</strong> in a rectangular plot's <strong>Axes</strong> section, maps the left Y
 axis in decades. A level that spans several decades, such as a probability or a noise floor, becomes
 readable. With <strong>Auto</strong> on, the axis is fitted to the enclosing decades of the left-axis traces. A value at
 or below zero has no place on a log axis. The curve breaks there instead of being drawn across the gap,
 and a note beside the X-axis label says how many points are hidden. A limit typed at or below zero is
 ignored, as it is for <strong>Log X</strong>, and <strong>Step</strong> does not apply. The right-hand axis stays linear. Log Y is
 saved in the <code>.cdd</code> only when it is on.</p>
-<p><strong>Equal X and Y scale (1:1)</strong>, in a rectangular plot's <strong>Axes Limits</strong>, draws one unit as long along X as
+<p><strong>Equal X and Y scale (1:1)</strong>, in a rectangular plot's <strong>Axes</strong> section (<strong>1:1</strong>), draws one unit as long along X as
 along Y. The plot box narrows to keep it and the limits stay as they are. A constellation needs it, so
 that a circle of error looks like a circle. It is off by default, applies to linear axes only, and is
 saved in the <code>.cdd</code>.</p>

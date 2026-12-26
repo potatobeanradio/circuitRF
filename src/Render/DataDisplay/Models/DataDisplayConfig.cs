@@ -367,6 +367,93 @@ public sealed class AxesConfig
     /// <inheritdoc cref="XStep"/>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double Y2Step { get; set; }
+
+    /// <summary>The outer left Y, outer right Y and second X axes (<c>Axes.Y3</c>, <c>Y4</c>, <c>X2</c>). <b>One that is not
+    /// used is not written</b>, so a display without them saves the bytes it saved before.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ExtraAxisConfig? Y3 { get; set; }
+    /// <inheritdoc cref="Y3"/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ExtraAxisConfig? Y4 { get; set; }
+    /// <inheritdoc cref="Y3"/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ExtraAxisConfig? X2 { get; set; }
+
+    /// <summary>X2 is under X rather than along the top (<c>Axes.X2AtBottom</c>); off is not written.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool X2AtBottom { get; set; }
+
+    /// <summary>The part of the box X2 takes (<c>Axes.X2Width</c>, <c>X2Offset</c>), as fractions of its width; null, and not
+    /// written, for all of it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? X2Width  { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? X2Offset { get; set; }
+
+    /// <summary>The colour and minor ticks of each axis that sets one (<c>Axes.Look</c>), by its name; null when none
+    /// does.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<AxisId, AxisLookConfig>? Looks { get; set; }
+
+    public static Dictionary<AxisId, AxisLookConfig>? LooksOf(Axes axes)
+    {
+        var set = Enum.GetValues<AxisId>().Where(id => axes.Look(id) != default)
+                      .ToDictionary(id => id, id => AxisLookConfig.From(axes.Look(id)));
+        return set.Count > 0 ? set : null;
+    }
+
+    public void ApplyLooks(Axes axes)
+    {
+        axes.X2AtBottom = X2AtBottom;
+        axes.X2Width    = X2Width  ?? 1;
+        axes.X2Offset   = X2Offset ?? 0;
+        foreach (var id in Enum.GetValues<AxisId>())
+            axes.SetLook(id, Looks is not null && Looks.TryGetValue(id, out var look) ? look.ToLook() : default);
+    }
+}
+
+/// <summary>One <see cref="AxisLook"/> as a <c>.cdd</c> stores it. What is automatic is not written.</summary>
+public sealed class AxisLookConfig
+{
+    /// <summary><c>#rrggbb</c>, or <c>#aarrggbb</c> when it is not opaque; or <c>Plot</c> or <c>Trace</c>, whose colour it
+    /// takes (<see cref="AxisColorFrom"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Color { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? MinorTicks { get; set; }
+
+    public static AxisLookConfig From(AxisLook look) => new()
+    {
+        Color      = look.Color is { } c ? c.Alpha == 255 ? $"#{c.Red:x2}{c.Green:x2}{c.Blue:x2}" : c.ToString()
+                   : look.From == AxisColorFrom.Auto ? null : look.From.ToString(),
+        MinorTicks = look.MinorTicks,
+    };
+
+    public AxisLook ToLook() =>
+        Color == nameof(AxisColorFrom.Plot)  ? new(null, MinorTicks, AxisColorFrom.Plot)
+      : Color == nameof(AxisColorFrom.Trace) ? new(null, MinorTicks, AxisColorFrom.Trace)
+      : new(SkiaSharp.SKColor.TryParse(Color, out var c) ? c : null, MinorTicks);
+}
+
+/// <summary>One <see cref="ExtraAxis"/> as a <c>.cdd</c> stores it.</summary>
+public sealed class ExtraAxisConfig
+{
+    public double Min { get; set; }
+    public double Max { get; set; }
+    public bool   Autoscale { get; set; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Step { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LabelOn { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]    public string? Label { get; set; }
+
+    /// <summary>Null for an axis nothing uses and nobody has set.</summary>
+    public static ExtraAxisConfig? From(ExtraAxis a) =>
+        !a.Show && a.Autoscale && a.Step == 0 && !a.LabelOn && a.Label.Length == 0 ? null : new()
+        {
+            Min = a.Min, Max = a.Max, Autoscale = a.Autoscale, Step = a.Step,
+            LabelOn = a.LabelOn, Label = a.Label.Length > 0 ? a.Label : null,
+        };
+
+    /// <summary>Puts this on <paramref name="axis"/>. False when the range is missing, for the caller to fit.</summary>
+    public bool ApplyTo(ExtraAxis axis)
+    {
+        axis.Autoscale = Autoscale;
+        axis.Step      = Step;
+        axis.LabelOn   = LabelOn;
+        axis.Label     = Label ?? "";
+        return axis.SetRange(Min, Max);
+    }
 }
 
 // ---- Cube-bound persistence (Phase 7.2c-a) ----------------------------------
@@ -468,6 +555,29 @@ public sealed class TraceConfig
     public DependentVarFormat YAxis  { get; set; } = DependentVarFormat.Db;
 
     public bool   UseSecondaryAxis   { get; set; }
+
+    /// <summary>Y3 or Y4 (<c>Trace.YAxisId</c>). Y and Y2 are said by <see cref="UseSecondaryAxis"/>, as before there
+    /// were others, and nothing is written here for them.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public YAxisId OuterAxis         { get; set; }
+
+    /// <summary>Against the second X axis (<c>Trace.OnX2</c>); off is not written.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool   OnX2             { get; set; }
+
+    /// <summary>The axes <see cref="UseSecondaryAxis"/>, <see cref="OuterAxis"/> and <see cref="OnX2"/> say.</summary>
+    [JsonIgnore]
+    public AxisSlot Slot
+    {
+        get => new(OuterAxis != YAxisId.Y ? OuterAxis : UseSecondaryAxis ? YAxisId.Y2 : YAxisId.Y, OnX2);
+        set
+        {
+            UseSecondaryAxis = value.Y == YAxisId.Y2;
+            OuterAxis        = value.Y is YAxisId.Y3 or YAxisId.Y4 ? value.Y : YAxisId.Y;
+            OnX2           = value.X2;
+        }
+    }
     public string Z0                 { get; set; } = "50";
 
     /// <summary>Whether the trace card's Z0 "Override" checkbox is on. Absent in files written

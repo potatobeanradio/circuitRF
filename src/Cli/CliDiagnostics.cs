@@ -4235,8 +4235,27 @@ internal static class CliDiagnostics
 
     public static Diagnostic PlotTraceAxisUnknown(string trace, string value) => Diagnostic.Create(
         "plot.trace.axis-unknown", DiagnosticSeverity.Error,
-        "plot: in --trace '{trace}', axis='{value}' is not left or right.",
+        "plot: in --trace '{trace}', axis='{value}' is not left (y), right (y2), y3 or y4.",
         ("trace", trace), ("value", value));
+
+    public static Diagnostic PlotTraceXAxisUnknown(string trace, string value) => Diagnostic.Create(
+        "plot.trace.xaxis-unknown", DiagnosticSeverity.Error,
+        "plot: in --trace '{trace}', xaxis='{value}' is not x or x2.",
+        ("trace", trace), ("value", value));
+
+    public static Diagnostic PlotAxisMalformed(string text, string why) => Diagnostic.Create(
+        "plot.axis.malformed", DiagnosticSeverity.Error,
+        "plot: --axis '{text}': {why}.", ("text", text), ("why", why));
+
+    public static Diagnostic PlotAxisUnused(string text, string axis) => Diagnostic.Create(
+        "plot.axis.unused", DiagnosticSeverity.Error,
+        "plot: --axis '{text}': no trace is on {axis}, so it is not drawn. Put one there with --trace …,"
+      + "axis=y2|y3|y4 or xaxis=x2.", ("text", text), ("axis", axis));
+
+    public static Diagnostic PlotAxisNeedsRect(string option, string type) => Diagnostic.Create(
+        "plot.axis.needs-rect", DiagnosticSeverity.Error,
+        "plot: {option} sets an axis a {type} plot does not have. Use --type rect, or leave it out.",
+        ("option", option), ("type", type));
 
     /// <summary>Two ways of saying which entry, given at once. Refused rather than ordered, because
     /// the one that would have lost is silently the caller's own slice.</summary>

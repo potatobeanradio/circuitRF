@@ -916,6 +916,10 @@ public partial class PlotContainerViewModel : ViewModelBase
     public void PushAxesWindowChange(PlotRect oldWindow, PlotRect oldSecondary, bool coalesce = false)
         => _parent.PushAxesWindowChange(this, oldWindow, oldSecondary, coalesce);
 
+    /// <summary>The same, from every range as it was before (<see cref="Axes.Ranges"/>).</summary>
+    public void PushAxesWindowChange(AxesRanges before, bool coalesce = false)
+        => _parent.PushAxesWindowChange(this, before, coalesce);
+
     /// <summary>
     /// Returns the MarkerInfoBoxViewModel for the given marker,
     /// or null if no info box currently exists (e.g. before the first PlotChanged).

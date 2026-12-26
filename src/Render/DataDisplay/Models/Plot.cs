@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
+using SkiaSharp;
 using System.Text;
 
 namespace CircuitRF.Render.DataDisplay
@@ -197,12 +198,18 @@ namespace CircuitRF.Render.DataDisplay
             }
         }
 
+        /// <summary>The same of the top X axis, whose traces may be of another quantity than X's.</summary>
+        public bool X2TracksFreqUnit => X2Traces is { Count: > 0 } top && top.All(t => t.XIsFrequency);
+
         private void RescalePinnedFrequencyWindow(FreqUnit from, FreqUnit to)
         {
-            if (from == to || !XAxisTracksFreqUnit) return;
+            if (from == to) return;
 
             double r = FreqUnitExtensions.ConversionFactor(from, to);
             if (!(r > 0) || !double.IsFinite(r) || r == 1.0) return;
+
+            if (!Axes.X2.Autoscale && X2TracksFreqUnit) Axes.X2.SetRange(Axes.X2.Min * r, Axes.X2.Max * r);
+            if (!XAxisTracksFreqUnit) return;
 
             // A limit area is a range of FREQUENCIES too, autoscaled or not (it is not framing, it is a spec).
             foreach (var a in LimitAreas)
@@ -256,7 +263,7 @@ namespace CircuitRF.Render.DataDisplay
         private void OnTracesChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
             if (_traceBatchDepth > 0) return;
-            Axes.ShowSecondary = NeedsSecondary;
+            SyncAxesInUse();
             SetAxesViewport();
             Autoscale();
         }
@@ -299,14 +306,61 @@ namespace CircuitRF.Render.DataDisplay
                 // What OnTracesChanged does MINUS the autoscale: the secondary axis and the viewport
                 // are structural — a trace set that no longer needs a right-hand axis must not keep
                 // one — and they cost nothing.
-                p.Axes.ShowSecondary = p.NeedsSecondary;
+                p.SyncAxesInUse();
                 p.SetAxesViewport();
             }
         }
 
         public bool          NeedsSecondary   => Traces.Any(t => t.UseSecondaryAxis);
-        public List<Trace>   LeftAxisTraces   => Traces.Where(t => !t.UseSecondaryAxis).ToList();
-        public List<Trace>   RightAxisTraces  => Traces.Where(t =>  t.UseSecondaryAxis).ToList();
+        public List<Trace>   LeftAxisTraces   => TracesOn(YAxisId.Y);
+        public List<Trace>   RightAxisTraces  => TracesOn(YAxisId.Y2);
+
+        /// <summary>The traces drawn against one Y axis.</summary>
+        public List<Trace> TracesOn(YAxisId axis) => Traces.Where(t => t.YAxisId == axis).ToList();
+
+        public bool IsAxisShown(YAxisId axis) => axis switch
+        {
+            YAxisId.Y2 => Axes.ShowSecondary,
+            YAxisId.Y3 => Axes.Y3.Show,
+            YAxisId.Y4 => Axes.Y4.Show,
+            _          => true,
+        };
+
+        /// <summary>The traces drawn against the second X axis.</summary>
+        public List<Trace> X2Traces => Traces.Where(t => t.OnX2).ToList();
+
+        /// <summary>The colour an axis is drawn in, or null for the plot's own (<see cref="AxisLook"/>).</summary>
+        public SKColor? AxisColor(AxisId id)
+        {
+            var look = Axes.Look(id);
+            if (look.Color is not null || look.From == AxisColorFrom.Plot) return look.Color;
+            var on = Traces.Where(t => !t.IsHidden && (id switch
+            {
+                AxisId.X  => !t.OnX2,
+                AxisId.X2 => t.OnX2,
+                _         => t.YAxisId.ToString() == id.ToString(),
+            })).ToList();
+            bool traces = look.From == AxisColorFrom.Trace ? on.Count > 0 : id is AxisId.X2 or AxisId.Y3 or AxisId.Y4 && on.Count == 1;
+            return traces ? on[0].Properties.LineColor : null;
+        }
+
+        /// <summary>
+        /// Shows each axis beyond X and Y exactly while a trace is drawn against it. Y3, Y4 and X2 are a rectangular plot's
+        /// alone, so a Smith or polar plot puts their traces on Y, or Y2 from the right.
+        /// </summary>
+        public void SyncAxesInUse()
+        {
+            bool rect = PlotType == PlotType.Rect;
+            if (PlotType.IsComplex())
+                foreach (var t in Traces) t.Slot = t.YAxisId is YAxisId.Y2 or YAxisId.Y4;
+            Axes.ShowSecondary = NeedsSecondary;
+            Axes.Y3.Show = rect && Traces.Any(t => t.YAxisId == YAxisId.Y3);
+            Axes.Y4.Show = rect && Traces.Any(t => t.YAxisId == YAxisId.Y4);
+            Axes.X2.Show = rect && Traces.Any(t => t.OnX2);
+            Axes.XUnused = Axes.X2.Show && LimitAreas.Count == 0 && Traces.All(t => t.OnX2);
+            Axes.YUnused = (Axes.Y3.Show || Axes.Y4.Show) && Traces.All(t => t.YAxisId != YAxisId.Y)
+                        && LimitAreas.All(a => a.Axis != YAxisId.Y && IsAxisShown(a.Axis));
+        }
         public bool          SupportsComplex  => PlotType != PlotType.Rect;
 
         // ---- Autoscale flags --------------------------------------------
@@ -818,8 +872,12 @@ namespace CircuitRF.Render.DataDisplay
                 if (PlotType == PlotType.Rect && Traces.Any(t => t.IsContourTrace))
                     return "Real (Ω)";
 
-                if (Traces.Count > 0 && Traces[0].IsCubeBound)
-                    return XLabelFor(Traces[0]);
+                // A trace on the top X axis names that one, not this.
+                if (Axes.XUnused) return "";
+                var lead = PlotType == PlotType.Rect ? Traces.FirstOrDefault(t => !t.OnX2) ?? Traces.FirstOrDefault()
+                                                     : Traces.FirstOrDefault();
+                if (lead is { IsCubeBound: true })
+                    return XLabelFor(lead);
 
                 // Network/SNP behavior (unchanged).
                 string u = FreqUnits.Description();
@@ -890,7 +948,13 @@ namespace CircuitRF.Render.DataDisplay
 
         /// <summary>Non-contour traces, in plot order — the ones that own an X label row.</summary>
         public IReadOnlyList<Trace> XLabelTraces =>
-            Traces.Where(t => !t.IsContourTrace && !t.IsSummaryColumn).ToList();
+            Traces.Where(t => !t.IsContourTrace && !t.IsSummaryColumn && !(PlotType == PlotType.Rect && t.OnX2)).ToList();
+
+        /// <summary>The top X axis's label: the typed one, else what its traces' X is; two different quantities are both
+        /// named.</summary>
+        public string X2Label => Axes.X2.LabelOn
+            ? Axes.X2.Label
+            : string.Join(", ", X2Traces.Select(XLabelFor).Where(l => l.Length > 0).Distinct());
 
         /// <summary>
         /// True when the traces on this plot do NOT share one X quantity — the case "plot versus"
@@ -999,7 +1063,7 @@ namespace CircuitRF.Render.DataDisplay
             Autoscale();
             if (PlotType != PlotType.Table)
                 _axesStorage[PlotType] = Axes;
-            Axes.ShowSecondary = NeedsSecondary;
+            SyncAxesInUse();
             _traces.CollectionChanged += OnTracesChanged;
         }
 
@@ -1073,7 +1137,7 @@ namespace CircuitRF.Render.DataDisplay
             if (marker.Function is not (MarkerFunction.Minimum or MarkerFunction.Maximum)) return marker;
             var resolved = new Marker(marker) { Id = marker.Id };
             resolved.Unavailable = PlotType != PlotType.Rect ||
-                !trace.TrySetVisibleExtremum(resolved, Axes.Window, marker.Function == MarkerFunction.Maximum);
+                !trace.TrySetVisibleExtremum(resolved, Axes.WindowFor(trace.Slot), marker.Function == MarkerFunction.Maximum);
             return resolved;
         }
 
@@ -1171,6 +1235,12 @@ namespace CircuitRF.Render.DataDisplay
                 var nw2 = InflateRect(Axes.WindowSecondary, -iX2, -iY2);
                 SetAxesLimits(false, nw.Left,  nw.Right,  nw.Top,  nw.Bottom);
                 SetAxesLimits(true,  nw2.Left, nw2.Right, nw2.Top, nw2.Bottom);
+                foreach (var a in new[] { Axes.Y3, Axes.Y4, Axes.X2 })
+                {
+                    double d = a.Span * (1 - mag) / 2;
+                    a.SetRange(a.Min + d, a.Max - d);
+                }
+                Axes.SnapshotForPan();
             }
         }
 
@@ -1216,6 +1286,42 @@ namespace CircuitRF.Render.DataDisplay
         private static double RectSideMargin(int columns, bool hasAxis)
             => hasAxis ? Math.Min(Math.Max(0.13, 0.10 + columns * 0.05), 0.40) : 0.05;
 
+        /// <summary>What an outer Y axis adds to its side: its numbers and its label columns; nothing while it is not
+        /// shown.</summary>
+        private double OuterAxisMargin(YAxisId id, ExtraAxis axis)
+            => axis.Show ? Math.Min(0.11 + LabelColumns(id) * 0.05, 0.40) : 0;
+
+        /// <summary>The label the user typed for a Y axis; empty when its traces name it.</summary>
+        public string YAxisLabel(YAxisId id) => id switch
+        {
+            YAxisId.Y2 => Y2Label,
+            YAxisId.Y3 => Axes.Y3.CustomLabel,
+            YAxisId.Y4 => Axes.Y4.CustomLabel,
+            _          => YLabel,
+        };
+
+        /// <summary>A typed label replaces the traces' own even when it is empty.</summary>
+        public bool YAxisLabelOn(YAxisId id) => id switch
+        {
+            YAxisId.Y2 => CustomY2LabelOn,
+            YAxisId.Y3 => Axes.Y3.LabelOn,
+            YAxisId.Y4 => Axes.Y4.LabelOn,
+            _          => CustomYLabelOn,
+        };
+
+        /// <summary>The rotated label columns drawn beside a Y axis: one for a typed label, else one per trace.</summary>
+        public int LabelColumns(YAxisId id) =>
+            !string.IsNullOrEmpty(YAxisLabel(id)) ? 1
+          : YAxisLabelOn(id) ? 0
+          : Traces.Count(t => t.YAxisId == id && !t.IsContourTrace);
+
+        /// <summary>The height X2 takes above the plot box, as a fraction of the canvas; zero unless it is there.</summary>
+        public double TopAxisBand => PlotType == PlotType.Rect && Axes.X2.Show && !Axes.X2AtBottom ? 0.10 : 0;
+
+        /// <summary>The height X2 takes under X's numbers and label, above a legend that is below the plot. Nothing
+        /// more than X's own when nothing is on X.</summary>
+        public double BottomAxisBand => PlotType == PlotType.Rect && Axes.X2.Show && Axes.X2AtBottom && !Axes.XUnused ? 0.11 : 0;
+
         public void SetAxesViewport()
         {
             LeftLabelExtraFraction = RightLabelExtraFraction = 0;
@@ -1245,7 +1351,11 @@ namespace CircuitRF.Render.DataDisplay
                     double right = RectSideMargin(nr, Axes.ShowSecondary);
                     // A title drawn in the top band (TitleInTopBand) needs no margin of its own above it.
                     double top = TitleInTopBand && TopBandPx > 0 ? 0.0 : 0.10;
-                    double bot = 0.15;
+                    // The top X axis's numbers and label stand between the title and the box.
+                    if (TopAxisBand > 0) top = Math.Max(top, string.IsNullOrEmpty(Title) ? 0.02 : 0.10) + TopAxisBand;
+                    double outerLeft  = OuterAxisMargin(YAxisId.Y3, Axes.Y3);
+                    double outerRight = OuterAxisMargin(YAxisId.Y4, Axes.Y4);
+                    double bot = 0.15 + BottomAxisBand;
                     if (LabelColumnsOutside)
                     {
                         // The plot box keeps the size a plot with one left label column and no right axis
@@ -1255,13 +1365,16 @@ namespace CircuitRF.Render.DataDisplay
                         double left0  = RectSideMargin(1, true);
                         double right0 = RectSideMargin(0, false);
                         left = Math.Max(left, left0);
-                        LeftLabelExtraFraction  = Math.Max(0, left  - left0);
-                        RightLabelExtraFraction = Math.Max(0, right - right0);
+                        LeftLabelExtraFraction  = Math.Max(0, left  - left0)  + outerLeft;
+                        RightLabelExtraFraction = Math.Max(0, right - right0) + outerRight;
+                        left += outerLeft;
                         double s = 1.0 + LeftLabelExtraFraction + RightLabelExtraFraction;
                         Axes.Viewport = new PlotRect(left / s, top, (1.0 - left0 - right0) / s, 1.0 - top - bot);
                         break;
                     }
                     LeftLabelExtraFraction = RightLabelExtraFraction = 0;
+                    left  += outerLeft;
+                    right += outerRight;
                     if (left + right > 0.70)
                     {
                         double s = 0.70 / (left + right);
@@ -1310,7 +1423,63 @@ namespace CircuitRF.Render.DataDisplay
                 if (_autoscaleX      || force) RunAutoscale("x");
                 if (_autoscaleY      || force) RunAutoscale("y");
                 if (_autoscaleRightY || force) RunAutoscale("rightY");
+                AutoscaleExtras(force);
             }
+        }
+
+        /// <summary>Fits Y3, Y4 and X2 to their own traces, each while its Auto is on. X2 with Auto on frames what its
+        /// traces hold; typing its limits, or the wheel over its numbers, is what zooms it.</summary>
+        private void AutoscaleExtras(bool force)
+        {
+            if (PlotType != PlotType.Rect) return;
+            foreach (var axis in new[] { Axes.Y3, Axes.Y4, Axes.X2 })
+                if (axis.Show && (axis.Autoscale || force)) FitExtra(axis);
+            Axes.SnapshotForPan();
+        }
+
+        /// <summary>Fits one of Y3, Y4 and X2 to its traces; nothing to fit leaves it as it is.</summary>
+        public void FitExtra(ExtraAxis axis)
+        {
+            bool   isX = ReferenceEquals(axis, Axes.X2);
+            var    id  = ReferenceEquals(axis, Axes.Y3) ? YAxisId.Y3 : YAxisId.Y4;
+            double lo  = double.PositiveInfinity, hi = double.NegativeInfinity;
+            bool   log = isX && Axes.XScale == AxisScale.Log;
+            foreach (var t in Traces)
+            {
+                if (t.ExcludeFromAutoscale || (isX ? !t.OnX2 : t.YAxisId != id)) continue;
+                if (log)
+                {
+                    var (a, b, _) = t.PositiveXExtent();
+                    if (double.IsFinite(a) && double.IsFinite(b)) { lo = Math.Min(lo, a); hi = Math.Max(hi, b); }
+                    continue;
+                }
+                var box = t.PathBoundingRect();
+                if (t.DrawsBars) box = t.BarBounds(box, FreqUnits);
+                if (box.Width <= 0 && box.Height <= 0 && !t.HasFinitePoint()) continue;
+                var (a0, b0) = isX ? (box.Left, box.Right) : (box.Top, box.Bottom);
+                if (!double.IsFinite(a0) || !double.IsFinite(b0)) continue;
+                lo = Math.Min(lo, a0);
+                hi = Math.Max(hi, b0);
+            }
+            if (!(lo <= hi)) return;
+            if (log)
+            {
+                lo = Math.Pow(10.0, Math.Floor(Math.Log10(lo)));
+                hi = Math.Pow(10.0, Math.Ceiling(Math.Log10(hi)));
+                axis.SetRange(lo, hi > lo ? hi : lo * 10);
+                return;
+            }
+            var r = EnsureMinExtent(new PlotRect(lo, lo, hi - lo, hi - lo));
+            r = InflateRect(r, r.Width * 0.10, r.Height * 0.10);
+            if (isX)
+            {
+                double left = X2TracksFreqUnit ? Math.Max(0, r.Left) : r.Left;
+                axis.SetRange(left, r.Right);
+                return;
+            }
+            double tick = Axes.CalcInterval(r.Height);
+            double bottom = Math.Floor(r.Top / tick + 1e-9) * tick;
+            axis.SetRange(bottom, Math.Max(bottom + tick, Math.Ceiling(r.Bottom / tick - 1e-9) * tick));
         }
 
         public void RestoreAxesFromConfig(
@@ -1343,6 +1512,7 @@ namespace CircuitRF.Render.DataDisplay
                 if (!windowValid)          { if (_autoscaleX) RunAutoscale("x"); if (_autoscaleY) RunAutoscale("y"); }
                 if (!windowSecondaryValid) { if (_autoscaleRightY) RunAutoscale("rightY"); }
             }
+            Axes.SnapshotForPan();
 
             Axes.WindowState          = Axes.Window;
             Axes.WindowSecondaryState = Axes.WindowSecondary;
@@ -1363,6 +1533,13 @@ namespace CircuitRF.Render.DataDisplay
             var secondary = default(PlotRect);
             bool primarySet   = false;
             bool secondarySet = false;
+            // What X must show of the traces on Y3 and Y4, and what Y must show of those on X2, whose X is their own.
+            var  bottomX = (Lo: double.PositiveInfinity, Hi: double.NegativeInfinity);
+            var  topXOnY = (Lo: double.PositiveInfinity, Hi: double.NegativeInfinity);
+            var  topXOnY2 = topXOnY;
+            bool rect    = PlotType == PlotType.Rect;
+            static (double Lo, double Hi) Grow((double Lo, double Hi) r, double a, double b)
+                => (Math.Min(r.Lo, a), Math.Max(r.Hi, b));
 
             foreach (var t in Traces)
             {
@@ -1393,7 +1570,14 @@ namespace CircuitRF.Render.DataDisplay
                         box = new PlotRect(left, box.Y, right - left, box.Height);
                     }
                 }
-                if (t.UseSecondaryAxis)
+                if (rect && t.OnX2)
+                {
+                    if (t.YAxisId == YAxisId.Y)  topXOnY  = Grow(topXOnY,  box.Top, box.Bottom);
+                    if (t.YAxisId == YAxisId.Y2) topXOnY2 = Grow(topXOnY2, box.Top, box.Bottom);
+                }
+                else if (rect && t.YAxisId is YAxisId.Y3 or YAxisId.Y4)
+                    bottomX = Grow(bottomX, box.Left, box.Right);
+                else if (t.UseSecondaryAxis)
                 {
                     secondary    = secondarySet ? secondary.Union(box) : box;
                     secondarySet = true;
@@ -1422,6 +1606,26 @@ namespace CircuitRF.Render.DataDisplay
                 bool existingValid = !SupportsComplex && Axes.WindowSecondary.Width > 0 && Axes.WindowSecondary.Height > 0;
                 secondary = existingValid ? Axes.WindowSecondary : defaultWindow;
             }
+            if (rect)
+            {
+                if (topXOnY.Hi >= topXOnY.Lo)
+                {
+                    var r = primarySet ? Grow(topXOnY, primary.Top, primary.Bottom) : topXOnY;
+                    primary = new PlotRect(primary.X, r.Lo, primary.Width, r.Hi - r.Lo);
+                }
+                if (topXOnY2.Hi >= topXOnY2.Lo)
+                {
+                    var r = secondarySet ? Grow(topXOnY2, secondary.Top, secondary.Bottom) : topXOnY2;
+                    secondary = new PlotRect(secondary.X, r.Lo, secondary.Width, r.Hi - r.Lo);
+                }
+                // The numbered X axis is one axis whatever Y its traces are on: with none on Y it frames the others.
+                if (!primarySet && secondarySet) bottomX = Grow(bottomX, secondary.Left, secondary.Right);
+                if (bottomX.Hi >= bottomX.Lo)
+                {
+                    var r = primarySet ? Grow(bottomX, primary.Left, primary.Right) : bottomX;
+                    primary = new PlotRect(r.Lo, primary.Y, r.Hi - r.Lo, primary.Height);
+                }
+            }
 
             if (!SupportsComplex)
             {
@@ -1433,12 +1637,15 @@ namespace CircuitRF.Render.DataDisplay
 
                 primary   = EnsureMinExtent(primary);
                 secondary = EnsureMinExtent(secondary);
-                primary   = InflateRect(primary,   primary.Width   * padX, primary.Height   * padY);
+                // A window kept because nothing on it had data is framed already; padding it again grew it at every autoscale.
+                bool keptX = !primarySet && !(bottomX.Hi >= bottomX.Lo) && Traces.Count > 0;
+                bool keptY = !primarySet && !(topXOnY.Hi >= topXOnY.Lo) && Traces.Count > 0;
+                primary   = InflateRect(primary,   keptX ? 0 : primary.Width * padX, keptY ? 0 : primary.Height * padY);
                 secondary = InflateRect(secondary, secondary.Width * padX, secondary.Height * padY);
 
                 if (xIsFrequency && primary.X < 0)
                     primary = new PlotRect(0, primary.Y, primary.Right, primary.Height);
-                if (LeftAxisTraces.Count > 0)
+                if (LeftAxisTraces.Count > 0 || bottomX.Hi >= bottomX.Lo)
                     secondary = new PlotRect(primary.X, secondary.Y, primary.Width, secondary.Height);
                 else if (xIsFrequency && secondary.X < 0)
                     secondary = new PlotRect(0, secondary.Y, secondary.Right, secondary.Height);
@@ -1591,6 +1798,7 @@ namespace CircuitRF.Render.DataDisplay
             if (!PlotType.IsRect() || Axes.XScale == scale) return;
             Axes.XScale = scale;                  // repairs both windows through their own setters
             if (_autoscaleX) RunAutoscale("x");
+            if (Axes.X2.Show && Axes.X2.Autoscale) FitExtra(Axes.X2);
             Axes.WindowState          = Axes.Window;
             Axes.WindowSecondaryState = Axes.WindowSecondary;
         }
@@ -1635,18 +1843,21 @@ namespace CircuitRF.Render.DataDisplay
         /// A point that vanishes without a sentence is the defect this whole axis mode exists to
         /// stop, in a different costume.</para>
         /// </summary>
-        public string? LogXHiddenPointNote
+        public string? LogXHiddenPointNote => HiddenPointNote(onX2: false);
+
+        /// <summary>The same for the traces on X2, said beside that axis's label.</summary>
+        public string? LogX2HiddenPointNote => HiddenPointNote(onX2: true);
+
+        private string? HiddenPointNote(bool onX2)
         {
-            get
-            {
-                if (!PlotType.IsRect() || Axes.XScale != AxisScale.Log) return null;
-                int hidden = 0;
-                foreach (var t in Traces) hidden += t.PositiveXExtent().Hidden;
-                if (hidden == 0) return null;
-                return hidden == 1
-                    ? "— 1 point at X ≤ 0 hidden by the log axis"
-                    : $"— {hidden} points at X ≤ 0 hidden by the log axis";
-            }
+            if (!PlotType.IsRect() || Axes.XScale != AxisScale.Log) return null;
+            int hidden = 0;
+            foreach (var t in Traces)
+                if (t.OnX2 == onX2) hidden += t.PositiveXExtent().Hidden;
+            if (hidden == 0) return null;
+            return hidden == 1
+                ? "— 1 point at X ≤ 0 hidden by the log axis"
+                : $"— {hidden} points at X ≤ 0 hidden by the log axis";
         }
 
         private static double RoundTo(double value, double interval) =>
@@ -1741,7 +1952,7 @@ namespace CircuitRF.Render.DataDisplay
                 Axes.LockedPanning = lockedPanning;
             }
             _freqUnits = unit;
-            Axes.ShowSecondary = NeedsSecondary;
+            SyncAxesInUse();
             SetAxesViewport();
         }
 
@@ -1850,7 +2061,7 @@ namespace CircuitRF.Render.DataDisplay
             }
             Axes.LockedPanning = lockedPanning;
 
-            Axes.ShowSecondary = NeedsSecondary;
+            SyncAxesInUse();
             SetAxesViewport();
             Autoscale(force: true);
         }

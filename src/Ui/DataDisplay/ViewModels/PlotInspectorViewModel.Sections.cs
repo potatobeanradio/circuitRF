@@ -11,10 +11,13 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CircuitRF.Render.DataDisplay;
 using CircuitRF.Text;
+using CircuitRF.Ui.Theming;
+using CircuitRF.Ui.Views.Dialogs;
 
 namespace CircuitRF.Ui.DataDisplay.ViewModels;
 
@@ -87,7 +90,7 @@ public partial class PlotInspectorViewModel
     /// <summary>The plot's title and axis labels — the editor the context menu's Axes Labels… opens.</summary>
     public AxesLabelsViewModel Labels => _labels ??= Attach(new AxesLabelsViewModel(_plot, () => { }));
 
-    /// <summary>The plot's axis limits and per-axis autoscale — the editor the context menu's Axes Limits opens.</summary>
+    /// <summary>The plot's axis limits and per-axis autoscale — the editor the context menu's Axes… opens.</summary>
     public AxesLimitsViewModel Limits => _limits ??= Attach(new AxesLimitsViewModel(_plot, () => { }));
 
     private AxesLabelsViewModel Attach(AxesLabelsViewModel vm)
@@ -98,11 +101,25 @@ public partial class PlotInspectorViewModel
 
     private AxesLimitsViewModel Attach(AxesLimitsViewModel vm)
     {
+        vm.ColorPicker = ShowColorPickerAsync;
         vm.PlotNeedsRedraw += OnSectionEdited;
         return vm;
     }
 
-    private void OnSectionEdited(object? sender, EventArgs e) => PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
+    private void OnSectionEdited(object? sender, EventArgs e)
+    {
+        foreach (var row in Traces) row.RefreshAxisFace();       // X2 may have changed sides
+        PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The colour picker, over the window that hosts this inspector, which stays open behind it.</summary>
+    internal async Task<Rgba?> ShowColorPickerAsync(Rgba initial)
+    {
+        if (GetOwnerWindow?.Invoke() is not { } owner) return null;
+        RaiseColorPickStarted();
+        try     { return await new ColorPickerDialog(initial).ShowDialog<Rgba?>(owner); }
+        finally { RaiseColorPickEnded(); }
+    }
 
     /// <summary>Builds both editors afresh from the plot — after a plot-type change (Smith couples its axes) or
     /// an undo put the plot back under them.</summary>
@@ -138,7 +155,11 @@ public partial class PlotInspectorViewModel
     public bool ShowLimitAreas => IsRectPlot;
 
     /// <summary>The right-hand axis exists to draw an area against.</summary>
-    public bool HasSecondaryAxis => _plot.Axes.ShowSecondary;
+    public bool HasSecondaryAxis => ShownYAxes.Count > 1;
+
+    /// <summary>The names of the Y axes in use, which a limit area can be drawn against.</summary>
+    public System.Collections.Generic.IReadOnlyList<string> ShownYAxes
+        => Enum.GetValues<YAxisId>().Where(_plot.IsAxisShown).Select(a => a.ToString()).ToList();
 
     internal void RebuildLimitAreaRows()
     {
@@ -159,17 +180,21 @@ public partial class PlotInspectorViewModel
         var area = new LimitArea { Side = LimitAreaSide.Above, Limit = RoundTo2(y) };
         _plot.LimitAreas.Add(area);
         LimitAreaRows.Add(new LimitAreaRowViewModel(area, this));
-        PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
+        OnLimitAreaEdited();
     }
 
     internal void RemoveLimitArea(LimitAreaRowViewModel row)
     {
         _plot.LimitAreas.Remove(row.Area);
         LimitAreaRows.Remove(row);
-        PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
+        OnLimitAreaEdited();
     }
 
-    internal void OnLimitAreaEdited() => PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
+    internal void OnLimitAreaEdited()
+    {
+        _plot.SyncAxesInUse();      // an area is read against an axis as a trace is
+        PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
+    }
 
     private static double RoundTo2(double v)
     {
@@ -247,13 +272,16 @@ public partial class LimitAreaRowViewModel : ObservableObject
         }
     }
 
-    public bool OnSecondaryAxis
+    public System.Collections.Generic.IReadOnlyList<string> AxisChoices => _owner.ShownYAxes;
+
+    /// <summary>The Y axis the area is drawn against. One no longer shown reads as Y, where it is then drawn.</summary>
+    public string? AxisName
     {
-        get => Area.OnSecondaryAxis;
+        get => AxisChoices.Contains(Area.Axis.ToString()) ? Area.Axis.ToString() : nameof(YAxisId.Y);
         set
         {
-            if (value == Area.OnSecondaryAxis) return;
-            Area.OnSecondaryAxis = value;
+            if (!Enum.TryParse(value, out YAxisId axis) || axis == Area.Axis) return;
+            Area.Axis = axis;
             OnPropertyChanged();
             _owner.OnLimitAreaEdited();
         }

@@ -37,12 +37,12 @@ namespace CircuitRF.Render.DataDisplay
             {
                 if (props.MarkerEnabled && !props.LineEnabled && !stemMode)
                 {
-                    foreach (var curve in trace.FamilyCurves) DrawPointMarkers(canvas, curve.Points, props, tf, trace.UseSecondaryAxis, lw, theme);
+                    foreach (var curve in trace.FamilyCurves) DrawPointMarkers(canvas, curve.Points, props, tf, trace.Slot, lw, theme);
                     return;
                 }
                 if (!props.LineEnabled) return;
                 float strokeW   = lw * (float)props.LineWidth;
-                bool  useSecond = trace.UseSecondaryAxis;
+                AxisSlot  useSecond = trace.Slot;
 
                 if (stemMode)
                 {
@@ -100,7 +100,7 @@ namespace CircuitRF.Render.DataDisplay
             if (stemMode && props.LineEnabled)
             {
                 float     strokeW   = lw * (float)props.LineWidth;
-                bool      useSecond = trace.UseSecondaryAxis;
+                AxisSlot      useSecond = trace.Slot;
                 using var stemPaint = BuildStemPaint(props, lw, strokeW, theme);
                 using var headPaint = BuildHeadPaint(props, theme);
                 foreach (var pt in trace.Points)
@@ -140,7 +140,7 @@ namespace CircuitRF.Render.DataDisplay
                     {
                         if (!tf.XIsPlottable(pt.X) || !float.IsFinite(pt.Y)) continue;
                         if (++drawable > 1) break;
-                        only = tf.ToCanvas(pt.X, pt.Y, trace.UseSecondaryAxis);
+                        only = tf.ToCanvas(pt.X, pt.Y, trace.Slot);
                     }
                     if (drawable == 1)
                     {
@@ -153,7 +153,7 @@ namespace CircuitRF.Render.DataDisplay
 
             // ---- Point markers ----
             if (props.MarkerEnabled && !trace.IsStabilityCircle)
-                DrawPointMarkers(canvas, trace.Points, props, tf, trace.UseSecondaryAxis, lw, theme);
+                DrawPointMarkers(canvas, trace.Points, props, tf, trace.Slot, lw, theme);
         }
 
         /// <summary>The fill opacity of a stability circle's unstable side: enough to read, light enough to see the
@@ -181,13 +181,13 @@ namespace CircuitRF.Render.DataDisplay
             foreach (var pt in trace.Points)
             {
                 if (!float.IsFinite(pt.X) || !float.IsFinite(pt.Y)) return;
-                var c = tf.ToCanvasPrecise(pt.X, pt.Y, trace.UseSecondaryAxis);
+                var c = tf.ToCanvasPrecise(pt.X, pt.Y, trace.Slot);
                 if (loop.PointCount == 0) loop.MoveTo((float)c.X, (float)c.Y); else loop.LineTo((float)c.X, (float)c.Y);
             }
             loop.Close();
 
-            var o = tf.ToCanvasPrecise(0, 0, trace.UseSecondaryAxis);
-            var e = tf.ToCanvasPrecise(1, 0, trace.UseSecondaryAxis);
+            var o = tf.ToCanvasPrecise(0, 0, trace.Slot);
+            var e = tf.ToCanvasPrecise(1, 0, trace.Slot);
             float r = (float)Math.Abs(e.X - o.X);
             using var disk = new SKPath();
             disk.AddCircle((float)o.X, (float)o.Y, r);
@@ -222,7 +222,7 @@ namespace CircuitRF.Render.DataDisplay
         /// </summary>
         public static void ShadeUnstableCircles(SKCanvas canvas, Trace trace, TransformSet tf, RenderTheme theme)
         {
-            bool sec = trace.UseSecondaryAxis;
+            AxisSlot sec = trace.Slot;
             var o = tf.ToCanvasPrecise(0, 0, sec);
             double px = Math.Abs(tf.ToCanvasPrecise(1, 0, sec).X - o.X);   // pixels per unit of Γ
             using var disk = new SKPath();
@@ -266,7 +266,7 @@ namespace CircuitRF.Render.DataDisplay
 
         /// <summary>One trace's (or one family curve's) point markers, in its marker colour.</summary>
         private static void DrawPointMarkers(SKCanvas canvas, IReadOnlyList<Vector2> points, TraceProperties props, TransformSet tf,
-                                             bool useSecondary, float lw, RenderTheme theme)
+                                             AxisSlot useSecondary, float lw, RenderTheme theme)
         {
             float ms           = lw * (float)props.MarkerSize;
 
@@ -394,7 +394,7 @@ namespace CircuitRF.Render.DataDisplay
             TransformSet tf,
             double       worldX,
             double       worldY,
-            bool         useSecondary,
+            AxisSlot         useSecondary,
             float        lw,
             float        strokeW,
             SKPaint      stemPaint,
@@ -573,7 +573,7 @@ namespace CircuitRF.Render.DataDisplay
         /// </list>
         /// Neither step assumes X is sorted. An unplottable X (log axis) still breaks the line.
         /// </summary>
-        internal static void AppendLargePolyline(SKPath path, IReadOnlyList<Vector2> pts, TransformSet tf, bool useSecondary)
+        internal static void AppendLargePolyline(SKPath path, IReadOnlyList<Vector2> pts, TransformSet tf, AxisSlot useSecondary)
         {
             float w = (float)tf.CanvasSize.W;
             int n = pts.Count;
@@ -636,7 +636,7 @@ namespace CircuitRF.Render.DataDisplay
         private static SKPath BuildPath(Trace trace, TransformSet tf)
         {
             var  path         = new SKPath();
-            bool useSecondary = trace.UseSecondaryAxis;
+            AxisSlot useSecondary = trace.Slot;
 
             if (trace.IsStabilityCircle)
             {
@@ -710,7 +710,7 @@ namespace CircuitRF.Render.DataDisplay
         {
             var dl = trace.GetMarkerDataLocation(marker);
             if (!tf.XIsPlottable(dl.X)) return viewportClip;
-            var px = tf.ToCanvas(dl.X, dl.Y, trace.UseSecondaryAxis);
+            var px = tf.ToCanvas(dl.X, dl.Y, trace.Slot);
             if (px.X < viewportClip.Left || px.X > viewportClip.Right || px.Y < viewportClip.Top || px.Y > viewportClip.Bottom)
                 return viewportClip;
             float ts = SymbolTextSize(marker, canvasSize);
@@ -730,7 +730,7 @@ namespace CircuitRF.Render.DataDisplay
             SKColor              selectionColor = default,
             bool                 isHovered      = false)
         {
-            bool   useSecondary = trace.UseSecondaryAxis;
+            AxisSlot   useSecondary = trace.Slot;
             var    dl           = trace.GetMarkerDataLocation(marker);
             // A marker sitting on a point a log X axis cannot place (a DC sample) has no position to
             // draw at; it is counted in Plot.LogXHiddenPointNote with the data point it names.
@@ -1040,11 +1040,11 @@ namespace CircuitRF.Render.DataDisplay
             };
 
             using var path = new SKPath();
-            var p0 = tf.ToCanvas(pts[0].Real, pts[0].Imaginary, trace.UseSecondaryAxis);
+            var p0 = tf.ToCanvas(pts[0].Real, pts[0].Imaginary, trace.Slot);
             path.MoveTo(p0);
             for (int i = 1; i < pts.Length; i++)
             {
-                var p = tf.ToCanvas(pts[i].Real, pts[i].Imaginary, trace.UseSecondaryAxis);
+                var p = tf.ToCanvas(pts[i].Real, pts[i].Imaginary, trace.Slot);
                 path.LineTo(p);
             }
             path.Close();

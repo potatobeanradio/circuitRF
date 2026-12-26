@@ -309,7 +309,7 @@ public static partial class DocDataDisplayFixtures
     internal static void UseRightAxis(Func<TraceRowViewModel> card)
     {
         if (card().UseSecondaryAxis) return;
-        card().ToggleSecondaryAxisCommand.Execute(null);
+        card().UseSecondaryAxis = true;
         if (!card().UseSecondaryAxis)
             throw new InvalidOperationException(
                 "The trace card's secondary-axis toggle did not move the trace to the right-hand "

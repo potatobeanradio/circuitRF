@@ -261,8 +261,15 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         // The axis windows as they were when the current pan began — the "before" half of the undo
         // entry pushed on release. Kept separately from Axes.WindowState, which the pan itself
         // rewrites as it goes.
-        private PlotRect _panUndoWindow;
-        private PlotRect _panUndoSecondary;
+        private AxesRanges _panUndo;
+
+        /// <summary>The extra axis whose numbers the pan began over: it moves alone. Null moves every axis.</summary>
+        private ExtraAxis? _panExtraAxis;
+
+        // Ctrl/Cmd over a plot with an X2 shows grips on X2's line: its ends set its width, its middle its offset.
+        private bool   _x2GripsShown, _x2GripCursor;
+        private X2Grip _x2Drag;
+        private (double From, double To) _x2DragStart;
 
         /// <summary>Pointer travel below which a press-release is a CLICK rather than a pan, in
         /// canvas pixels. Matches <c>PlotContainerView.DragThreshold</c> deliberately: the two
@@ -567,7 +574,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             void ConsiderPoint(Trace trace, System.Numerics.Vector2 point, int pointIndex, int curveIndex)
             {
                 if (!float.IsFinite(point.X) || !float.IsFinite(point.Y)) return;
-                var screen = transforms.ToCanvas(point.X, point.Y, trace.UseSecondaryAxis);
+                var screen = transforms.ToCanvas(point.X, point.Y, trace.Slot);
+                if (!transforms.Draws(trace.Slot, screen.X)) return;
                 double dx = screen.X - position.X;
                 double dy = screen.Y - position.Y;
                 double distance = dx * dx + dy * dy;
@@ -675,7 +683,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             PointerPressed      += OnPointerPressed;
             PointerMoved        += OnPointerMoved;
             PointerReleased     += OnPointerReleased;
-            PointerExited       += (_, _) => ClearHoverState();
+            PointerExited       += (_, _) => { ClearHoverState(); ShowX2Grips(false); };
             PointerWheelChanged += OnPointerWheel;
             _hoverPreviewTimer.Tick += (_, _) => UpdateHoverPreview();
 
@@ -690,7 +698,44 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         {
             base.OnAttachedToVisualTree(e);
             if (TopLevel.GetTopLevel(this) is TopLevel topLevel)
+            {
                 topLevel.SizeChanged += OnTopLevelSizeChanged;
+                topLevel.AddHandler(KeyDownEvent, OnTopLevelKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+                topLevel.AddHandler(KeyUpEvent,   OnTopLevelKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+            }
+        }
+
+        /// <summary>The grips come and go with the key itself, without the pointer having to move.</summary>
+        private void OnTopLevelKey(object? sender, KeyEventArgs e)
+        {
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LWin or Key.RWin)
+                ShowX2Grips(e.RoutedEvent == KeyDownEvent && IsPointerOver);
+        }
+
+        private void ShowX2Grips(bool show)
+        {
+            show = _x2Drag != X2Grip.None
+                || show && _plot is { PlotType: PlotType.Rect } p && p.Axes.X2.Show && ContainerProvider?.Invoke() is not null;
+            if (!show && _x2GripCursor) { Cursor = null; _x2GripCursor = false; }
+            if (show == _x2GripsShown) return;
+            _x2GripsShown = show;
+            InvalidateVisual();
+        }
+
+        private X2Grip X2GripAt(Point at) => _plot is null ? X2Grip.None
+            : AxesRenderer.HitTestX2Grip(_plot, PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height)), (float)at.X, (float)at.Y);
+
+        private void DrawX2Grips(DrawingContext context)
+        {
+            if (!_x2GripsShown || _plot is null
+                || AxesRenderer.X2Grips(_plot, PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height))) is not { } g) return;
+            var accent = PlotAccentColor.GetTransparentAccent(255);
+            var fill = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromRgb(accent.Red, accent.Green, accent.Blue));
+            var edge = new Pen(Brushes.White, 1.5);
+            foreach (var end in new[] { g.Left, g.Right })
+                context.DrawRectangle(fill, edge, new Rect(end.X - 4, end.Y - 8, 8, 16), 3, 3);
+            if (g.Move is { } m)
+                context.DrawRectangle(fill, edge, new Rect(m.X - 12, m.Y - 5, 24, 10), 5, 5);
         }
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -698,7 +743,11 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             ClearHoverState();
             base.OnDetachedFromVisualTree(e);
             if (TopLevel.GetTopLevel(this) is TopLevel topLevel)
+            {
                 topLevel.SizeChanged -= OnTopLevelSizeChanged;
+                topLevel.RemoveHandler(KeyDownEvent, OnTopLevelKey);
+                topLevel.RemoveHandler(KeyUpEvent,   OnTopLevelKey);
+            }
         }
 
         private void OnTopLevelSizeChanged(object? sender, SizeChangedEventArgs e) =>
@@ -774,7 +823,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             ApplyMenuAvailability();
 
             icon = new MaterialIcon { Kind = MaterialIconKind.Numeric };
-            var item2 = new MenuItem { Header = "Axes Limits", Icon = icon };
+            var item2 = new MenuItem { Header = "Axes…", Icon = icon };
             item2.Click += OnMenuActionTwo;
             _axesLimitsMenuItem = item2;
 
@@ -1173,6 +1222,15 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 PlotChanged?.Invoke(this, EventArgs.Empty);
             };
 
+            bool picking = false;
+            _axesLimitsVm.ColorPicker = async seed =>
+            {
+                if (TopLevel.GetTopLevel(this) is not Window owner) return null;
+                picking = true;
+                try     { return await new CircuitRF.Ui.Views.Dialogs.ColorPickerDialog(seed).ShowDialog<CircuitRF.Design.Theming.Rgba?>(owner); }
+                finally { picking = false; }
+            };
+
             var view = new AxesLimitsView { DataContext = _axesLimitsVm };
 
             var (flyoutAnchor, hOffset, vOffset) = ComputeStableAnchor(
@@ -1188,6 +1246,12 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 OverlayInputPassThroughElement = this,
             };
 
+            // The colour picker takes the focus, which dismisses the flyout: it comes back behind it.
+            var flyout = _axesLimitsFlyout;
+            flyout.Closed += (_, _) =>
+            {
+                if (picking) Avalonia.Threading.Dispatcher.UIThread.Post(() => flyout.ShowAt(flyoutAnchor));
+            };
             _axesLimitsFlyout.ShowAt(flyoutAnchor);
         }
 
@@ -1242,8 +1306,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             // moment a user types a limit — so the command silently did nothing for precisely the
             // user who would reach for it. Forcing bypasses the gate WITHOUT rewriting the flags,
             // so their standing preference for later, automatic autoscales is untouched.
-            var beforeWindow    = _plot.Axes.Window;
-            var beforeSecondary = _plot.Axes.WindowSecondary;
+            var before = _plot.Axes.Ranges;
 
             _plot.Autoscale(force: true);
 
@@ -1256,7 +1319,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             PlotChanged?.Invoke(this, EventArgs.Empty);
 
             // Autoscale moves the same saved state a pan does, so it dirties and undoes the same way.
-            ContainerProvider?.Invoke()?.PushAxesWindowChange(beforeWindow, beforeSecondary);
+            ContainerProvider?.Invoke()?.PushAxesWindowChange(before);
         }
 
         /// <summary>What Copy and Export… do in a window whose plot is a picture and not part of a Data Display, so has nothing to paste
@@ -1569,6 +1632,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 HitArea?.Invoke(Bounds.Size),
                 _hoverPreview,
                 _hoveredMarker));
+            DrawX2Grips(context);
             Rendered?.Invoke();
         }
 
@@ -1964,14 +2028,24 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 // purpose.
                 bool ctrlPan = (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta))
                                && ContainerProvider?.Invoke() is not null;
+                if (ctrlPan && X2GripAt(_dragStartScreen) is var grip and not X2Grip.None)
+                {
+                    _x2Drag      = grip;
+                    _x2DragStart = _plot.Axes.X2Part;
+                    ShowX2Grips(true);
+                    e.Pointer.Capture(this);
+                    e.Handled    = true;
+                    return;
+                }
                 if (EnablePanning && (!_plot.Axes.LockedPanning || ctrlPan))
                 {
                     _isDragging                      = true;
                     _panEvenIfLocked                 = ctrlPan;
-                    _panUndoWindow                   = _plot.Axes.Window;
-                    _panUndoSecondary                = _plot.Axes.WindowSecondary;
-                    _plot.Axes.WindowState           = _plot.Axes.Window;
-                    _plot.Axes.WindowSecondaryState  = _plot.Axes.WindowSecondary;
+                    _panUndo                         = _plot.Axes.Ranges;
+                    _panExtraAxis                    = AxesRenderer.HitTestExtraAxis(
+                        _plot, PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height)),
+                        (float)_dragStartScreen.X, (float)_dragStartScreen.Y);
+                    _plot.Axes.SnapshotForPan();
                     _renderDetail                    = PlotDetail.Full;
                     e.Pointer.Capture(this);
                     e.Handled                        = true;
@@ -2004,8 +2078,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 if (_plot.Axes.ShowSecondary)
                 {
                     _isDraggingSecondary            = true;
-                    _panUndoWindow                  = _plot.Axes.Window;
-                    _panUndoSecondary               = _plot.Axes.WindowSecondary;
+                    _panUndo                        = _plot.Axes.Ranges;
                     _plot.Axes.WindowSecondaryState = _plot.Axes.WindowSecondary;
                     _renderDetail                   = PlotDetail.Full;
                     e.Pointer.Capture(this);
@@ -2030,6 +2103,26 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 && !buttons.IsMiddleButtonPressed)
                 _hoverPointerPressed = false;
             ScheduleHoverPreview(current);
+
+            // ---- X2's width and offset, dragged by the grips on its line ----
+            if (_x2Drag != X2Grip.None)
+            {
+                float across = PlotRenderer.ViewportClipRect(
+                    PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height)).Viewport, (Bounds.Width, Bounds.Height)).Width;
+                if (across > 0) _plot.Axes.DragX2(_x2Drag, _x2DragStart, (current.X - _dragStartScreen.X) / across);
+                InvalidateVisual();
+                ContainerProvider?.Invoke()?.RefreshMarkerReadouts();
+                ContainerProvider?.Invoke()?.Inspector.RefreshLimitTexts();
+                e.Handled = true;
+                return;
+            }
+            ShowX2Grips(e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta));
+            if (_x2GripsShown)
+            {
+                var over = X2GripAt(current);
+                _x2GripCursor = over != X2Grip.None;
+                Cursor = !_x2GripCursor ? null : new Cursor(over == X2Grip.Move ? StandardCursorType.SizeAll : StandardCursorType.SizeWestEast);
+            }
 
             // ---- A docked legend dragged out of the plot ----
             if (_legendPressed && ContainerProvider?.Invoke() is { } legendHost)
@@ -2184,11 +2277,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 var (plane, z0Ref) = ResolveVswrPlaneAndZ0(_draggingVswrTrace);
                 var dl = _draggingVswrTrace.GetMarkerDataLocation(_draggingVswrMarker);
 
-                double pwx, pwy;
-                if (_draggingVswrTrace.UseSecondaryAxis)
-                    (pwx, pwy) = tf.SecondaryFromCanvas((float)current.X, (float)current.Y);
-                else
-                    (pwx, pwy) = tf.PrimaryFromCanvas((float)current.X, (float)current.Y);
+                var (pwx, pwy) = tf.FromCanvas((float)current.X, (float)current.Y, _draggingVswrTrace.Slot);
 
                 double vswr;
                 if (plane == RfCore.Loadpull.SurfacePlane.Gamma)
@@ -2245,6 +2334,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
             if (_isDragging)
             {
+                // Over an extra axis's numbers the drag moves that axis alone.
+                if (_panExtraAxis is null)
                 // Each axis converts the pointer delta with its OWN scale — see
                 // Axes.TranslateFromPointer for why sharing the primary's was the bug.
                 _plot.Axes.TranslateFromPointer(
@@ -2252,6 +2343,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                     tf.Primary.XScale,   tf.Primary.YScale,
                     tf.Secondary.XScale, tf.Secondary.YScale,
                     _panEvenIfLocked);
+                _plot.Axes.TranslateExtrasFromPointer(dxPx, dyPx, tf, _panEvenIfLocked, _panExtraAxis);
             }
             else
             {
@@ -2270,6 +2362,15 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
         {
             _hoverPointerPressed = false;
+            if (_x2Drag != X2Grip.None)
+            {
+                _x2Drag = X2Grip.None;
+                e.Pointer.Capture(null);
+                ShowX2Grips(e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta));
+                PlotChanged?.Invoke(this, EventArgs.Empty);
+                e.Handled = true;
+                return;
+            }
             // ---- The docked legend's press ends: a click left it selected, a drag dropped it on the canvas ----
             if (_legendPressed)
             {
@@ -2403,7 +2504,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 // The axis windows are saved state, so a pan is an edit: record it, which both
                 // makes it undoable and dirties the document (PlotChanged alone does neither).
                 // A no-op when nothing moved, so a click leaves no history entry.
-                ContainerProvider?.Invoke()?.PushAxesWindowChange(_panUndoWindow, _panUndoSecondary);
+                ContainerProvider?.Invoke()?.PushAxesWindowChange(_panUndo);
 
                 if (wasLeftDrag && ContainerProvider?.Invoke() is { } container)
                 {
@@ -2504,16 +2605,30 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
             var (wxP, wyP) = tf.PrimaryFromCanvas(  (float)cursor.X, (float)cursor.Y);
             var (wxS, wyS) = tf.SecondaryFromCanvas((float)cursor.X, (float)cursor.Y);
+            // Over an extra axis's numbers the wheel zooms that axis alone — X2 there is how a feature is blown up.
+            var only = AxesRenderer.HitTestExtraAxis(_plot, tf, (float)cursor.X, (float)cursor.Y);
 
             double factor = e.Delta.Y > 0 ? 1.0 / ZoomFactor : ZoomFactor;
 
-            var beforeWindow    = _plot.Axes.Window;
-            var beforeSecondary = _plot.Axes.WindowSecondary;
+            var rangesBefore = _plot.Axes.Ranges;
+            var axes   = _plot.Axes;
 
-            _plot.Axes.Window               = ZoomedWindow(_plot.Axes.Window,          wxP, wyP, factor, tf.XLog, tf.YLog);
-            _plot.Axes.WindowSecondary      = ZoomedWindow(_plot.Axes.WindowSecondary, wxS, wyS, factor, tf.XLog);
-            _plot.Axes.WindowState          = _plot.Axes.Window;
-            _plot.Axes.WindowSecondaryState = _plot.Axes.WindowSecondary;
+            if (only is null)
+            {
+                axes.Window          = ZoomedWindow(axes.Window,          wxP, wyP, factor, tf.XLog, tf.YLog);
+                axes.WindowSecondary = ZoomedWindow(axes.WindowSecondary, wxS, wyS, factor, tf.XLog);
+            }
+            foreach (var (axis, slot) in new[]
+                     { (axes.Y3, new AxisSlot(YAxisId.Y3)), (axes.Y4, new AxisSlot(YAxisId.Y4)), (axes.X2, new AxisSlot(YAxisId.Y3, true)) })
+            {
+                if (!axis.Show || only is not null && !ReferenceEquals(only, axis)) continue;
+                var (wx, wy) = tf.FromCanvas((float)cursor.X, (float)cursor.Y, slot);
+                bool isX = slot.X2;
+                var r = ZoomedWindow(isX ? new PlotRect(axis.Min, 0, axis.Span, 1) : new PlotRect(1, axis.Min, 1, axis.Span),
+                                     isX ? wx : 1, isX ? 0 : wy, factor, isX && tf.XLog);
+                if (isX) axis.SetRange(r.Left, r.Right); else axis.SetRange(r.Top, r.Bottom);
+            }
+            axes.SnapshotForPan();
 
             e.Handled = true;
             InvalidateVisual();
@@ -2521,7 +2636,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
             // Same saved state the pan moves, so the same treatment — coalesced, because the wheel
             // has no gesture end and one undo entry per notch would bury the rest of the history.
-            ContainerProvider?.Invoke()?.PushAxesWindowChange(beforeWindow, beforeSecondary, coalesce: true);
+            ContainerProvider?.Invoke()?.PushAxesWindowChange(rangesBefore, coalesce: true);
         }
 
         // ============================================================
@@ -2591,7 +2706,10 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             if (HitsRect(pos, hitRects.Title)   ||
                 HitsRect(pos, hitRects.XLabel)  ||
                 HitsRect(pos, hitRects.YLabel)  ||
-                HitsRect(pos, hitRects.Y2Label))
+                HitsRect(pos, hitRects.Y2Label) ||
+                HitsRect(pos, hitRects.Y3Label) ||
+                HitsRect(pos, hitRects.Y4Label) ||
+                HitsRect(pos, hitRects.X2Label))
             {
                 ShowLabelsEditor();
                 return;
@@ -2661,16 +2779,15 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 // about what this plot holds.
                 if (trace.IsAnnotation) continue;
 
-                var (wx, wy) = trace.UseSecondaryAxis
-                    ? tf.SecondaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y)
-                    : tf.PrimaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y);
+                var (wx, wy) = tf.FromCanvas((float)canvasPt.X, (float)canvasPt.Y, trace.Slot);
 
                 var hit = trace.FindNearestTraceData(
                     new System.Numerics.Vector2((float)wx, (float)wy), tf.XLog, tf);
                 if (!hit.HasValue) continue;
 
                 var nearPx = tf.ToCanvas(hit.Value.NearestPoint.X, hit.Value.NearestPoint.Y,
-                                         trace.UseSecondaryAxis);
+                                         trace.Slot);
+                if (!tf.Draws(trace.Slot, nearPx.X)) continue;
                 double d = Math.Sqrt(
                     Math.Pow(canvasPt.X - nearPx.X, 2) +
                     Math.Pow(canvasPt.Y - nearPx.Y, 2));
@@ -2784,7 +2901,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                     var resolved = _plot.ResolveMarker(trace, marker);
                     if (resolved.Unavailable) continue;
                     var dl       = trace.GetMarkerDataLocation(resolved);
-                    var symbolPx = tf.ToCanvas(dl.X, dl.Y, trace.UseSecondaryAxis);
+                    var symbolPx = tf.ToCanvas(dl.X, dl.Y, trace.Slot);
                     float radius = MarkerRenderer.SymbolHitRadius(marker, canvasSize);
 
                     float dx = (float)(screenPt.X - symbolPx.X);
@@ -2822,8 +2939,8 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
                     for (int i = 0; i < pts.Length; i++)
                     {
-                        var a = tf.ToCanvas(pts[i].Real, pts[i].Imaginary, trace.UseSecondaryAxis);
-                        var b = tf.ToCanvas(pts[(i + 1) % pts.Length].Real, pts[(i + 1) % pts.Length].Imaginary, trace.UseSecondaryAxis);
+                        var a = tf.ToCanvas(pts[i].Real, pts[i].Imaginary, trace.Slot);
+                        var b = tf.ToCanvas(pts[(i + 1) % pts.Length].Real, pts[(i + 1) % pts.Length].Imaginary, trace.Slot);
                         if (DistPointToSegment((float)screenPt.X, (float)screenPt.Y, a.X, a.Y, b.X, b.Y) <= grabPx)
                             return (marker, trace);
                     }
@@ -2864,9 +2981,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             if (TryAddCubeMarker(trace, canvasPt)) return;
 
             var tf = PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height));
-            var (wx, wy) = trace.UseSecondaryAxis
-                ? tf.SecondaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y)
-                : tf.PrimaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y);
+            var (wx, wy) = tf.FromCanvas((float)canvasPt.X, (float)canvasPt.Y, trace.Slot);
 
             var hit = trace.FindNearestTraceData(
                 new System.Numerics.Vector2((float)wx, (float)wy), tf.XLog);
@@ -3025,9 +3140,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         {
             if (_plot is null || !trace.IsHarmonicStem) return false;
             var tf = PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height));
-            var (wx, wy) = trace.UseSecondaryAxis
-                ? tf.SecondaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y)
-                : tf.PrimaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y);
+            var (wx, wy) = tf.FromCanvas((float)canvasPt.X, (float)canvasPt.Y, trace.Slot);
 
             var snap = trace.SnapToStem(new System.Numerics.Vector2((float)wx, (float)wy));
             if (snap is null) return false;
@@ -3044,7 +3157,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             };
 
             if (function is MarkerFunction.Minimum or MarkerFunction.Maximum &&
-                !trace.TrySetVisibleExtremum(marker, _plot.Axes.Window, function == MarkerFunction.Maximum)) return false;
+                !trace.TrySetVisibleExtremum(marker, _plot.Axes.WindowFor(trace.Slot), function == MarkerFunction.Maximum)) return false;
 
             trace.Markers.Add(marker);
             _renderDetail = PlotDetail.Full;
@@ -3059,9 +3172,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             if (_plot is null || !trace.IsCubeXMarker) return false;
 
             var tf = PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height));
-            var (wx, wy) = trace.UseSecondaryAxis
-                ? tf.SecondaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y)
-                : tf.PrimaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y);
+            var (wx, wy) = tf.FromCanvas((float)canvasPt.X, (float)canvasPt.Y, trace.Slot);
 
             var snap = trace.SnapToCubeMarker(new System.Numerics.Vector2((float)wx, (float)wy), tf);
             if (snap is null) return false;
@@ -3086,7 +3197,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             };
 
             if (function is MarkerFunction.Minimum or MarkerFunction.Maximum &&
-                !trace.TrySetVisibleExtremum(marker, _plot.Axes.Window, function == MarkerFunction.Maximum)) return false;
+                !trace.TrySetVisibleExtremum(marker, _plot.Axes.WindowFor(trace.Slot), function == MarkerFunction.Maximum)) return false;
 
             trace.Markers.Add(marker);
             _renderDetail = PlotDetail.Full;
@@ -3110,7 +3221,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             marker.Function = function;
             marker.IsMulti = function == MarkerFunction.Vertical;
             if (function is MarkerFunction.Minimum or MarkerFunction.Maximum &&
-                !trace.TrySetVisibleExtremum(marker, _plot.Axes.Window, function == MarkerFunction.Maximum)) return false;
+                !trace.TrySetVisibleExtremum(marker, _plot.Axes.WindowFor(trace.Slot), function == MarkerFunction.Maximum)) return false;
 
             marker.MaximumFractionDigits = AppSettingsViewModel.Instance.MarkerMaxFractionDigits;
             marker.FormatString          = AppSettingsViewModel.Instance.MarkerPrecisionFormat;
@@ -3481,7 +3592,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             Plot?          plot  = null,
             bool           shift = false)
         {
-            var clipRect = PlotRenderer.ViewportClipRect(tf.Viewport, tf.CanvasSize);
+            var clipRect = tf.ClipFor(trace.Slot);
 
             // ── A FREELY-PLACED MARKER (owner instruction, 2026-09-19) ───────────────────────
             //
@@ -3542,7 +3653,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 var (wx, wy) = tf.PrimaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y);
                 var snap = trace.SnapToStem(new System.Numerics.Vector2((float)wx, (float)wy));
                 if (snap is null) return;
-                var snappedPx = tf.ToCanvas(snap.Value.Pos.X, snap.Value.Pos.Y, trace.UseSecondaryAxis);
+                var snappedPx = tf.ToCanvas(snap.Value.Pos.X, snap.Value.Pos.Y, trace.Slot);
                 if (!clipRect.Contains(snappedPx.X, snappedPx.Y)) return;
                 marker.PositionStatic = new System.Numerics.Vector2(snap.Value.HarmonicX, 0f);
                 return;
@@ -3550,12 +3661,10 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
             if (trace.IsCubeXMarker)
             {
-                var (wx, wy) = trace.UseSecondaryAxis
-                    ? tf.SecondaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y)
-                    : tf.PrimaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y);
+                var (wx, wy) = tf.FromCanvas((float)canvasPt.X, (float)canvasPt.Y, trace.Slot);
                 var snap = trace.SnapToCubeMarker(new System.Numerics.Vector2((float)wx, (float)wy), tf);
                 if (snap is null) return;
-                var snappedPx = tf.ToCanvas(snap.Value.Pos.X, snap.Value.Pos.Y, trace.UseSecondaryAxis);
+                var snappedPx = tf.ToCanvas(snap.Value.Pos.X, snap.Value.Pos.Y, trace.Slot);
                 if (!clipRect.Contains(snappedPx.X, snappedPx.Y)) return;
                 // Smith/Polar single-curve: store (Re, Im) for 2-D draw-time resolution.
                 // Rect/family: store (CubeX, curveIndex) for X-only resolution.
@@ -3581,9 +3690,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             }
             else
             {
-                var (wx, wy) = trace.UseSecondaryAxis
-                    ? tf.SecondaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y)
-                    : tf.PrimaryFromCanvas((float)canvasPt.X, (float)canvasPt.Y);
+                var (wx, wy) = tf.FromCanvas((float)canvasPt.X, (float)canvasPt.Y, trace.Slot);
 
                 var hit = trace.FindNearestTraceData(
                     new System.Numerics.Vector2((float)wx, (float)wy), tf.XLog);
@@ -3591,7 +3698,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
                 var snapped = tf.ToCanvas(hit.Value.NearestPoint.X,
                                           hit.Value.NearestPoint.Y,
-                                          trace.UseSecondaryAxis);
+                                          trace.Slot);
                 if (!clipRect.Contains(snapped.X, snapped.Y)) return;
 
                 var freqs = trace.Data.Frequencies;
@@ -3622,7 +3729,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
                 var hit = t.FindNearestTraceData(world, tf.XLog);
                 if (!hit.HasValue) continue;
 
-                var p  = tf.ToCanvas(hit.Value.NearestPoint.X, hit.Value.NearestPoint.Y, t.UseSecondaryAxis);
+                var p  = tf.ToCanvas(hit.Value.NearestPoint.X, hit.Value.NearestPoint.Y, t.Slot);
                 double d = (p.X - at.X) * (p.X - at.X) + (p.Y - at.Y) * (p.Y - at.Y);
                 if (d < best) { best = d; result = hit.Value.NearestPoint; }
             }
@@ -3712,50 +3819,18 @@ namespace CircuitRF.Ui.DataDisplay.Controls
 
             var tf = PlotRenderer.BuildTransforms(_plot, (Bounds.Width, Bounds.Height));
             float lw     = AxesRenderer.LineWidth((Bounds.Width, Bounds.Height));
-            float fontSz = (float)(_plot.Axes.FontSizeTicks * 0.9f * lw);
-            float sw     = fontSz * 1.5f;
             float vpLeft  = (float)(tf.Viewport.X * Bounds.Width);
             float vpRight = (float)((tf.Viewport.X + tf.Viewport.Width) * Bounds.Width);
 
-            using var tickFont = new SKFont(SkiaSharp.SKTypeface.Default, (float)(_plot.Axes.FontSizeTicks * lw));
-            float leftTickW = Math.Max(
-                tickFont.MeasureText(_plot.Axes.Window.Top   .ToString($"G{_plot.Axes.NumDigitsLeftY}")),
-                tickFont.MeasureText(_plot.Axes.Window.Bottom.ToString($"G{_plot.Axes.NumDigitsLeftY}")));
-            float leftAnchor = vpLeft - lw * 4f - leftTickW - AxesRenderer.DescriptionStripPad * lw;
-
-            if ((float)pos.X < vpLeft)
+            foreach (var side in AxesRenderer.LayoutYAxes(_plot, vpLeft, vpRight, lw))
             {
-                bool hasCustomY = !string.IsNullOrEmpty(_plot.YLabel);
-                if (hasCustomY) return -1;
-
-                var leftTraces = _plot.LeftAxisTraces;
-                for (int i = 0; i < leftTraces.Count; i++)
+                if (_plot.YAxisLabelOn(side.Id) || !string.IsNullOrEmpty(_plot.YAxisLabel(side.Id))) continue;
+                int column = 0;
+                foreach (var t in _plot.TracesOn(side.Id))
                 {
-                    float cx = leftAnchor - sw * (i + 0.5f);
-                    if (cx < 0f) break;
-                    if (Math.Abs((float)pos.X - cx) < sw * 0.5f)
-                        return _plot.Traces.IndexOf(leftTraces[i]);
-                }
-            }
-
-            if ((float)pos.X > vpRight && _plot.Axes.ShowSecondary)
-            {
-                bool hasCustomY2 = !string.IsNullOrEmpty(_plot.Y2Label);
-                if (hasCustomY2) return -1;
-
-                float rightTickW = Math.Max(
-                    tickFont.MeasureText(_plot.Axes.WindowSecondary.Top   .ToString($"G{_plot.Axes.NumDigitsRightY}")),
-                    tickFont.MeasureText(_plot.Axes.WindowSecondary.Bottom.ToString($"G{_plot.Axes.NumDigitsRightY}")));
-                float rightAnchor = vpRight + lw * 4f + rightTickW + AxesRenderer.DescriptionStripPad * lw;
-
-                float canvasW = (float)Bounds.Width;
-                var rightTraces = _plot.RightAxisTraces;
-                for (int i = 0; i < rightTraces.Count; i++)
-                {
-                    float cx = rightAnchor + sw * (i + 0.5f);
-                    if (cx > canvasW) break;
-                    if (Math.Abs((float)pos.X - cx) < sw * 0.5f)
-                        return _plot.Traces.IndexOf(rightTraces[i]);
+                    if (t.IsContourTrace) continue;
+                    if (Math.Abs((float)pos.X - side.ColumnCentre(column++)) < side.ColumnWidth * 0.5f)
+                        return _plot.Traces.IndexOf(t);
                 }
             }
 

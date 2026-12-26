@@ -38,7 +38,11 @@ public partial class AxesLabelsViewModel : ViewModelBase
         _y2LabelOn = plot.CustomY2LabelOn;
         _y2Label   = plot.CustomY2Label;
         _card      = plot.Card;
+        ExtraAxes  = ExtraAxisRowViewModel.RowsFor(plot, () => PlotNeedsRedraw?.Invoke(this, EventArgs.Empty));
     }
+
+    /// <summary>Y3, Y4 and X2, each while a trace is on it.</summary>
+    public System.Collections.Generic.IReadOnlyList<ExtraAxisRowViewModel> ExtraAxes { get; }
 
     partial void OnTitleOnChanged(bool value)    => Sync();
     partial void OnTitleChanged(string value)    => Sync();

@@ -4685,7 +4685,11 @@ own folder, which is right for <code>circuitrf netlist filter.cnl --to-schematic
 </tr>
 <tr>
 <td><code>axis</code></td>
-<td><code>left</code> (the default) or <code>right</code>.</td>
+<td>The Y axis: <code>left</code> (the default) or <code>right</code>, which are also <code>y</code> and <code>y2</code>; or <code>y3</code> (outer left) or <code>y4</code> (outer right).</td>
+</tr>
+<tr>
+<td><code>xaxis</code></td>
+<td><code>x</code> (the default) or <code>x2</code>, the second X axis.</td>
 </tr>
 <tr>
 <td><code>label</code></td>
@@ -4765,6 +4769,10 @@ from. A cube the file does not hold is refused, listing the ones it does.</p>
 <td>Axis windows. An axis you leave out autoscales. Refused on a Smith or Polar chart, whose window is the complex plane.</td>
 </tr>
 <tr>
+<td><code>--axis &lt;name&gt;:&lt;key&gt;=&lt;value&gt;,…</code></td>
+<td>One axis of a rectangular plot: <code>x</code>, <code>x2</code>, <code>y</code>, <code>y2</code>, <code>y3</code> or <code>y4</code>. See <a href="#plot-axes">below</a>. Repeatable.</td>
+</tr>
+<tr>
 <td><code>--size WxH</code>, <code>--scale</code>, <code>--dpi</code></td>
 <td>The page. Default 792×612 points — the same page <strong>File ▸ Export</strong> writes. <code>--scale</code>/<code>--dpi</code> are <code>.png</code> only.</td>
 </tr>
@@ -4818,6 +4826,61 @@ from. A cube the file does not hold is refused, listing the ones it does.</p>
 </tr>
 </tbody>
 </table>
+<h3 id="plot-axes"><code>--axis</code> — one axis's range, ticks, color and place</h3>
+<pre><code class="language-text"># the whole response on x and y, and its passband enlarged on x2 and y3
+circuitrf plot bpf.s2p -o bpf.svg --legend below \
+  --trace cube=S,i=2,j=1,y=db20 \
+  --trace cube=S,i=2,j=1,y=db20,axis=y3,xaxis=x2,color=green,label=&quot;Passband&quot; \
+  --axis x2:range=1:1.26,at=bottom --axis y3:range=-3:0.5,minor=4 --axis y:color=#cc0000
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it sets</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>range</code></td>
+<td><code>lo:hi</code>, in the axis's own units. Left out, the axis autoscales.</td>
+</tr>
+<tr>
+<td><code>step</code></td>
+<td>The spacing of the numbered ticks.</td>
+</tr>
+<tr>
+<td><code>minor</code></td>
+<td>How many minor ticks stand between two numbered ones, 0 to 20.</td>
+</tr>
+<tr>
+<td><code>color</code></td>
+<td>The line, ticks, numbers and label: <code>#rrggbb</code>, one of a trace's color names, <code>plot</code> to match the rest of the plot, or <code>trace</code> to match the first trace on the axis.</td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>The axis's label, quoted when it holds a comma.</td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td><code>x</code> and <code>y</code> only: <code>linear</code> or <code>log</code>. <code>x2</code> follows <code>x</code>.</td>
+</tr>
+<tr>
+<td><code>at</code></td>
+<td><code>x2</code> only: <code>top</code> (the default) or <code>bottom</code>, under <code>x</code>.</td>
+</tr>
+<tr>
+<td><code>width</code>, <code>offset</code></td>
+<td><code>x2</code> only: the part of the plot's width it and its traces take, and where that starts, in percent.</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-text"># two bands far apart, side by side: x is widened so its data ends before x2 begins
+circuitrf plot low.s2p -o bands.svg --axis x:range=0.5:3 --axis x2:width=45,offset=55 \
+  --trace cube=S,i=2,j=1,y=db20 --trace cube=S,i=2,j=1,y=db20,file=high.s2p,xaxis=x2
+</code></pre>
+<p>They are the settings of the Data Display's <a href="data-display.html#axis-look">Axes section</a>. An axis no trace is on is
+refused (<code>plot.axis.unused</code>), because it would not be drawn. A log axis takes no <code>step</code> or <code>minor</code>.</p>
 <pre><code class="language-text">circuitrf plot run.npy -o eplane.svg --type polar --radial db --db-unit &quot;dB(W/sr)&quot; \
   --trace cube=farfield.U,cut=0,port=1,y=db10
 

@@ -31,13 +31,14 @@ namespace CircuitRF.Render.DataDisplay
         public static void DrawRectGrid(
             SKCanvas             canvas,
             (double W, double H) canvasSize,
-            Axes                 axes,
+            Plot                 plot,
             TransformSet         tf,
             PlotDetail           detail,
             RenderTheme          theme,
             IReadOnlyList<string>? xCategories = null,
             double                 xCategoryFirst = 1)
         {
+            var axes = plot.Axes;
             float lw = LineWidth(canvasSize);
             var (minorTicks, majorTicks, labels) = detail.Properties();
 
@@ -45,10 +46,11 @@ namespace CircuitRF.Render.DataDisplay
             using var _tf = textFont;
             using var _tp = textPaint;
 
-            DrawBorder(canvas, axes, tf, lw, theme);
+            DrawBorder(canvas, plot, tf, lw, theme);
 
             if (!majorTicks) return;
 
+            SKColor? xInk = OwnInk(plot, AxisId.X, theme), yInk = OwnInk(plot, AxisId.Y, theme), y2Ink = OwnInk(plot, AxisId.Y2, theme);
             var ticks = axes.Ticks(minorTicks);
 
             using var majorGridPath  = new SKPath();
@@ -80,6 +82,7 @@ namespace CircuitRF.Render.DataDisplay
             int y2Digits = EngineeringFormat.DigitsToResolve(
                 axes.WindowSecondary.Top, axes.WindowSecondary.Bottom, axes.Y2Tick, y2Group, axes.NumDigitsRightY);
 
+            textPaint.Color = xInk ?? theme.TextColor;
             foreach (var tx in ticks.MajorX)
             {
                 var top = tf.PrimaryToCanvas(tx, axes.Window.Top);
@@ -90,7 +93,7 @@ namespace CircuitRF.Render.DataDisplay
                 var tickTip  = tf.PrimaryToCanvas(tx, axes.YPlusTickLength(axes.Window.Top, 1.0));
                 majorTickPath.MoveTo(tickBase); majorTickPath.LineTo(tickTip);
 
-                if (labels && xCategories is null)
+                if (labels && xCategories is null && !axes.XUnused)
                 {
                     // SnapNearZero exists to stop accumulated tick arithmetic printing "-3.5E-17"
                     // where zero belongs, and it is measured against the LINEAR tick step. A log
@@ -130,18 +133,20 @@ namespace CircuitRF.Render.DataDisplay
 
             foreach (var (yPrimary, ySecondary) in ticks.MajorY)
             {
-                if (!double.IsFinite(yPrimary)) continue;
-
-                var left  = tf.PrimaryToCanvas(axes.Window.Left,  yPrimary);
-                var right = tf.PrimaryToCanvas(axes.Window.Right, yPrimary);
-                majorGridPathY.MoveTo(left); majorGridPathY.LineTo(right);
-
-                var tl0 = tf.PrimaryToCanvas(axes.Window.Left,                    yPrimary);
-                var tl1 = tf.PrimaryToCanvas(axes.XPlusTickLength(axes.Window.Left, 1.0), yPrimary);
-                majorTickPathY.MoveTo(tl0); majorTickPathY.LineTo(tl1);
-
-                if (labels)
+                // The two lists pad each other with NaN when each side has its own spacing, so each side says for itself
+                // whether this row has a tick.
+                var tl0 = tf.PrimaryToCanvas(axes.Window.Left, yPrimary);
+                if (double.IsFinite(yPrimary))
                 {
+                    majorGridPathY.MoveTo(tl0);
+                    majorGridPathY.LineTo(tf.PrimaryToCanvas(axes.Window.Right, yPrimary));
+                    majorTickPathY.MoveTo(tl0);
+                    majorTickPathY.LineTo(tf.PrimaryToCanvas(axes.XPlusTickLength(axes.Window.Left, 1.0), yPrimary));
+                }
+
+                if (labels && !axes.YUnused && double.IsFinite(yPrimary))
+                {
+                    textPaint.Color = yInk ?? theme.TextColor;
                     double v     = axes.YScale == AxisScale.Log
                         ? yPrimary : EngineeringFormat.SnapNearZero(yPrimary, axes.YTick);
                     string label = EngineeringFormat.Tick(v, yGroup, yDigits);
@@ -154,11 +159,13 @@ namespace CircuitRF.Render.DataDisplay
 
                 if (axes.ShowSecondary)
                 {
-                    if (axes.SecondaryShareGrid)
+                    if (!axes.Y2OwnTicks)
                     {
                         var tr0 = tf.PrimaryToCanvas(axes.XPlusTickLength(axes.Window.Right, -1.0), yPrimary);
                         var tr1 = tf.PrimaryToCanvas(axes.Window.Right,                    yPrimary);
-                        majorTickPathY.MoveTo(tr0); majorTickPathY.LineTo(tr1);
+                        // With the left ticks, unless either side has a colour of its own.
+                        var onRight = yInk is null && y2Ink is null ? majorTickPathY : majorTickPathY2;
+                        onRight.MoveTo(tr0); onRight.LineTo(tr1);
                     }
                     else if (double.IsFinite(ySecondary))
                     {
@@ -173,6 +180,7 @@ namespace CircuitRF.Render.DataDisplay
 
                     if (labels && double.IsFinite(ySecondary))
                     {
+                        textPaint.Color = y2Ink ?? theme.TextColor;
                         double v2     = EngineeringFormat.SnapNearZero(ySecondary, axes.Y2Tick);
                         string label2 = EngineeringFormat.Tick(v2, y2Group, y2Digits);
                         var    rPt    = tf.SecondaryToCanvas(axes.WindowSecondary.Right, ySecondary);
@@ -211,9 +219,14 @@ namespace CircuitRF.Render.DataDisplay
                 canvas.DrawPath(majorGridPathY2, gridPaint);
 
             using var tickPaint = StrokePaint(theme.TickColor, (float)axes.TickThicknessFactor * lw);
-            canvas.DrawPath(majorTickPath,  tickPaint);
-            canvas.DrawPath(majorTickPathY, tickPaint);
-            if (axes.ShowSecondary) canvas.DrawPath(majorTickPathY2, tickPaint);
+            void Ticks(SKPath path, SKPaint paint, SKColor? ink)
+            {
+                paint.Color = ink ?? theme.TickColor;
+                canvas.DrawPath(path, paint);
+            }
+            Ticks(majorTickPath,  tickPaint, xInk);
+            Ticks(majorTickPathY, tickPaint, yInk);
+            if (axes.ShowSecondary) Ticks(majorTickPathY2, tickPaint, y2Ink);
             canvas.Restore();
 
             if (!minorTicks) return;
@@ -252,8 +265,19 @@ namespace CircuitRF.Render.DataDisplay
             canvas.DrawPath(minorGridPathY, mgPaint);
 
             using var mtPaint = StrokePaint(theme.TickColor, (float)axes.TickThicknessFactor * lw / 2f);
-            canvas.DrawPath(minorTickPath,  mtPaint);
-            canvas.DrawPath(minorTickPathY, mtPaint);
+            Ticks(minorTickPath,  mtPaint, xInk);
+            Ticks(minorTickPathY, mtPaint, yInk);
+            // The right axis's are drawn when it asks for its own; the grid is the left axis's.
+            if (axes.ShowSecondary && (axes.Look(AxisId.Y2).MinorTicks is not null || axes.Y2OwnTicks))
+            {
+                using var minorTickPathY2 = new SKPath();
+                foreach (var ty in ticks.MinorY2)
+                {
+                    minorTickPathY2.MoveTo(tf.SecondaryToCanvas(axes.XPlusTickLength(axes.WindowSecondary.Right, -0.5), ty));
+                    minorTickPathY2.LineTo(tf.SecondaryToCanvas(axes.WindowSecondary.Right, ty));
+                }
+                Ticks(minorTickPathY2, mtPaint, y2Ink);
+            }
             canvas.Restore();
         }
 
@@ -1157,12 +1181,227 @@ namespace CircuitRF.Render.DataDisplay
             public SKRect XLabel;
             public SKRect YLabel;
             public SKRect Y2Label;
+            public SKRect Y3Label;
+            public SKRect Y4Label;
+            public SKRect X2Label;
+        }
+
+        // ================================================================
+        //  The Y axes side by side, and the axes beyond X, Y and Y2
+        // ================================================================
+
+        /// <summary>
+        /// Where one Y axis of a rectangular plot stands: its line, the innermost edge of its label columns, and how far
+        /// out it reaches. <see cref="Axis"/> is null for Y and Y2, whose line is the plot box's own edge.
+        /// </summary>
+        public readonly record struct YAxisLayout(
+            YAxisId Id, bool Right, ExtraAxis? Axis, float Spine, float Anchor, float Outer, int Columns, float ColumnWidth)
+        {
+            public float ColumnCentre(int column) => Right ? Anchor + ColumnWidth * (column + 0.5f) : Anchor - ColumnWidth * (column + 0.5f);
+        }
+
+        /// <summary>
+        /// Every Y axis shown, innermost first on each side: Y then Y3 leftward, Y2 then Y4 rightward. The one arrangement
+        /// the drawing, the hit tests and the card's width all read.
+        /// </summary>
+        public static IReadOnlyList<YAxisLayout> LayoutYAxes(Plot plot, float vpLeft, float vpRight, float lw)
+        {
+            var axes = plot.Axes;
+            using var tickFont = new SKFont(SkiaFonts.PlexRegular, (float)(axes.FontSizeTicks * lw));
+            float sw = (float)(axes.FontSizeTicks * 0.9f * lw) * 1.5f, pad = DescriptionStripPad * lw;
+            var (leftAnchor, rightAnchor) = ComputeYLabelAnchors(tickFont, axes, vpLeft, vpRight, lw);
+            var all = new List<YAxisLayout>(4);
+
+            float Add(YAxisId id, bool right, ExtraAxis? axis, float spine, float anchor)
+            {
+                int   columns = plot.LabelColumns(id);
+                float outer   = right ? (columns > 0 ? anchor + sw * columns : anchor - pad)
+                                      : (columns > 0 ? anchor - sw * columns : anchor + pad);
+                all.Add(new YAxisLayout(id, right, axis, spine, anchor, outer, columns, sw));
+                return outer;
+            }
+
+            float left = Add(YAxisId.Y, false, null, vpLeft, leftAnchor);
+            if (axes.Y3.Show)
+            {
+                float spine = left - OuterAxisGap * lw;
+                Add(YAxisId.Y3, false, axes.Y3, spine, spine - lw * 4f - ExtraTickWidth(tickFont, axes, axes.Y3) - pad);
+            }
+            float right = axes.ShowSecondary ? Add(YAxisId.Y2, true, null, vpRight, rightAnchor) : vpRight;
+            if (axes.Y4.Show)
+            {
+                float spine = right + OuterAxisGap * lw;
+                Add(YAxisId.Y4, true, axes.Y4, spine, spine + lw * 4f + ExtraTickWidth(tickFont, axes, axes.Y4) + pad);
+            }
+            return all;
+        }
+
+        /// <summary>The space between an axis's labels and the outer axis's line, in line widths; its ticks point into it.</summary>
+        private const float OuterAxisGap = 6f;
+
+        /// <summary>What an axis's line, numbers and typed label are drawn in: its own colour, else the plot's text.</summary>
+        private static SKColor AxisInk(Plot plot, AxisId id, RenderTheme theme) => OwnInk(plot, id, theme) ?? theme.TextColor;
+
+        /// <summary>The colour of an axis that is not in the plot's own (<see cref="Plot.AxisColor"/>), as this theme draws
+        /// it.</summary>
+        private static SKColor? OwnInk(Plot plot, AxisId id, RenderTheme theme)
+            => plot.AxisColor(id) is { } c ? theme.ToSKColor(c) : null;
+
+        private static AxisId IdOf(YAxisId id) => Enum.Parse<AxisId>(id.ToString());
+
+        private static List<(double At, string Text)> ExtraNumbers(Axes axes, ExtraAxis axis)
+        {
+            var (ticks, step) = axes.ExtraTicks(axis);
+            int group  = EngineeringFormat.GroupFor(EngineeringFormat.AxisMagnitude(axis.Min, axis.Max));
+            int digits = step > 0 ? EngineeringFormat.DigitsToResolve(axis.Min, axis.Max, step, group, axes.NumDigitsXAxis)
+                                  : axes.NumDigitsXAxis;
+            return ticks.Select(t => (t, EngineeringFormat.Tick(step > 0 ? EngineeringFormat.SnapNearZero(t, step) : t, group, digits)))
+                        .ToList();
+        }
+
+        private static float ExtraTickWidth(SKFont font, Axes axes, ExtraAxis axis)
+            => ExtraNumbers(axes, axis).Select(n => font.MeasureText(n.Text)).DefaultIfEmpty(0f).Max();
+
+        /// <summary>The bottom of what X's own numbers and label have under the plot box: above X2 when it is there, and
+        /// above a legend that is below the plot.</summary>
+        private static float XLabelFloor(Plot plot, (double W, double H) canvasSize)
+            => (float)(canvasSize.H * (1 - plot.BottomAxisBand) - LegendRenderer.BelowBandPx(plot, canvasSize));
+
+        /// <summary>Where X2's line is: the plot box's top edge, or under X's label. With nothing on X there is no label to
+        /// be under, and it is the box's bottom edge.</summary>
+        private static float X2Spine(Plot plot, (double W, double H) canvasSize, float vpTop, float vpBottom, float lw)
+            => !plot.Axes.X2AtBottom ? vpTop
+             : plot.Axes.XUnused     ? vpBottom
+                                     : XLabelFloor(plot, canvasSize) - 2f * lw;
+
+        /// <summary>Where X2's label starts: centred on X2's part of the box, and kept on the canvas.</summary>
+        private static float X2LabelLeft(TransformSet tf, float width, float canvasWidth)
+            => Math.Max(0f, Math.Min(tf.ClipFor(new AxisSlot(YAxisId.Y, X2: true)).MidX - width / 2f, canvasWidth - width));
+
+        /// <summary>The baseline of X2's label, outside its numbers.</summary>
+        private static float X2LabelBaseline(Plot plot, (double W, double H) canvasSize, float vpTop, float vpBottom, float lw)
+        {
+            float spine = X2Spine(plot, canvasSize, vpTop, vpBottom, lw), size = (float)plot.Axes.FontSizeTicks * lw;
+            return plot.Axes.X2AtBottom ? spine + size * 2.75f : spine - lw * 3f - size * 1.3f;
+        }
+
+        /// <summary>
+        /// Y3, Y4 and X2: each one's line, ticks and numbers. No grid lines — the grid is the plot's own axes'. Their labels
+        /// are drawn with the others (<see cref="DrawTitleAndLabels"/>).
+        /// </summary>
+        public static void DrawExtraAxes(SKCanvas canvas, (double W, double H) canvasSize, Plot plot, TransformSet tf,
+                                         PlotDetail detail, RenderTheme theme)
+        {
+            var axes = plot.Axes;
+            if (!axes.Y3.Show && !axes.Y4.Show && !axes.X2.Show) return;
+            var (minorTicks, majorTicks, labels) = detail.Properties();
+
+            float lw  = LineWidth(canvasSize);
+            var   box = PlotRenderer.ViewportClipRect(tf.Viewport, canvasSize);
+            var (font, paint) = MakeTextObjects(axes.FontSizeTicks, lw, theme);
+            using var _f = font;
+            using var _p = paint;
+
+            foreach (var side in LayoutYAxes(plot, box.Left, box.Right, lw))
+            {
+                if (side.Axis is not { } axis) continue;
+                paint.Color = AxisInk(plot, IdOf(side.Id), theme);
+                using var line = StrokePaint(paint.Color, 2f * (float)axes.GridThicknessFactor * lw);
+                using var tick = StrokePaint(paint.Color, (float)axes.TickThicknessFactor * lw);
+                canvas.DrawLine(side.Spine, box.Top, side.Spine, box.Bottom, line);
+                if (!majorTicks) continue;
+                using var minor = StrokePaint(paint.Color, (float)axes.TickThicknessFactor * lw / 2f);
+                if (minorTicks)
+                    foreach (double at in axes.ExtraMinorTicks(axis))
+                    {
+                        float y = tf.ToCanvas(0, at, new AxisSlot(side.Id)).Y;
+                        canvas.DrawLine(side.Spine, y, side.Spine + (side.Right ? -1.5f : 1.5f) * lw, y, minor);
+                    }
+                foreach (var (at, text) in ExtraNumbers(axes, axis))
+                {
+                    float y = tf.ToCanvas(0, at, new AxisSlot(side.Id)).Y;
+                    canvas.DrawLine(side.Spine, y, side.Spine + (side.Right ? -3f : 3f) * lw, y, tick);
+                    if (!labels) continue;
+                    float x = side.Right ? side.Spine + lw * 4f : side.Spine - lw * 4f - font.MeasureText(text);
+                    canvas.DrawText(text, x, y + font.Size * 0.35f, SKTextAlign.Left, font, paint);
+                }
+            }
+
+            if (!axes.X2.Show) return;
+            paint.Color = AxisInk(plot, AxisId.X2, theme);
+            using var spine     = StrokePaint(paint.Color, 2f * (float)axes.GridThicknessFactor * lw);
+            using var majorTick = StrokePaint(paint.Color, (float)axes.TickThicknessFactor * lw);
+            using var minorTick = StrokePaint(paint.Color, (float)axes.TickThicknessFactor * lw / 2f);
+            float at0 = X2Spine(plot, canvasSize, box.Top, box.Bottom, lw);
+            var part = tf.ClipFor(new AxisSlot(YAxisId.Y, X2: true));
+            canvas.DrawLine(part.Left, at0, part.Right, at0, spine);
+            if (!majorTicks) return;
+            // Into the plot box from the top; from under X, up toward it.
+            float length  = axes.X2AtBottom ? -3f * lw : (float)axes.Ticksize * box.Height;
+            float number  = axes.X2AtBottom ? at0 + font.Size * 1.4f : at0 - lw * 3f;
+            float clearOf = float.NegativeInfinity;
+            if (minorTicks)
+                foreach (double at in axes.ExtraMinorTicks(axes.X2))
+                {
+                    float x = tf.ToCanvas(at, axes.Window.Top, new AxisSlot(YAxisId.Y, X2: true)).X;
+                    canvas.DrawLine(x, at0, x, at0 + length / 2f, minorTick);
+                }
+            foreach (var (at, text) in ExtraNumbers(axes, axes.X2))
+            {
+                float x = tf.ToCanvas(at, axes.Window.Top, new AxisSlot(YAxisId.Y, X2: true)).X;
+                canvas.DrawLine(x, at0, x, at0 + length, majorTick);
+                float w = font.MeasureText(text);
+                if (!labels || x - w / 2f < clearOf) continue;
+                canvas.DrawText(text, x - w / 2f, number, SKTextAlign.Left, font, paint);
+                clearOf = x + w / 2f + lw * 2f;
+            }
+        }
+
+        /// <summary>
+        /// The extra axis whose numbers a canvas point is over: what a drag or the wheel there moves by itself. Null over
+        /// the plot box and the other axes.
+        /// </summary>
+        public static ExtraAxis? HitTestExtraAxis(Plot plot, TransformSet tf, float x, float y)
+        {
+            var axes = plot.Axes;
+            if (plot.PlotType != PlotType.Rect || !axes.Y3.Show && !axes.Y4.Show && !axes.X2.Show) return null;
+            float lw  = LineWidth(tf.CanvasSize);
+            var   box = PlotRenderer.ViewportClipRect(tf.Viewport, tf.CanvasSize);
+            if (y >= box.Top && y <= box.Bottom)
+                foreach (var side in LayoutYAxes(plot, box.Left, box.Right, lw))
+                    if (side.Axis is { } axis && x >= Math.Min(side.Spine, side.Outer) - lw && x <= Math.Max(side.Spine, side.Outer) + lw)
+                        return axis;
+            var part = tf.ClipFor(new AxisSlot(YAxisId.Y, X2: true));
+            if (!axes.X2.Show || x < part.Left || x > part.Right) return null;
+            float spine = X2Spine(plot, tf.CanvasSize, box.Top, box.Bottom, lw), band = (float)(0.10 * tf.CanvasSize.H);
+            return axes.X2AtBottom ? y > spine - 3f * lw && y < spine + band ? axes.X2 : null
+                                   : y < spine && y > spine - band ? axes.X2 : null;
+        }
+
+        /// <summary>Where X2's grips are: the ends of its line, and its middle when there is room to move it. Null without
+        /// an X2.</summary>
+        public static (SKPoint Left, SKPoint? Move, SKPoint Right)? X2Grips(Plot plot, TransformSet tf)
+        {
+            if (plot.PlotType != PlotType.Rect || !plot.Axes.X2.Show) return null;
+            var   box  = PlotRenderer.ViewportClipRect(tf.Viewport, tf.CanvasSize);
+            var   part = tf.ClipFor(new AxisSlot(YAxisId.Y, X2: true));
+            float y    = X2Spine(plot, tf.CanvasSize, box.Top, box.Bottom, LineWidth(tf.CanvasSize));
+            return (new SKPoint(part.Left, y), tf.X2Part is null ? null : new SKPoint(part.MidX, y), new SKPoint(part.Right, y));
+        }
+
+        /// <summary>The grip of X2 under a canvas point.</summary>
+        public static X2Grip HitTestX2Grip(Plot plot, TransformSet tf, float x, float y, float reach = 9f)
+        {
+            if (X2Grips(plot, tf) is not { } g || Math.Abs(y - g.Left.Y) > reach) return X2Grip.None;
+            float left = Math.Abs(x - g.Left.X), right = Math.Abs(x - g.Right.X);
+            if (Math.Min(left, right) <= reach) return left <= right ? X2Grip.Left : X2Grip.Right;
+            return g.Move is { } m && Math.Abs(x - m.X) <= 1.5f * reach ? X2Grip.Move : X2Grip.None;
         }
 
         /// <summary>The margin a title is centred in: everything above the axes but a reserved band (Plot.TopBandPx), which
         /// sits between the title and the axes.</summary>
         private static float TitleMargin(Plot plot, float vpTop, (double W, double H) canvasSize) =>
-            plot.PlotType == PlotType.Rect ? Math.Max(0f, vpTop - (float)plot.TopBandPx)
+            plot.PlotType == PlotType.Rect ? Math.Max(0f, vpTop - (float)(plot.TopBandPx + plot.TopAxisBand * canvasSize.H))
             // A Smith chart's rim rings sit above the disc; the title is centred above them (zero without rings).
           : vpTop - (float)(SmithChartPaper.RingMargin(plot) * Math.Min(canvasSize.W, canvasSize.H));
 
@@ -1173,6 +1412,20 @@ namespace CircuitRF.Render.DataDisplay
         /// otherwise. The band's owner places its own content below this row.</summary>
         public static float TitleRowPx(Plot plot, (double W, double H) canvasSize) =>
             TitleInBand(plot) ? (float)(plot.TitleFontSize * LineWidth(canvasSize) * 1.6) : 0f;
+
+        /// <summary>The X label rows as drawn: one, or one per trace when their X quantities differ, with what a log axis
+        /// cannot place said on the last.</summary>
+        private static List<string> BottomLabelRows(Plot plot)
+        {
+            var rows = plot.XLabelsDiffer ? plot.XLabelTraces.Select(plot.XLabelFor).ToList() : [plot.XLabel];
+            // A log left Y's dropped points are said on the same row: no other row fits (discussion #52).
+            if (rows.Count > 0) rows[^1] = JoinRow(rows[^1], plot.LogXHiddenPointNote, plot.LogYHiddenPointNote);
+            return rows;
+        }
+
+        private static string X2LabelRow(Plot plot) => JoinRow(plot.X2Label, plot.LogX2HiddenPointNote);
+
+        private static string JoinRow(params string?[] parts) => string.Join("   ", parts.Where(p => !string.IsNullOrEmpty(p)));
 
         public static LabelHitRects DrawTitleAndAxisLabels(
             SKCanvas             canvas,
@@ -1210,7 +1463,7 @@ namespace CircuitRF.Render.DataDisplay
             float vpCenterX = (vpLeft + vpRight) / 2f;
             float vpCenterY = (vpTop  + vpBottom) / 2f;
             // The X label is centred in the margin ABOVE a Below legend's band (R-dfr26-6-2).
-            float xh        = h - (float)LegendRenderer.BelowBandPx(plot, canvasSize);
+            float xh        = XLabelFloor(plot, canvasSize);
 
             var rects = new LabelHitRects();
 
@@ -1242,7 +1495,7 @@ namespace CircuitRF.Render.DataDisplay
                 {
                     // The band's first row, over the axes' left edge (the band is above the axes by its own height).
                     float row = TitleRowPx(plot, canvasSize);
-                    float bandTop = vpTop - (float)plot.TopBandPx - row;
+                    float bandTop = vpTop - (float)(plot.TopBandPx + plot.TopAxisBand * canvasSize.H) - row;
                     tx = vpLeft;
                     ty = Math.Max(0f, bandTop) + row / 2f + font.Size * 0.35f;
                 }
@@ -1269,13 +1522,7 @@ namespace CircuitRF.Render.DataDisplay
                 // bottom margin is 43 pt and the label's baseline already sits 27 pt into it, so a
                 // second row lands off the page. The same line is also the right PLACE for it — the
                 // note is about the axis the label names.
-                string? logNote = plot.LogXHiddenPointNote;
-                // A log left Y's dropped points are said on the same row: no other row fits (discussion #52).
-                if (plot.LogYHiddenPointNote is { } yNote) logNote = logNote is null ? yNote : logNote + "   " + yNote;
-                string WithNote(string lbl) =>
-                    logNote is null ? lbl
-                    : string.IsNullOrEmpty(lbl) ? logNote
-                    : lbl + "   " + logNote;
+                var xRows = BottomLabelRows(plot);
 
                 if (plot.XLabelsDiffer)
                 {
@@ -1284,8 +1531,7 @@ namespace CircuitRF.Render.DataDisplay
                               - rowH * (xTraces.Count - 1) / 2f + xFont.Size * 0.35f;
                     for (int i = 0; i < xTraces.Count; i++)
                     {
-                        string lbl = plot.XLabelFor(xTraces[i]);
-                        if (i == xTraces.Count - 1) lbl = WithNote(lbl);
+                        string lbl = xRows[i];
                         if (string.IsNullOrEmpty(lbl)) continue;
                         float tw = RendererText.MeasureTextWithFallback(lbl, xFont, xFallback);
                         float tx = vpCenterX - tw / 2f;
@@ -1300,12 +1546,13 @@ namespace CircuitRF.Render.DataDisplay
                 }
                 else
                 {
-                    string xLabel = WithNote(plot.XLabel);
+                    string xLabel = xRows[0];
                     if (!string.IsNullOrEmpty(xLabel))
                     {
                         float tw = RendererText.MeasureTextWithFallback(xLabel, xFont, xFallback);
                         float tx = vpCenterX - tw / 2f;
                         float ty = vpBottom + (xh - vpBottom) / 2f + xFont.Size * 0.35f;
+                        paint.Color = AxisInk(plot, AxisId.X, theme);
                         RendererText.DrawLeftTextWithFallback(canvas, xLabel, tx, ty, xFont, xFallback, paint);
                         rects.XLabel = new SKRect(tx, ty - xFont.Size, tx + tw, ty + xFont.Size * 0.5f);
                     }
@@ -1354,13 +1601,14 @@ namespace CircuitRF.Render.DataDisplay
                 for (int i = 0; i < plot.Traces.Count; i++)
                     labelLookup[plot.Traces[i]] = allLabels[i];
 
-                // Reference X-axis = first trace's cube X-axis (the plot's X axis). Cube traces whose X-axis
+                // Reference X-axis = the cube X-axis of the first trace on the same X axis. Cube traces whose X-axis
                 // name differs are softly flagged "dimension mismatch" but still attempt to render.
                 // A synthesised drive-up compares as the drive axis it stands for (brief-ddl-3): beside a measured read of
                 // the same loadpull it is the same X, not a mismatch.
-                string? refCubeXAxis = plot.Traces.Count > 0 && plot.Traces[0].IsCubeBound
-                    ? plot.Traces[0].ComparableXAxisName
+                string? RefX(bool second) => plot.Traces.FirstOrDefault(t => t.OnX2 == second) is { IsCubeBound: true } first
+                    ? first.ComparableXAxisName
                     : null;
+                string? refX = RefX(false), refX2 = RefX(true);
 
                 string LabelFor(Trace t)
                 {
@@ -1369,6 +1617,7 @@ namespace CircuitRF.Render.DataDisplay
                     // each trace's X quantity, so repeating "dimension mismatch" on every Y label is
                     // noise on exactly the plots ("Gain vs Pout" beside "Gain vs Pin") where the
                     // difference is deliberate.
+                    string? refCubeXAxis = t.OnX2 ? refX2 : refX;
                     bool mismatch = t.IsCubeBound
                                     && refCubeXAxis != null
                                     && !plot.XLabelsDiffer
@@ -1382,7 +1631,7 @@ namespace CircuitRF.Render.DataDisplay
                 if (!string.IsNullOrEmpty(yLabel))
                 {
                     float cx = leftAnchor - sw * 0.5f;
-                    DrawAt(yLabel, theme.TextColor, cx, false);
+                    DrawAt(yLabel, AxisInk(plot, AxisId.Y, theme), cx, false);
                     rects.YLabel = new SKRect(cx - sw * 0.5f, vpTop, leftAnchor, vpBottom);
                 }
                 else if (!plot.CustomYLabelOn)
@@ -1404,7 +1653,7 @@ namespace CircuitRF.Render.DataDisplay
                 if (!string.IsNullOrEmpty(y2Label) && plot.Axes.ShowSecondary)
                 {
                     float cx = rightAnchor + sw * 0.5f;
-                    DrawAt(y2Label, theme.TextColor, cx, true);
+                    DrawAt(y2Label, AxisInk(plot, AxisId.Y2, theme), cx, true);
                     rects.Y2Label = new SKRect(rightAnchor, vpTop, cx + sw * 0.5f, vpBottom);
                 }
                 else if (plot.Axes.ShowSecondary && !plot.CustomY2LabelOn)
@@ -1420,6 +1669,35 @@ namespace CircuitRF.Render.DataDisplay
                                cx, true);
                         col2++;
                     }
+                }
+
+                foreach (var side in LayoutYAxes(plot, vpLeft, vpRight, lw))
+                {
+                    if (side.Axis is not { } axis) continue;
+                    var hit = new SKRect(Math.Min(side.Anchor, side.Outer), vpTop, Math.Max(side.Anchor, side.Outer), vpBottom);
+                    if (!string.IsNullOrEmpty(axis.CustomLabel))
+                    {
+                        DrawAt(axis.CustomLabel, AxisInk(plot, IdOf(side.Id), theme), side.ColumnCentre(0), side.Right);
+                        if (side.Right) rects.Y4Label = hit; else rects.Y3Label = hit;
+                    }
+                    else if (!axis.LabelOn)
+                    {
+                        int c = 0;
+                        foreach (var t in plot.TracesOn(side.Id))
+                            if (!t.IsContourTrace)
+                                DrawAt(LabelFor(t), theme.ToSKColor(t.Properties.LineColor), side.ColumnCentre(c++), side.Right);
+                    }
+                }
+
+                string x2Label = X2LabelRow(plot);
+                if (plot.Axes.X2.Show && x2Label.Length > 0)
+                {
+                    using var x2Paint = new SKPaint { IsAntialias = true, Color = AxisInk(plot, AxisId.X2, theme) };
+                    float tw = RendererText.MeasureTextWithFallback(x2Label, yFont, yFallback);
+                    float ty = X2LabelBaseline(plot, canvasSize, vpTop, vpBottom, lw);
+                    float tx = X2LabelLeft(tf, tw, w);
+                    RendererText.DrawLeftTextWithFallback(canvas, x2Label, tx, ty, yFont, yFallback, x2Paint);
+                    rects.X2Label = new SKRect(tx, ty - yFont.Size, tx + tw, ty + yFont.Size * 0.5f);
                 }
             }
 
@@ -1582,7 +1860,7 @@ namespace CircuitRF.Render.DataDisplay
             float vpCenterX = (vpLeft + vpRight) / 2f;
             float vpCenterY = (vpTop  + vpBottom) / 2f;
             // The X label is centred in the margin ABOVE a Below legend's band (R-dfr26-6-2).
-            float xh        = h - (float)LegendRenderer.BelowBandPx(plot, canvasSize);
+            float xh        = XLabelFloor(plot, canvasSize);
 
             var rects = new LabelHitRects();
 
@@ -1616,6 +1894,18 @@ namespace CircuitRF.Render.DataDisplay
             if (!string.IsNullOrEmpty(plot.Y2Label) && plot.Axes.ShowSecondary)
                 rects.Y2Label = new SKRect(rightAnchorH, vpTop, rightAnchorH + ySw, vpBottom);
 
+            foreach (var side in LayoutYAxes(plot, vpLeft, vpRight, lw))
+            {
+                if (side.Axis is not { CustomLabel.Length: > 0 }) continue;
+                var r = new SKRect(Math.Min(side.Anchor, side.Outer), vpTop, Math.Max(side.Anchor, side.Outer), vpBottom);
+                if (side.Right) rects.Y4Label = r; else rects.Y3Label = r;
+            }
+            if (plot.Axes.X2.Show && plot.X2Label is { Length: > 0 } x2)
+            {
+                float tw = ApproxWidth(x2, xLabelSzPx), ty = X2LabelBaseline(plot, canvasSize, vpTop, vpBottom, lw), tx = X2LabelLeft(tf, tw, w);
+                rects.X2Label = new SKRect(tx, ty - xLabelSzPx * 1.2f, tx + tw, ty + xLabelSzPx * 0.5f);
+            }
+
             return rects;
         }
 
@@ -1624,8 +1914,9 @@ namespace CircuitRF.Render.DataDisplay
         // ================================================================
 
         private static void DrawBorder(
-            SKCanvas canvas, Axes axes, TransformSet tf, float lw, RenderTheme theme)
+            SKCanvas canvas, Plot plot, TransformSet tf, float lw, RenderTheme theme)
         {
+            var axes = plot.Axes;
             using var path = new SKPath();
             var bl = tf.PrimaryToCanvas(axes.Window.Left,  axes.Window.Top);
             var tl = tf.PrimaryToCanvas(axes.Window.Left,  axes.Window.Bottom);
@@ -1643,6 +1934,16 @@ namespace CircuitRF.Render.DataDisplay
 
             using var p = StrokePaint(theme.BorderColor, 2f * (float)axes.GridThicknessFactor * lw);
             canvas.DrawPath(path, p);
+
+            void Side(AxisId id, SKPoint a, SKPoint b)
+            {
+                if (OwnInk(plot, id, theme) is not { } ink) return;
+                p.Color = ink;
+                canvas.DrawLine(a, b, p);
+            }
+            Side(AxisId.X, bl, br);
+            Side(AxisId.Y, bl, tl);
+            if (axes.ShowSecondary) Side(AxisId.Y2, br, tr);
         }
 
         public static float LineWidth((double W, double H) canvas) =>
@@ -1685,6 +1986,8 @@ namespace CircuitRF.Render.DataDisplay
         /// </summary>
         internal static float MaxYTickLabelWidth(SKFont font, Axes axes, bool secondary)
         {
+            if (!secondary && axes.YUnused) return 0f;
+
             // MajorY is identical for minorTicks true/false (minor ticks populate separate lists),
             // so the cheaper call is safe and matches what the draw path lays out.
             var ticks  = axes.Ticks(minorTicks: false);
@@ -1703,11 +2006,8 @@ namespace CircuitRF.Render.DataDisplay
             float max = 0f;
             foreach (var (primary, secondaryValue) in ticks.MajorY)
             {
-                // The draw loop skips the whole iteration on a non-finite PRIMARY (the padding NaNs
-                // Axes.Ticks appends to equalise list lengths), then guards the secondary label on
-                // its own finiteness — mirror both, or a padded NaN row would be measured as a
-                // label that is never actually drawn.
-                if (!double.IsFinite(primary)) continue;
+                // The padding NaNs Axes.Ticks appends to equalise the two lists' lengths are not drawn, each side guarding
+                // its own.
                 double raw = secondary ? secondaryValue : primary;
                 if (!double.IsFinite(raw)) continue;
 
@@ -1760,22 +2060,9 @@ namespace CircuitRF.Render.DataDisplay
             float vpRight = (float)((tf.Viewport.X + tf.Viewport.Width) * w);
 
             using var tickFont = new SKFont(SkiaFonts.PlexRegular, (float)(axes.FontSizeTicks * lw));
-            var (leftAnchor, rightAnchor) = ComputeYLabelAnchors(tickFont, axes, vpLeft, vpRight, lw);
-            float sw = (float)(axes.FontSizeTicks * 0.9f * lw) * 1.5f;   // one rotated Y label's column
-
-            int leftCols = !string.IsNullOrEmpty(plot.YLabel) ? 1
-                         : plot.CustomYLabelOn ? 0
-                         : plot.LeftAxisTraces.Count(t => !t.IsContourTrace);
-            float left = leftCols > 0 ? leftAnchor - sw * leftCols : leftAnchor + DescriptionStripPad * lw;
-
-            float right = vpRight;
-            if (axes.ShowSecondary)
-            {
-                int rightCols = !string.IsNullOrEmpty(plot.Y2Label) ? 1
-                              : plot.CustomY2LabelOn ? 0
-                              : plot.RightAxisTraces.Count(t => !t.IsContourTrace);
-                right = rightCols > 0 ? rightAnchor + sw * rightCols : rightAnchor - DescriptionStripPad * lw;
-            }
+            var   sides = LayoutYAxes(plot, vpLeft, vpRight, lw);
+            float left  = sides.Where(a => !a.Right).Min(a => a.Outer);
+            float right = sides.Where(a =>  a.Right).Select(a => a.Outer).DefaultIfEmpty(vpRight).Max();
 
             // The X tick numbers, centred on their ticks: the first and last reach past the box's edges.
             int xGroup  = EngineeringFormat.GroupFor(EngineeringFormat.AxisMagnitude(axes.Window.Left, axes.Window.Right));
@@ -1783,12 +2070,39 @@ namespace CircuitRF.Render.DataDisplay
                 axes.Window.Left, axes.Window.Right, axes.XTick, xGroup, axes.NumDigitsXAxis);
             foreach (var tx in axes.Ticks(minorTicks: false).MajorX)
             {
-                if (!double.IsFinite(tx)) continue;
+                if (axes.XUnused || !double.IsFinite(tx)) continue;
                 double v = axes.XScale == AxisScale.Log ? tx : EngineeringFormat.SnapNearZero(tx, axes.XTick);
                 float half = tickFont.MeasureText(EngineeringFormat.Tick(v, xGroup, xDigits)) / 2f;
                 float at = tf.PrimaryToCanvas(tx, axes.Window.Top).X;
                 left  = Math.Min(left, at - half);
                 right = Math.Max(right, at + half);
+            }
+
+            if (axes.X2.Show)
+                foreach (var (at2, text) in ExtraNumbers(axes, axes.X2))
+                {
+                    float half = tickFont.MeasureText(text) / 2f;
+                    float at   = tf.ToCanvas(at2, axes.Window.Top, new AxisSlot(YAxisId.Y, X2: true)).X;
+                    left  = Math.Min(left, at - half);
+                    right = Math.Max(right, at + half);
+                }
+
+            // An X label wider than all of that, centred over the box.
+            using var xFont     = new SKFont(SkiaFonts.PlexRegular, (float)(axes.FontSizeTicks * 0.9f * lw));
+            using var xFallback = new SKFont(SkiaFonts.DejaVuRegular, xFont.Size);
+            var rows = BottomLabelRows(plot);
+            if (axes.X2.Show)
+            {
+                float width = RendererText.MeasureTextWithFallback(X2LabelRow(plot), xFont, xFallback);
+                float start = X2LabelLeft(tf, width, (float)tf.CanvasSize.W);
+                left  = Math.Min(left, start);
+                right = Math.Max(right, start + width);
+            }
+            foreach (var row in rows.Where(t => !string.IsNullOrEmpty(t)))
+            {
+                float half = RendererText.MeasureTextWithFallback(row, xFont, xFallback) / 2f, centre = (vpLeft + vpRight) / 2f;
+                left  = Math.Min(left, centre - half);
+                right = Math.Max(right, centre + half);
             }
 
             // A title wider than all of that, centred over the box as it is drawn (it shrinks to the canvas first).

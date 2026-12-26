@@ -171,7 +171,7 @@ public static class TraceGoalReader
         bool freqLike = !cube || trace.CubeXUnit is "Hz" or "kHz" or "MHz" or "GHz";
         string unit = freqLike ? plot.FreqUnits.Description() : trace.CubeXUnit ?? "";
 
-        var win = plot.Axes.Window;
+        var win = plot.Axes.WindowFor(trace.Slot);
         double lo = Math.Min(win.Left, win.Right), hi = Math.Max(win.Left, win.Right);
         var xs = trace.IsFamily && trace.FamilyCurves.Count > 0
             ? trace.FamilyCurves.SelectMany(c => c.Points).Select(p => (double)p.X)
@@ -188,7 +188,7 @@ public static class TraceGoalReader
     /// <summary>The value at the first of the trace's own markers that lies in the visible X window.</summary>
     private static double? VisibleMarkerValue(Trace trace, Plot plot)
     {
-        var win = plot.Axes.Window;
+        var win = plot.Axes.WindowFor(trace.Slot);
         double lo = Math.Min(win.Left, win.Right), hi = Math.Max(win.Left, win.Right);
         foreach (var m in trace.Markers)
         {

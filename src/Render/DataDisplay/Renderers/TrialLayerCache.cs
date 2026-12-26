@@ -51,13 +51,14 @@ namespace CircuitRF.Render.DataDisplay
         /// whole-pixel translation, which is what a pan of the page changes and the blit absorbs.
         /// </summary>
         private readonly record struct Key(
-            Trace.FamilyCurve[] Curves, int[] Members, uint[] Colors, float Width, bool Secondary,
+            Trace.FamilyCurve[] Curves, int[] Members, uint[] Colors, float Width, AxisSlot Slot,
             (double, double, double, double) Primary, (double, double, double, double) SecondaryMap,
+            ((double, double) Y3, (double, double) Y4, (double, double) X2) ExtraMaps,
             bool XLog, bool YLog, (double W, double H) CanvasSize, PlotRect Viewport,
             float ScaleX, float ScaleY, int SubX, int SubY, int PixelW, int PixelH)
         {
             public bool Matches(in Key o) =>
-                Width == o.Width && Secondary == o.Secondary && Primary == o.Primary && SecondaryMap == o.SecondaryMap
+                Width == o.Width && Slot == o.Slot && ExtraMaps == o.ExtraMaps && Primary == o.Primary && SecondaryMap == o.SecondaryMap
                 && XLog == o.XLog && YLog == o.YLog && CanvasSize == o.CanvasSize && Viewport == o.Viewport
                 && ScaleX == o.ScaleX && ScaleY == o.ScaleY && SubX == o.SubX && SubY == o.SubY
                 && PixelW == o.PixelW && PixelH == o.PixelH
@@ -76,7 +77,7 @@ namespace CircuitRF.Render.DataDisplay
         /// when the same members are asked for a second time. False: nothing was drawn — the caller draws the members
         /// itself (first sight, a canvas that is rotated or skewed, a picture too large).
         /// </summary>
-        internal bool TryDraw(SKCanvas canvas, Trace trace, TransformSet tf, bool sec, float width,
+        internal bool TryDraw(SKCanvas canvas, Trace trace, TransformSet tf, AxisSlot sec, float width,
                               IReadOnlyList<TrialStroke> members, Action<SKCanvas> drawMembers)
         {
             var m = canvas.TotalMatrix;
@@ -92,7 +93,7 @@ namespace CircuitRF.Render.DataDisplay
             var idx    = new int[members.Count];
             var cols   = new uint[members.Count];
             for (int i = 0; i < members.Count; i++) { idx[i] = members[i].Member; cols[i] = (uint)members[i].Color; }
-            var key = new Key(curves, idx, cols, width, sec, tf.Primary, tf.Secondary, tf.XLog, tf.YLog, tf.CanvasSize,
+            var key = new Key(curves, idx, cols, width, sec, tf.Primary, tf.Secondary, (tf.Y3, tf.Y4, tf.X2), tf.XLog, tf.YLog, tf.CanvasSize,
                               tf.Viewport, m.ScaleX, m.ScaleY,
                               (int)Math.Round((m.TransX - pixels.Left) * 64), (int)Math.Round((m.TransY - pixels.Top) * 64),
                               pixels.Width, pixels.Height);

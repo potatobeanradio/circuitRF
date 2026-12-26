@@ -247,13 +247,13 @@ public sealed class AxesWindowUndoTests
     {
         string code = StripComments(File.ReadAllText(SourceFile("src/Ui/DataDisplay/Controls/PlotControl.cs")));
 
-        Assert.Contains("PushAxesWindowChange(_panUndoWindow, _panUndoSecondary)", code);
-        Assert.Contains("PushAxesWindowChange(beforeWindow, beforeSecondary, coalesce: true)", code);
-        Assert.Contains("PushAxesWindowChange(beforeWindow, beforeSecondary)", code);
+        Assert.Contains("PushAxesWindowChange(_panUndo)", code);
+        Assert.Contains("PushAxesWindowChange(rangesBefore, coalesce: true)", code);
+        Assert.Contains("PushAxesWindowChange(before)", code);
 
-        // The "before" windows must be captured at press, not read back off WindowState — the pan
+        // The "before" ranges must be captured at press, not read back off WindowState — the pan
         // rewrites that as it goes, so it no longer holds where the gesture started.
-        Assert.Contains("_panUndoWindow                   = _plot.Axes.Window;", code);
+        Assert.Contains("_panUndo                         = _plot.Axes.Ranges;", code);
     }
 
     private static string SourceFile(string relative)

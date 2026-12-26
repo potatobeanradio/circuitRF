@@ -367,23 +367,20 @@ internal sealed class ResizePlotCommand : IUndoableCommand
 internal sealed class AxesWindowCommand : IUndoableCommand
 {
     private readonly PlotContainerViewModel _vm;
-    private readonly PlotRect _oldWindow, _oldSecondary;
+    private readonly AxesRanges _old;
 
     // Not readonly: consecutive wheel-zoom steps EXTEND the entry already on the stack rather than
     // pushing one per notch — see ExtendTo.
-    private PlotRect _newWindow, _newSecondary;
+    private AxesRanges _new;
 
     public AxesWindowCommand(
         PlotContainerViewModel vm,
-        PlotRect oldWindow, PlotRect oldSecondary,
-        PlotRect newWindow, PlotRect newSecondary,
+        AxesRanges before, AxesRanges after,
         bool coalescable = false)
     {
         _vm            = vm;
-        _oldWindow     = oldWindow;
-        _oldSecondary  = oldSecondary;
-        _newWindow     = newWindow;
-        _newSecondary  = newSecondary;
+        _old           = before;
+        _new           = after;
         Coalescable    = coalescable;
     }
 
@@ -405,25 +402,16 @@ internal sealed class AxesWindowCommand : IUndoableCommand
     /// <summary>Moves this entry's "after" state forward, keeping its original "before". Folds a
     /// run of wheel-zoom steps into ONE undo entry, so a single undo returns to where the run
     /// started rather than unwinding it a notch at a time.</summary>
-    public void ExtendTo(PlotRect newWindow, PlotRect newSecondary)
+    public void ExtendTo(AxesRanges after) => _new = after;
+
+    public void Execute() => Apply(_new);
+    public void Undo()    => Apply(_old);
+
+    private void Apply(AxesRanges ranges)
     {
-        _newWindow    = newWindow;
-        _newSecondary = newSecondary;
-    }
-
-    public void Execute() => Apply(_newWindow, _newSecondary);
-    public void Undo()    => Apply(_oldWindow, _oldSecondary);
-
-    private void Apply(PlotRect window, PlotRect secondary)
-    {
-        var axes = _vm.PlotVM.Plot.Axes;
-        axes.Window          = window;
-        axes.WindowSecondary = secondary;
-
-        // The drag-start snapshots are what the NEXT pan translates from, so they have to follow
-        // the window or the first pan after an undo would jump back to where the window used to be.
-        axes.WindowState          = axes.Window;
-        axes.WindowSecondaryState = axes.WindowSecondary;
+        // Setting Ranges also restarts the drag-start snapshots, which the NEXT pan translates from: left
+        // behind, the first pan after an undo would jump back to where the window used to be.
+        _vm.PlotVM.Plot.Axes.Ranges = ranges;
 
         _vm.RequestPlotRedraw();
     }

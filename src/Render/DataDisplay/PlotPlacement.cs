@@ -30,7 +30,7 @@ public static class PlotPlacement
         Action<SKCanvas, TransformSet, RenderTheme>? overlay = null)
     {
         double stripW = PlotCanvasGeometry.StripLogicalWidth(height);
-        double topX   = PlotCanvasGeometry.TopLabelExtraLogical(plot, width);
+        double onX2   = PlotCanvasGeometry.TopLabelExtraLogical(plot, width);
         double botX   = PlotCanvasGeometry.BottomLabelExtraLogical(plot, width);
         // A rectangular plot's Y-label columns beyond the first sit outside its own width
         // (Plot.LabelColumnsOutside): the canvas starts left of `left` and is wider than `width`.
@@ -54,7 +54,7 @@ public static class PlotPlacement
             // through the same function, so the two agree.
             var pos = double.IsNaN(m.InfoBoxPos.X) || double.IsNaN(m.InfoBoxPos.Y)
                 ? PlotCanvasGeometry.DefaultInfoBoxPosition(
-                      m, t, plot, canvW, height + topX + botX, left - leftX, top, zoom: 1.0)
+                      m, t, plot, canvW, height + onX2 + botX, left - leftX, top, zoom: 1.0)
                 : m.InfoBoxPos;
             double bx = pos.X;
             double by = pos.Y;
@@ -68,10 +68,10 @@ public static class PlotPlacement
         PlacedLegend? legend = null;
         if (LegendRenderer.Floats(plot))
         {
-            double canvasH = height + topX + botX;
+            double canvasH = height + onX2 + botX;
             double lw      = LegendRenderer.LineWidthFor(canvW, canvasH);
             var    pos     = double.IsNaN(plot.LegendPos.X) || double.IsNaN(plot.LegendPos.Y)
-                ? LegendRenderer.DefaultFloatingPosition(plot, canvW, canvasH, left - leftX, top - topX, aliasFor, hasMultipleSources)
+                ? LegendRenderer.DefaultFloatingPosition(plot, canvW, canvasH, left - leftX, top - onX2, aliasFor, hasMultipleSources)
                 : plot.LegendPos;
             var (w, h) = LegendRenderer.MeasureFloating(plot, lw, aliasFor, hasMultipleSources);
             legend = new PlacedLegend(pos.X, pos.Y, w, h, lw);
@@ -90,9 +90,9 @@ public static class PlotPlacement
         {
             Plot                = plot,
             ViewLeft            = left - leftX,
-            ViewTop             = top - topX,
+            ViewTop             = top - onX2,
             ViewWidth           = canvW,
-            ViewHeight          = height + topX + botX,
+            ViewHeight          = height + onX2 + botX,
             LogicalWidth        = width,
             LabelStripViewWidth = stripW,
             LeftLabelStrips     = leftStrips,

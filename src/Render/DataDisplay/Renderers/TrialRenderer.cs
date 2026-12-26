@@ -94,7 +94,7 @@ namespace CircuitRF.Render.DataDisplay
             float lw      = (float)(Math.Min(canvasSize.W, canvasSize.H) / 200.0);
             var   props   = trace.Properties;
             float strokeW = lw * (float)props.LineWidth;
-            bool  sec     = trace.UseSecondaryAxis;
+            AxisSlot  sec     = trace.Slot;
             bool  sel     = trace.HasTrialSelection;
 
             if (!trace.IsFamily) { DrawScatter(canvas, trace, plot, tf, theme, lw, sel); return; }
@@ -177,7 +177,7 @@ namespace CircuitRF.Render.DataDisplay
                                         float lw, bool sel)
         {
             var  props = trace.Properties;
-            bool sec   = trace.UseSecondaryAxis;
+            AxisSlot sec   = trace.Slot;
             if (props.LineEnabled && trace.Points.Count > 1)
                 StrokePolyline(canvas, tf, sec, trace.Points,
                                theme.ToSKColor(props.LineColor, props.LineOpacity * (sel ? DimOpacity : 1)),
@@ -185,7 +185,7 @@ namespace CircuitRF.Render.DataDisplay
 
             if (trace.Fit is { } fit)
             {
-                var win = plot.Axes.Window;
+                var win = plot.Axes.WindowFor(sec);
                 var a = tf.ToCanvas(win.Left,  fit.Intercept + fit.Slope * win.Left,  sec);
                 var b = tf.ToCanvas(win.Right, fit.Intercept + fit.Slope * win.Right, sec);
                 using var fp = new SKPaint
@@ -224,7 +224,7 @@ namespace CircuitRF.Render.DataDisplay
                     if (trace.ElementSelected(k)) Dot(k, 1, ms * 1.6f);
         }
 
-        private static void StrokePolyline(SKCanvas canvas, TransformSet tf, bool sec, IEnumerable<Vector2> points,
+        private static void StrokePolyline(SKCanvas canvas, TransformSet tf, AxisSlot sec, IEnumerable<Vector2> points,
                                            SKColor color, float width)
         {
             using var path = new SKPath();

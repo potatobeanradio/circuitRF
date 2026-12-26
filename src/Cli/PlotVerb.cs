@@ -3,6 +3,7 @@ using System.Text.Json;
 using CircuitRF.Render.DataDisplay;
 using RfCore;
 using RfCore.Data;
+using SkiaSharp;
 
 namespace CircuitRF.Cli;
 
@@ -46,7 +47,7 @@ internal static class PlotVerb
         public int?    I;
         public int?    J;
         public string? YText;
-        public bool    Secondary;
+        public AxisSlot Slot;
         public string  Raw = "";       // the whole --trace argument, for refusals
         public string? Label;          // label="As built": the trace's own name (DFR27-3)
         public string? Source;         // brief-icf-1 R-icf1-9 — file=<path>: the result this trace reads, a full path once resolved
@@ -90,7 +91,7 @@ internal static class PlotVerb
         public TraceSpec WithCut(string cut) => new()
         {
             RefPowerDbm = RefPowerDbm,
-            Text = Text, I = I, J = J, YText = YText, Secondary = Secondary, Raw = Raw,
+            Text = Text, I = I, J = J, YText = YText, Slot = Slot, Raw = Raw,
             Cut = cut, Port = Port, FreqHz = FreqHz, AxisPins = AxisPins,
             Probe = Probe, With = With,
         };
@@ -135,6 +136,21 @@ internal static class PlotVerb
         public string? Passive;
     }
 
+    /// <summary>One <c>--axis</c>: what the Axes section and an axis's own popup set.</summary>
+    private sealed class AxisSpec
+    {
+        public string  Raw = "";
+        public (double Lo, double Hi)? Range;
+        public double  Step;
+        public int?    Minor;
+        public SKColor? Color;
+        public AxisColorFrom ColorFrom;
+        public string? Label;
+        public AxisScale? Scale;
+        public bool    AtBottom;
+        public double? Width, Offset;    // of the box, as fractions
+    }
+
     private sealed class Options
     {
         public string?         Result;
@@ -147,6 +163,9 @@ internal static class PlotVerb
         public string?         XLabel, YLabel, Y2Label;
         public double?         TitleSize;
         public (double Lo, double Hi)? X, Y, Y2;
+        /// <summary><c>--axis</c>, by axis. <see cref="X"/>, <see cref="Y"/> and <see cref="Y2"/> hold a range typed there
+        /// too, so the two spellings of one window meet in one place.</summary>
+        public Dictionary<AxisId, AxisSpec> Axes = [];
         public int?            Width, Height;
         public double          Scale = 1.0;
         public string?         ScaleOption;
@@ -240,6 +259,7 @@ internal static class PlotVerb
         if (o.Type is PlotType.Smith or PlotType.Polar or PlotType.Surface3D
             && (o.X is not null || o.Y is not null || o.Y2 is not null))
             return JsonRun.Fail(CliDiagnostics.PlotWindowOnComplex(o.Type.ToString().ToLowerInvariant()));
+        if (CheckAxes(o) is { } badAxis) return badAxis;
 
         // The dB radial mode is a property of the POLAR plot's radius (ANT-7 §2). On any other plot
         // type there is no radius for it to be, and a flag that did nothing would leave a caller with
@@ -337,12 +357,14 @@ internal static class PlotVerb
             "                     [--type rect|smith|polar] [--freq-unit Hz|kHz|MHz|GHz]\n" +
             "                     [--title T] [--title-size %] [--xlabel T] [--ylabel T] [--y2label T]\n" +
             "                     [--x lo:hi] [--y lo:hi] [--y2 lo:hi]\n" +
+            "                     [--axis x|x2|y|y2|y3|y4:range=lo:hi,step=n,minor=0-20,color=#rrggbb|plot|trace,label=T]\n" +
+            "                               x and y also take scale=log; x2 takes at=top|bottom, width=% and offset=%\n" +
             "                     [--size WxH] [--scale n | --dpi n] [--variant light|dark]\n" +
             "                     [--background opaque|transparent] [--write-cdd out.cdd]\n" +
             "                     [--outline-text] (svg: text as glyph outlines, so no viewer substitutes a font)\n" +
             "                     [--radial linear|db] [--db-floor -40] [--db-ring 10]\n" +
             "                     [--db-ref peak|<dB>] [--db-unit dBi]\n" +
-            "  a trace spec is comma-separated key=value: cube=S i=2 j=1 y=db20 axis=left|right\n" +
+            "  a trace spec is comma-separated key=value: cube=S i=2 j=1 y=db20 axis=left|right|y3|y4 xaxis=x|x2\n" +
             "  file=<result> on a trace reads that result instead of the command's, so two runs share one plot\n" +
             "                      label=\"As built\" names the trace in the legend, axis and marker box\n" +
             "                      color=blue line=solid|dashed|dotted width=1.5 opacity=0.4\n" +
@@ -437,6 +459,10 @@ internal static class PlotVerb
                 case "--y2" when i + 1 < args.Length:
                     if (ParseRange("--y2", args[++i]) is not { } y2r) return 1;
                     o.Y2 = y2r; continue;
+
+                case "--axis" when i + 1 < args.Length:
+                    if (ParseAxis(args[++i], o) is { } bad) return bad;
+                    continue;
 
                 case "--size" when i + 1 < args.Length:
                 {
@@ -621,6 +647,110 @@ internal static class PlotVerb
         return null;
     }
 
+    /// <summary>One <c>--axis</c>: the axis's name, a colon, and comma-separated <c>key=value</c>.</summary>
+    private static int? ParseAxis(string raw, Options o)
+    {
+        int Refuse(string why) => JsonRun.Fail(CliDiagnostics.PlotAxisMalformed(raw, why));
+
+        int colon = raw.IndexOf(':');
+        string name = (colon < 0 ? raw : raw[..colon]).Trim();
+        if (!Enum.TryParse(name, ignoreCase: true, out AxisId id) || !Enum.IsDefined(id) || char.IsDigit(name[0]))
+            return Refuse("it does not start with x, x2, y, y2, y3 or y4");
+        if (colon < 0 || raw[(colon + 1)..].Trim().Length == 0)
+            return Refuse("it sets nothing");
+
+        // Given twice, one axis takes both.
+        var axis = o.Axes.GetValueOrDefault(id) ?? new AxisSpec();
+        axis.Raw = raw;
+        foreach (string field in SplitFields(raw[(colon + 1)..]))
+        {
+            int eq = field.IndexOf('=');
+            if (eq <= 0) return Refuse($"'{field}' is not key=value");
+            string key = field[..eq].Trim().ToLowerInvariant(), value = field[(eq + 1)..].Trim();
+            switch (key)
+            {
+                case "range":
+                    if (ParseRange($"--axis {name} range", value) is not { } r) return 1;
+                    axis.Range = r;
+                    break;
+                case "step":
+                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out axis.Step)
+                        || !(axis.Step > 0) || !double.IsFinite(axis.Step))
+                        return Refuse($"step='{value}' is not a number above 0");
+                    break;
+                case "minor":
+                    if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) || n > AxisLook.MaxMinorTicks)
+                        return Refuse($"minor='{value}' is not a whole number from 0 to {AxisLook.MaxMinorTicks}");
+                    axis.Minor = n;
+                    break;
+                case "color":
+                    axis.Color     = null;
+                    axis.ColorFrom = value.ToLowerInvariant() switch { "plot" => AxisColorFrom.Plot, "trace" => AxisColorFrom.Trace, _ => AxisColorFrom.Auto };
+                    if (axis.ColorFrom != AxisColorFrom.Auto) break;
+                    if (TraceColors.TryGetValue(value.ToLowerInvariant(), out int index))  axis.Color = TraceProperties.ColorLUT[index];
+                    else if (value.Length == 7 && value[0] == '#' && SKColor.TryParse(value, out var c)) axis.Color = c;
+                    else return Refuse($"color='{value}' is not plot, trace, #rrggbb or one of {string.Join(", ", TraceColors.Keys)}");
+                    break;
+                case "label":
+                    axis.Label = value.Length >= 2 && value[0] == '"' && value[^1] == '"' ? value[1..^1] : value;
+                    break;
+                case "scale" when id is AxisId.X or AxisId.Y:
+                    if (value is not ("log" or "linear")) return Refuse($"scale='{value}' is not linear or log");
+                    axis.Scale = value == "log" ? AxisScale.Log : AxisScale.Linear;
+                    break;
+                case "at" when id is AxisId.X2:
+                    if (value is not ("top" or "bottom")) return Refuse($"at='{value}' is not top or bottom");
+                    axis.AtBottom = value == "bottom";
+                    break;
+                case "width" or "offset" when id is AxisId.X2:
+                    double least = key == "width" ? Axes.MinX2Width * 100 : 0, most = key == "width" ? 100 : 100 - Axes.MinX2Width * 100;
+                    if (!double.TryParse(value.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out double pc) || !(pc >= least && pc <= most))
+                        return Refuse($"{key}='{value}' is not a percentage from {least} to {most}");
+                    if (key == "width") axis.Width = pc / 100; else axis.Offset = pc / 100;
+                    break;
+                default:
+                    return Refuse($"{name} takes no '{key}'; the keys are range, step, minor, color, label"
+                                + (id is AxisId.X or AxisId.Y ? ", scale" : id is AxisId.X2 ? ", at, width, offset" : ""));
+            }
+        }
+        if (axis.Scale == AxisScale.Log && (axis.Step > 0 || axis.Minor is not null))
+            return Refuse("a log axis is numbered by decades, so it takes no step or minor");
+        if (axis.Scale == AxisScale.Log && axis.Range is { Lo: <= 0 })
+            return Refuse("a log axis's range starts above 0");
+
+        o.Axes[id] = axis;
+        switch (id)
+        {
+            case AxisId.X:  o.X  = axis.Range ?? o.X;  o.XLabel  = axis.Label ?? o.XLabel;  break;
+            case AxisId.Y:  o.Y  = axis.Range ?? o.Y;  o.YLabel  = axis.Label ?? o.YLabel;  break;
+            case AxisId.Y2: o.Y2 = axis.Range ?? o.Y2; o.Y2Label = axis.Label ?? o.Y2Label; break;
+        }
+        return null;
+    }
+
+    /// <summary>The axes beyond X, Y and Y2 are a rectangular plot's, and one with no trace is not drawn: naming either is
+    /// refused, since a flag that did nothing leaves a picture that looks like the one asked for.</summary>
+    private static int? CheckAxes(Options o)
+    {
+        if (o.Type != PlotType.Rect)
+        {
+            string? named = o.Axes.Count > 0 ? "--axis"
+                          : o.Traces.FirstOrDefault(t => t.Slot.X2 || t.Slot.Y is YAxisId.Y3 or YAxisId.Y4) is { } t ? $"--trace '{t.Raw}'" : null;
+            return named is null ? null : JsonRun.Fail(CliDiagnostics.PlotAxisNeedsRect(named, o.Type.ToString().ToLowerInvariant()));
+        }
+        foreach (var (id, axis) in o.Axes)
+        {
+            bool used = id switch
+            {
+                AxisId.X or AxisId.Y => true,
+                AxisId.X2 => o.Traces.Any(t => t.Slot.X2),
+                _         => o.Traces.Any(t => t.Slot.Y.ToString() == id.ToString()),
+            };
+            if (!used) return JsonRun.Fail(CliDiagnostics.PlotAxisUnused(axis.Raw, id.ToString().ToLowerInvariant()));
+        }
+        return null;
+    }
+
     /// <summary>
     /// One <c>--trace</c>: comma-separated <c>key=value</c>, split on TOP-LEVEL commas only. The
     /// separator has to be bracket- and quote-aware because the cube shorthand it carries is full of
@@ -669,9 +799,19 @@ internal static class PlotVerb
                 case "axis":
                     switch (value.ToLowerInvariant())
                     {
-                        case "left":  spec.Secondary = false; break;
-                        case "right": spec.Secondary = true;  break;
+                        case "left"  or "y":  spec.Slot = spec.Slot with { Y = YAxisId.Y };  break;
+                        case "right" or "y2": spec.Slot = spec.Slot with { Y = YAxisId.Y2 }; break;
+                        case "y3":            spec.Slot = spec.Slot with { Y = YAxisId.Y3 }; break;
+                        case "y4":            spec.Slot = spec.Slot with { Y = YAxisId.Y4 }; break;
                         default: return (null, JsonRun.Fail(CliDiagnostics.PlotTraceAxisUnknown(raw, value)));
+                    }
+                    break;
+                case "xaxis":
+                    switch (value.ToLowerInvariant())
+                    {
+                        case "x":  spec.Slot = spec.Slot with { X2 = false }; break;
+                        case "x2": spec.Slot = spec.Slot with { X2 = true };  break;
+                        default: return (null, JsonRun.Fail(CliDiagnostics.PlotTraceXAxisUnknown(raw, value)));
                     }
                     break;
                 case "cut":    spec.Cut    = value; break;
@@ -947,7 +1087,7 @@ internal static class PlotVerb
             {
                 SourcePath       = sourceRef,
                 Expression       = text,
-                UseSecondaryAxis = spec.Secondary,
+                Slot             = spec.Slot,
                 Properties       = new TracePropertiesConfig
                 {
                     LineColorIndex   = WheelColor(index),
@@ -1058,7 +1198,7 @@ internal static class PlotVerb
                 CubeName         = text,
                 CubeSlice        = [.. wspSlice.Select(AxisSliceConfig.From)],
                 CubeTransform    = wspTransform,
-                UseSecondaryAxis = spec.Secondary,
+                Slot             = spec.Slot,
                 WsProbe          = new WspTraceConfig
                 {
                     Probe      = wspSpec.Probe,
@@ -1240,7 +1380,7 @@ internal static class PlotVerb
             CubeName         = cubeName,
             CubeSlice        = [.. slice.Select(AxisSliceConfig.From)],
             CubeTransform    = transform,
-            UseSecondaryAxis = spec.Secondary,
+            Slot             = spec.Slot,
             // `ref=` is carried WITHOUT checking that the cube is a referenced level: the resolve
             // decides that from the DataSet (unit dBm + a published reference) and an override on
             // anything else is inert, exactly as it is in the window. Refusing here would mean a
@@ -1711,7 +1851,13 @@ internal static class PlotVerb
     /// </summary>
     private static AxesConfig? BuildAxes(Options o)
     {
-        if (o.X is null && o.Y is null && o.Y2 is null) return null;
+        if (o.X is null && o.Y is null && o.Y2 is null && o.Axes.Count == 0) return null;
+        AxisSpec? Of(AxisId id) => o.Axes.GetValueOrDefault(id);
+        ExtraAxisConfig? Extra(AxisId id) => Of(id) is not { } a ? null : new()
+        {
+            Min = a.Range?.Lo ?? 0, Max = a.Range?.Hi ?? 0, Autoscale = a.Range is null, Step = a.Step,
+            LabelOn = a.Label is not null, Label = a.Label,
+        };
 
         var axes = new AxesConfig
         {
@@ -1725,7 +1871,21 @@ internal static class PlotVerb
             WindowSecondaryWidth  = o.X is { } sx ? sx.Hi - sx.Lo : 0,
             WindowSecondaryY      = o.Y2?.Lo ?? 0,
             WindowSecondaryHeight = o.Y2 is { } y2 ? y2.Hi - y2.Lo : 0,
+            XScale = Of(AxisId.X)?.Scale ?? AxisScale.Linear,
+            YScale = Of(AxisId.Y)?.Scale ?? AxisScale.Linear,
+            XStep  = Of(AxisId.X)?.Step ?? 0,
+            YStep  = Of(AxisId.Y)?.Step ?? 0,
+            Y2Step = Of(AxisId.Y2)?.Step ?? 0,
+            Y3     = Extra(AxisId.Y3),
+            Y4     = Extra(AxisId.Y4),
+            X2     = Extra(AxisId.X2),
+            X2AtBottom = Of(AxisId.X2)?.AtBottom ?? false,
+            X2Width    = Of(AxisId.X2)?.Width,
+            X2Offset   = Of(AxisId.X2)?.Offset,
         };
+        var looks = o.Axes.Where(a => a.Value.Color is not null || a.Value.Minor is not null || a.Value.ColorFrom != AxisColorFrom.Auto)
+                          .ToDictionary(a => a.Key, a => AxisLookConfig.From(new AxisLook(a.Value.Color, a.Value.Minor, a.Value.ColorFrom)));
+        if (looks.Count > 0) axes.Looks = looks;
         return axes;
     }
 }

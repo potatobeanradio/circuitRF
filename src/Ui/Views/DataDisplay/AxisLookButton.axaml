@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CircuitRF.Ui.DataDisplay.ViewModels"
+             x:DataType="vm:AxisLookViewModel"
+             x:Class="CircuitRF.Ui.Views.DataDisplay.AxisLookButton">
+
+    <!-- An axis's name as a button: the settings that are not its range are behind it, so a row of limits stays a row of
+         limits. A bar along the bottom of the button shows a colour that is not the plot's. -->
+    <Panel>
+        <Button x:Name="Face" Width="26" Height="22" Padding="0" VerticalAlignment="Center"
+                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                ToolTip.Tip="{Binding Tip}">
+            <Panel>
+                <TextBlock Text="{Binding Name}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Border Height="3" Margin="3,0,3,1" CornerRadius="1" VerticalAlignment="Bottom"
+                        Background="{Binding Swatch}" IsVisible="{Binding HasColor}"/>
+            </Panel>
+        </Button>
+
+        <Popup x:Name="Panel" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="True" PlacementTarget="{Binding #Face}">
+            <Border Background="{DynamicResource SystemChromeMediumLowColor}"
+                    BorderBrush="{DynamicResource SystemBaseMediumLowColor}"
+                    BorderThickness="1" CornerRadius="4" Padding="8,6">
+                <Grid ColumnDefinitions="Auto,8,54,4,54" RowDefinitions="26,26,Auto,Auto,Auto">
+                    <TextBlock Text="Color" FontSize="11" VerticalAlignment="Center"/>
+                    <Grid Grid.Column="2" Grid.ColumnSpan="3" ColumnDefinitions="26,4,*,4,*">
+                        <Button x:Name="ColorButton" Height="22" Padding="3" HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                ToolTip.Tip="Pick a color for the line, ticks, numbers and typed label">
+                            <Border Background="{Binding Swatch}" CornerRadius="2"
+                                    BorderThickness="1" BorderBrush="{DynamicResource SystemBaseMediumLowColor}"/>
+                        </Button>
+                        <Button Grid.Column="2" Classes="seg-btn" Classes.active="{Binding IsPlots}" Content="Plot" FontSize="11"
+                                Height="22" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center" Command="{Binding PlotColorCommand}" ToolTip.Tip="Match the rest of the plot"/>
+                        <Button Grid.Column="4" Classes="seg-btn" Classes.active="{Binding IsTraces}" Content="Trace" FontSize="11"
+                                Height="22" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center" Command="{Binding TraceColorCommand}" ToolTip.Tip="Match the first trace on this axis"/>
+                    </Grid>
+
+                    <TextBlock Grid.Row="1" Text="Minor ticks" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBox Grid.Row="1" Grid.Column="2" Height="22" MinHeight="0" MinWidth="0" Padding="4,2" FontSize="11"
+                             VerticalContentAlignment="Center" PlaceholderText="Auto" IsEnabled="{Binding MinorEnabled}"
+                             Text="{Binding MinorText, Mode=TwoWay}"
+                             ToolTip.Tip="How many between two numbered ticks, 0 to 20. Empty is automatic. Linear axis only."/>
+
+                    <TextBlock Grid.Row="2" Text="Side" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding HasPlace}"/>
+                    <Button Grid.Row="2" Grid.Column="2" Classes="seg-btn" Classes.active="{Binding !IsAtBottom}" Content="Top"
+                            FontSize="11" Height="22" Margin="0,2" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center" Command="{Binding PutAtTopCommand}" IsVisible="{Binding HasPlace}"/>
+                    <Button Grid.Row="2" Grid.Column="4" Classes="seg-btn" Classes.active="{Binding IsAtBottom}" Content="Bottom"
+                            FontSize="11" Height="22" Margin="0,2" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center" Command="{Binding PutAtBottomCommand}" IsVisible="{Binding HasPlace}"/>
+
+                    <TextBlock Grid.Row="3" Text="Width %" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding HasPlace}"/>
+                    <TextBox Grid.Row="3" Grid.Column="2" Height="22" Margin="0,2" MinHeight="0" MinWidth="0" Padding="4,2" FontSize="11"
+                             VerticalContentAlignment="Center" PlaceholderText="100" IsVisible="{Binding HasPlace}"
+                             Text="{Binding WidthText, Mode=TwoWay}"
+                             ToolTip.Tip="How much of the plot X2 and its traces take, 5 to 100"/>
+
+                    <TextBlock Grid.Row="4" Text="Offset %" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding HasPlace}"/>
+                    <TextBox Grid.Row="4" Grid.Column="2" Height="22" Margin="0,2" MinHeight="0" MinWidth="0" Padding="4,2" FontSize="11"
+                             VerticalContentAlignment="Center" PlaceholderText="0" IsVisible="{Binding HasPlace}"
+                             Text="{Binding OffsetText, Mode=TwoWay}"
+                             ToolTip.Tip="Where X2 starts, from the left edge"/>
+                </Grid>
+            </Border>
+        </Popup>
+    </Panel>
+</UserControl>

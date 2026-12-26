@@ -282,7 +282,7 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
                 foreach (var v in line)
                 {
                     if (!float.IsFinite(v.X) || !float.IsFinite(v.Y)) { last = null; continue; }
-                    var s = tf.ToCanvas(v.X, v.Y, t.UseSecondaryAxis);
+                    var s = tf.ToCanvas(v.X, v.Y, t.Slot);
                     var now = new Point(s.X, s.Y);
                     int steps = last is { } a ? (int)Math.Clamp(Math.Max(Math.Abs(now.X - a.X), Math.Abs(now.Y - a.Y)) / 6, 1, 400) : 1;
                     for (int i = 1; i <= steps; i++) yield return last is { } from ? from + (now - from) * ((double)i / steps) : now;
