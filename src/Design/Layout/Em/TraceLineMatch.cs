@@ -76,7 +76,7 @@ public sealed record TraceLineMatch(LineCalcPart Part, IReadOnlyDictionary<strin
 
         Dictionary<string, double> Base(double er, double tanD)
         {
-            var v = new Dictionary<string, double> { ["W"] = w, ["L"] = 10e-3, ["T"] = s.ThicknessM, ["Er"] = Math.Max(er, 1), ["TanD"] = tanD, ["Sigma"] = s.SigmaSm, ["F"] = f };
+            var v = new Dictionary<string, double> { ["W"] = w, ["L"] = s.LengthM is { } pad ? TraceSection.Rounded(pad) : 10e-3, ["T"] = s.ThicknessM, ["Er"] = Math.Max(er, 1), ["TanD"] = tanD, ["Sigma"] = s.SigmaSm, ["F"] = f };
             if (s.SpacingM is { } sp) v["S"] = sp;
             return v;
         }

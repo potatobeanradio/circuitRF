@@ -177,28 +177,22 @@ public sealed class PcbViaSpanImportTests : IDisposable
             Assert.True(ViaSpanResolver.IsThrough(ViaSpanResolver.Resolve(via.Layer, tech)!, tech));
     }
 
-    /// <summary>The same technology, a board whose blind span it does NOT declare: the through vias
-    /// reuse the PTH entry and only the blind span mints one. A destination stackup is never replaced,
-    /// so the new entry names the DESTINATION's conductors ("Top"/"Inner 1"), not the file's.</summary>
+    /// <summary>The same technology, a board whose blind span it does NOT declare: the through vias reuse the PTH entry, carried onto the
+    /// board's stackup, and only the blind span mints one. Both name the board's conductors, which are the ones in force.</summary>
     [Fact]
-    public void AnUndeclaredSpan_MintsOneEntry_NamingTheDestinationsOwnConductors()
+    public void AnUndeclaredSpan_MintsOneEntry_BesideTheCarriedOne()
     {
         var dest = FourLayerBoardTech();
         var r = Import("via-blind.kicad_pcb", dest);
 
         var entry = Assert.Single(r.ViaEntries);
-        Assert.Equal("Top", entry.SpanFromLayer);
-        Assert.Equal("Inner 1", entry.SpanToLayer);
+        Assert.Equal(("F.Cu", "In1.Cu"), (entry.SpanFromLayer, entry.SpanToLayer));
 
-        var tech = Applied(r, dest);
+        var tech = r.Technology!;
         var blind = Assert.Single(Vias(BoardView(r)), v => v.DrillSize == 300_000 && v.X == 3_000_000);
         var span = ViaSpanResolver.Resolve(blind.Layer, tech);
-        Assert.Equal("Top", span!.Top.Name);
-        Assert.Equal("Inner 1", span.Bottom.Name);
-
-        // The board's own 7-layer stackup was refused (the destination already declares one) and the
-        // via entry applied anyway — §3's one real obstacle, in one assertion.
-        Assert.Equal(FourLayerBoardTech().Stackup.Layers.Count + 1, tech.Stackup.Layers.Count);
+        Assert.Equal(("F.Cu", "In1.Cu"), (span!.Top.Name, span.Bottom.Name));
+        Assert.Equal(dest.Stackup.Layers.Count(l => l.Kind == StackupKind.Via) + 1, tech.Stackup.Layers.Count(l => l.Kind == StackupKind.Via));
     }
 
     // ── Gate 4: one entry per SPAN, not per via ──────────────────────────────────────────────────

@@ -119,13 +119,19 @@ public sealed record TraceImpedanceResult
     public double CutUx { get; init; }
     public double CutUy { get; init; }
 
+    /// <summary>What else is known where it is a pad, or null for a trace.</summary>
+    public PadReading? Pad { get; init; }
+
+    /// <summary>The line's capacitance to everything held at ground, F/m.</summary>
+    public double CapacitancePerMetre => Ok ? TraceSection.CapacitanceOf(Z0Ohms, Eeff) : 0;
+
     /// <summary>
     /// The ONE line a reviewer reads (owner, 2026-09-24: three lines were hard to read): Z0, ε_eff, the configuration, the dimensions in one unit, and a short tag per
     /// warning. The full warning and note sentences stay on the result.
     /// </summary>
     public string Summary()
     {
-        if (!Ok) return $"Trace impedance: {Refusal}";
+        if (!Ok) return $"{(Pad is null ? "Trace" : "Pad")} impedance: {Refusal}";
 
         string N(double m) => LayoutUnits.Format((long)Math.Round(m * 1e6 * DbuPerMicron), DisplayUnit, DbuPerMicron, 1);
         string unit = LayoutUnits.Suffix(DisplayUnit);
@@ -135,6 +141,7 @@ public sealed record TraceImpedanceResult
                                      .Replace("coplanar waveguide", "CPW");
 
         var dims = new List<string> { $"W {N(WidthM)}" };
+        if (Pad is not null) dims.Add($"L {N(Pad.LengthM)}");
         if (GapLeftM is not null || GapRightM is not null)
             dims.Add($"G {(GapLeftM is { } l ? N(l) : "open")}/{(GapRightM is { } r ? N(r) : "open")}");
         var refs = new List<string>();
@@ -149,10 +156,11 @@ public sealed record TraceImpedanceResult
         if (HeightAboveM is { } ha) { dims.Add($"H↑ {N(ha)}"); refs.Add($"ref↑ {ReferenceAbove}"); }
 
         string numbers = FormattableString.Invariant(
-            $"Z0 {Z0Ohms:0.0} Ω, εeff {Eeff:0.00}");
+            $"Z0 {Z0Ohms:0.0} Ω, εeff {Eeff:0.00}") + (Pad is null ? "" : FormattableString.Invariant($", C {Pad.CapacitanceF * 1e12:0.00#} pF"));
         string flags = Flags.Count > 0 ? " ⚠ " + string.Join("; ", Flags) : "";
         string refText = refs.Count > 0 ? $" ({string.Join(", ", refs)})" : "";
-        return $"Trace Z0: {numbers} — {config}, {string.Join(", ", dims)} {unit}{refText} — {SignalLayer} {at}{flags}";
+        string of = Pad is null ? "Trace Z0" : $"Pad {Pad.Name}".TrimEnd();
+        return $"{of}: {numbers} — {config}, {string.Join(", ", dims)} {unit}{refText} — {SignalLayer} {at}{flags}";
     }
 
     internal static TraceImpedanceResult Refused(string why) => new() { Refusal = why };
@@ -231,32 +239,8 @@ public static class TraceImpedanceProbe
 
         // ── the copper, per conductor band, inside the window ──────────────────────────────────
         long half = (long)(WindowHalfMicrons * dbuPerMicron);
-        var window = new Bbox(x - half, y - half, x + half, y + half);
-        Paths64 windowRect = [[new Point64(x - half, y - half), new Point64(x + half, y - half),
-                               new Point64(x + half, y + half), new Point64(x - half, y + half)]];
-
-        var subjects = new Dictionary<int, Paths64>();
-        var viaPads = new Dictionary<int, Paths64>();     // which a coplanar gap ends on
-        var drawn = new Dictionary<int, Paths64>();
-        foreach (var shape in shapes)
-        {
-            if (shape is not ViaShape && !bandOf.ContainsKey(shape.Layer)) continue;
-            if (!LayoutGeometry.BboxOf(shape).Intersects(window)) continue;
-            DrcRegions.Expand(shape, tech, _ => long.MaxValue, (lk, _, paths) =>
-            {
-                if (!bandOf.TryGetValue(lk, out var band)) return;
-                if (!subjects.TryGetValue(band.Index, out var list)) subjects[band.Index] = list = [];
-                list.AddRange(paths);
-                var kind = shape is ViaShape ? viaPads : drawn;
-                if (!kind.TryGetValue(band.Index, out var k)) kind[band.Index] = k = [];
-                k.AddRange(paths);
-            });
-        }
+        var (copper, viaPads, drawn, _) = Gather(shapes, tech, bandOf, x, y, half);
         ct.ThrowIfCancellationRequested();
-
-        var copper = new Dictionary<int, TraceCopper>();
-        foreach (var (index, list) in subjects)
-            copper[index] = new TraceCopper(Clipper.Intersect(list, windowRect, LayoutClipper.Rule));
 
         var ctx = new TraceStack
         {
@@ -282,6 +266,41 @@ public static class TraceImpedanceProbe
             first ??= r;
         }
         return first!;
+    }
+
+    /// <summary>The copper within <paramref name="half"/> of a point: unioned by conductor, with what the via lands and what everything
+    /// else drew of it, and the shapes it came from.</summary>
+    internal static (Dictionary<int, TraceCopper> Copper, Dictionary<int, Paths64> ViaPads, Dictionary<int, Paths64> Drawn, List<LayoutShape> Shapes) Gather(
+        IReadOnlyList<LayoutShape> shapes, Technology tech, Dictionary<LayerKey, CrossSectionExtractor.Band> bandOf, long x, long y, long half)
+    {
+        var window = new Bbox(x - half, y - half, x + half, y + half);
+        Paths64 windowRect = [[new Point64(x - half, y - half), new Point64(x + half, y - half),
+                               new Point64(x + half, y + half), new Point64(x - half, y + half)]];
+
+        var subjects = new Dictionary<int, Paths64>();
+        var viaPads = new Dictionary<int, Paths64>();     // which a coplanar gap ends on
+        var drawn = new Dictionary<int, Paths64>();
+        var near = new List<LayoutShape>();
+        foreach (var shape in shapes)
+        {
+            if (shape is not ViaShape && !bandOf.ContainsKey(shape.Layer)) continue;
+            if (!LayoutGeometry.BboxOf(shape).Intersects(window)) continue;
+            near.Add(shape);
+            DrcRegions.Expand(shape, tech, _ => long.MaxValue, (lk, _, paths) =>
+            {
+                if (!bandOf.TryGetValue(lk, out var band)) return;
+                if (!subjects.TryGetValue(band.Index, out var list)) subjects[band.Index] = list = [];
+                list.AddRange(paths);
+                var kind = shape is ViaShape ? viaPads : drawn;
+                if (!kind.TryGetValue(band.Index, out var k)) kind[band.Index] = k = [];
+                k.AddRange(paths);
+            });
+        }
+
+        var copper = new Dictionary<int, TraceCopper>();
+        foreach (var (index, list) in subjects)
+            copper[index] = new TraceCopper(Clipper.Intersect(list, windowRect, LayoutClipper.Rule));
+        return (copper, viaPads, drawn, near);
     }
 
     private static TraceImpedanceResult ProbeLayer(

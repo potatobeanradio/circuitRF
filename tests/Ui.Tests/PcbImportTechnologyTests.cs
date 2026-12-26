@@ -92,6 +92,31 @@ public sealed class PcbImportTechnologyTests : IDisposable
         Assert.True(e.Ok, string.Join(" | ", e.Refusals));
     }
 
+    /// <summary>The board's heights, though the workspace's technology has as many conductors; what a board file cannot state, its plated
+    /// hole and its ground among them, comes from that technology, named for the board's conductors.</summary>
+    [Fact]
+    public void New_TakesTheBoardsStackup_AndKeepsTheVias()
+    {
+        var (ws, tech) = Workspace(TwoLayer);
+        string before = TechPersistence.Serialize(tech.Tech!);
+        var donor = tech.Tech!.Stackup.Layers;
+
+        var layers = TechPersistence.LoadFromFile(Import(ws, tech, "user-layers.kicad_pcb").TechPath!).Stackup.Layers;
+
+        var dielectric = Assert.Single(layers, l => l.Kind == StackupKind.Dielectric);
+        Assert.Equal((1510L * Dbu, 4.5), (dielectric.ThicknessDbu, dielectric.Epsr));
+        Assert.NotEqual(donor.First(l => l.Kind == StackupKind.Dielectric).ThicknessDbu, dielectric.ThicknessDbu);
+        var conductors = layers.Where(l => l.Kind == StackupKind.Conductor).ToList();
+        Assert.Equal(donor.Where(l => l.Kind == StackupKind.Conductor).Select(l => l.IsGroundReference), conductors.Select(l => l.IsGroundReference));
+        foreach (var via in donor.Where(l => l.Kind == StackupKind.Via))
+        {
+            var kept = Assert.Single(layers, l => l.Kind == StackupKind.Via && l.DrawingLayers.SequenceEqual(via.DrawingLayers));
+            Assert.Contains(kept.SpanFromLayer, conductors.Select(c => c.Name));
+            Assert.Contains(kept.SpanToLayer, conductors.Select(c => c.Name));
+        }
+        Assert.Equal(before, TechPersistence.Serialize(tech.Tech!));
+    }
+
     [Fact]
     public void Use_ReferencesTheTechnology_AndWritesNothingToIt()
     {

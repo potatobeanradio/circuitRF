@@ -262,11 +262,12 @@ The cut's position is saved with the layout once you move it. It changes nothing
 **Trace**, in the strip's top row, shows the cut across one trace instead, as the [Impedance Analysis](#impedance-analysis) solved it.
 **Layout** goes back. With no results yet, **Trace** opens the Impedance panel; run it, and the strip shows the trace furthest from its
 target. **Show section** in that panel opens the strip on the selected finding, and while the strip is open it follows what you select.
-[Trace impedance](#trace-impedance) on a right-click shows its cut here too when the strip is open.
+[Trace impedance](#trace-impedance) and [Pad impedance](#pad-impedance) on a right-click open the strip on their cut.
 
 | To | Do this |
 |---|---|
 | Step along the trace | **‹** and **›** |
+| Cut a pad the other way | **↻** |
 | See the dimensions | **Dimensions**: width, gaps, metal thickness and the height to each plane |
 | See the fields | **E** for the electric field, **H** for the magnetic field, at the highest frequency given or 1 GHz |
 | Show which way a field points | **↗** draws arrows along it |
@@ -278,7 +279,7 @@ target. **Show section** in that panel opens the strip on the selected finding, 
 Each cut is **square to the trace**, whatever its angle, so a 45° trace shows its true width. A dashed line on the layout marks it. It
 is drawn for you to see and is not saved.
 
-The line above the picture gives the impedance, the dimensions and the loss, then **what would meet the target**: a width, such as
+The line above the picture gives the impedance, the dimensions, the capacitance per length and the loss, then **what would meet the target**: a width, such as
 *W 300 µm → 360 µm gives Z0 50 Ω*, solved for this cut with the copper around it left where it is. Where a plane is missing it says to
 close the gap first, because no width mends that.
 
@@ -1358,8 +1359,8 @@ chooses where its layers go, as it does for a Gerber set:
 - **New technology from the board** (the default) writes `<board>.ctech` into that folder, and every cell
   the import makes uses it. It starts as a copy of your workspace technology: its layers, rules and settings.
   Then it adds every layer the board draws on, under the name the board file gives it
-  (`F.Silkscreen`, `User.Drawings`). The stackup is your technology's when its conductors match the board's
-  copper. Otherwise it is the board's own stackup. Your workspace technology is not changed.
+  (`F.Silkscreen`, `User.Drawings`). The stackup is the board's own. Your technology's is kept only when
+  the file has none, or gives no dielectric thickness. Your workspace technology is not changed.
 - **A technology you already have** is used as it is. The cells reference it, and nothing is added to it.
   A board layer it has no layer for stays an unnamed layer, and the import lists those layers. A board
   whose number of copper layers differs from that technology's conductors is refused, and nothing is created.
@@ -1536,7 +1537,7 @@ on the right net, every value in agreement &mdash; is a different check with a d
 ## Trace impedance {#trace-impedance}
 
 Right-click a trace and choose **Trace Impedance** to get its characteristic impedance in the
-**Messages** panel, in well under a second. It is a review check, made for imported boards: the width is
+**Messages** panel, in well under a second, and its cut in the [side view](#trace-section). It is a review check, made for imported boards: the width is
 **measured** from the copper at the point you clicked, so it works on Gerber artwork, where a trace is a
 polygon and not a drawn path with a width.
 
@@ -1557,7 +1558,7 @@ gets there:
 - **The answer is a quasi-static cross-section solve**, the same engine the EM setup uses for a uniform
   line, so microstrip, grounded coplanar waveguide at any gap and stripline are one method. It is
   frequency-independent and lossless: a check of the geometry, not a replacement for an EM run.
-- **It refuses rather than guess.** A pad or a short stub, a bend or a mitre, a junction and a taper
+- **It refuses rather than guess.** A short stub, a bend or a mitre, a junction and a taper
   have no single width, and the message says which one it found. Copper is a line when it runs at least
   twice its width; a click less than a width from its end is measured one width in, and the answer
   says where. Click the middle of a straight, constant-width run.
@@ -1579,6 +1580,24 @@ the one edge beside the click. And where the coplanar ground beside the trace **
 &mdash; a pour that juts in toward the trace for part of its run &mdash; the answer is for the gap at the
 point you clicked, and the line adds *G right varies 184–259 µm along the run* so you know the number
 is local. The [Impedance Analysis](#impedance-analysis) shows Z0 along the whole trace.
+
+### A pad {#pad-impedance}
+
+Right-click a pad and choose **Pad Impedance**. The [side view](#trace-section) opens on a cut across it, with the same dimensions, **E** and
+**H** fields and **Open in Line Calculator** as a trace, which takes the pad's length with it. The line above the picture reads, for example,
+*Pad R1.2 · Z0 29.8 Ω · W 800 µm · L 1000 µm · C 0.252 pF*.
+
+- **What counts as a pad:** a placed part's pad, a pad marked in a Gerber file, or a pin of the cell you are editing. In artwork that marks
+  none, a compact shape is taken for a pad where no trace can be measured; its menu item still reads **Trace Impedance**.
+- **The size is the pad's own**, without the trace that joins it.
+- **The cut is square to the trace that enters the pad**, or across its short side where none does. **↻** cuts it the other way.
+- **C is the whole pad's capacitance** to the copper around it, its ends included. It says *without its ends* where the ground differs along
+  the pad and they could not be added.
+- **A pad joined to ground has no impedance.** The message names the copper it is joined to.
+
+It is an estimate. Z0 is that of a long line as wide as the pad, which a short pad is not, and C comes from two cuts and leaves out the corners.
+A square pad 1 mm wide and 0.2 mm above its ground, in air, reads 3 % high; the same pad 1 mm above it reads 11 % low. Use a 3D simulation
+where the pad itself decides the result. Pads are not part of the [Impedance Analysis](#impedance-analysis)'s pass and fail.
 
 ## Impedance Analysis {#impedance-analysis}
 

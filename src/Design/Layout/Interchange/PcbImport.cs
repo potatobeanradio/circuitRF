@@ -221,16 +221,18 @@ public static class PcbImport
             name => ResolveKey(keyByName, choices, name),
             board.CompleteStackupFromDefaults, board.StackupRefusal);
 
-        // Which stackup is in force after this import (issue #34). A technology this import USES keeps its own. One it
-        // writes keeps the donor's — R-L4d-6: nothing already declared is replaced — unless the donor's conductors are
-        // not this board's copper, which is the wrong stackup rather than a different opinion of the right one (a
-        // four-layer board in a two-layer workspace lost its inner copper that way); then the board's own is taken.
-        // Naming a span against any other stackup would produce entries whose conductors do not exist, which
+        // Which stackup is in force after this import. A technology this import USES keeps its own. One it writes takes the
+        // board's, which is what the board is made of: the donor's heights give every trace on it the wrong impedance. The
+        // donor's is kept only where the file states none, or lists its layers without the height of any dielectric while the
+        // donor has the same number of conductors. Naming a span against any other stackup would produce entries whose conductors do not exist, which
         // ViaSpanResolver reads back as no span at all.
         bool boardStatesStackup = stackup.Stackup is { Layers.Count: > 0 };
         int donorConductors = destTech?.Stackup.Layers.Count(l => l.Kind == StackupKind.Conductor) ?? 0;
         bool donorStackupKept = useTech is null && destTech is { Stackup.Layers.Count: > 0 }
-                                && (!boardStatesStackup || donorConductors == copperCount);
+                                && (!boardStatesStackup || donorConductors == copperCount
+                                    && !board.Stackup!.Any(e => PcbStackupMapping.KindOf(e.Type) == StackupKind.Dielectric && e.ThicknessMm > 0));
+        if (useTech is null && !donorStackupKept && boardStatesStackup && donorConductors == copperCount)
+            CarryUnstated(destTech!.Stackup, stackup.Stackup!);
         var effectiveStackup = useTech is not null ? useTech.Stackup
             : donorStackupKept ? destTech!.Stackup
             : stackup.Stackup;
@@ -415,7 +417,7 @@ public static class PcbImport
         {
             if (donorStackupKept && boardStatesStackup)
                 messages.Add($"The technology keeps the stackup of '{destTech!.Name}', which has the board's {copperCount} " +
-                             "copper layer(s); the board's own stackup was not applied. Compare them in the technology editor.");
+                             "copper layer(s): the board's own gives no dielectric thickness.");
             tech = BoardTechnology(boardName, destTech, destTechPath, techPath, layersToAdd,
                                    donorStackupKept || !boardStatesStackup ? null : stackup.Stackup, viaSpans.NewEntries,
                                    [boardView, .. plan.Cells.Select(c => c.View)], sourceLayers, board.LayerTable, messages);
@@ -799,9 +801,7 @@ public static class PcbImport
                 // The donor's boundary conditions, which the board file cannot state, are kept.
                 boardStackup.Top = donor.Stackup.Top;
                 boardStackup.Bottom = donor.Stackup.Bottom;
-                int conductors = donor.Stackup.Layers.Count(l => l.Kind == StackupKind.Conductor);
-                messages.Add($"The technology takes the board's own stackup: '{donor.Name}' has {conductors} conductor(s) and " +
-                             "the board has a different number of copper layers. That technology was not changed.");
+                messages.Add($"The technology takes the board's own stackup, not that of '{donor.Name}', which was not changed.");
             }
             tech.Stackup = boardStackup;
         }
@@ -813,6 +813,31 @@ public static class PcbImport
                                               && l.DrawingLayers.Any(k => entry.DrawingLayers.Contains(k))))
                 tech.Stackup.Layers.Add(entry);
         return tech;
+    }
+
+    /// <summary>
+    /// Brings to a board's stackup what its file cannot state and the donor's, with as many conductors, does: the via entries, which
+    /// are what a footprint's drill layer is bound to, and which conductors are ground, their roughness and their sheet's surface.
+    /// </summary>
+    private static void CarryUnstated(Stackup donor, Stackup board)
+    {
+        var from = donor.Layers.Where(l => l.Kind == StackupKind.Conductor).ToList();
+        var to = board.Layers.Where(l => l.Kind == StackupKind.Conductor).ToList();
+        if (from.Count != to.Count) return;
+        var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (int i = 0; i < from.Count; i++)
+        {
+            renamed.TryAdd(from[i].Name, to[i].Name);
+            (to[i].IsGroundReference, to[i].RoughnessRmsM, to[i].SheetAt) = (from[i].IsGroundReference, from[i].RoughnessRmsM, from[i].SheetAt);
+        }
+        // A copy: the donor is the workspace's own technology
+        var copy = TechPersistence.Clone(new Technology { Stackup = donor }).Stackup;
+        foreach (var via in copy.Layers.Where(l => l.Kind == StackupKind.Via))
+        {
+            if (via.SpanFromLayer is { } a) { if (!renamed.TryGetValue(a, out var name)) continue; via.SpanFromLayer = name; }
+            if (via.SpanToLayer is { } b) { if (!renamed.TryGetValue(b, out var name)) continue; via.SpanToLayer = name; }
+            board.Layers.Add(via);
+        }
     }
 
     private static LayerDef Copy(LayerDef d, string name) => new()

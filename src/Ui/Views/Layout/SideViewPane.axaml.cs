@@ -144,7 +144,17 @@ public partial class SideViewPane : UserControl
 
     private void ApplyOpen()
     {
+        bool opened = !IsVisible && _vm?.ShowSideView == true;
         IsVisible = _vm?.ShowSideView == true;
+        // Opening takes room from the layout, and what was cut may have been there
+        if (opened) Dispatcher.UIThread.Post(() =>
+        {
+            if (_vm is { SideShowsTrace: true, TraceCut: { Place: { } at, Section: { } section } } vm)
+            {
+                long x = (long)at.X, y = (long)at.Y, r = (long)(section.WidthM * 1e6 * vm.Model.DbuPerMicron);
+                vm.RequestRevealRegion(new Bbox(x - r, y - r, x + r, y + r));
+            }
+        }, DispatcherPriority.Background);
         LayoutTools.IsVisible = HeightTools.IsVisible = Picture.IsVisible = !Traces;
         TraceTools.IsVisible = LineCalcBtn.IsVisible = TraceLine.IsVisible = TracePicture.IsVisible = Traces;
         if (IsVisible && Traces) TracePicture.Open();

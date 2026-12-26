@@ -93,12 +93,13 @@ public sealed partial class TraceCutViewModel(LayoutEditorViewModel layout) : Ob
         => ReferenceEquals(_trace, trace) && _index >= 0 && trace.CutOf(issue, report.TargetOf(trace)) is { } at && ReferenceEquals(trace.Stations[_index], at);
 
     /// <summary>The cut a right-click solved. <paramref name="target"/> and its tolerance are the review's.</summary>
-    internal bool Show(TraceImpedanceResult probe, double target, double tolerancePercent, double? frequencyHz)
+    /// <param name="turn">Takes a pad's cut the other way; null for a trace, which has one way only.</param>
+    internal bool Show(TraceImpedanceResult probe, double target, double tolerancePercent, double? frequencyHz, Action? turn = null)
     {
         if (!probe.Ok || probe.Section is not { } section) return false;
         (_report, _trace, _index) = (null, null, -1);
         (_target, _tolerance, FrequencyHz) = (target, tolerancePercent, frequencyHz ?? 1e9);
-        Take(section, probe.Z0Ohms, probe.CentreX, probe.CentreY, probe.CutUx, probe.CutUy, "");
+        Take(section, probe.Z0Ohms, probe.Eeff, probe.CentreX, probe.CentreY, probe.CutUx, probe.CutUy, probe.Pad is { } p ? $"Pad {p.Name}".TrimEnd() + " · " : "", probe.Pad, turn);
         return true;
     }
 
@@ -123,7 +124,7 @@ public sealed partial class TraceCutViewModel(LayoutEditorViewModel layout) : Ob
     {
         _reading?.Cancel();
         _mapping?.Cancel();
-        (_report, _trace, _index, Place) = (null, null, -1, null);
+        (_report, _trace, _index, Place, _pad, _turn) = (null, null, -1, null, null, null);
         (Section, Field, Readout, Fix) = (null, null, "", "");
         Steps();
         Moved?.Invoke();
@@ -134,11 +135,12 @@ public sealed partial class TraceCutViewModel(LayoutEditorViewModel layout) : Ob
         _index = index;
         var st = _trace!.Stations[index];
         (_target, _tolerance, FrequencyHz) = (_report!.TargetOf(_trace), _report.TolerancePercent, _report.MaxFrequencyHz ?? 1e9);
-        Take(st.Section!, st.Z0, st.X, st.Y, st.Ux, st.Uy, _trace.Id + " · ");
+        Take(st.Section!, st.Z0, st.Eeff, st.X, st.Y, st.Ux, st.Uy, _trace.Id + " · ");
     }
 
-    private void Take(TraceSection section, double? z0, double x, double y, double ux, double uy, string name)
+    private void Take(TraceSection section, double? z0, double? eeff, double x, double y, double ux, double uy, string name, PadReading? pad = null, Action? turn = null)
     {
+        (_pad, _turn) = (pad, turn);
         _reading?.Cancel();
         _mapping?.Cancel();
         var cancel = _reading = new();
@@ -146,12 +148,25 @@ public sealed partial class TraceCutViewModel(LayoutEditorViewModel layout) : Ob
         (Place, _z0, IsStale) = ((x, y, way * ux, way * uy), z0, layout.IsImpedanceStale && _trace is not null);
         (Field, Section, Fix) = (null, section, "");
         string said = name + (z0 is { } z ? string.Create(CultureInfo.InvariantCulture, $"{section.Z0Name} {z:0.0} Ω") : "no Z0")
-            + $" · W {Length(section.WidthM)}" + (section.SpacingM is { } s ? $" · S {Length(s)}" : "") + $" · {section.Configuration}";
+            + $" · W {Length(section.WidthM)}" + (section.SpacingM is { } s ? $" · S {Length(s)}" : "")
+            + (pad is not null ? $" · L {Length(pad.LengthM)}" : "") + Capacitance(section, z0, eeff, pad) + $" · {section.Configuration}";
         Readout = said;
         Steps();
         Moved?.Invoke();
         Reading = Read(section, said, cancel.Token);
     }
+
+    // A pad's own, or a line's for each length of it. A pair has more than one to give
+    private string Capacitance(TraceSection section, double? z0, double? eeff, PadReading? pad)
+    {
+        if (pad is not null)
+            return string.Create(CultureInfo.InvariantCulture, $" · C {pad.CapacitanceF * 1e12:0.00#} pF") + (pad.WithEnds ? "" : " without its ends");
+        if (section.IsPair || section.IsApart || z0 is not { } z || eeff is not { } e) return "";
+        var (per, name) = PerLength;
+        return string.Create(CultureInfo.InvariantCulture, $" · C {TraceSection.CapacitanceOf(z, e) * per * 1e12:0.00#} pF/{name}");
+    }
+
+    private (double Metres, string Name) PerLength => layout.DisplayUnit is LayoutUnit.Mil or LayoutUnit.Inch ? (0.0254, "in") : (1e-2, "cm");
 
     private string Length(double metres) => layout.FormatMicrons(TraceSection.Rounded(metres) * 1e6);
 
@@ -159,16 +174,17 @@ public sealed partial class TraceCutViewModel(LayoutEditorViewModel layout) : Ob
     private async Task Read(TraceSection section, string said, CancellationToken cancel)
     {
         var (report, trace, index, z0, target, tolerance, f, unit) = (_report, _trace, _index, _z0, _target, _tolerance, FrequencyHz, layout.DisplayUnit);
+        var (per, name) = PerLength;
+        bool sized = _pad is not null;   // the part it is for sets a pad's width
         try
         {
             await Task.Delay(60, cancel);   // stepping along a trace passes most of them by
             string? fix = await Task.Run(() => trace is not null ? trace.FixFor(trace.Stations[index], report!, cancel)
-                : z0 is { } z && Math.Abs(z / target - 1) > tolerance / 100 ? section.SuggestWidth(target, unit, cancel).Text : null, cancel);
+                : !sized && z0 is { } z && Math.Abs(z / target - 1) > tolerance / 100 ? section.SuggestWidth(target, unit, cancel).Text : null, cancel);
             cancel.ThrowIfCancellationRequested();
             Fix = fix ?? "";
             var point = await Task.Run(() => LineCalcElement.Guard(() => CrossSectionBemSolver.Solve(section.Drawing.Problem, [f], ct: cancel).Points[0]), cancel);
             cancel.ThrowIfCancellationRequested();
-            var (per, name) = unit is LayoutUnit.Mil or LayoutUnit.Inch ? (0.0254, "in") : (1e-2, "cm");
             Readout = said + string.Create(CultureInfo.InvariantCulture, $" · {point.AlphaTotalDbPerM * per:0.###} dB/{name} at {f / 1e9:0.###} GHz");
         }
         catch (OperationCanceledException) { }
@@ -184,7 +200,15 @@ public sealed partial class TraceCutViewModel(LayoutEditorViewModel layout) : Ob
         return null;
     }
 
-    private void Steps() { NextCutCommand.NotifyCanExecuteChanged(); PreviousCutCommand.NotifyCanExecuteChanged(); }
+    private void Steps() { NextCutCommand.NotifyCanExecuteChanged(); PreviousCutCommand.NotifyCanExecuteChanged(); TurnCommand.NotifyCanExecuteChanged(); }
+
+    private PadReading? _pad;
+    private Action? _turn;
+    private bool CanTurn() => _turn is not null;
+
+    /// <summary>A pad's cut the other way.</summary>
+    [RelayCommand(CanExecute = nameof(CanTurn))]
+    private void Turn() => _turn?.Invoke();
 
     private bool CanNext() => Next(1) is not null;
     private bool CanPrevious() => Next(-1) is not null;

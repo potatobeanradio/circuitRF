@@ -81,7 +81,7 @@ public sealed partial class LayoutEditorViewModel
 
     /// <summary>What the strip says in place of a section, empty while it has one.</summary>
     public string NoTraceText => TraceCut.Section is not null ? ""
-        : ImpedanceReport is null ? "Run the Impedance Analysis to see a trace's section." : "This run has no trace to show.";
+        : ImpedanceReport is null ? "Right-click a trace or a pad, or run the Impedance Analysis." : "This run has no trace to show.";
 
     /// <summary>Takes the selected trace, or the one furthest out.</summary>
     private bool ShowTraceOfReport()

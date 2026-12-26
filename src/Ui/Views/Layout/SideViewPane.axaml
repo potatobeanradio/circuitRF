@@ -27,7 +27,7 @@
                         </Button>
                         <ToggleButton x:Name="OfLayout" Padding="6,3" FontSize="11" Content="Layout" Command="{Binding ShowLayoutCutCommand}" ToolTip.Tip="A cut through the layout"/>
                         <ToggleButton x:Name="OfTrace" Padding="6,3" FontSize="11" Content="Trace" Margin="0,0,10,0" Command="{Binding ShowTraceCutCommand}"
-                                      ToolTip.Tip="A cut across a trace, from the Impedance Analysis"/>
+                                      ToolTip.Tip="A cut across a trace or a pad"/>
                         <Panel>
                         <StackPanel x:Name="LayoutTools" Orientation="Horizontal" Spacing="4">
                         <TextBlock Text="Cut:" FontSize="11" VerticalAlignment="Center"/>
@@ -52,8 +52,11 @@
                             <Button Padding="5,3" Command="{Binding PreviousCutCommand}" ToolTip.Tip="The cut before, along the trace">
                                 <mi:MaterialIcon Kind="ChevronLeft" Width="14" Height="14"/>
                             </Button>
-                            <Button Padding="5,3" Margin="0,0,10,0" Command="{Binding NextCutCommand}" ToolTip.Tip="The next cut along the trace">
+                            <Button Padding="5,3" Command="{Binding NextCutCommand}" ToolTip.Tip="The next cut along the trace">
                                 <mi:MaterialIcon Kind="ChevronRight" Width="14" Height="14"/>
+                            </Button>
+                            <Button x:Name="TurnBtn" Padding="5,3" Margin="0,0,10,0" Command="{Binding TurnCommand}" ToolTip.Tip="Cut a pad the other way">
+                                <mi:MaterialIcon Kind="RotateRight" Width="14" Height="14"/>
                             </Button>
                             <ToggleButton x:Name="DimensionsBtn" Padding="6,3" FontSize="11" Content="Dimensions" IsChecked="{Binding ShowsDimensions, Mode=OneWay}"
                                           Command="{Binding ShowCommand}" CommandParameter="Dimensions"/>

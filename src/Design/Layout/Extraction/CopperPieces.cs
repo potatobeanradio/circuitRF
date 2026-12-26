@@ -347,6 +347,10 @@ public sealed class CopperPieces
         return piece >= 0 && _nameOfPiece.TryGetValue(piece, out string? net) ? net : null;
     }
 
+    /// <summary>The net the shape at <paramref name="shapeIndex"/> is on, as <see cref="PieceAt"/> gives it, or -1.</summary>
+    public int PieceOfShape(int shapeIndex) =>
+        shapeIndex >= 0 && shapeIndex < _pieceOfShape.Length ? _pieceOfShape[shapeIndex] : -1;
+
     /// <summary>The net stated on, or reached by, the shape at <paramref name="shapeIndex"/>.</summary>
     public string? NameOfShape(int shapeIndex) =>
         shapeIndex >= 0 && shapeIndex < _pieceOfShape.Length

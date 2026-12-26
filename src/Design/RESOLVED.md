@@ -1,5 +1,23 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A board import takes the board's stackup (2026-12-26)
+
+- **A board imported into a workspace whose technology has as many conductors kept that technology's stackup**, so every impedance on it was worked out at the wrong
+  height and permittivity. The technology an import writes now takes the board's; the donor's stays only where the file states none, or states no dielectric thickness.
+- **The rule it replaces was there for the via entries** (issue #34): the footprints' drill layer is bound to the donor's plated hole. `PcbImport.CarryUnstated` brings
+  them over, their spans renamed to the board's conductors by position, with the ground flags, roughness and sheet surface, none of which a board file states.
+- **Use** still keeps the technology's own.
+
+## A pad's cross-section and capacitance (2026-12-26)
+
+- **What drew the copper says what is a pad**: a placed part's pin on a shape, a Gerber pad attribute, or the open cell's own pin (`PadImpedanceProbe.PadAt`). A line's
+  shape has two pins on its edges, so one with several names counts only where all of them stand well inside it. A drill is filled first: the pin stands in the hole.
+- **The rest of the pad's net is left out of the solve.** Along the pad, a cut runs down its trace and meets the next part's pad on the same net, which was taken for a
+  ground: the cut was refused, and the capacitance's second cut would have counted it. Whether the pad is ground itself is asked once, of the cut square to its trace.
+- **C is two cuts less one set of plates**: C'x L + C'y W - Cplate. Against a boundary-element solve of a plate in air it is +2.7 % at h/W 0.2, -2.8 % at 0.5 and -11 %
+  at 1; it leaves out the corners. A disc of 1.5 mm on er 4.4 reads 1.119 pF against 1.12 solved (71 um), and 0.629 against 0.57 (140 um).
+- A round pad's width is its diameter, not the chord between two corners of its flattened outline.
+
 ## A board's pour imports with real holes (2026-12-26)
 
 - **Thin lines ran across every imported pour.** A `.kicad_pcb` fill is one outline whose holes are joined to it by zero-width slits. It was kept as read, and a layout
@@ -27037,7 +27055,7 @@ the GUI and `convert` write the same files. `--into-tech` accepts a board.
 - **The donor is COPIED, so its material-library references must be re-pointed** from the new file's folder, or the
   written technology refuses to load ("Material library … cannot be read"). The caller passes where the donor was read
   from; failing that, the loader's `ResolvedLibraryPaths` say where each library actually was.
-- **The donor's stackup is kept when its conductor count is the board's copper count**, and the board's own is taken
+- *(Superseded 2026-12-26: the board's own is taken, and the via entries are carried over.)* **The donor's stackup is kept when its conductor count is the board's copper count**, and the board's own is taken
   only otherwise. Replacing a matching donor stackup with the board's dropped the donor's plated-through-hole entry, which
   is what binds the footprint drill layer.
 - **A New import defines every layer its cells draw on**, whatever the mapping said: a layer "kept unknown" in a

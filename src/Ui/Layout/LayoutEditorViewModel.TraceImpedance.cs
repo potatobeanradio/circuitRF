@@ -37,16 +37,38 @@ public partial class LayoutEditorViewModel
                     .Select(k => (LayerKey?)k).FirstOrDefault();
     }
 
-    /// <summary>Probes the trace at the point and posts the result to Messages. Null when there is
-    /// no technology or no copper there — the menu item is not offered then.</summary>
-    public TraceImpedanceResult? ProbeTraceImpedance(long x, long y)
+    /// <summary>The pad of a placed part, or one the artwork marks, at the point: on the current layer where it has one there, else on the
+    /// highest visible copper. Null where there is none.</summary>
+    public LayoutPad? PadAt(long x, long y)
     {
-        if (Technology is not { } tech || TraceImpedanceLayerAt(x, y) is not { } layer) return null;
+        if (Technology is not { } tech) return null;
+        var near = new LayoutView { DbuPerMicron = Model.DbuPerMicron, TechRef = Model.TechRef };
+        foreach (var shape in Model.Shapes) if (LayoutGeometry.BboxOf(shape).Contains(x, y)) near.Shapes.Add(shape);
+        foreach (var inst in Model.Instances) if (CellHierarchy.InstanceBbox(inst, InstanceBaseDir).Contains(x, y)) near.Instances.Add(inst);
+        near.Pins.AddRange(Model.Pins);
+        if (near.Instances.Count == 0 && near.Pins.Count == 0 && !near.Shapes.Any(s => s.Pin is { Length: > 0 })) return null;
+        return PadImpedanceProbe.PadAt(near, Path.Combine(InstanceBaseDir, "pads.clay"), CurrentCellDir ?? "", tech, ResolveTechAt, x, y,
+            CurrentLayerKey, k => ResolveLayerDef(k).Visible);
+    }
+
+    /// <summary>Probes the pad at the point, or else the trace, and posts the result to Messages. Null when there is
+    /// no technology or no copper there — the menu item is not offered then.</summary>
+    /// <param name="turned">Cut a pad the other way.</param>
+    /// <param name="quiet">Post only a refusal: the answer is on show.</param>
+    public TraceImpedanceResult? ProbeTraceImpedance(long x, long y, bool turned = false, bool quiet = false)
+    {
+        if (Technology is not { } tech) return null;
+        var pad = PadAt(x, y);
+        var under = TraceImpedanceLayerAt(x, y);
+        if ((pad?.Layer ?? under) is not { } layer) return null;
 
         // The artwork a DRC run sees, so a trace drawn inside a placed cell is probed too.
         var flat = LayoutDesignFlatten.Flatten(
             Model, CurrentCellDir ?? "", tech, ResolveTechAt, resolvedCrossTechMappings: null);
         IReadOnlyList<LayoutShape> shapes = flat.ExceedsCeiling ? Model.Shapes : flat.Shapes;
+
+        TraceImpedanceResult OfPad(LayoutPad p) => PadImpedanceProbe.Probe(shapes, tech, Model.DbuPerMicron, p, DisplayUnit, turned);
+        if (pad is not null) return Told(OfPad(pad));
 
         // The layer the click means first, then every other copper layer at the point, visible ones
         // first and in stackup order: the round-8 board's current layer was the inner PLANE under
@@ -56,18 +78,28 @@ public partial class LayoutEditorViewModel
                                  .OrderBy(k => ResolveLayerDef(k).Visible ? 0 : 1).ThenBy(k => StackRank(tech, k)))
             if (!candidates.Contains(k)) candidates.Add(k);
 
-        var result = TraceImpedanceProbe.ProbeFirst(shapes, tech, Model.DbuPerMicron, x, y, candidates, DisplayUnit);
+        // Where nothing says what is a pad, a compact shape no trace can be measured on is one
+        var trace = TraceImpedanceProbe.ProbeFirst(shapes, tech, Model.DbuPerMicron, x, y, candidates, DisplayUnit);
+        if (!trace.Ok && PadImpedanceProbe.DrawnPadAt(shapes, tech, Model.DbuPerMicron, x, y, layer) is { } drawn && OfPad(drawn) is { Ok: true } found) trace = found;
+        return Told(trace);
 
-        if (_messageSink is { } messages)
+        TraceImpedanceResult Told(TraceImpedanceResult result) => TellImpedance(result, x, y, quiet);
+    }
+
+    private TraceImpedanceResult TellImpedance(TraceImpedanceResult result, long x, long y, bool quiet)
+    {
+        if (_messageSink is { } messages && (!quiet || !result.Ok))
         {
             // ONE line (owner, 2026-09-24): each warning rides on it as a short tag.
             if (result.Ok && result.Flags.Count == 0) messages.Info(result.Summary());
             else messages.Warning(result.Summary());
         }
-        // Its section, where one is on show already
+        // Its section, which opens the side view where it is closed
         var review = SavedImpedanceReview;
-        if (TraceCut.Show(result, review?.TargetOhms ?? 50, review?.TolerancePercent ?? 10, ImpedanceReport?.MaxFrequencyHz ?? review?.MaxFrequencyHz) && ShowSideView)
-            SideShowsTrace = true;
+        Action? turn = result.Pad is { } pad ? () => ProbeTraceImpedance(x, y, !pad.Turned, quiet: true) : null;
+        if (!TraceCut.Show(result, review?.TargetOhms ?? 50, review?.TolerancePercent ?? 10, ImpedanceReport?.MaxFrequencyHz ?? review?.MaxFrequencyHz, turn)) return result;
+        SideShowsTrace = true;
+        ShowSideView = true;
         return result;
     }
 

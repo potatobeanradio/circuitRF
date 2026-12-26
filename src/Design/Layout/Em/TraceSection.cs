@@ -75,6 +75,8 @@ public sealed class TraceSection
     public double? HeightAboveM { get; }
     public double? GapLeftM { get; }
     public double? GapRightM { get; }
+    /// <summary>How long the copper cut across is, where it is a pad; null along a trace.</summary>
+    public double? LengthM { get; internal set; }
     public double SigmaSm => _signal.Layer.SigmaSm > 0 ? _signal.Layer.SigmaSm : 5.8e7;
 
     /// <summary>Equal for two cuts with one solve between them.</summary>
@@ -119,6 +121,9 @@ public sealed class TraceSection
         var (c, c0, refusal) = TraceCrossSection.Solve(Regions, Conductors((widthM ?? WidthM) - WidthM), HasPlane, IsPair, widthM ?? WidthM, ct);
         return refusal is null ? TraceCrossSection.Z0(c, c0) * (IsApart ? 2 : 1) : null;
     }
+
+    /// <summary>A line's capacitance to ground from its impedance and effective permittivity, F/m.</summary>
+    public static double CapacitanceOf(double ohms, double eeff) => Math.Sqrt(eeff) / (EmConstants.C0 * ohms);
 
     // ── the drawing ─────────────────────────────────────────────────────────────────────────────
 

@@ -442,10 +442,13 @@ with it; turning the Ports row's <strong>Sel</strong> off leaves the traces pick
 build a selection of shapes for a boolean without picking up the ports between them. Ports are then left out of a
 click, a marquee and Select All, the Port tool still places them, and the status bar says <strong>Ports not selectable</strong>.
 <strong>Vis</strong> off draws no port at all. A picture made with <a href="cli.html#render"><code>render</code></a> is unaffected.</p>
+<p><strong>Chips</strong> and <strong>Bond wires</strong> have a row each while the layout holds one. A die or a package of another technology is
+drawn in its own layers, and a bond wire is on none, so the layer rows do not reach them. The button above the <strong>Vis</strong>
+column turns them off with the layers. Only the ports stay, as they have their own row.</p>
 <p><strong>Select on the current layer only</strong> (the target button in the list's header) lets a click pick only
 shapes on the drawing layer, whatever the <strong>Sel</strong> column says. It is the quick way to work on a trace
 that lies on a ground plane: choose the trace's layer, turn it on, and the plane can no longer be
-picked. <strong>Show all</strong> makes every layer, and the Ports row, visible and selectable again.</p>
+picked. <strong>Show all</strong> makes every row visible and selectable again.</p>
 <p><strong>Click again to select the next shape underneath.</strong> A second click at the same spot moves to the next
 overlapping shape — see <a href="#selection">Selection</a>.</p>
 <p><strong>These choices are yours, not the design's.</strong> They are not written to the <code>.clay</code> or the <code>.ctech</code>,
@@ -502,7 +505,7 @@ layout above it, and moving either moves both.</p>
 <p><strong>Trace</strong>, in the strip's top row, shows the cut across one trace instead, as the <a href="#impedance-analysis">Impedance Analysis</a> solved it.
 <strong>Layout</strong> goes back. With no results yet, <strong>Trace</strong> opens the Impedance panel; run it, and the strip shows the trace furthest from its
 target. <strong>Show section</strong> in that panel opens the strip on the selected finding, and while the strip is open it follows what you select.
-<a href="#trace-impedance">Trace impedance</a> on a right-click shows its cut here too when the strip is open.</p>
+<a href="#trace-impedance">Trace impedance</a> and <a href="#pad-impedance">Pad impedance</a> on a right-click open the strip on their cut.</p>
 <table>
 <thead>
 <tr>
@@ -514,6 +517,10 @@ target. <strong>Show section</strong> in that panel opens the strip on the selec
 <tr>
 <td>Step along the trace</td>
 <td><strong>‹</strong> and <strong>›</strong></td>
+</tr>
+<tr>
+<td>Cut a pad the other way</td>
+<td><strong>↻</strong></td>
 </tr>
 <tr>
 <td>See the dimensions</td>
@@ -547,7 +554,7 @@ target. <strong>Show section</strong> in that panel opens the strip on the selec
 </table>
 <p>Each cut is <strong>square to the trace</strong>, whatever its angle, so a 45° trace shows its true width. A dashed line on the layout marks it. It
 is drawn for you to see and is not saved.</p>
-<p>The line above the picture gives the impedance, the dimensions and the loss, then <strong>what would meet the target</strong>: a width, such as
+<p>The line above the picture gives the impedance, the dimensions, the capacitance per length and the loss, then <strong>what would meet the target</strong>: a width, such as
 <em>W 300 µm → 360 µm gives Z0 50 Ω</em>, solved for this cut with the copper around it left where it is. Where a plane is missing it says to
 close the gap first, because no width mends that.</p>
 <p><strong>Open in Line Calculator</strong> picks the <a href="line-calculator.html">line</a> closest to the cut, fills it in, and says how close it is: <em>As cut
@@ -1998,8 +2005,8 @@ chooses where its layers go, as it does for a Gerber set:</p>
 <li><strong>New technology from the board</strong> (the default) writes <code>&lt;board&gt;.ctech</code> into that folder, and every cell
 the import makes uses it. It starts as a copy of your workspace technology: its layers, rules and settings.
 Then it adds every layer the board draws on, under the name the board file gives it
-(<code>F.Silkscreen</code>, <code>User.Drawings</code>). The stackup is your technology's when its conductors match the board's
-copper. Otherwise it is the board's own stackup. Your workspace technology is not changed.</li>
+(<code>F.Silkscreen</code>, <code>User.Drawings</code>). The stackup is the board's own. Your technology's is kept only when
+the file has none, or gives no dielectric thickness. Your workspace technology is not changed.</li>
 <li><strong>A technology you already have</strong> is used as it is. The cells reference it, and nothing is added to it.
 A board layer it has no layer for stays an unnamed layer, and the import lists those layers. A board
 whose number of copper layers differs from that technology's conductors is refused, and nothing is created.</li>
@@ -2395,7 +2402,7 @@ on the right net, every value in agreement &mdash; is a different check with a d
 </div>
 <h2 id="trace-impedance">Trace impedance</h2>
 <p>Right-click a trace and choose <strong>Trace Impedance</strong> to get its characteristic impedance in the
-<strong>Messages</strong> panel, in well under a second. It is a review check, made for imported boards: the width is
+<strong>Messages</strong> panel, in well under a second, and its cut in the <a href="#trace-section">side view</a>. It is a review check, made for imported boards: the width is
 <strong>measured</strong> from the copper at the point you clicked, so it works on Gerber artwork, where a trace is a
 polygon and not a drawn path with a width.</p>
 <p>It is one line, for example <em>Trace Z0: Z0 46.5 Ω, εeff 3.18 — GCPW, W 480, G 561/559, H 241 µm
@@ -2415,7 +2422,7 @@ layer is taken as a solid plane, and the answer says so.</li>
 <li><strong>The answer is a quasi-static cross-section solve</strong>, the same engine the EM setup uses for a uniform
 line, so microstrip, grounded coplanar waveguide at any gap and stripline are one method. It is
 frequency-independent and lossless: a check of the geometry, not a replacement for an EM run.</li>
-<li><strong>It refuses rather than guess.</strong> A pad or a short stub, a bend or a mitre, a junction and a taper
+<li><strong>It refuses rather than guess.</strong> A short stub, a bend or a mitre, a junction and a taper
 have no single width, and the message says which one it found. Copper is a line when it runs at least
 twice its width; a click less than a width from its end is measured one width in, and the answer
 says where. Click the middle of a straight, constant-width run.</li>
@@ -2435,6 +2442,22 @@ the one edge beside the click. And where the coplanar ground beside the trace <s
 — a pour that juts in toward the trace for part of its run — the answer is for the gap at the
 point you clicked, and the line adds <em>G right varies 184–259 µm along the run</em> so you know the number
 is local. The <a href="#impedance-analysis">Impedance Analysis</a> shows Z0 along the whole trace.</p>
+<h3 id="pad-impedance">A pad</h3>
+<p>Right-click a pad and choose <strong>Pad Impedance</strong>. The <a href="#trace-section">side view</a> opens on a cut across it, with the same dimensions, <strong>E</strong> and
+<strong>H</strong> fields and <strong>Open in Line Calculator</strong> as a trace, which takes the pad's length with it. The line above the picture reads, for example,
+<em>Pad R1.2 · Z0 29.8 Ω · W 800 µm · L 1000 µm · C 0.252 pF</em>.</p>
+<ul>
+<li><strong>What counts as a pad:</strong> a placed part's pad, a pad marked in a Gerber file, or a pin of the cell you are editing. In artwork that marks
+none, a compact shape is taken for a pad where no trace can be measured; its menu item still reads <strong>Trace Impedance</strong>.</li>
+<li><strong>The size is the pad's own</strong>, without the trace that joins it.</li>
+<li><strong>The cut is square to the trace that enters the pad</strong>, or across its short side where none does. <strong>↻</strong> cuts it the other way.</li>
+<li><strong>C is the whole pad's capacitance</strong> to the copper around it, its ends included. It says <em>without its ends</em> where the ground differs along
+the pad and they could not be added.</li>
+<li><strong>A pad joined to ground has no impedance.</strong> The message names the copper it is joined to.</li>
+</ul>
+<p>It is an estimate. Z0 is that of a long line as wide as the pad, which a short pad is not, and C comes from two cuts and leaves out the corners.
+A square pad 1 mm wide and 0.2 mm above its ground, in air, reads 3 % high; the same pad 1 mm above it reads 11 % low. Use a 3D simulation
+where the pad itself decides the result. Pads are not part of the <a href="#impedance-analysis">Impedance Analysis</a>'s pass and fail.</p>
 <h2 id="impedance-analysis">Impedance Analysis</h2>
 <p>The <strong>Impedance</strong> panel checks <strong>every trace on the layers you choose</strong> against a target impedance,
 shows the result on the board, and exports the review as a PDF — the document you file with a

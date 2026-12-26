@@ -239,7 +239,7 @@ public static class PcbStackupMapping
 
     /// <summary>R-L4d-5's mapping. Anything else — solder mask, silkscreen, paste — is not an
     /// electrical layer and is skipped rather than forced into one of the two kinds.</summary>
-    private static StackupKind? KindOf(string type) => type switch
+    internal static StackupKind? KindOf(string type) => type switch
     {
         "copper" => StackupKind.Conductor,
         "core" or "prepreg" => StackupKind.Dielectric,
