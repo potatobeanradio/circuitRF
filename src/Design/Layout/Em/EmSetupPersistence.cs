@@ -1349,7 +1349,7 @@ public sealed class ComponentPortsConverter : JsonConverter<List<EmComponentPort
                 if (prop.Name.Equals("Pins", StringComparison.OrdinalIgnoreCase))
                 {
                     if (prop.Value.ValueKind != JsonValueKind.Object)
-                        throw new JsonException("A ComponentPorts entry's Pins is an object of pin names, each with Reference, Port or Ground.");
+                        throw new JsonException("A ComponentPorts entry's Pins is an object of pin names, each with Reference, Return, Port or Ground.");
                     var map = new Dictionary<string, EmPinOptions>(StringComparer.OrdinalIgnoreCase);
                     foreach (var pin in prop.Value.EnumerateObject())
                     {

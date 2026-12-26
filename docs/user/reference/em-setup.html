@@ -1265,7 +1265,10 @@ that is often the backside, hundreds of µm down, and the sheet's own inductance
 with no metal across the face, or with other metal in the way, is refused, and that pin is left out of the run with the
 reason. So is a layer whose metal starts further along the line than a tenth of the face's width: the sheet is not moved
 along the line to where it starts, because that metal can be the line's own, such as the pad of a via stack on the pin's
-net. A pin on the die's lowest metal has only the backside under it, so land it on ground beside its line instead:
+net. Ground is the exception: where the metal is what the instance's other pins return through, or is tied to the ground
+plane, and it stops within 10 µm of the face (or two and a half face widths), the run draws a tab of it under the face. An
+emitter on Metal2 with its ground on Metal1 beside it is the usual case. The tab is in the solved problem only, and the
+notes give its size. A pin on the die's lowest metal has only the backside under it, so land it on ground beside its line instead:
 <code>&quot;Return&quot;: &quot;(same layer)&quot;</code>, or the name of the pin's own layer, builds one flat sheet across the gap to the nearer
 same-layer ground. The gap must be straight for the line's width along it, and metal that another port is on is never taken
 as ground. Where the walk does move a sheet in, or passes through an opening on its way, the run's notes and <code>check</code> say so

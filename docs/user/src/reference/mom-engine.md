@@ -471,12 +471,19 @@ metal. A run past memory only because it calibrates its drawn ports is solved wi
 ([the budget](#budget)). A run with uncalibrated ports is 3–8× faster than the calibrated one, which solves its standards beside the
 structure (4.0 s against 13.8 s, and 4.9 s against 39.3 s, on the lines above). What it costs is the launch, above.
 
-**On a thick substrate the port's height matters.** The grounded source runs from the line down to the ground plane with
-no current along its height. On a spiral over 750 µm of silicon that stopped describing the launch between 0.26 and 0.28
-of a wavelength in the substrate, and the passive part read non-passive from about 31 GHz; returning each lead through a
-drawn via chain to the backside made it passive again. So once a grounded Uncalibrated Port's height passes a quarter
-wavelength in the dielectric under it, the run warns, naming the port, its height and the frequency the quarter wavelength
-falls at, and listing the swept points past it. A drawn return to the ground plane, or a lower top frequency, avoids it.
+**On a thick substrate the port radiates.** The port's current runs from the ground plane up to the line. On a substrate a
+quarter of a wavelength tall that is a short antenna, and the power it radiates is in the result, as it would be for a via
+of that height. The post's own inductance is not: a 756 µm via under each end of a 140 µm line adds about 1 nH, and the port
+adds none.
+
+| Ports in phase, 140 µm line on 750 µm of silicon | 20 GHz | 32 GHz | 40 GHz |
+|---|---|---|---|
+| Resistance, Uncalibrated Ports | 0.2 Ω | 10.8 Ω | 25.3 Ω |
+| Resistance, a drawn via under each end and an internal port at its foot | 0.3 Ω | 10.8 Ω | 25.3 Ω |
+
+Ports driven against each other nearly cancel it, so a spiral whose two leads leave side by side keeps its series
+inductance and resistance. Past a quarter wavelength in the dielectric the run's notes name the port, its height and the
+frequency the quarter wavelength falls at.
 
 **At a cut cell instance's pins.** The faces a cut leaves are Uncalibrated Ports. Cutting a 200 µm section out of a 72 µm
 line and putting it back as an ideal line of its length reads 6.1e-2 against the whole line at 20 GHz, where calibrated

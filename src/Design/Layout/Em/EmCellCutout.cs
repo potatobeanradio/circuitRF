@@ -565,64 +565,96 @@ public static class EmCellCutout
         // A routed pin whose conductor, followed through the vias, reaches no other port and no ground: its port drives an isolated
         // piece of metal (a via stack that misses the metal above it is the usual case) and reads an open, which "routed" hides.
         if (pins.Any(p => p.HasPort))
-            foreach (int i in Dangling(pins, shapes, levels, stack, tech,
+        {
+            var nets = new EmCutNets(shapes, levels, stack, tech);
+            var returns = setup.Is3D ? StatedReturns(pins, cuts, nets, shapes) : [];
+            if (returns.Count > 0) GroundTabs(pins, returns, nets, shapes, notes, tech, dpm, D);
+            foreach (int i in Dangling(pins, returns, shapes, nets,
                                        (footprintPads ?? []).Select(p => (p.Layer, new Point64((long)Math.Round(p.Cx / per), (long)Math.Round(p.Cy / per))))))
                 pins[i] = pins[i] with { Unconnected = true };
+        }
 
         return new EmCellCutoutResult(shapes, pins, excluded, notes, flat.GeneratorIds) { Regions = regions };
     }
 
+    /// <summary>The level each 3D cut port's stated Return names, and the drawn ground its sheet reaches there, by the pin's index. The metal
+    /// other ports return through is ground although nothing joins it to the technology's own.</summary>
+    private static Dictionary<int, (int Level, int? Ground)> StatedReturns(IReadOnlyList<EmCutPin> pins, IReadOnlyList<EmCellSelection> cuts, EmCutNets nets,
+                                                                           IReadOnlyList<LayoutShape> shapes)
+    {
+        nets.Drive(shapes.OfType<LabelShape>().Where(l => l.IsPort).Concat(pins.Where(p => p.HasPort).Select(p => p.Label!))
+                         .Select(l => nets.PieceAt(l.PortLayer ?? l.Layer, new Point64(l.X, l.Y))).OfType<int>());
+        var entries = cuts.GroupBy(c => c.Instance.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
+        var found = new Dictionary<int, (int, int?)>();
+        for (int i = 0; i < pins.Count; i++)
+        {
+            var pin = pins[i];
+            if (!pin.HasPort || pin.Reference is not null || entries.GetValueOrDefault(pin.Path)?.ReturnOf(pin.Pin) is not { } stated) continue;
+            int level = stated == EmPort3D.SameLayerReturn ? nets.LevelOf(pin.Layer) : nets.LevelNamed(stated);
+            if (level < 0) continue;
+            // Beside the line it is the nearest metal; on another level, what lies under the face.
+            var at = new Point64(pin.Label!.X, pin.Label.Y);
+            found[i] = (level, level == nets.LevelOf(pin.Layer) ? nets.NearestGround(level, at) : nets.GroundUnder(level, at));
+        }
+        return found;
+    }
+
+    /// <summary>How far a ground tab reaches: 10 µm, or two and a half face widths when that is more. Past it the ground is somewhere else, and
+    /// the port is refused as before.</summary>
+    private const double TabReachUm = 10, TabReachWidths = 2.5;
+
+    /// <summary>
+    /// A tab for every pin whose stated Return is on another level that has no metal under its face (<see cref="EmCutNets.Tab"/>), added to
+    /// <paramref name="shapes"/> and noted. It joins ground only: metal another port returns through, or metal on the technology's own ground. Any
+    /// other metal near the face can be the line's own, such as the pad of a via stack on the pin's net.
+    /// </summary>
+    private static void GroundTabs(IReadOnlyList<EmCutPin> pins, Dictionary<int, (int Level, int? Ground)> returns, EmCutNets nets,
+                                   List<LayoutShape> shapes, List<string> notes, Technology? tech, int dpm, Func<double, long> d)
+    {
+        var ported = shapes.OfType<LabelShape>().Where(l => l.IsPort).Concat(pins.Where(p => p.HasPort).Select(p => p.Label!))
+                           .Select(l => nets.PieceAt(l.PortLayer ?? l.Layer, new Point64(l.X, l.Y))).OfType<int>().ToHashSet();
+        var tabs = new List<LayoutShape>();
+        foreach (var (i, (level, _)) in returns)
+        {
+            var pin = pins[i];
+            int own = nets.LevelOf(pin.Layer);
+            if (own < 0 || own == level || pin.Face is not { } face) continue;
+            var returned = returns.Where(r => r.Key != i).Select(r => r.Value.Ground).OfType<int>().Select(nets.Find).ToHashSet();
+            bool Ground(int piece) => !ported.Contains(piece) && (returned.Contains(nets.Find(piece)) || nets.Find(piece) == nets.Find(nets.Ground));
+            long reach = Math.Max(d(TabReachUm * 1e-6), (long)(TabReachWidths * Math.Max(face.X1 - face.X0, face.Y1 - face.Y0)));
+            if (nets.Tab(face, (int)Math.Round(pin.OutwardDeg / 90.0) & 3, own, level, reach, Ground) is not { } made) continue;
+            var drawn = shapes.Where(s => s is not LabelShape and not BitmapShape && nets.LevelOf(s.Layer) == level).ToList();
+            var on = drawn.FirstOrDefault(s => nets.PieceAt(s.Layer, Middle(s)) == made.Piece) ?? drawn[0];
+            tabs.Add(new RectShape { Layer = on.Layer, Net = on.Net, X1 = made.Tab.left, Y1 = made.Tab.top, X2 = made.Tab.right, Y2 = made.Tab.bottom });
+            string Um(long v) => (v / (double)dpm).ToString("0.###", CultureInfo.InvariantCulture);
+            notes.Add($"{pin.Name}: '{nets.NameOf(level)}', its Return, stops {Um(made.Gap)} µm from under its face, so a tab of it " +
+                      $"{Um(made.Tab.Width)} × {Um(made.Tab.Height)} µm is added there, in the solved problem and not the layout.");
+        }
+        shapes.AddRange(tabs);
+
+        static Point64 Middle(LayoutShape s) { var b = LayoutGeometry.BboxOf(s); return new((b.MinX + b.MaxX) / 2, (b.MinY + b.MaxY) / 2); }
+    }
+
     /// <summary>
     /// The indices of <paramref name="pins"/> whose port's conductor, followed through the vias between this setup's analysis levels,
-    /// reaches no other port (a drawn port label, another cut pin's port, a pad of a footprint part given a port) and no
-    /// ground-reference conductor. A footprint part's port is built after the cut, so its pads come in as <paramref name="pads"/>: the
-    /// Gysel divider's ground vias are cut cells wired only to a resistor's pad, and read as dangling without them.
+    /// reaches no other port (a drawn port label, another cut pin's port, a pad of a footprint part given a port) and no ground: a
+    /// ground-reference conductor, or the drawn ground another port's sheet returns through (<paramref name="returns"/>). A footprint
+    /// part's port is built after the cut, so its pads come in as <paramref name="pads"/>: the Gysel divider's ground vias are cut
+    /// cells wired only to a resistor's pad, and read as dangling without them.
     /// </summary>
-    private static HashSet<int> Dangling(IReadOnlyList<EmCutPin> pins, IReadOnlyList<LayoutShape> shapes, List<StackupLayer> levels,
-                                         IReadOnlyList<StackupLayer> stack, Technology? tech, IEnumerable<(LayerKey? Layer, Point64 At)> pads)
+    private static HashSet<int> Dangling(IReadOnlyList<EmCutPin> pins, Dictionary<int, (int Level, int? Ground)> returns, IReadOnlyList<LayoutShape> shapes,
+                                         EmCutNets nets, IEnumerable<(LayerKey? Layer, Point64 At)> pads)
     {
-        var metal = shapes.Where(s => s is not LabelShape and not BitmapShape).ToList();
-        var pieces = levels.Select(l => Pieces(metal.Where(s => l.DrawingLayers.Contains(s.Layer)))).ToList();
-        var first = new int[levels.Count + 1];
-        for (int k = 0; k < levels.Count; k++) first[k + 1] = first[k] + pieces[k].Count;
-        int ground = first[^1];
-        var parent = Enumerable.Range(0, ground + 1).ToArray();
-        int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
-        IEnumerable<int> At(int level, Point64 pt)
-        {
-            for (int i = 0; i < pieces[level].Count; i++) if (Inside(pieces[level][i], pt)) yield return first[level] + i;
-        }
-
-        // Each via joins the pieces under its middle on the two levels it spans (every level when its entry names no span, as the
-        // landing check above reads it), and the ground when one end is a ground-reference conductor.
-        foreach (var via in stack.Where(l => l.Kind == StackupKind.Via && l.DrawingLayers.Count > 0))
-        {
-            bool toGround = stack.Any(g => g.Kind == StackupKind.Conductor && g.IsGroundReference && (g.Name == via.SpanFromLayer || g.Name == via.SpanToLayer));
-            var ends = via.SpanFromLayer is null || via.SpanToLayer is null ? [.. Enumerable.Range(0, levels.Count)]
-                     : new[] { levels.FindIndex(l => l.Name == via.SpanFromLayer), levels.FindIndex(l => l.Name == via.SpanToLayer) }.Where(k => k >= 0).ToList();
-            foreach (var v in metal.Where(m => via.DrawingLayers.Contains(m.Layer)))
-            {
-                var b = LayoutGeometry.BboxOf(v);
-                var mid = new Point64((b.MinX + b.MaxX) / 2, (b.MinY + b.MaxY) / 2);
-                var hit = ends.SelectMany(k => At(k, mid)).ToList();
-                if (toGround && hit.Count > 0) hit.Add(ground);
-                for (int k = 1; k < hit.Count; k++) parent[Find(hit[k])] = Find(hit[0]);
-            }
-        }
-
-        int? PieceAt(LayerKey? layer, Point64 pt)
-        {
-            int k = layer is { } lk && EmPinConductor.Of(tech, lk) is { } on ? levels.IndexOf(on) : -1;
-            return (k >= 0 ? At(k, pt) : Enumerable.Range(0, levels.Count).SelectMany(j => At(j, pt))).Select(x => (int?)Find(x)).FirstOrDefault();
-        }
-        int? PieceOf(LabelShape l) => PieceAt(l.PortLayer ?? l.Layer, new Point64(l.X, l.Y));
+        int? Joined(LayerKey? layer, Point64 pt) => nets.PieceAt(layer, pt) is { } piece ? nets.Find(piece) : null;
+        int? PieceOf(LabelShape l) => Joined(l.PortLayer ?? l.Layer, new Point64(l.X, l.Y));
         var own = pins.Select(p => p.HasPort ? PieceOf(p.Label!) : null).ToList();
         var ports = shapes.OfType<LabelShape>().Where(l => l.IsPort).Select(PieceOf).Concat(own)
-                          .Concat(pads.Select(p => PieceAt(p.Layer, p.At))).OfType<int>()
+                          .Concat(pads.Select(p => Joined(p.Layer, p.At))).OfType<int>()
                           .GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
         var dangling = new HashSet<int>();
         for (int i = 0; i < pins.Count; i++)
-            if (own[i] is { } piece && piece != Find(ground) && ports[piece] < 2) dangling.Add(i);
+            if (own[i] is { } piece && piece != nets.Find(nets.Ground) && ports[piece] < 2 &&
+                !returns.Any(r => r.Key != i && r.Value.Ground is { } g && nets.Find(g) == piece)) dangling.Add(i);
         return dangling;
     }
 
@@ -847,7 +879,7 @@ public static class EmCellCutout
     }
 
     /// <summary>The connected pieces of <paramref name="shapes"/>' metal, each its outline followed by its holes.</summary>
-    private static List<Paths64> Pieces(IEnumerable<LayoutShape> shapes)
+    internal static List<Paths64> Pieces(IEnumerable<LayoutShape> shapes)
     {
         var subject = new Paths64();
         foreach (var s in shapes) subject.AddRange(Paths(s));
@@ -876,7 +908,7 @@ public static class EmCellCutout
     }
 
     /// <summary>Whether <paramref name="pt"/> lies in <paramref name="piece"/>'s metal (on its outline counts; strictly in a hole does not).</summary>
-    private static bool Inside(Paths64 piece, Point64 pt)
+    internal static bool Inside(Paths64 piece, Point64 pt)
     {
         if (Clipper.PointInPolygon(pt, piece[0]) == PointInPolygonResult.IsOutside) return false;
         for (int i = 1; i < piece.Count; i++)

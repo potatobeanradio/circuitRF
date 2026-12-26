@@ -787,7 +787,9 @@ public static class Em3dGenerator
                                      .Where(j => up ? j.Band.BottomM >= cur.Band.TopM - 1e-12 : j.Band.TopM <= cur.Band.BottomM + 1e-12)
                                      // the same LINE: about as wide as the line at its end, and not a marked ground plane — a
                                      // line grounded through a via to a plane under it still returns through that plane
+                                     // (an emitter tied to drawn ground a few µm on, its own Return stated as that ground's level, too)
                                      .Where(j => !j.Band.Layer.IsGroundReference &&
+                                                 !(stated is { PerPort: true } st && st.Layer == j.Band.Layer.Name && ReachesPast(j.Piece, hi - lo)) &&
                                                  Chord(j.Piece.Poly, at0, sheetAlongX, mid0) is { } c &&
                                                  c.Lo >= lo - (hi - lo) && c.Hi <= hi + (hi - lo))
                                      .OrderBy(j => up ? j.Band.BottomM : -j.Band.TopM)
@@ -796,6 +798,13 @@ public static class Em3dGenerator
                         cur = next;
                     }
                     return cur;
+                }
+                // Metal that runs on well past the line is a plane or a pour, not the line's other level.
+                bool ReachesPast(Piece q, double by)
+                {
+                    var (x0, y0, x1, y1) = piece.Poly.Bounds();
+                    var (u0, v0, u1, v1) = q.Poly.Bounds();
+                    return u0 < x0 - by || v0 < y0 - by || u1 > x1 + by || v1 > y1 + by;
                 }
                 var downEnd = Outermost(up: false);
                 var upEnd   = Outermost(up: true);

@@ -56,12 +56,17 @@ public sealed record PlanarKernelPair(PlanarKernelTerms VectorPotential, PlanarK
         var greens = new SpectralGreens(slab, fHz);
         return new PlanarKernelPair(
             PlanarKernelTerms.FromDcim(Dcim.Fit(greens, GreensKernel.VectorPotential, dcim), order),
-            PlanarKernelTerms.FromDcim(Dcim.Fit(greens, GreensKernel.ScalarPotential,   dcim), order));
+            PlanarKernelTerms.FromDcim(Dcim.Fit(greens, GreensKernel.ScalarPotential,   dcim), order))
+            { Medium = LayerStack.FromGroundedSlab(slab) };
     }
+
+    /// <summary>The slab this was fitted to, as the stack a port's vertical current is integrated in; null when the terms were
+    /// supplied.</summary>
+    public LayerStack? Medium { get; init; }
 
     /// <summary>The same model, re-floored for one particular mesh's smallest cell.</summary>
     public PlanarKernelPair For(PlanarFillCores cores, PlanarExtractionOrder order) =>
-        new(VectorPotential.With(order, cores.RhoFloorM), Scalar.With(order, cores.RhoFloorM));
+        new(VectorPotential.With(order, cores.RhoFloorM), Scalar.With(order, cores.RhoFloorM)) { Medium = Medium };
 
     /// <summary>R-fil-8's ratio for this frequency against a given mesh.</summary>
     public double SmallestImageDepthOverCell(PlanarFillCores cores) =>
@@ -323,7 +328,7 @@ public sealed partial class PlanarSolveContext
                               ? BandPort(ab.Value, PlanarBandFill.BandPairings.Single(ab.Value, null, k.Scalar),
                                          SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar))
                               : (SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar), null),
-                          omega);
+                          omega, kernel.Medium);
         }
 
         if (_band is { } bandCores)
@@ -335,11 +340,11 @@ public sealed partial class PlanarSolveContext
             return Excite(bandSystem,
                           () => BandPort(bandCores.Value, PlanarBandFill.BandPairings.Single(bandCores.Value, null, k.Scalar),
                                          FillsPulse(k.Scalar)),
-                          omega);
+                          omega, kernel.Medium);
         }
 
         var system = PlanarSystem.Build(Cores, k.VectorPotential, k.Scalar, omega);
-        return Excite(system, () => (FillsPulse(k.Scalar), null), omega);
+        return Excite(system, () => (FillsPulse(k.Scalar), null), omega, kernel.Medium);
     }
 
     // ── LFE — the grounded edge port ───────────────────────────────────────────────────────────
@@ -353,30 +358,48 @@ public sealed partial class PlanarSolveContext
     // BST-15 — on a band mesh the update also takes the band fill's own rows (PlanarBandFill.PortRows): a band basis whose
     // half is a strip of a grid cell holds the outer pulse's potential over the strip, not over the cell.
     private PlanarPortSolution Excite(IPlanarOperator op,
-                                      Func<(Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow)> port, double omega)
+                                      Func<(Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow)> port, double omega, LayerStack? medium)
     {
         double fHz = omega / (2.0 * Math.PI);
         if (Settings.EdgePortGroundedAt(fHz) && _hasGroundedEdgePort)
         {
             var (pulse, ownRow) = port();
-            var sol = PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse, omega, ownRow: ownRow);
-            return Settings.HandsOverAt(fHz) ? sol with { SeriesGapY = SeriesGap(op, port, omega).Y } : sol;
+            var sol = PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse, omega, include: null, ownRow: ownRow, posts: PostsAt(medium, fHz));
+            return Settings.HandsOverAt(fHz) ? sol with { SeriesGapY = SeriesGap(op, port, omega, medium).Y } : sol;
         }
-        return SeriesGap(op, port, omega);
+        return SeriesGap(op, port, omega, medium);
     }
 
     /// <summary>The ports as they are at and above the crossover: series gaps, but for those grounded at every frequency.</summary>
     private PlanarPortSolution SeriesGap(IPlanarOperator op,
-                                         Func<(Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow)> port, double omega)
+                                         Func<(Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow)> port, double omega, LayerStack? medium)
     {
         if (_hasUncalibratedPort || _hasAlwaysGroundedPort)
         {
             var (pulse, ownRow) = port();
             return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse, omega,
-                                                p => p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number), ownRow);
+                                                p => p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number), ownRow,
+                                                PostsAt(medium, omega / (2.0 * Math.PI)));
         }
         return PlanarExcitation.Solve(op, Ports);
     }
+
+    /// <summary>The vertical current of this mesh's Uncalibrated Ports at one frequency (<see cref="PlanarPortPost"/>), or null
+    /// where there is none to carry: no such port, or a substrate too thin for it to be seen.</summary>
+    private Func<IReadOnlyList<PlanarGroundedEdgePort.Terminal>, (PlanarPortPost.Reaction, IReadOnlyList<int>)?>? PostsAt(LayerStack? medium, double fHz)
+    {
+        if (!_hasUncalibratedPort || medium is null) return null;
+        var levels = Levels ?? new PlanarLevels([medium.TopZ], medium.InterfaceZ[0]);
+        return terms =>
+        {
+            var on = PlanarPortPost.PostsOf(Mesh, Ports, terms, levels.Of);
+            var at = Enumerable.Range(0, on.Length).Where(t => on[t] is { } p && PlanarPortPost.Matters(medium, p.TopZ, fHz)).ToList();
+            if (at.Count == 0) return null;
+            _portPost ??= new PlanarPortPost(PlanarPortPost.MomentsOf(Mesh, levels));
+            return (_portPost.At(medium, fHz, at.Select(t => on[t]!.Value).ToList(), Settings), at);
+        };
+    }
+    private PlanarPortPost? _portPost;
 
     /// <summary>The grounded edge port's two readings of a band mesh at one frequency: the on-demand cell-pulse potential
     /// and the band rows' own column entries, on the same pairings.</summary>
@@ -466,7 +489,7 @@ public sealed partial class PlanarSolveContext
                               ? BandPort(ab.Value, PlanarBandFill.Pairings(ab.Value, bset, Levels),
                                          MultiLevelPulse(_aimGeometry.Value.EntryCores, bset))
                               : (MultiLevelPulse(_aimGeometry.Value.EntryCores, bset), null),
-                          2.0 * Math.PI * fHz);
+                          2.0 * Math.PI * fHz, bset.Stack);
         }
 
         var mset = kernel.Set!.For(Cores);
@@ -480,10 +503,10 @@ public sealed partial class PlanarSolveContext
             return Excite(bandSystem,
                           () => BandPort(bandCores.Value, PlanarBandFill.Pairings(bandCores.Value, mset, Levels),
                                          FillsPulse(mset)),
-                          w);
+                          w, mset.Stack);
         }
         var system = PlanarSystem.BuildMultiLevel(Cores, mset, Levels, 2.0 * Math.PI * fHz);
-        return Excite(system, () => (FillsPulse(mset), null), 2.0 * Math.PI * fHz);
+        return Excite(system, () => (FillsPulse(mset), null), 2.0 * Math.PI * fHz, mset.Stack);
     }
 
     /// <summary>The raw s-parameters at the ports' own declared reference impedances.</summary>
@@ -3330,14 +3353,13 @@ public static class PlanarSolve
             {
                 notes.Add(UncalibratedPortNote(faceUncal, deembedded));
 
-                // ICF-4 R-icf4-3 — a grounded Uncalibrated port taller than a quarter wavelength in the substrate.
+                // A grounded Uncalibrated Port taller than a quarter wavelength in the substrate: what it radiates is in the answer.
                 var stack0 = problem.EffectiveStack;
                 var tall = ports.Where(p => p.Uncalibrated)
                     .Select(p => (p.Number, problem.LevelZ(p.LayerIndex) - stack0.InterfaceZ[0],
                                   PlanarThickSubstrate.OpticalHeightM(stack0, problem.LevelZ(p.LayerIndex))))
                     .ToList();
-                if (PlanarThickSubstrate.TallPortWarning(tall, freqsHz, fmt) is { } tallWarning)
-                    notes.Add(EmFinding.Warn(tallWarning));
+                if (PlanarThickSubstrate.TallPortNote(tall, freqsHz, fmt) is { } tallNote) notes.Add(tallNote);
             }
 
             if (calibrators.Count > 0)

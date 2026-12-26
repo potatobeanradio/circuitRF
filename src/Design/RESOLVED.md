@@ -36071,3 +36071,27 @@ Two points left open by the field test of component ports on a chip.
 
 Gates: `ThickDieCutPortTests.APinOnTheLowestMetal_…`, `ASameLayerReturn_DoesNotTakeAnotherPortsWireAsGround`;
 `PdkCompiledModelRoutingTests.AStandIn_TakesThisPlatformsBuildBesideTheNamedFile`.
+
+## A 3D emitter pin lands on ground that stops short of its face (2026-12-26)
+
+Checked on a cascode-shaped layout: two cut three-pin cells, one inside a cell of its own, bases and collectors on Metal1, emitters on Metal2, ground drawn
+on Metal1. The bases and collectors landed well. The emitters did not.
+
+- **`Return: Metal1` was refused** at both emitters, whose faces have no Metal1 under them. `(same layer)` reached 33 to 38 µm across to an unrelated Metal2
+  strap. The cut now draws a tab of the ground under such a face (`EmCutNets.Tab`), in the solved problem only and noted with its size, when the ground is
+  within 10 µm or two and a half face widths. Ground is metal another cut port already returns through, or metal joined to a ground reference. Any other metal
+  near the face is still refused: it can be the pad of a via stack on the pin's own net.
+- **The stated return was read as the line's other level.** An emitter lead joined by a via to the ground it returns through looks like a two-level line where
+  the ground under it is a narrow tab. Metal on the stated layer that runs on past the line by more than its width is the return.
+- **An emitter on drawn ground was called "not connected".** The ground was joined to no other port and no ground-reference conductor. What another port
+  returns through now counts as ground.
+
+One 10 GHz EMerge solve with a transistor model in both cuts, against the same circuit wired ideally:
+
+| | S21 | Phase |
+|---|---|---|
+| Ideal wiring | 11.52 dB | 160.7° |
+| `Return: Metal1`, edge refinement 0.02 / 0.01 / 0.004 | 11.24 / 11.34 / 11.39 dB | 148.5 / 152.3 / 153.8° |
+| Automatic (the backside, 750 µm down) | 8.33 dB | 81.8° |
+
+Gate: `ThickDieCutPortTests.AnEmitterShortOfItsStatedGround_LandsOnATabOfIt`.

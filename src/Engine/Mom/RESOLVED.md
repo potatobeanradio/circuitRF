@@ -20429,3 +20429,39 @@ images for that one pair, and the thick-metal table read the missing part as nul
 `ScaleRatio` holds that `τ` exactly once, so it is now left out of both and nothing divides by it. The kernel is otherwise the same number.
 
 Gate: `InteriorStaticSpectralTests.T1_5`, against the closed form.
+
+## The vertical current of an Uncalibrated Port (2026-12-26)
+
+An Uncalibrated Port drives the line against the ground plane at its cut. The grounded edge port removed the outer charge of each port
+rooftop, but never had the current from the ground plane that supplies that charge. On a tall substrate the solve then broke continuity
+by an amount that matters: two ports driven together read a negative resistance, and a passive spiral over 750 µm of silicon gained from
+about 31 GHz (ICF-4 Part A).
+
+`PlanarPortPost` adds that current: one uniform vertical current per port, ground to metal, coupled to the other ports' posts, to every
+horizontal current and to the vias. It enters the update the grounded port already solves, so there are no new unknowns.
+
+- **Only the dissipative part is added.** The rest is j times a real symmetric matrix, a lossless reactance. Leaving it out keeps the
+  resistance of a continuous current and leaves inductances as they were. Adding it put the post's own wave reactance in the result
+  (a 140 µm line went from 36.7 to 45.3 pH at 40 GHz on a coarse mesh). Taking off only its static part was not enough.
+- The dissipative part is smooth where the two currents meet, so each current acts through its moment and its centroid. The same code
+  serves the grid, cut cells, the band, thick metal's faces and walls, and the accelerated solve.
+- It is left out below 0.003 of a wavelength of height, where it moves S by a few parts in 1e6.
+
+140 µm line on 750 µm of silicon, both ports driven together, against a drawn via under each end with an internal port at its foot:
+
+| | 20 GHz | 32 GHz | 40 GHz |
+|---|---|---|---|
+| Resistance, port | 0.21 Ω | 10.80 Ω | 25.25 Ω |
+| Resistance, drawn vias | 0.29 Ω | 10.80 Ω | 25.28 Ω |
+| Largest singular value of S before | | 1.0022 | 1.0044 |
+| after | | 0.9988 | 0.9951 |
+
+The spiral, light mesh: 1.0310 → 0.9742 at 40 GHz, series inductance 722.4 pH both ways.
+
+- **Boards move too.** A 10 mm line on 1.6 mm of εr 4.4 moves by 1e-4 in S at 0.027 of a wavelength of height and 2e-3 at 0.056, and by
+  0.18 beside an open-line resonance, where the radiation resistance sets the depth. Results with an Uncalibrated Port are marked stale
+  once (`:Up` in the port hash); no other result is.
+- A line whose two ports share one rooftop has no charge to ground at all, so its common-mode impedance is infinite. That is the mesh.
+- The far field and the power budget do not include the post's own radiation; the budget shows it in the remainder.
+
+Gate: `PortPostTests`.

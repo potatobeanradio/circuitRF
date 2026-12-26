@@ -978,6 +978,36 @@ internal sealed partial class PlanarThickFill
         return new Outer(unknown, sign, supports, cell);
     }
 
+    /// <summary>Where the outer half's charge is, by area.</summary>
+    public (double X, double Y) CentreOf(Outer o)
+    {
+        double a = 0, x = 0, y = 0;
+        foreach (int s in o.Supports) { var p = _supports[s]; a += p.Area; x += p.Area * p.X; y += p.Area * p.Y; }
+        return (x / a, y / a);
+    }
+
+    /// <summary>Every unknown's current as a port's vertical current sees it: the faces' from their own mesh, a wall's from its
+    /// supports, at the height it flows.</summary>
+    public List<PlanarPortPost.Moment> MomentsOf()
+    {
+        var list = PlanarPortPost.MomentsOf(PlanarLocalGridFill.ForFill(Mesh.Faces), Mesh.Levels);
+        for (int i = list.Count; i < _of.Length; i++)
+        {
+            double mx = 0, my = 0, x = 0, y = 0, z = 0, weight = 0;
+            foreach (var h in _of[i])
+            {
+                var s = _supports[h.Support];
+                double jx = h.X0 * s.Area, jy = h.Y0 * s.Area, j = Math.Sqrt(jx * jx + jy * jy);
+                mx += jx; my += jy; x += j * s.X; y += j * s.Y; z += j * s.Zc; weight += j;
+            }
+            list.Add(weight > 0 ? new(x / weight, y / weight, HeightOf(z / weight), mx, my, 0) : new(0, 0, Mesh.Levels.Of(0), 0, 0, 0));
+        }
+        return list;
+    }
+
+    /// <summary>The face nearest a height: the metal is a thousandth of a wave thick, and a table per wall height is not worth having.</summary>
+    private double HeightOf(double z) => Mesh.Levels.Z.MinBy(l => Math.Abs(l - z));
+
     /// <summary>The mean potential of unit charge between two supports.</summary>
     private Complex MeanPotential(int a, int b, Table q)
     {

@@ -671,7 +671,8 @@ public static class EmSnpProvenance
             // the hash the moment any port's type does.
             if (p.Kind != PlanarPortKind.Edge) sb.Append(":K=").Append(p.Kind);
             // brief-icp-2a — an Uncalibrated Port is a different answer at that port; appended only then (same rule).
-            if (p.Uncalibrated) sb.Append(":U");
+            // Its second letter is its model: "p" since 2026-12-26, when it gained its vertical current (PlanarPortPost).
+            if (p.Uncalibrated) sb.Append(":Up");
             // LVP-1 — a port between levels: which level is its negative terminal. Appended only then (same rule).
             if (p.IsBetweenLevels) sb.Append(":N=").Append(p.NegativeLayerIndex);
             // brief-em-port-plane-shift D5 — a moved reference plane is a shorter structure. Appended only then (same rule).

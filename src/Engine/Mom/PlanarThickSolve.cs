@@ -60,7 +60,7 @@ public sealed partial class PlanarSolveContext
             var grounded = ports.Where(p => PlanarGroundedEdgePort.Applies(p)
                                             && (every || p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number))).ToList();
             return grounded.Count == 0 ? PlanarExcitation.Solve(system, ports)
-                                       : SolveGrounded(system, ports, grounded, charge, walls, omega);
+                                       : SolveGrounded(system, ports, grounded, charge, walls, omega, set.Stack);
         }
         var sol = Driven(all);
         var seriesY = all && Settings.HandsOverAt(fHz) ? Driven(false).Y : (Mat<Complex>?)null;
@@ -73,31 +73,45 @@ public sealed partial class PlanarSolveContext
     /// <summary>PlanarGroundedEdgePort's update, with a port's cut crossing both faces and the walls: the outer half of every
     /// unknown it cuts hands its charge to ground.</summary>
     private PlanarPortSolution SolveGrounded(PlanarSystem system, PlanarPortResolution[] ports, List<PlanarPortResolution> grounded,
-                                             PlanarThickFill.FaceCharge charge, PlanarThickFill.Kernels walls, double omega)
+                                             PlanarThickFill.FaceCharge charge, PlanarThickFill.Kernels walls, double omega, LayerStack medium)
     {
         var fill = _thickFill!.Value;
         int n = system.Size, nf = _thickMesh!.Faces.Bases.Count;
         var outer = new List<PlanarThickFill.Outer>();
+        var at = new List<int>(); var posts = new List<PlanarPortPost.Post>();
         foreach (var p in grounded)
             foreach (int b in p.BasisIndices)
+            {
                 outer.Add(fill.OuterHalf(b, p.Direction == PlanarBasisDirection.X, p.OuterEdgeM));
+                double top = Levels!.Of(p.LayerIndex);
+                if (!p.Uncalibrated || !PlanarPortPost.Matters(medium, top, omega / (2.0 * Math.PI))) continue;
+                var (x, y) = fill.CentreOf(outer[^1]);
+                at.Add(outer.Count - 1); posts.Add(new PlanarPortPost.Post(x, y, top));
+            }
 
         int k = outer.Count;
         var l = new Vec<Complex>[2 * k];
+        var rows = new Complex[k][];
         PlanarFill.ForRowsOf(Settings, k, t =>
         {
             var o = outer[t];
             var u = new Vec<Complex>(n); u[o.Unknown] = o.Sign;
-            var w = new Vec<Complex>(n);
+            var w = rows[t] = new Complex[n];
             for (int i = 0; i < n; i++)
                 w[i] = i < nf && o.FaceCell >= 0 ? charge.Of(i, o.FaceCell) : fill.PulseOf(o, i, walls, charge);
-            l[t] = u; l[k + t] = w;
+            l[t] = u;
         }, serialAtOrBelow: 1);
         var q = new Mat<Complex>(k, k);
         for (int t = 0; t < k; t++)
             for (int u = 0; u < k; u++)
                 q[t, u] = outer[t].FaceCell >= 0 && outer[u].FaceCell >= 0
                     ? charge.Pulse(outer[t].FaceCell, outer[u].FaceCell) : fill.PulseBetween(outer[t], outer[u], walls);
+        if (posts.Count > 0)
+        {
+            _portPost ??= new PlanarPortPost(fill.MomentsOf());
+            PlanarPortPost.Into(_portPost.At(medium, omega / (2.0 * Math.PI), posts, Settings), at, rows, q, omega);
+        }
+        for (int t = 0; t < k; t++) l[k + t] = new Vec<Complex>(rows[t]);
         return PlanarGroundedEdgePort.Update(system, ports, l, q, omega);
     }
 

@@ -543,12 +543,37 @@ refused for nearby metal, or where the launch is small next to what you are meas
 metal. A run past memory only because it calibrates its drawn ports is solved with them uncalibrated, and says so
 (<a href="#budget">the budget</a>). A run with uncalibrated ports is 3–8× faster than the calibrated one, which solves its standards beside the
 structure (4.0 s against 13.8 s, and 4.9 s against 39.3 s, on the lines above). What it costs is the launch, above.</p>
-<p><strong>On a thick substrate the port's height matters.</strong> The grounded source runs from the line down to the ground plane with
-no current along its height. On a spiral over 750 µm of silicon that stopped describing the launch between 0.26 and 0.28
-of a wavelength in the substrate, and the passive part read non-passive from about 31 GHz; returning each lead through a
-drawn via chain to the backside made it passive again. So once a grounded Uncalibrated Port's height passes a quarter
-wavelength in the dielectric under it, the run warns, naming the port, its height and the frequency the quarter wavelength
-falls at, and listing the swept points past it. A drawn return to the ground plane, or a lower top frequency, avoids it.</p>
+<p><strong>On a thick substrate the port radiates.</strong> The port's current runs from the ground plane up to the line. On a substrate a
+quarter of a wavelength tall that is a short antenna, and the power it radiates is in the result, as it would be for a via
+of that height. The post's own inductance is not: a 756 µm via under each end of a 140 µm line adds about 1 nH, and the port
+adds none.</p>
+<table>
+<thead>
+<tr>
+<th>Ports in phase, 140 µm line on 750 µm of silicon</th>
+<th>20 GHz</th>
+<th>32 GHz</th>
+<th>40 GHz</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Resistance, Uncalibrated Ports</td>
+<td>0.2 Ω</td>
+<td>10.8 Ω</td>
+<td>25.3 Ω</td>
+</tr>
+<tr>
+<td>Resistance, a drawn via under each end and an internal port at its foot</td>
+<td>0.3 Ω</td>
+<td>10.8 Ω</td>
+<td>25.3 Ω</td>
+</tr>
+</tbody>
+</table>
+<p>Ports driven against each other nearly cancel it, so a spiral whose two leads leave side by side keeps its series
+inductance and resistance. Past a quarter wavelength in the dielectric the run's notes name the port, its height and the
+frequency the quarter wavelength falls at.</p>
 <p><strong>At a cut cell instance's pins.</strong> The faces a cut leaves are Uncalibrated Ports. Cutting a 200 µm section out of a 72 µm
 line and putting it back as an ideal line of its length reads 6.1e-2 against the whole line at 20 GHz, where calibrated
 faces read 1.7e-2. In 3D a cut instance's ports are lumped sheets from the face to the return, and the sheet's height is

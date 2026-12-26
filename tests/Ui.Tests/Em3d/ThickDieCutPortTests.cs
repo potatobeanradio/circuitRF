@@ -84,6 +84,21 @@ public sealed class ThickDieCutPortTests(ThickDieCutPortTests.Fixture fx, ITestO
         Assert.DoesNotContain(g.Warnings, w => w.Contains("its sheet falls", StringComparison.Ordinal) && w.StartsWith("X1.", StringComparison.Ordinal));
     }
 
+    /// <summary>An emitter on Metal2 over ground drawn on Metal1 that stops short of its face, and is joined to it by a via further on: one
+    /// Return for the instance lands the base beside its line and the emitter straight down, on a tab of the ground drawn in the solved
+    /// problem. The ground is on no backside, and the emitter's metal is not called unconnected: the base's port returns through it.</summary>
+    [Fact]
+    public void AnEmitterShortOfItsStatedGround_LandsOnATabOfIt()
+    {
+        var g = Problem(fx.Emitter(), new EmComponentPort("X1") { Return = "Metal1" });
+        var cut = g.ComponentPorts!.Ports.Where(p => p.Cutout).ToDictionary(p => p.Pin!);
+        Assert.All(cut.Values, p => Assert.True(p.Ok, p.Refusal));
+        Assert.StartsWith("across to 'Metal1' beside it", cut["B"].Landing);
+        Assert.Equal("down to 'Metal1', 1.85 µm", cut["E"].Landing);
+        Assert.Contains(g.Notes, n => n.Contains("X1.E: 'Metal1', its Return, stops 3 µm from under its face", StringComparison.Ordinal));
+        Assert.DoesNotContain(g.Warnings, w => w.StartsWith("X1.E", StringComparison.Ordinal));
+    }
+
     /// <summary>With no net naming ground, the nearest metal beside a pin's line can be another pin's wire: it carries that pin's port,
     /// so it is not taken as this one's ground.</summary>
     [Fact]
@@ -399,6 +414,26 @@ public sealed class ThickDieCutPortTests(ThickDieCutPortTests.Fixture fx, ITestO
             v.Shapes.Add(R(M1, -100, -5, 0, 5));
             v.Shapes.Add(R(M1, -100, 15, 0, 25));
             v.Instances.Add(new LayoutInstance { CellRef = "../../QW", X = 0, Y = 0, Mag = 1.0, SchematicId = "X1" });
+            return v;
+        }
+
+        /// <summary>A transistor's base wire on Metal1 and emitter lead on Metal2, the lead ending on Metal1 ground through a via 4 µm from its face.</summary>
+        public LayoutView Emitter()
+        {
+            if (!Directory.Exists(Path.Combine(_root, "QE")))
+                Cell("QE", c =>
+                {
+                    c.Pins.Add(new LayoutPin { Name = "B", X = 0, Y = 0, WidthDbu = Um(4), OutwardDeg = 180, Layer = M1 });
+                    c.Pins.Add(new LayoutPin { Name = "E", X = Um(5), Y = Um(-6), WidthDbu = Um(3), OutwardDeg = 270, Layer = M2 });
+                    c.Shapes.Add(R(M1, 0, -2, 3, 2));
+                    c.Shapes.Add(R(M2, 3.5, -6, 6.5, 2));
+                });
+            var v = new LayoutView { DbuPerMicron = Dbu };
+            v.Shapes.Add(R(M1, -60, -2, 0, 2));
+            v.Shapes.Add(R(M1, -60, -36, 60, -9));
+            v.Shapes.Add(R(M2, 3.5, -16, 6.5, -6));
+            v.Shapes.Add(R(new LayerKey(5, 0), 4, -13, 6, -10));
+            v.Instances.Add(new LayoutInstance { CellRef = "../../QE", X = 0, Y = 0, Mag = 1.0, SchematicId = "X1" });
             return v;
         }
 

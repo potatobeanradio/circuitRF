@@ -132,6 +132,17 @@ public static class PlanarGroundedEdgePort
                                            Func<int, int, Complex> pulse, double omega,
                                            Func<PlanarPortResolution, bool>? include = null,
                                            Func<int, int, Complex?>? ownRow = null)
+        => Solve(system, mesh, ports, pulse, omega, include, ownRow, null);
+
+    /// <inheritdoc cref="Solve(IPlanarOperator, PlanarMesh, IReadOnlyList{PlanarPortResolution}, Func{int, int, Complex}, double, Func{PlanarPortResolution, bool}?, Func{int, int, Complex?}?)"/>
+    /// <param name="posts">The vertical current of the ports that carry one (<see cref="PlanarPortPost"/>): its reaction, and which
+    /// of the terminals each post stands on. Null adds nothing.</param>
+    internal static PlanarPortSolution Solve(IPlanarOperator system, PlanarMesh mesh,
+                                             IReadOnlyList<PlanarPortResolution> ports,
+                                             Func<int, int, Complex> pulse, double omega,
+                                             Func<PlanarPortResolution, bool>? include,
+                                             Func<int, int, Complex?>? ownRow,
+                                             Func<IReadOnlyList<Terminal>, (PlanarPortPost.Reaction Reaction, IReadOnlyList<int> At)?>? posts)
     {
         ArgumentNullException.ThrowIfNull(system);
         ArgumentNullException.ThrowIfNull(mesh);
@@ -163,13 +174,14 @@ public static class PlanarGroundedEdgePort
 
         // L = [U W], as 2K column vectors.
         var l = new Vec<Complex>[2 * k];
+        var rows = new Complex[k][];
         for (int t = 0; t < k; t++)
         {
             var u = new Vec<Complex>(n);
             u[terms[t].Basis] = terms[t].Sign;
             l[t] = u;
 
-            var w = new Vec<Complex>(n);
+            var w = rows[t] = new Complex[n];
             var ct = col[t];
             for (int i = 0; i < n; i++)
             {
@@ -177,12 +189,13 @@ public static class PlanarGroundedEdgePort
                 w[i] = (WholeCellRowsForTest ? null : ownRow?.Invoke(i, outerCells[t]))
                        ?? ha.Sign * ct[ha.CellIndex] + hb.Sign * ct[hb.CellIndex];
             }
-            l[k + t] = w;
         }
 
         var outer = new Mat<Complex>(k, k);
         for (int t = 0; t < k; t++)
             for (int u = 0; u < k; u++) outer[t, u] = col[t][outerCells[u]];
+        if (posts?.Invoke(terms) is { } post) PlanarPortPost.Into(post.Reaction, post.At, rows, outer, omega);
+        for (int t = 0; t < k; t++) l[k + t] = new Vec<Complex>(rows[t]);
         return Update(system, ports, l, outer, omega);
     }
 

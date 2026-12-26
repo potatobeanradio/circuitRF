@@ -1,10 +1,7 @@
-// ICF-4 Part B — what a run says on a substrate that is electrically thick: R-icf4-3 (the tall Uncalibrated port) and
-// R-icf4-5 (the non-passive warning says which port carries the excess, and how thick the substrate is).
-//
-// Both are WARNINGS, not fixes. src/Engine/Mom/RESOLVED.md §ICF-4 Part A is the measurement behind them: on 750 µm of
-// silicon a grounded Uncalibrated edge port — a lumped source across the whole height, with no vertical current in it —
-// made a passive spiral non-passive from between 0.26 and 0.28 wavelengths of electrical height, and returning the same
-// leads through a drawn via chain made it passive again. A vertical current term for the port is later work.
+// What a run says on a substrate that is electrically thick: the height of an Uncalibrated Port, whose current now radiates in
+// the answer (PlanarPortPost.cs), and R-icf4-5, the non-passive warning saying which port carries the excess and how thick the
+// substrate is. The port's vertical current was missing until 2026-12-26 and a passive spiral read non-passive for it:
+// src/Engine/Mom/RESOLVED.md, ICF-4 Part A and "The vertical current of an Uncalibrated Port".
 
 using System.Globalization;
 using System.Numerics;
@@ -14,12 +11,8 @@ namespace CircuitRF.Engine.Mom;
 
 internal static class PlanarThickSubstrate
 {
-    /// <summary>
-    /// <b>R-icf4-3 — the electrical height past which a grounded Uncalibrated port is warned.</b> A quarter wavelength:
-    /// just under where ICF-4 Part A measured the error starting (0.261 λ passive, 0.278 λ not). It is also where the
-    /// first TE surface wave of a grounded slab cuts on, which is why the onset frequency alone could not separate the
-    /// two causes; the via-chain return did.
-    /// </summary>
+    /// <summary>The electrical height past which a grounded Uncalibrated Port's own radiation is worth a note: a quarter
+    /// wavelength, about where the first TE surface wave of a grounded slab cuts on.</summary>
     public const double TallPortFraction = 0.25;
 
     /// <summary><b>R-icf4-5 — a substrate past a tenth of a wavelength is said to be thick</b> in the non-passive warning.</summary>
@@ -43,11 +36,11 @@ internal static class PlanarThickSubstrate
     }
 
     /// <summary>
-    /// <b>R-icf4-3.</b> The warning for every grounded Uncalibrated port whose height passes
-    /// <see cref="TallPortFraction"/> of a wavelength somewhere in the sweep, or null when none does. Each entry is the
-    /// port's number and its level's height above the ground plane.
+    /// The note for every grounded Uncalibrated Port whose height passes <see cref="TallPortFraction"/> of a wavelength
+    /// somewhere in the sweep, or null when none does. Each entry is the port's number and its level's height above the
+    /// ground plane.
     /// </summary>
-    public static string? TallPortWarning(IReadOnlyList<(int Number, double HeightM, double OpticalM)> ports,
+    public static string? TallPortNote(IReadOnlyList<(int Number, double HeightM, double OpticalM)> ports,
                                           IReadOnlyList<double> freqsHz, SurfaceMesher.PlanarLengthFormat fmt)
     {
         var parts = new List<string>();
@@ -64,11 +57,9 @@ internal static class PlanarThickSubstrate
         }
         if (parts.Count == 0) return null;
 
-        return $"Uncalibrated Port height: {string.Join("; ", parts)}. Its source is lumped across that whole height " +
-               $"with no vertical current in it, and past about {TallPortFraction:0.##} of a wavelength that stops " +
-               "describing the launch: on a thick silicon substrate it was measured to make a passive part read " +
-               $"non-passive. Treat the answer at {PlanarSolve.FrequencyList([.. above])} with that in mind; a drawn return " +
-               "to the ground plane, or a lower top frequency, avoids it.";
+        return $"Uncalibrated Port height: {string.Join("; ", parts)}. The port's current runs that whole height and " +
+               $"radiates, and the power it loses is in the answer at {PlanarSolve.FrequencyList([.. above])}. Its own " +
+               "inductance is not.";
     }
 
     /// <summary>
@@ -132,7 +123,6 @@ internal static class PlanarThickSubstrate
         string l = lambdas.ToString("0.###", CultureInfo.InvariantCulture);
         return $"The substrate is electrically thick there: {um} um under the metal is {l} wavelengths at " +
                $"{SurfaceMesher.Eng(atHz)}Hz, past the {ThickSubstrateFraction:0.#} below which a port's path to the " +
-               "ground plane is short. On a substrate this thick a grounded edge port's lumped source, which carries " +
-               "no vertical current, was measured to produce gain like this; a drawn return to the ground plane did not.";
+               "ground plane is short. Whether that produced the gain is not identified here.";
     }
 }
