@@ -14221,6 +14221,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 RefreshCellDirtyForLayout(doc);
         };
         doc.CanvasInteracted += () => OnLayoutCanvasInteracted(doc);
+        doc.ShapePropertiesRequested += () =>
+        {
+            ShowToolPanel(CircuitRF.Ui.Docking.DockPanelIds.Properties);
+            if (!ReferenceEquals(_propertiesShownFor, doc)) RoutePropertiesPanel(doc);
+            _factory.PropertiesTool?.LayoutInspectorVm.RequestCoordinateFocus();
+        };
     }
 
     /// <summary>brief-layout-testing-fixes.md item 3/R-fix-3 — the user just clicked/focused back into

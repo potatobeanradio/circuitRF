@@ -358,6 +358,36 @@ shapes that was, along with any bitmaps and placed instances, which are not geom
 clipped. All four are a single undo.</p>
 </div>
 
+### Typing a point {#type-a-point}
+
+With a drawing tool armed, press **Tab**, or start typing a number, and a box opens at the cursor for the next point.
+**Enter** places it, exactly: a typed value ignores the grid and geometry snap.
+
+| Type | Means |
+|---|---|
+| `2.5,-3` | the point X = 2.5, Y = −3, in the layout's unit |
+| `@10,6` | 10 across and 6 up from the previous point |
+| `@5<45` | 5 from the previous point, at 45° (counter-clockwise from +X) |
+
+**A number without `@` is always a coordinate.** So after a rectangle's first corner, `10,6` puts the opposite corner at
+(10, 6), and `@10,6` makes the rectangle 10 × 6.
+
+- The labels over the two fields say what the numbers mean: **X** and **Y**, **ΔX** and **ΔY** after `@`, **Distance** and
+  **Angle** after `<`. Typing `@` again goes back to X and Y.
+- `,` and **Tab** move to the second field. A decimal is therefore always a point here, `2.5`. A number can have its
+  own unit: `127um,2mil`.
+- A field you leave empty follows the mouse, so you can type X and set Y by eye. The shape is drawn as you type.
+- **Esc** closes the box and leaves the shape where it was; **Esc** again gives the shape up.
+- After a circle's centre the box asks for one number, the radius.
+- For a shape's first point, `@` counts from the last point you placed. A row of vias 10 apart is `0,0` **Enter**, then
+  `@10,0` **Enter** as often as you like.
+
+It works for Rect, RoundedRect, Circle, Polygon, Path, Label, Via, Instance and Ruler. A port has no typed point, since it
+goes on the end of a conductor.
+
+A triangle with no mouse: arm **Polygon**, then `0,0` **Enter** `10,0` **Enter** `10,5` **Enter**, and **Enter** once more to
+close it. Typing the first point again closes it too.
+
 ### Crop to Rectangle {#crop}
 
 **Crop to Rectangle…** (right-click menu) cuts the whole cell down to one box, on **every** layer, in one step.
@@ -463,6 +493,10 @@ interior** — because getting that order wrong makes vertex dragging feel broke
 | Ctrl/Cmd-click an edge | Insert a vertex there |
 | Delete on a selected vertex | Remove it (blocked below three vertices) |
 | Drag the interior | Move the whole shape |
+
+**Double-click a shape to edit it by numbers.** The Properties panel comes forward with the shape's first coordinate selected,
+ready to type over: X and Y for a rectangle, circle, via or label, and every vertex for a polygon, path or curve. Where
+shapes overlap you get the one the first click selected. Double-clicking a placed part still opens the part.
 
 Curved shapes get their own handles. An arc edge shows a midpoint **bulge handle** — drag perpendicular
 to the chord to change the radius, past the chord to flip the sweep, which is the fastest way to radius
@@ -1046,6 +1080,8 @@ on, the two work together: your mouse movement picks the direction, and a snap f
 decides where along that direction the ruler ends — so a gap can be measured straight across to an edge
 that is off to one side. A ruler whose endpoints coincide after snapping is
 discarded rather than committed.
+
+An endpoint can also be [typed](#type-a-point): **Tab**, then `10,6`, or `@10,0` for one exactly 10 from the first.
 
 ### What the readout says
 

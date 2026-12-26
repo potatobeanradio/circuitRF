@@ -43,6 +43,7 @@ public partial class LayoutEditorView : UserControl
         LayoutCanvasCtrl.FrameUnknownLayers  += OnFrameUnknownLayers;
         LayoutCanvasCtrl.FrameMissingInstanceCellRefs += OnFrameMissingInstanceCellRefs;
         LayoutCanvasCtrl.InstanceDoubleTapped          += OnInstanceDoubleTapped;
+        LayoutCanvasCtrl.ShapeDoubleTapped             += (_, _) => _subscribedDoc?.RequestShapeProperties();
 
         LayoutCanvasCtrl.ClipboardCopyRequested        += async (_, _) => await OnClipboardCopy();
         LayoutCanvasCtrl.ClipboardCutRequested         += async (_, _) => await OnClipboardCut();
@@ -89,6 +90,10 @@ public partial class LayoutEditorView : UserControl
             OnViewKeyDownTunnel,
             RoutingStrategies.Tunnel,
             handledEventsToo: true);
+
+        // handledEventsToo for the same reason: the window's Escape binding marks the key handled first.
+        TypedPointBox.AddHandler(KeyDownEvent, OnTypedPointKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
+        LayoutCanvasCtrl.PointerMoved += (_, e) => _lastCanvasPointer = e.GetPosition(LayoutCanvasCtrl);
 
         // Page Up/Down/Home/End over the Layers list while focus is inside it — its filter box or a
         // row's box (brief-layout-layers-panel.md, owner follow-up 2026-10-15).
@@ -1316,11 +1321,16 @@ public partial class LayoutEditorView : UserControl
     private void RebindRulerUnitsSubscription(LayoutDocument doc)
     {
         if (_subscribedVmForRulers is not null)
+        {
             _subscribedVmForRulers.PropertyChanged -= OnActiveVmPropertyChangedForRulers;
+            _subscribedVmForRulers.TypedPointChanged -= OnTypedPointChanged;
+            _subscribedVmForRulers.CancelTypedPoint();   // another frame is on screen: its box is gone
+        }
 
         var vm = doc.ActiveViewModel;
         _subscribedVmForRulers = vm;
         vm.PropertyChanged += OnActiveVmPropertyChangedForRulers;
+        vm.TypedPointChanged += OnTypedPointChanged;
 
         HRuler.SetUnits(vm.Model.DbuPerMicron, vm.DisplayUnit);
         VRuler.SetUnits(vm.Model.DbuPerMicron, vm.DisplayUnit);
@@ -1337,6 +1347,11 @@ public partial class LayoutEditorView : UserControl
         // Selection changes (shape or instance) drive PushInBtn's enabled state — mirrors
         // SchematicView's own Selection.Changed -> UpdateDisableButtonStates hook, just via
         // PropertyChanged since LayoutEditorViewModel's selection has no separate Changed event.
+        else if (e.PropertyName is nameof(LayoutEditorViewModel.TypedNoteIsError))
+        {
+            if (vm.TypedNoteIsError) TypedPointNote.Foreground = Avalonia.Media.Brushes.IndianRed;
+            else TypedPointNote.ClearValue(TextBlock.ForegroundProperty);
+        }
         else if (e.PropertyName is nameof(LayoutEditorViewModel.SelectionStatusText))
         {
             UpdateHierarchyButtonStates();
@@ -1642,30 +1657,75 @@ public partial class LayoutEditorView : UserControl
         if (e.Key is Key.Enter or Key.Return && sender is TextBox tb) { Vm?.CommitLabelHeightText(tb.Text ?? ""); LayoutCanvasCtrl.Focus(); }
     }
 
-    // Live Rect W/H — gate 9: typing a value commits the shape at exactly that size. Both fields
-    // stage first (CommitDrawWidthText/CommitDrawHeightText), Enter finalizes (CommitTypedRect).
-    private void OnDrawWidthCommit(object? sender, RoutedEventArgs e)
+    // ── The typed point (LayoutEditorViewModel.TypedPoint.cs) ─────────────────────────────────────
+    //
+    // The view owns the fields' text rather than binding it: an edit can move text between them ("10,6" typed in the first
+    // is one number in each), and the caret goes with it.
+
+    private Point _lastCanvasPointer;
+
+    private void OnTypedPointTextChanged(object? sender, TextChangedEventArgs e) => SendTypedPoint();
+
+    private void SendTypedPoint()
     {
-        if (sender is TextBox tb) Vm?.CommitDrawWidthText(tb.Text ?? "");
-    }
-    private void OnDrawWidthKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key is not (Key.Enter or Key.Return) || sender is not TextBox tb) return;
-        Vm?.CommitDrawWidthText(tb.Text ?? "");
-        Vm?.CommitTypedRect();
-        LayoutCanvasCtrl.Focus();
+        if (Vm is not { TypedPointOpen: true } vm) return;
+        string first = TypedFirstBox.Text ?? "", second = TypedSecondBox.Text ?? "";
+        if (first != vm.TypedFirst || second != vm.TypedSecond) vm.EditTypedPoint(first, second);
     }
 
-    private void OnDrawHeightCommit(object? sender, RoutedEventArgs e)
+    private void OnTypedPointChanged(int? caretIn)
     {
-        if (sender is TextBox tb) Vm?.CommitDrawHeightText(tb.Text ?? "");
+        if (Vm is not { TypedPointOpen: true } vm) return;
+        if (!TypedPointBox.IsKeyboardFocusWithin) PlaceTypedPointBox();
+        if (TypedFirstBox.Text != vm.TypedFirst) TypedFirstBox.Text = vm.TypedFirst;
+        if (TypedSecondBox.Text != vm.TypedSecond) TypedSecondBox.Text = vm.TypedSecond;
+        if (caretIn is { } field) FocusTypedField(field == 1 ? TypedSecondBox : TypedFirstBox, selectAll: false);
     }
-    private void OnDrawHeightKeyDown(object? sender, KeyEventArgs e)
+
+    private static void FocusTypedField(TextBox box, bool selectAll)
     {
-        if (e.Key is not (Key.Enter or Key.Return) || sender is not TextBox tb) return;
-        Vm?.CommitDrawHeightText(tb.Text ?? "");
-        Vm?.CommitTypedRect();
-        LayoutCanvasCtrl.Focus();
+        void Take()
+        {
+            box.Focus();
+            if (selectAll) box.SelectAll();
+            else box.CaretIndex = box.Text?.Length ?? 0;
+        }
+        Take();
+        if (!box.IsFocused) Dispatcher.UIThread.Post(Take, DispatcherPriority.Loaded);   // just shown: focusable after a layout
+    }
+
+    /// <summary>Beside the cursor, and inside the canvas whichever edge the cursor is near.</summary>
+    private void PlaceTypedPointBox()
+    {
+        const double width = 236, height = 76, gap = 16;
+        var size = LayoutCanvasCtrl.Bounds.Size;
+        double x = _lastCanvasPointer.X + gap, y = _lastCanvasPointer.Y + gap;
+        if (x + width > size.Width) x = _lastCanvasPointer.X - gap - width;
+        if (y + height > size.Height) y = _lastCanvasPointer.Y - gap - height;
+        Canvas.SetLeft(TypedPointBox, Math.Max(0, x));
+        Canvas.SetTop(TypedPointBox, Math.Max(0, y));
+    }
+
+    private void OnTypedPointKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (Vm is not { TypedPointOpen: true } vm) return;
+        switch (e.Key)
+        {
+            case Key.Tab when (e.KeyModifiers & ~KeyModifiers.Shift) == 0:
+                if (vm.TypedHasSecond) FocusTypedField(TypedSecondBox.IsKeyboardFocusWithin ? TypedFirstBox : TypedSecondBox, selectAll: true);
+                break;
+            case Key.Enter or Key.Return:
+                SendTypedPoint();
+                vm.CommitTypedPoint();
+                break;
+            case Key.Escape:
+                vm.CancelTypedPoint();
+                break;
+            default: return;
+        }
+        if (!vm.TypedPointOpen) LayoutCanvasCtrl.Focus();
+        LayoutCanvasCtrl.InvalidateVisual();
+        e.Handled = true;
     }
 
     // ── Clipboard (L1f, docs/sonnet-briefs/brief-L1f-clipboard.md) ──────────────────────────────

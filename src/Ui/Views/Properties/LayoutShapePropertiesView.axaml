@@ -139,12 +139,24 @@
                                   FontSize="11" Padding="4,2"/>
                     </Grid>
 
-                    <!-- ── Circle ────────────────────────────────────────────────────────── -->
-                    <Grid IsVisible="{Binding ShowCircle}" ColumnDefinitions="66,*">
-                        <TextBlock Grid.Column="0" Text="Radius" VerticalAlignment="Center" FontSize="11"
+                    <!-- ── Circle: radius, and its centre ───────────────────────────────── -->
+                    <Grid IsVisible="{Binding ShowCircle}" ColumnDefinitions="66,*,56,*" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="2">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Radius" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                        <TextBox Grid.Column="1" Text="{Binding RadiusText}" Tag="Radius"
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding RadiusText}" Tag="Radius" Grid.ColumnSpan="3"
                                   Classes.error="{Binding HasRadiusError}" ToolTip.Tip="{Binding RadiusError}"
+                                  GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
+                                  FontSize="11" Padding="4,2"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="X" VerticalAlignment="Center" FontSize="11"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CircleXText}" Tag="CircleX"
+                                  Classes.error="{Binding HasCircleXError}" ToolTip.Tip="{Binding CircleXError}"
+                                  GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
+                                  FontSize="11" Padding="4,2"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Y" VerticalAlignment="Center" FontSize="11"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding CircleYText}" Tag="CircleY"
+                                  Classes.error="{Binding HasCircleYError}" ToolTip.Tip="{Binding CircleYError}"
                                   GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
                                   FontSize="11" Padding="4,2"/>
                     </Grid>

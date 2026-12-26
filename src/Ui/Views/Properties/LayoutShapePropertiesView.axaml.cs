@@ -1,8 +1,13 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CircuitRF.Ui.Layout;
 using CircuitRF.Ui.ViewModels;
 using CircuitRF.Ui.Views.Dialogs;
@@ -28,6 +33,41 @@ public partial class LayoutShapePropertiesView : UserControl
     }
 
     private LayoutShapePropertiesViewModel? Vm => DataContext as LayoutShapePropertiesViewModel;
+
+    // ── A double-click on a shape: the caret goes to its first coordinate, selected ─────────────
+
+    private LayoutShapePropertiesViewModel? _focusVm;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_focusVm is not null) _focusVm.CoordinateFocusRequested -= FocusFirstCoordinate;
+        _focusVm = Vm;
+        if (_focusVm is not null) _focusVm.CoordinateFocusRequested += FocusFirstCoordinate;
+        FocusFirstCoordinate();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        FocusFirstCoordinate();
+    }
+
+    private void FocusFirstCoordinate()
+    {
+        if (Vm is not { CoordinateFocusPending: true }) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (Vm is not { CoordinateFocusPending: true, FirstCoordinateKey: { } key } vm) return;
+            var box = this.GetVisualDescendants().OfType<TextBox>()
+                .FirstOrDefault(t => Equals(t.Tag, key) && t.IsEffectivelyVisible
+                                     && t.DataContext is not VertexRowViewModel { Ring: >= 0 } and not VertexRowViewModel { VertexIndex: > 0 });
+            if (box is null) return;   // not laid out yet: the attach asks again
+            vm.CoordinateFocusTaken();
+            box.Focus();
+            box.SelectAll();
+        }, DispatcherPriority.Loaded);
+    }
 
     // ── Static fields (Tag = field key, e.g. "CornerRadius", "RectWidth") ───────────────────────
 

@@ -160,8 +160,13 @@ public sealed partial class LayoutEditorViewModel
     /// </summary>
     private void HandleRulerToolPress(double wx, double wy, KeyModifiers mods, long snapTolDbu)
     {
-        var pt = SnapRulerPoint(wx, wy, mods, snapTolDbu, _rulerFirstPoint);
+        PlaceRulerPoint(SnapRulerPoint(wx, wy, mods, snapTolDbu, _rulerFirstPoint));
+    }
 
+    /// <summary>A ruler's next endpoint at exactly this point — the click's, snapped, or the typed one.</summary>
+    private void PlaceRulerPoint((long X, long Y) pt)
+    {
+        _lastPlacedPoint = pt;
         if (_rulerFirstPoint is not { } first)
         {
             _rulerFirstPoint = pt;

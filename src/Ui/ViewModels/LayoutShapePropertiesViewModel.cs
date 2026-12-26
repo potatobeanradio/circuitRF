@@ -172,11 +172,14 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// their original names/signatures — this is an additive entry point, not a replacement.</summary>
     public void CommitField(string fieldKey, string text)
     {
+        if (_shownText.TryGetValue(fieldKey, out var shown) && shown == text) { RevertField(fieldKey); return; }
         switch (fieldKey)
         {
             case "Net":         CommitNetText(text); break;
             case "CornerRadius": CommitCornerRadiusText(text); break;
             case "Radius":       CommitRadiusText(text); break;
+            case "CircleX":      CommitCircleXText(text); break;
+            case "CircleY":      CommitCircleYText(text); break;
             case "ViaPadSize":   CommitViaPadSizeText(text); break;
             case "ViaDrillSize": CommitViaDrillSizeText(text); break;
             case "ViaX":         CommitViaXText(text); break;
@@ -237,6 +240,8 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         {
             case "CornerRadius": CornerRadiusError = null; break;
             case "Radius":       RadiusError = null; break;
+            case "CircleX":      CircleXError = null; break;
+            case "CircleY":      CircleYError = null; break;
             case "ViaPadSize":   ViaPadSizeError = null; break;
             case "ViaDrillSize": ViaDrillSizeError = null; break;
             case "ViaX":         ViaXError = null; break;
@@ -278,11 +283,35 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         }
     }
 
+    /// <summary>What each field last read from the shape. A field left as it was commits nothing: its text is rounded to
+    /// what the panel shows, so writing it back would move an off-grid shape by the rounding.</summary>
+    private readonly Dictionary<string, string> _shownText = [];
+
+    // ── The field a double-click on the shape lands in ────────────────────────────────────────
+
+    /// <summary>Set until a view has put the caret there: the panel may not be on screen yet when it is asked.</summary>
+    public bool CoordinateFocusPending { get; private set; }
+    public event System.Action? CoordinateFocusRequested;
+
+    public void RequestCoordinateFocus()
+    {
+        CoordinateFocusPending = FirstCoordinateKey is not null;
+        if (CoordinateFocusPending) CoordinateFocusRequested?.Invoke();
+    }
+
+    public void CoordinateFocusTaken() => CoordinateFocusPending = false;
+
+    /// <summary>The key of the selection's first coordinate: a static field's Tag, or "X" for the first row of the vertices.</summary>
+    public string? FirstCoordinateKey =>
+        ShowRectSize ? "RectX" : ShowCircle ? "CircleX" : ShowVia ? "ViaX" : ShowLabel ? "LabelX"
+        : ShowBitmap ? "BitmapX" : ShowVertexList ? "X" : null;
+
     /// <summary>Writes <paramref name="value"/> into the field named <paramref name="fieldKey"/>
     /// UNLESS that field currently has focus (R-L1j-3) — the single choke point every refresh-time
     /// text write in this class goes through.</summary>
     private void SetTextIfNotFocused(string fieldKey, string value, System.Func<string> getter, System.Action<string> setter)
     {
+        _shownText[fieldKey] = value;
         if (_focusedField == fieldKey) return;
         if (getter() != value) setter(value);
     }
@@ -551,6 +580,34 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         if (dbu <= 0) { RadiusError = "Radius must be greater than 0"; return; }
         RadiusError = null;
         ApplyToEach<long>("Radius", s => ((CircleShape)s).R, (s, v) => ((CircleShape)s).R = v, dbu, s => s is CircleShape);
+        RefreshFromVm();
+    }
+
+    // The centre: moves the circle, its radius kept.
+    [ObservableProperty] private string _circleXText = "";
+    [ObservableProperty] private string? _circleXError;
+    public bool HasCircleXError => CircleXError is not null;
+    [ObservableProperty] private string _circleYText = "";
+    [ObservableProperty] private string? _circleYError;
+    public bool HasCircleYError => CircleYError is not null;
+
+    public void CommitCircleXText(string text)
+    {
+        if (DragBlocksEdits() || _vm is null) return;
+        if (!LayoutUnits.TryParse(text, _vm.DisplayUnit, _vm.Model.DbuPerMicron, out var dbu))
+        { CircleXError = "Invalid value"; return; }
+        CircleXError = null;
+        ApplyToEach<long>("X", s => ((CircleShape)s).Cx, (s, v) => ((CircleShape)s).Cx = v, dbu, s => s is CircleShape);
+        RefreshFromVm();
+    }
+
+    public void CommitCircleYText(string text)
+    {
+        if (DragBlocksEdits() || _vm is null) return;
+        if (!LayoutUnits.TryParse(text, _vm.DisplayUnit, _vm.Model.DbuPerMicron, out var dbu))
+        { CircleYError = "Invalid value"; return; }
+        CircleYError = null;
+        ApplyToEach<long>("Y", s => ((CircleShape)s).Cy, (s, v) => ((CircleShape)s).Cy = v, dbu, s => s is CircleShape);
         RefreshFromVm();
     }
 
@@ -2269,6 +2326,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         if (xy is null || row.VertexIndex * 2 + 1 >= xy.Length) return;
 
         long curX = xy[2 * row.VertexIndex], curY = xy[2 * row.VertexIndex + 1];
+        if (text == LayoutUnits.Format(isX ? curX : curY, _vm.DisplayUnit, _vm.Model.DbuPerMicron)) return;   // left as it was
         long newX = isX ? v : curX, newY = isX ? curY : v;
         if (newX == curX && newY == curY) return;
 
@@ -3199,8 +3257,12 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
 
         ShowCircle = _selected.All(s => s is CircleShape);
         if (ShowCircle)
-            SetTextIfNotFocused("Radius", FormatSharedDbu(_selected.Cast<CircleShape>().Select(s => (long?)s.R)),
-                () => RadiusText, v => RadiusText = v);
+        {
+            var circles = _selected.Cast<CircleShape>().ToList();
+            SetTextIfNotFocused("Radius",  FormatSharedDbu(circles.Select(s => (long?)s.R)),  () => RadiusText,  v => RadiusText = v);
+            SetTextIfNotFocused("CircleX", FormatSharedDbu(circles.Select(s => (long?)s.Cx)), () => CircleXText, v => CircleXText = v);
+            SetTextIfNotFocused("CircleY", FormatSharedDbu(circles.Select(s => (long?)s.Cy)), () => CircleYText, v => CircleYText = v);
+        }
 
         ShowVia = _selected.All(s => s is ViaShape);
         if (ShowVia)

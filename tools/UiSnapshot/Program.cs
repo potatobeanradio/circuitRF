@@ -1298,7 +1298,8 @@ else if (clay is not null)
         }
         if (hide) row.Visible = false; else row.Selectable = false;
     }
-    Control layoutContent = new LayoutEditorView { DataContext = new LayoutDocument(Path.GetFileName(clay), layoutVm, clay) };
+    var layoutDoc = new LayoutDocument(Path.GetFileName(clay), layoutVm, clay);
+    Control layoutContent = new LayoutEditorView { DataContext = layoutDoc };
     if (layoutInspector)
     {
         // The Properties Inspector beside the canvas, on the editor's own selection, as the shell docks it.
@@ -1307,6 +1308,7 @@ else if (clay is not null)
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,300") };
         grid.Children.Add(layoutContent);
         var inspector = new CircuitRF.Ui.Views.Properties.LayoutShapePropertiesView { DataContext = props };
+        layoutDoc.ShapePropertiesRequested += props.RequestCoordinateFocus;   // a double-click on a shape, as the shell routes it
         Grid.SetColumn(inspector, 1);
         grid.Children.Add(inspector);
         layoutContent = grid;

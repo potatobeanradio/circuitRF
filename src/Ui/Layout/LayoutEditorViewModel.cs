@@ -1053,6 +1053,14 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// fixed technology defaults, only editable afterward via the Properties Inspector (L1j).</summary>
     private void CommitViaPlacement(double wx, double wy, KeyModifiers mods)
     {
+        // R-dup-2: Alt no longer suspends snap anywhere in this editor — it arms a duplicate drag.
+        var (sx, sy) = LayoutSnapping.SnapPoint(wx, wy, Model.SnapDbu, suspend: false);
+        PlaceVia(sx, sy);
+    }
+
+    /// <summary>A via at exactly this point — the click's, snapped, or the typed one.</summary>
+    private void PlaceVia(long sx, long sy)
+    {
         // The availability check alone is no longer enough to know WHERE this lands: the tool is also
         // enabled on the "one via layer, arming moves to it" clause, and the layer combo is still live
         // while the tool is armed — so a user who arms Via and then picks a copper layer would place a
@@ -1062,14 +1070,13 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         if (!ViaToolAvailability.CanExecute) return;
         MoveToTheOnlyViaLayer();
         if (!ViaSpanResolver.DrillLayerKeys(Technology).Contains(CurrentLayerKey)) return;
-        // R-dup-2: Alt no longer suspends snap anywhere in this editor — it arms a duplicate drag.
-        var (sx, sy) = LayoutSnapping.SnapPoint(wx, wy, Model.SnapDbu, suspend: false);
 
         long pad   = Technology is { DefaultViaPadDbu: > 0 }   t1 ? t1.DefaultViaPadDbu   : 500_000; // 0.5 mm
         long drill = Technology is { DefaultViaDrillDbu: > 0 } t2 ? t2.DefaultViaDrillDbu : 300_000; // 0.3 mm
 
         var via = new ViaShape { Layer = CurrentLayerKey, X = sx, Y = sy, PadSize = pad, DrillSize = drill };
         Execute(new AddShapeCommand(Model, via));
+        _lastPlacedPoint = (sx, sy);
         RebuildOverlay();
     }
 
@@ -3847,41 +3854,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         LabelHeightText  = LayoutUnits.Format(_labelHeightDbu, DisplayUnit, Model.DbuPerMicron);
     }
 
-    // ── Live rect W/H — editable during a live Rect drag; typing a value commits (gate 9) ──────
-
-    [ObservableProperty] private string _drawWidthText = "";
-    [ObservableProperty] private string _drawHeightText = "";
     [ObservableProperty] private string _drawReadoutText = "";
-
-    private long? _typedWidthDbu;
-    private long? _typedHeightDbu;
-
-    /// <summary>Stages a typed width override for the live Rect drag. Does not finalize the
-    /// shape — call <see cref="CommitTypedRect"/> (the field's Enter-key handler) to do that.</summary>
-    public void CommitDrawWidthText(string text)
-    {
-        if (!_isDrawingTwoPoint || ActiveTool != Tool.Rect) return;
-        if (LayoutUnits.TryParse(text, DisplayUnit, Model.DbuPerMicron, out var dbu) && dbu > 0)
-            _typedWidthDbu = dbu;
-        RebuildOverlay();
-    }
-
-    public void CommitDrawHeightText(string text)
-    {
-        if (!_isDrawingTwoPoint || ActiveTool != Tool.Rect) return;
-        if (LayoutUnits.TryParse(text, DisplayUnit, Model.DbuPerMicron, out var dbu) && dbu > 0)
-            _typedHeightDbu = dbu;
-        RebuildOverlay();
-    }
-
-    /// <summary>Finalizes the live Rect drag at exactly the staged W/H (falling back to the live
-    /// drag's current size for whichever axis was not typed) — regardless of where the pointer
-    /// currently is. One undo entry, same as a normal press/drag/release.</summary>
-    public void CommitTypedRect()
-    {
-        if (!_isDrawingTwoPoint || ActiveTool != Tool.Rect) return;
-        FinishTwoPointDraw();
-    }
 
     // ── Overlay (the in-progress draw ghost) ──────────────────────────────────
 
@@ -3937,8 +3910,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// visibility into the R-lbl-1 default (technology-seeded, or the 5 µm fallback).</summary>
     public long CurrentLabelHeightDbu => _labelHeightDbu;
 
-    /// <summary>True while any drawing gesture is in progress — the view uses this (or checks
-    /// <see cref="ActiveTool"/>) to decide whether the live W/H fields should be enabled.</summary>
+    /// <summary>True while a rectangle has its first corner down.</summary>
     public bool IsDrawingRect => _isDrawingTwoPoint && ActiveTool == Tool.Rect;
 
     // ── Pointer handlers — filled from LayoutCanvas (L1a's marked seam) ─────────────────────────
@@ -3966,6 +3938,8 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         // Only a select press resolves a selection; a drawing tool's press must not report the last one's answer.
         LastPressResolvedNewSelection = false;
 
+        CloseTypedPoint();   // a click answers the question the box was asking
+
         // L1f: a paste placement in progress takes priority over every other gesture — a click
         // commits it, regardless of the currently active drawing tool.
         if (_pastePlacementShapes is not null) { CommitPastePlacement(); return; }
@@ -3992,7 +3966,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         // brief-impedance-4: a scope gesture armed from the Impedance panel, on the same terms.
         if (ImpedanceScopeArmed) { ImpedanceScopePress(wx, wy, mods); return; }
 
-        if (ActiveTool == Tool.Select) { HandleSelectPress(wx, wy, mods, Math.Max(hitTolDbu, 0), Math.Max(snapTolDbu, 0), Math.Max(gripLockTolDbu, 0)); return; }
+        if (ActiveTool == Tool.Select) { NoteShapeForDoubleClick(clickCount); HandleSelectPress(wx, wy, mods, Math.Max(hitTolDbu, 0), Math.Max(snapTolDbu, 0), Math.Max(gripLockTolDbu, 0)); return; }
 
         if (ActiveTool == Tool.Instance) { CommitInstancePlacement(); return; }
 
@@ -4013,15 +3987,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
                 FinishTwoPointDraw();
                 return;
             }
-            _isDrawingTwoPoint = true;
-            _drawP1X = sx; _drawP1Y = sy;
-            _drawP2X = sx; _drawP2Y = sy;
-            _drawP1RawX = (long)Math.Round(wx); _drawP1RawY = (long)Math.Round(wy);
-            _drawP2RawX = _drawP1RawX; _drawP2RawY = _drawP1RawY;
-            _typedWidthDbu  = null;
-            _typedHeightDbu = null;
-            OnPropertyChanged(nameof(IsDrawingRect));
-            RebuildOverlay();
+            BeginTwoPoint((sx, sy), ((long)Math.Round(wx), (long)Math.Round(wy)));
             return;
         }
 
@@ -4032,22 +3998,64 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             (long X, long Y) pt = SnapDrawPoint(wx, wy, mods, snapTolDbu,
                                                 from: _drawPoints.Count == 0 ? null : _drawPoints[^1]);
 
-            _drawPoints.Add(pt);
-            _drawCurX = pt.X; _drawCurY = pt.Y;
-            RebuildOverlay();
+            AddDrawPoint(pt);
             return;
         }
 
         if (ActiveTool == Tool.Label)
         {
             var (sx, sy) = SnapDrawPoint(wx, wy, mods, snapTolDbu, from: null);
-            _isTypingLabel = true;
-            _labelAnchorX  = sx;
-            _labelAnchorY  = sy;
-            _labelBuffer   = "";
-            _labelZoomPxPerDbu = zoomPxPerDbu;
-            RebuildOverlay();
+            BeginLabel(sx, sy, zoomPxPerDbu);
         }
+    }
+
+    // One step of a tool, at a point already decided — by a click, snapped, or by typing it (TypedPoint).
+
+    private void BeginTwoPoint((long X, long Y) at, (long X, long Y) raw)
+    {
+        _isDrawingTwoPoint = true;
+        (_drawP1X, _drawP1Y) = (_drawP2X, _drawP2Y) = at;
+        (_drawP1RawX, _drawP1RawY) = (_drawP2RawX, _drawP2RawY) = raw;
+        OnPropertyChanged(nameof(IsDrawingRect));
+        RebuildOverlay();
+    }
+
+    private void AddDrawPoint((long X, long Y) at)
+    {
+        _drawPoints.Add(at);
+        (_drawCurX, _drawCurY) = at;
+        RebuildOverlay();
+    }
+
+    private void BeginLabel(long x, long y, double zoomPxPerDbu)
+    {
+        _isTypingLabel = true;
+        _labelAnchorX  = x;
+        _labelAnchorY  = y;
+        _labelBuffer   = "";
+        _labelZoomPxPerDbu = zoomPxPerDbu;
+        _lastPlacedPoint = (x, y);
+        RebuildOverlay();
+    }
+
+    private int? _doubleClickShape;
+
+    /// <summary>The shape the first click of a double-click selected. The second press is also a click at the same point, so
+    /// where shapes overlap it cycles on to the one underneath; the double-click means the first.</summary>
+    private void NoteShapeForDoubleClick(int clickCount) =>
+        _doubleClickShape = clickCount == 2 && _selectedIndices.Count == 1 && _selectedInstanceIndices.Count == 0
+                            && _selectedRulerIndices.Count == 0 ? _selectedIndices[0] : null;
+
+    /// <summary>Makes the double-clicked shape the selection, dropping the drag its second press armed. False when the first
+    /// click selected no single shape.</summary>
+    public bool SelectDoubleClickedShape()
+    {
+        if (_doubleClickShape is not { } index || index >= Model.Shapes.Count) return false;
+        _doubleClickShape = null;
+        CancelDrawOp();
+        _cycleCache.Clear();
+        SetSelection([index]);
+        return true;
     }
 
     /// <summary><paramref name="pixelDbu"/>: the world-space size of one device pixel at the CURRENT
@@ -4082,6 +4090,8 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         // The Ruler tool snaps to geometry, so its marker (and its previewed number) have to be live
         // while hovering — otherwise the point the click lands on is invisible until after the fact,
         // exactly as for the Port tool above.
+        if (TypedPointOpen) { MoveTypedCursor(wx, wy, mods, Math.Max(snapTolDbu, 0)); return; }
+
         if (ActiveTool == Tool.Ruler) { HandleRulerToolMove(wx, wy, mods, Math.Max(snapTolDbu, 0)); return; }
 
         if (ActiveTool == Tool.Instance)
@@ -4211,7 +4221,13 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     public void OnTextInput(string text)
     {
-        if (!_isTypingLabel || string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(text)) return;
+        if (TypedPointOpen) { AppendTypedPoint(text); return; }
+        if (!_isTypingLabel)
+        {
+            if (StartsTypedPoint(text)) OpenTypedPoint(text);
+            return;
+        }
         string printable = new string(text.Where(c => !char.IsControl(c)).ToArray());
         if (printable.Length == 0) return;
         _labelBuffer += printable;
@@ -4278,6 +4294,14 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             if (key == Key.Escape) { CancelDrawOp(); ActiveTool = Tool.Select; return; }
             if (key == Key.Enter || key == Key.Return) { CommitLabel(); return; }
             if (key == Key.Back && _labelBuffer.Length > 0) { _labelBuffer = _labelBuffer[..^1]; RebuildOverlay(); }
+            return;
+        }
+
+        // The typed-point box has the keyboard; a key can still reach the canvas before its focus moves.
+        if (TypedPointOpen)
+        {
+            if (key == Key.Escape) CancelTypedPoint();
+            else if (key is Key.Enter or Key.Return) CommitTypedPoint();
             return;
         }
 
@@ -4521,9 +4545,8 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         _drawPoints.Clear();
         _isTypingLabel   = false;
         _labelBuffer     = "";
-        _typedWidthDbu   = null;
-        _typedHeightDbu  = null;
         _portGhost       = null;
+        CloseTypedPoint();
         CancelMarqueeIfActive(); // gate 7: leaves _selectedIndices untouched, clears the preview
         _selectDragKind  = SelectDragKind.None;
         _moveLiveDx = 0; _moveLiveDy = 0; _moveHasMoved = false;
@@ -4547,13 +4570,15 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     private void FinishTwoPointDraw()
     {
-        var shape = BuildTwoPointShape(_drawP1X, _drawP1Y, _drawP2X, _drawP2Y, _typedWidthDbu, _typedHeightDbu,
+        var shape = BuildTwoPointShape(_drawP1X, _drawP1Y, _drawP2X, _drawP2Y,
             _drawP2RawX - _drawP1RawX, _drawP2RawY - _drawP1RawY);
         _isDrawingTwoPoint = false;
         _twoPointAwaitingSecondClick = false;
-        _typedWidthDbu  = null;
-        _typedHeightDbu = null;
-        if (shape is not null) Execute(new AddShapeCommand(Model, shape));
+        if (shape is not null)
+        {
+            Execute(new AddShapeCommand(Model, shape));
+            _lastPlacedPoint = shape is CircleShape ? (_drawP1X, _drawP1Y) : (_drawP2X, _drawP2Y);
+        }
         ClearSnapReferences();   // the references were for this shape
         OnPropertyChanged(nameof(IsDrawingRect));
         RebuildOverlay();
@@ -4565,7 +4590,11 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         if (_drawPoints.Count >= minPts)
         {
             var shape = BuildMultiPointShape(_drawPoints);
-            if (shape is not null) Execute(new AddShapeCommand(Model, shape));
+            if (shape is not null)
+            {
+                Execute(new AddShapeCommand(Model, shape));
+                _lastPlacedPoint = _drawPoints[^1];
+            }
         }
         _drawPoints.Clear();
         ClearSnapReferences();   // the references were for this shape
@@ -4636,28 +4665,17 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         return true;
     }
 
-    private LayoutShape? BuildTwoPointShape(long x1, long y1, long x2, long y2, long? typedW, long? typedH, long rawDx, long rawDy)
+    private LayoutShape? BuildTwoPointShape(long x1, long y1, long x2, long y2, long rawDx, long rawDy)
     {
         switch (ActiveTool)
         {
             case Tool.Rect:
             {
-                long rx1, ry1, rx2, ry2;
-                if (typedW is not null || typedH is not null)
-                {
-                    long w = typedW ?? Math.Abs(x2 - x1);
-                    long h = typedH ?? Math.Abs(y2 - y1);
-                    if (w <= 0 || h <= 0) return null;
-                    rx1 = x1; ry1 = y1; rx2 = x1 + w; ry2 = y1 + h;
-                }
-                else
-                {
-                    long ax1 = x1, ax2 = x2, ay1 = y1, ay2 = y2;
-                    if (!TryExpandDegenerateAxis(ref ax1, ref ax2, rawDx)) return null;
-                    if (!TryExpandDegenerateAxis(ref ay1, ref ay2, rawDy)) return null;
-                    rx1 = Math.Min(ax1, ax2); rx2 = Math.Max(ax1, ax2);
-                    ry1 = Math.Min(ay1, ay2); ry2 = Math.Max(ay1, ay2);
-                }
+                long ax1 = x1, ax2 = x2, ay1 = y1, ay2 = y2;
+                if (!TryExpandDegenerateAxis(ref ax1, ref ax2, rawDx)) return null;
+                if (!TryExpandDegenerateAxis(ref ay1, ref ay2, rawDy)) return null;
+                long rx1 = Math.Min(ax1, ax2), rx2 = Math.Max(ax1, ax2);
+                long ry1 = Math.Min(ay1, ay2), ry2 = Math.Max(ay1, ay2);
                 return new RectShape { Layer = CurrentLayerKey, X1 = rx1, Y1 = ry1, X2 = rx2, Y2 = ry2 };
             }
 
@@ -4717,16 +4735,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
         if (_isDrawingTwoPoint)
         {
-            inProgress = BuildTwoPointShape(_drawP1X, _drawP1Y, _drawP2X, _drawP2Y, _typedWidthDbu, _typedHeightDbu,
+            inProgress = BuildTwoPointShape(_drawP1X, _drawP1Y, _drawP2X, _drawP2Y,
                 _drawP2RawX - _drawP1RawX, _drawP2RawY - _drawP1RawY);
             DrawReadoutText = ComputeTwoPointReadout();
-            if (ActiveTool == Tool.Rect)
-            {
-                long w = _typedWidthDbu ?? Math.Abs(_drawP2X - _drawP1X);
-                long h = _typedHeightDbu ?? Math.Abs(_drawP2Y - _drawP1Y);
-                DrawWidthText  = LayoutUnits.Format(w, DisplayUnit, Model.DbuPerMicron);
-                DrawHeightText = LayoutUnits.Format(h, DisplayUnit, Model.DbuPerMicron);
-            }
         }
         else if (_drawPoints.Count > 0)
         {
@@ -5001,7 +5012,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             PendingPCellPlacement = _paletteDragGhostView is { } ghostView && _paletteDragPoint is { } pt
                 ? (ghostView, pt.X, pt.Y) : null,
             ShowScaleHandles = ShowScaleHandles,
-            SnapMarker = _currentSnapCandidate,
+            SnapMarker = _typedMark is { } typedAt
+                ? new SnapCandidate(SnapFeatureKind.Tracking, typedAt.X, typedAt.Y, CurrentLayerKey, false, -1)
+                : TypedPointOpen ? null : _currentSnapCandidate,
             SnapTracking = BuildSnapTrackingOverlay(),
             DrcMarkers = BuildDrcMarkers(),
             LvsMarkers = BuildLvsMarkers(),
@@ -5029,8 +5042,8 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             long r = (long)Math.Round(Math.Sqrt(dx * dx + dy * dy));
             return $"r = {LayoutUnits.Format(r, DisplayUnit, Model.DbuPerMicron)} {unit}";
         }
-        long w = _typedWidthDbu ?? Math.Abs(_drawP2X - _drawP1X);
-        long h = _typedHeightDbu ?? Math.Abs(_drawP2Y - _drawP1Y);
+        long w = Math.Abs(_drawP2X - _drawP1X);
+        long h = Math.Abs(_drawP2Y - _drawP1Y);
         return $"{LayoutUnits.Format(w, DisplayUnit, Model.DbuPerMicron)} × {LayoutUnits.Format(h, DisplayUnit, Model.DbuPerMicron)} {unit}";
     }
 

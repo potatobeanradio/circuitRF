@@ -194,17 +194,17 @@
                         </Button>
                         <Button Classes.ToolActive="{Binding ActiveViewModel.ActiveTool, Converter={StaticResource EnumEqualsBool}, ConverterParameter=Rect}"
                                 Click="OnToolButtonClick" Command="{Binding ActiveViewModel.SetActiveToolCommand}" CommandParameter="Rect"
-                                ToolTip.Tip="Rectangle" Padding="6,3">
+                                ToolTip.Tip="Rectangle  (Tab: type the point)" Padding="6,3">
                             <mi:MaterialIcon Kind="RectangleOutline" Width="16" Height="16"/>
                         </Button>
                         <Button Classes.ToolActive="{Binding ActiveViewModel.ActiveTool, Converter={StaticResource EnumEqualsBool}, ConverterParameter=RoundedRect}"
                                 Click="OnToolButtonClick" Command="{Binding ActiveViewModel.SetActiveToolCommand}" CommandParameter="RoundedRect"
-                                ToolTip.Tip="Rounded Rectangle" Padding="6,3">
+                                ToolTip.Tip="Rounded Rectangle  (Tab: type the point)" Padding="6,3">
                             <mi:MaterialIcon Kind="SquareRoundedOutline" Width="16" Height="16"/>
                         </Button>
                         <Button Classes.ToolActive="{Binding ActiveViewModel.ActiveTool, Converter={StaticResource EnumEqualsBool}, ConverterParameter=Circle}"
                                 Click="OnToolButtonClick" Command="{Binding ActiveViewModel.SetActiveToolCommand}" CommandParameter="Circle"
-                                ToolTip.Tip="Circle (center-radius)" Padding="6,3">
+                                ToolTip.Tip="Circle (center-radius)  (Tab: type the point)" Padding="6,3">
                             <!-- A plain outline, not VectorCircle: that glyph draws the four vertex
                                  handles of an editable path, which reads as "polygon" beside the
                                  Polygon tool it sits next to. A circle is a circle. -->
@@ -212,12 +212,12 @@
                         </Button>
                         <Button Classes.ToolActive="{Binding ActiveViewModel.ActiveTool, Converter={StaticResource EnumEqualsBool}, ConverterParameter=Polygon}"
                                 Click="OnToolButtonClick" Command="{Binding ActiveViewModel.SetActiveToolCommand}" CommandParameter="Polygon"
-                                ToolTip.Tip="Polygon  (double-click/Enter to close, Backspace removes last vertex)" Padding="6,3">
+                                ToolTip.Tip="Polygon  (double-click/Enter to close, Backspace removes last vertex, Tab types one)" Padding="6,3">
                             <mi:MaterialIcon Kind="VectorPolygon" Width="16" Height="16"/>
                         </Button>
                         <Button Classes.ToolActive="{Binding ActiveViewModel.ActiveTool, Converter={StaticResource EnumEqualsBool}, ConverterParameter=Path}"
                                 Click="OnToolButtonClick" Command="{Binding ActiveViewModel.SetActiveToolCommand}" CommandParameter="Path"
-                                ToolTip.Tip="Path (trace)" Padding="6,3">
+                                ToolTip.Tip="Path (trace)  (Tab: type the point)" Padding="6,3">
                             <mi:MaterialIcon Kind="VectorLine" Width="16" Height="16"/>
                         </Button>
                         <Button Classes.ToolActive="{Binding ActiveViewModel.ActiveTool, Converter={StaticResource EnumEqualsBool}, ConverterParameter=Label}"
@@ -682,18 +682,6 @@
                                  IsVisible="{Binding ActiveViewModel.ActiveTool, Converter={StaticResource EnumEqualsBool}, ConverterParameter=Label}"
                                  LostFocus="OnLabelHeightCommit" KeyDown="OnLabelHeightKeyDown"/>
 
-                        <!-- Live Rect W/H — typed commit while a Rect drag is live (gate 9) -->
-                        <TextBlock Text="W:" VerticalAlignment="Center" FontSize="11"
-                                   IsVisible="{Binding ActiveViewModel.IsDrawingRect}"/>
-                        <TextBox x:Name="DrawWidthBox" Text="{Binding ActiveViewModel.DrawWidthText}" Width="70" FontSize="11" Padding="4,2"
-                                 IsVisible="{Binding ActiveViewModel.IsDrawingRect}"
-                                 LostFocus="OnDrawWidthCommit" KeyDown="OnDrawWidthKeyDown"/>
-                        <TextBlock Text="H:" VerticalAlignment="Center" FontSize="11"
-                                   IsVisible="{Binding ActiveViewModel.IsDrawingRect}"/>
-                        <TextBox x:Name="DrawHeightBox" Text="{Binding ActiveViewModel.DrawHeightText}" Width="70" FontSize="11" Padding="4,2"
-                                 IsVisible="{Binding ActiveViewModel.IsDrawingRect}"
-                                 LostFocus="OnDrawHeightCommit" KeyDown="OnDrawHeightKeyDown"/>
-
                         <TextBlock Text="{Binding ActiveViewModel.DrawReadoutText}" VerticalAlignment="Center" FontSize="11"
                                    FontWeight="SemiBold" Margin="8,0,0,0"/>
             </WrapPanel></shared:ToolbarScaleBox>
@@ -1091,6 +1079,28 @@
                     </ctrl:LayoutCanvas.ContextMenu>
                 </ctrl:LayoutCanvas>
                 <ctrl:SideCutOverlay x:Name="SideCutLine" IsVisible="False" ClipToBounds="True"/>
+                <!-- The next point, typed: at the cursor, never a dialog (LayoutEditorViewModel.TypedPoint.cs). The note's line is
+                     always there, so nothing moves as it changes. -->
+                <Canvas ClipToBounds="True">
+                    <Border x:Name="TypedPointBox" IsVisible="{Binding ActiveViewModel.TypedPointOpen}" Width="236"
+                            Padding="8,6" CornerRadius="4" BorderThickness="1"
+                            Background="{DynamicResource CrfCardBrush}"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="3">
+                            <TextBlock Text="{Binding ActiveViewModel.TypedFirstLabel}" FontSize="11" Opacity="0.75"/>
+                            <TextBlock Grid.Column="1" Text="{Binding ActiveViewModel.TypedSecondLabel}" FontSize="11" Opacity="0.75"/>
+                            <TextBox x:Name="TypedFirstBox" Grid.Row="1" FontSize="12" Padding="4,2" MinWidth="0"
+                                     PlaceholderText="{Binding ActiveViewModel.TypedFirstHint}"
+                                     TextChanged="OnTypedPointTextChanged"/>
+                            <TextBox x:Name="TypedSecondBox" Grid.Row="1" Grid.Column="1" FontSize="12" Padding="4,2" MinWidth="0"
+                                     IsVisible="{Binding ActiveViewModel.TypedHasSecond}"
+                                     PlaceholderText="{Binding ActiveViewModel.TypedSecondHint}"
+                                     TextChanged="OnTypedPointTextChanged"/>
+                            <TextBlock x:Name="TypedPointNote" Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding ActiveViewModel.TypedNote}"
+                                       FontSize="11" Height="15" Opacity="0.75" TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                    </Border>
+                </Canvas>
             </Panel>
 
         </DockPanel>

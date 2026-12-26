@@ -476,9 +476,9 @@ public class LayoutDrawingToolsTests
         vm.OnPointerMoved(999_999, 12, true, KeyModifiers.None); // wildly different from the typed size below
         Assert.True(vm.IsDrawingRect);
 
-        vm.CommitDrawWidthText("2.9mm");
-        vm.CommitDrawHeightText("20mm");
-        vm.CommitTypedRect();
+        vm.OpenTypedPoint("");
+        vm.EditTypedPoint("@2.9mm,20mm", "");
+        vm.CommitTypedPoint();
 
         var rect = Assert.IsType<RectShape>(Assert.Single(vm.Model.Shapes));
         Assert.Equal(2_900_000, rect.X2 - rect.X1);

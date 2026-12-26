@@ -450,6 +450,7 @@ public sealed partial class LayoutEditorViewModel
         if (_instancePlacementPending is not { } pending) return;
         if (!TryPlaceNewInstance(pending.Instance.CellRef, pending.Instance.X, pending.Instance.Y,
                                  _instancePlacementRotDeg, _instancePlacementMirrorX)) return;
+        _lastPlacedPoint = (pending.Instance.X, pending.Instance.Y);
 
         // Stay armed (matches the palette-placement precedent elsewhere in this codebase: placing one
         // component doesn't disarm the tool) — the ghost continues from the same cell reference at

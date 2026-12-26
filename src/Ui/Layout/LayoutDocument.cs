@@ -52,6 +52,10 @@ public sealed class LayoutDocument : Document, IUndoableDocument, IActivatableDo
     public event Action? CanvasInteracted;
     public void NotifyCanvasInteracted() => CanvasInteracted?.Invoke();
 
+    /// <summary>A shape was double-clicked: the shell brings the Properties panel forward, on the shape's first coordinate.</summary>
+    public event Action? ShapePropertiesRequested;
+    public void RequestShapeProperties() => ShapePropertiesRequested?.Invoke();
+
     // ── Export requests from the File menu (brief-layout-testing-fixes.md item 8) ────────────────
     // GDSII/DXF export logic lives entirely in LayoutEditorView's own code-behind (file picking, the
     // fidelity/options dialogs) — a File-menu item is bound to WorkspaceViewModel, which has no view

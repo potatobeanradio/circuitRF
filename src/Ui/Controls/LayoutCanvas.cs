@@ -222,10 +222,10 @@ public sealed class LayoutCanvas : Control
     /// </summary>
     public Func<bool>? NavigationKeysSuppressed { get; set; }
 
-    /// <summary>True when something else owns the keyboard: a label is being typed on this canvas,
+    /// <summary>True when something else owns the keyboard: a label or a point is being typed on this canvas,
     /// or the host says focus is in one of its own text fields.</summary>
     private bool NavigationSuppressed =>
-        _viewModel?.IsTypingLabel == true || NavigationKeysSuppressed?.Invoke() == true;
+        _viewModel?.TypedPointOpen == true || _viewModel?.IsTypingLabel == true || NavigationKeysSuppressed?.Invoke() == true;
 
     /// <summary>
     /// <b>A VIEWER, not an editor.</b> The artwork is drawn, navigated and hit-read exactly as ever;
@@ -399,6 +399,9 @@ public sealed class LayoutCanvas : Control
     /// the navigation.</summary>
     public event EventHandler<LayoutInstance>? InstanceDoubleTapped;
 
+    /// <summary>A shape was double-clicked, and is the selection: its properties are wanted.</summary>
+    public event EventHandler? ShapeDoubleTapped;
+
     // ── Clipboard (L1f) — handled async by code-behind, mirroring SchematicCanvas ───────────────
 
     public event EventHandler? ClipboardCopyRequested;
@@ -519,7 +522,14 @@ public sealed class LayoutCanvas : Control
         var hits = LayoutHitTest.HitInstanceStack(
             _viewModel.Model, _viewModel.DrawTechnology, _viewModel.InstanceBaseDir,
             (long)Math.Round(wx), (long)Math.Round(wy), tolDbu);
-        if (hits.Count == 0) return;
+        if (hits.Count == 0)
+        {
+            if (!_viewModel.SelectDoubleClickedShape()) return;
+            ShapeDoubleTapped?.Invoke(this, EventArgs.Empty);
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
 
         InstanceDoubleTapped?.Invoke(this, _viewModel.Model.Instances[hits[0]]);
     }
@@ -2279,6 +2289,15 @@ public sealed class LayoutCanvas : Control
         // view model's, whose arrow branch is the layout nudge this defers to.
         if (TryArrowPan(e)) { e.Handled = true; return; }
 
+        // Tab types the next point of the armed tool, as it does in the 3D view. With no such tool it still moves the focus.
+        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && EditTarget is { CanTypePoint: true } typing)
+        {
+            typing.OpenTypedPoint("");
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
         EditTarget?.OnKeyDown(e.Key, e.KeyModifiers);
         InvalidateVisual();
     }
@@ -2350,7 +2369,7 @@ public sealed class LayoutCanvas : Control
     private void OnTextInput(object? _, TextInputEventArgs e)
     {
         if (e.Text is not { Length: > 0 }) return;
-        _viewModel?.OnTextInput(e.Text);
+        EditTarget?.OnTextInput(e.Text);
         InvalidateVisual();
     }
 

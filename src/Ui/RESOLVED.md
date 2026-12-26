@@ -44121,3 +44121,23 @@ cells of a third technology stay placements.
 
 A layer kept as unknown, or added, used to keep its number, and at a number the destination already uses it WAS that layer: a package's metal became
 top copper. `LayoutFragment.ApplyReconciliation(..., into)` gives it a free number, for flatten and for paste.
+
+## Typing a point while drawing in the layout (2026-12-26)
+
+`LayoutEditorViewModel.TypedPoint.cs`: Tab or a number with a drawing tool armed opens a box at the cursor for the next point.
+
+- **One rule: a plain number is absolute, `@` makes it relative, `<` makes the second an angle.** The 3D view's box asks for a width and depth instead; in 2D the
+  same keys give a corner, and `@` gives the size. The labels state which is in force.
+- **The box is two fields, not a line to parse.** `,` and `<` move to the second field and `@` changes the labels. `EditTypedPoint` does that on the text, not on keys, so a pasted `@10,6`
+  and any keyboard layout work. The comma separates here, so it is never a decimal; a radius of `10,6` is refused rather than read as 10.6.
+- **The view owns the two texts instead of binding them**, since an edit can move text between the fields.
+- **The box takes focus a turn after the key that opened it**, so quick keys still reach the canvas. They are appended to the field the last `,` or `<` left the caret in, not to
+  "the second if it has text": the character after a comma went into X.
+- **Opening the box with the button still down turns the drag into click-click**, or letting go would finish the shape at the mouse.
+- The rectangle's W and H boxes in the toolbar, which came and went as one was drawn, are gone: `@10,6` is that.
+
+A double-click on a shape shows Properties with its first coordinate selected (`ShapeDoubleTapped`). Its second press is also a click at the same point, which cycles to the
+shape underneath, so the shape is noted before that press (`NoteShapeForDoubleClick`). Two consequences: a circle's centre had no fields at all, and now has X and Y; and a field left as it
+was commits nothing (`_shownText`), since its text is rounded to four decimals and writing it back moved an off-grid shape.
+
+Gate: `LayoutTypedPointTests`.
