@@ -40,6 +40,23 @@ public sealed class FlipChipExampleTests : IDisposable
     public void EveryCellMatchesItsSchematic()
         => Assert.All(["Line Die", "Bumped Die", "Compare", "Interposer", "Package", "Stack"], cell => Assert.Equal(0, Errors(cell)));
 
+    /// <summary>Export a fresh copy as the CLI does, before the line's generated cell exists. The two signal pins sit on pad edges.</summary>
+    [Fact]
+    public void BumpMapKeepsBothSignalPinsAtThePadEdges()
+    {
+        string clay = Clay("Bumped Die");
+        var view = LayoutPersistence.LoadFromFile(clay);
+        var tech = TechPersistence.LoadFromFile(Path.Combine(Path.GetDirectoryName(clay)!, view.TechRef!));
+        var nets = BumpTable.Of(view, clay, tech).ToDictionary(b => (b.X, b.Y), b => b.Net);
+
+        Assert.Equal(6, nets.Count);
+        Assert.Equal("IN", nets[(-500, 0)]);
+        Assert.Equal("OUT", nets[(500, 0)]);
+        foreach (int x in new[] { -500, 500 })
+            foreach (int y in new[] { -150, 150 })
+                Assert.Equal("GND", nets[(x, y)]);
+    }
+
     /// <summary>Each bump of each level in turn, on to the next net: the die's between its signal and its ground pad, the others at the end of a
     /// strip of their own metal over the other net's copper.</summary>
     [Fact]
