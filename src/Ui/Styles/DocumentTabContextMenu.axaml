@@ -148,6 +148,15 @@
                   Command="{x:Static cmds:DocumentTabCommands.SaveAs}"
                   CommandParameter="{Binding}"
                   IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.SaveAs}}" />
+        <!-- A .ctech or .cmat of this workspace: every document that uses it is updated by a rename. -->
+        <MenuItem Header="Duplicate…"
+                  Command="{x:Static cmds:DocumentTabCommands.DuplicateFile}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.RenameFile}}" />
+        <MenuItem Header="Rename…"
+                  Command="{x:Static cmds:DocumentTabCommands.RenameFile}"
+                  CommandParameter="{Binding}"
+                  IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.RenameFile}}" />
 
         <Separator IsVisible="{Binding Converter={x:Static conv:DocumentTabMenuVisibility.Any}}" />
 

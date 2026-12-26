@@ -136,6 +136,23 @@ public static class DocumentTabCommands
         },
         AsyncRelayCommandOptions.AllowConcurrentExecutions);
 
+    /// <summary>Duplicate… — a copy of the right-clicked document's file, with a new name in the same folder.</summary>
+    public static IAsyncRelayCommand<object?> DuplicateFile { get; } = new AsyncRelayCommand<object?>(
+        dockable => OnFile(dockable, (workspace, path, owner) => workspace.DuplicateFileAsync(path, owner)),
+        AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+    /// <summary>Rename… — the right-clicked document's file, and every reference to it in the open workspaces.</summary>
+    public static IAsyncRelayCommand<object?> RenameFile { get; } = new AsyncRelayCommand<object?>(
+        dockable => OnFile(dockable, (workspace, path, owner) => workspace.RenameFileAsync(path, owner)),
+        AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+    private static async Task OnFile(object? dockable, Func<WorkspaceViewModel, string, Avalonia.Controls.Window?, Task> act)
+    {
+        if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace
+            && WorkspaceViewModel.RenamableTabFile(d) is { } path)
+            await act(workspace, path, workspace.HostWindowOf(d));
+    }
+
     /// <summary>Save As Cell in New Workspace… — the right-clicked view's whole cell, with what it needs, into a new
     /// workspace that then opens. See <c>WorkspaceViewModel.SaveToNewWorkspace.cs</c>.</summary>
     public static IAsyncRelayCommand<object?> SaveCellToNewWorkspace { get; } = new AsyncRelayCommand<object?>(

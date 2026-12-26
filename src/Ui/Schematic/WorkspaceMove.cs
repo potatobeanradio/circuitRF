@@ -72,6 +72,14 @@ public static class WorkspaceMove
         /// <summary>Files that hold at least one resolvable reference. Reported, because "scanned N
         /// files" is the sentence that makes a zero-rewrite move legible rather than suspicious.</summary>
         public int ScannedFileCount => Files.Count;
+
+        /// <summary>The files holding a reference that resolves to exactly <paramref name="target"/>.</summary>
+        internal IReadOnlyList<string> FilesNaming(string target)
+        {
+            string abs = Normalize(target);
+            return [.. Files.Where(f => f.Slots.Any(s => string.Equals(s.AbsTarget, abs, StringComparison.OrdinalIgnoreCase)))
+                            .Select(f => f.Path)];
+        }
     }
 
     // ── Capture ───────────────────────────────────────────────────────────────
@@ -251,7 +259,7 @@ public static class WorkspaceMove
     /// <c>.wBond</c> or a bookmarked <c>.s2p</c> lives wherever the user put it, and a reference in a
     /// file the walk never reached is exactly the dangling reference R-tm1-4 is about.
     /// </summary>
-    private static IEnumerable<string> EnumerateFiles(string root)
+    internal static IEnumerable<string> EnumerateFiles(string root)
     {
         var stack = new Stack<string>();
         stack.Push(Path.GetFullPath(root));

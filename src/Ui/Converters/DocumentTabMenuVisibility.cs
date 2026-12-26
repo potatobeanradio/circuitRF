@@ -71,7 +71,10 @@ public sealed class DocumentTabMenuVisibility : IValueConverter
     /// <summary>Save As Cell / View in New Workspace… and the separator under them: a saved cell view inside a workspace.</summary>
     public static readonly DocumentTabMenuVisibility NewWorkspace = new(Kind.NewWorkspace);
 
-    private enum Kind { Save, SaveAs, Any, AfterPaths, RevealInTree, AfterRevealInTree,
+    /// <summary>Duplicate… and Rename…: a technology or material library of this workspace.</summary>
+    public static readonly DocumentTabMenuVisibility RenameFile = new(Kind.RenameFile);
+
+    private enum Kind { RenameFile, Save, SaveAs, Any, AfterPaths, RevealInTree, AfterRevealInTree,
                         OpenSchematic, OpenSymbol, OpenLayout, OpenThreeD,
                         CreateSchematic, CreateSymbol, CreateLayout, CreateThreeD, CreateEmSetup, ViewEmSetup, LayoutNewThreeD, NewWorkspace }
 
@@ -115,6 +118,7 @@ public sealed class DocumentTabMenuVisibility : IValueConverter
             Kind.CreateEmSetup   => WorkspaceViewModel.LayoutEmSetupExists(dockable) == false,
             Kind.ViewEmSetup     => WorkspaceViewModel.LayoutEmSetupExists(dockable) == true,
             Kind.LayoutNewThreeD => WorkspaceViewModel.LayoutTabCell(dockable) is not null,
+            Kind.RenameFile => WorkspaceViewModel.RenamableTabFile(dockable) is not null,
             Kind.Save   => WorkspaceViewModel.HasSaveRoute(dockable),
             Kind.SaveAs => WorkspaceViewModel.HasSaveAsRoute(dockable),
             Kind.NewWorkspace => NewWorkspaceFromCell.Applies(WorkspaceViewModel.CellViewPathOf(dockable)),

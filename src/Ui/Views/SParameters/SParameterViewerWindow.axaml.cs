@@ -149,6 +149,12 @@ public partial class SParameterViewerWindow : Window, ICrfMenuWindow
         return window;
     }
 
+    /// <summary>A viewer showing a file that was renamed shows it under its new name.</summary>
+    public static void FollowRename(string oldPath, string newPath)
+    {
+        if (OpenByPath.TryGetValue(Path.GetFullPath(oldPath), out var window)) _ = window.Vm!.LoadAsync(newPath);
+    }
+
     private static SParameterViewerWindow Create(Window? owner)
     {
         var vm = new SParameterViewerViewModel();

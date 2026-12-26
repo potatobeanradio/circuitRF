@@ -29,6 +29,21 @@ public class LineCrossSectionRendererTests
         }
     }
 
+    /// <summary>A long number beside the board is not cut at the drawing's edge: the margin fits it.</summary>
+    [Fact]
+    public void ALongHeight_IsDrawnInsideTheDrawing()
+    {
+        var e = LineCalcElements.Of(LineCalcPart.Stripline);
+        var typed = e.Physical.Concat(e.Substrate).ToDictionary(b => b.Key, b => b.Default);
+        (typed["H"], typed["T"]) = (2.4691e-6, 0.2e-6);   // "Hb 0.001135 mm"
+        using var bitmap = new SKBitmap(560, 320);
+        using (var canvas = new SKCanvas(bitmap))
+            LineCrossSectionRenderer.Draw(canvas, new SKRect(0, 0, 560, 320), e.Section(new(typed), LineBoardDetails.Bare));
+        for (int y = 0; y < bitmap.Height; y++)
+            foreach (int x in new[] { 0, 1, 558, 559 })
+                Assert.True(bitmap.GetPixel(x, y).Alpha == 0, $"drawn at x = {x}, y = {y}");
+    }
+
     /// <summary>Round a coax's pin E points away from it and H goes round it, right-handed for a current out of the page; both fall as 1/r, and
     /// H not by εr.</summary>
     [Fact]

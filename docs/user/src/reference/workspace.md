@@ -368,6 +368,21 @@ Every file, cell and folder in the Project panel, and every document tab, has **
 **Copy Full Path** on its right-click menu. **Copy Full Path** copies the path itself; **Copy Path**
 copies the folder that holds it.
 
+### Renaming and duplicating a file {#rename-file}
+
+A technology (`.ctech`), a material library (`.cmat`) and a Touchstone file (`.sNp`) have **Rename…** and **Duplicate…** on
+their right-click menu in the Project panel. An open technology or material library has them on its tab too.
+
+- **Rename…** changes the file's name and every reference to it: layouts, schematics (S-parameter blocks included), 3D views,
+  EM setups, data displays and the workspace's own settings. Other workspaces that are open and use this same file are
+  updated too; one with its own copy is left alone. **A workspace that is not open is never changed**, so open it first if it
+  uses the file.
+- **Duplicate…** makes a copy under a new name in the same folder. Nothing is switched over to it.
+
+You are asked to save unsaved work before a rename. A technology's own name follows the file's when the two were the same.
+A Touchstone file written by an EM setup is renamed by changing the setup's **Output** name. A hand-written `.cnl` netlist is
+not changed.
+
 Tabs are rearrangeable, splittable and detachable: drag one along the strip to reorder it, drop it
 against an edge of the document area to split the area in two, or drag it clear of the window to
 give it a window of its own. A detached document is still part of the workspace — it saves, runs and

@@ -202,6 +202,11 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
     /// "Reload Technology" context items. No editor yet (L0d); double-click stays a no-op.</summary>
     public bool IsTechFile => Kind == NodeKind.TechFile;
 
+    /// <summary>A technology, material library or Touchstone file of this workspace — drives Rename… and Duplicate….
+    /// Not under a referenced workspace or library: that file is renamed where it belongs.</summary>
+    public bool IsRenamableFile =>
+        !IsDirectory && !IsWarning && ReferenceScope is null && WorkspaceFileRename.Applies(AbsolutePath);
+
     /// <summary>brief-L6-L7-em-ui.md R-em-9 — a .cem EM setup document.</summary>
     public bool IsEmSetupFile => Kind == NodeKind.EmSetupFile;
 
@@ -709,6 +714,10 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
     /// <summary>Rename this cell folder. Visible only for Cell nodes.</summary>
     public IAsyncRelayCommand RenameCellCommand { get; }
 
+    /// <summary>Duplicate… / Rename… on a file other documents refer to (<see cref="IsRenamableFile"/>).</summary>
+    public IAsyncRelayCommand DuplicateFileCommand { get; }
+    public IAsyncRelayCommand RenameFileCommand { get; }
+
     /// <summary>Save As Cell in New Workspace… — on a cell row the cell itself, on a view row the view's cell.</summary>
     public IAsyncRelayCommand SaveCellToNewWorkspaceCommand { get; }
 
@@ -1086,6 +1095,14 @@ public sealed partial class ProjectTreeNodeViewModel : ObservableObject
         RenameCellCommand = new AsyncRelayCommand(
             () => _actions?.RenameCellAsync(this) ?? Task.CompletedTask,
             () => _actions is not null && IsOwnCell);
+
+        DuplicateFileCommand = new AsyncRelayCommand(
+            () => _actions?.DuplicateFileAsync(this) ?? Task.CompletedTask,
+            () => _actions is not null && IsRenamableFile);
+
+        RenameFileCommand = new AsyncRelayCommand(
+            () => _actions?.RenameFileAsync(this) ?? Task.CompletedTask,
+            () => _actions is not null && IsRenamableFile);
 
         SaveCellToNewWorkspaceCommand = new AsyncRelayCommand(
             () => _actions?.SaveToNewWorkspaceAsync(this, NewWorkspaceScope.Cell) ?? Task.CompletedTask,

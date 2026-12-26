@@ -80,7 +80,7 @@ default. A layout stores a relative reference to one, or leaves it blank to mean
 default".
 
 A technology's **name** — the one in the technology editor's header and on a layout's technology label —
-is stored inside the `.ctech`, so renaming the file does not change it. To rename the technology,
+is stored inside the `.ctech`. [Renaming the file](workspace.html#rename-file) with **Rename…** changes it too when the two were the same. To rename only the technology,
 double-click its name in the technology editor's header, type, and press Enter (Esc puts it back).
 
 <div class="callout warn">

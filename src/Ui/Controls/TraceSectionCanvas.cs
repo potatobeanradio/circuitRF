@@ -58,7 +58,8 @@ public sealed class TraceSectionCanvas : Control
     private bool ForField => Cut is { ShowsDimensions: false };
 
     private LineDrawingFrame? Frame => Section is { } s && Bounds.Width > 4 && Bounds.Height > 4
-        ? LineCrossSectionRenderer.FrameOf(new SKRect(0, 0, (float)Bounds.Width, (float)Bounds.Height), s, ForField, _view) : null;
+        ? LineCrossSectionRenderer.FrameOf(new SKRect(0, 0, (float)Bounds.Width, (float)Bounds.Height), s, ForField, _view,
+            LayoutUnits.Suffix(_vm!.DisplayUnit), LayoutUnits.Metres(_vm.DisplayUnit)) : null;
 
     private void Ask(int wait)
     {

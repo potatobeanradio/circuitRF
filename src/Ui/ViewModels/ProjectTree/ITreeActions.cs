@@ -429,6 +429,13 @@ public interface ITreeActions
     /// </summary>
     Task AddWBondAsCellAsync(ProjectTreeNodeViewModel node);
 
+    /// <summary>Rename… on a technology, material library or Touchstone file: every document in an open workspace that
+    /// refers to the file is updated.</summary>
+    Task RenameFileAsync(ProjectTreeNodeViewModel node) => Task.CompletedTask;
+
+    /// <summary>Duplicate… on the same files: a copy with a new name in the same folder.</summary>
+    Task DuplicateFileAsync(ProjectTreeNodeViewModel node) => Task.CompletedTask;
+
     /// <summary>New Technology… — prompts for a name and starting point (PCB / MMIC / Empty),
     /// writes tech/&lt;name&gt;.ctech, optionally sets it as the workspace default, opens it.</summary>
     Task NewTechnologyAsync(ProjectTreeNodeViewModel node);

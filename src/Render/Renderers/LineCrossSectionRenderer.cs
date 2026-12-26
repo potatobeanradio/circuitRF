@@ -48,7 +48,7 @@ public static partial class LineCrossSectionRenderer
 
         canvas.Save();
         canvas.ClipRect(bounds);
-        var frame = opt.Frame ?? FrameOf(bounds, section, opt.Field is not null);
+        var frame = opt.Frame ?? FrameOf(bounds, section, opt.Field is not null, null, opt.UnitName, opt.UnitMetres);
         var plot = frame.Plot;
         float ToX(double x) => frame.X(x);
         float ToY(double y) => frame.Y(y);
@@ -140,7 +140,10 @@ public static partial class LineCrossSectionRenderer
 
     /// <summary>Where <see cref="Draw"/> puts <paramref name="section"/> in <paramref name="bounds"/>.</summary>
     /// <param name="view">What to show; null for all of the line.</param>
-    public static LineDrawingFrame FrameOf(SKRect bounds, LineCrossSection section, bool forField, LineDrawingView? view = null)
+    /// <param name="unitName">The unit the dimensions are written in, which the side margins are made to fit. A field has none.</param>
+    /// <param name="unitMetres">That unit, in metres.</param>
+    public static LineDrawingFrame FrameOf(SKRect bounds, LineCrossSection section, bool forField, LineDrawingView? view = null,
+        string unitName = "mm", double unitMetres = 1e-3)
     {
         var problem = section.Problem;
         var (xMin, xMax, yMin, yMax) = view ?? ViewOf(section);
@@ -148,8 +151,8 @@ public static partial class LineCrossSectionRenderer
         // Margins hold the dimension lanes. They stay small enough that a short pane still
         // leaves the board tall enough to read, including the εr label inside each dielectric.
         bool dims = !forField;
-        float padLeft = dims ? 100f : 12f;
-        float padRight = dims ? 124f : 64f;
+        float padLeft = dims ? Math.Max(100f, SideMargin(section, DimensionSide.Left, unitName, unitMetres)) : 12f;
+        float padRight = dims ? Math.Max(124f, SideMargin(section, DimensionSide.Right, unitName, unitMetres)) : 64f;
         float padTop = dims ? 44f : problem.TopGround is null ? 14f : 16f + PlaneThickPx;   // a plane is drawn above its face
         float padBottom = dims ? 62f : 30f;
         FitPadding(bounds, ref padLeft, ref padRight, ref padTop, ref padBottom);
@@ -177,6 +180,21 @@ public static partial class LineCrossSectionRenderer
         float cyS = plot.MidY;
 
         return new(cxW, cyW, sx, sy, cxS, cyS, plot);
+    }
+
+    /// <summary>From the board's edge to a height's dimension line, and from there to its value.</summary>
+    private const float SideDimGap = 18f, SideLabelGap = 12f;
+
+    /// <summary>What the heights on one side need beside the board, or a long name or number is cut at the drawing's edge.</summary>
+    private static float SideMargin(LineCrossSection section, DimensionSide side, string unitName, double unitMetres)
+    {
+        using var font = new SKFont(SkiaFonts.PlexSemiBold, 10f);
+        float widest = 0f;
+        foreach (var d in section.Dimensions.Where(d => d.Side == side))
+            widest = Math.Max(widest, font.MeasureText($"{d.Name} {Fmt(d.Metres, unitName, unitMetres)}"));
+        // In steps, so a value gaining a digit while it is dragged does not move the drawing under the mouse. MeasureText
+        // runs a little short of the drawn glyphs.
+        return widest <= 0f ? 0f : 20f * MathF.Ceiling((SideDimGap + SideLabelGap + widest * 1.05f + 4f) / 20f);
     }
 
     private static void DrawCoaxial(SKCanvas canvas, SKRect bounds, LineCrossSection section, CrossSectionBore bore, LineCrossSectionRenderOptions opt,
@@ -753,7 +771,7 @@ public static partial class LineCrossSectionRenderer
                 default:
                     bool left = d.Side == DimensionSide.Left;
                     float edge = double.IsNaN(d.At) ? left ? slabLeft : slabRight : toX(d.At);
-                    DrawVerticalDim(canvas, left ? slabLeft - 18f : slabRight + 18f, toY(d.To), toY(d.From), text, left, edge, edge, line, beside);
+                    DrawVerticalDim(canvas, left ? slabLeft - SideDimGap : slabRight + SideDimGap, toY(d.To), toY(d.From), text, left, edge, edge, line, beside);
                     break;
             }
         }
@@ -936,7 +954,7 @@ public static partial class LineCrossSectionRenderer
 
         // The value stays beside its own span, clear of the arrows and the guide lines.
         float midY = 0.5f * (top + bot) + 3.5f;
-        labels.Add((leftSide ? x - 12f : x + 12f, midY, text, leftSide));
+        labels.Add((leftSide ? x - SideLabelGap : x + SideLabelGap, midY, text, leftSide));
     }
 
     private static void DrawHorizontalDim(
@@ -983,8 +1001,10 @@ public static partial class LineCrossSectionRenderer
         canvas.Restore();
     }
 
-    internal static string Fmt(double metres, LineCrossSectionRenderOptions opt) =>
-        (metres / opt.UnitMetres).ToString("G4", CultureInfo.InvariantCulture) + " " + opt.UnitName;
+    internal static string Fmt(double metres, LineCrossSectionRenderOptions opt) => Fmt(metres, opt.UnitName, opt.UnitMetres);
+
+    private static string Fmt(double metres, string unitName, double unitMetres) =>
+        (metres / unitMetres).ToString("G4", CultureInfo.InvariantCulture) + " " + unitName;
 
     private sealed record Palette(
         SKColor DielectricFill1,

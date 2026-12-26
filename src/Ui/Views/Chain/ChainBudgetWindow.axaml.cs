@@ -26,6 +26,9 @@ public partial class ChainBudgetWindow : Window, ICrfMenuWindow
     /// <summary>One window per file: a second request for a file already open brings that window forward.</summary>
     private static readonly Dictionary<string, ChainBudgetWindow> OpenByPath = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>True when a window has <paramref name="path"/> open.</summary>
+    public static bool IsOpen(string path) => OpenByPath.ContainsKey(Path.GetFullPath(path));
+
     private Window? _owner;
 
     public string WindowMenuHeader => Vm?.Title ?? ChainBudgetViewModel.ToolName;

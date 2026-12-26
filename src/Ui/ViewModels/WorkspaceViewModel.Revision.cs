@@ -822,18 +822,11 @@ public partial class WorkspaceViewModel
     /// <see cref="ReloadChangedDocuments"/>'s work, over absolute paths — which a file outside the workspace (a library
     /// model refreshed after its schematic was saved, brief vendorlib-12) can only be named by.
     /// </summary>
-    private async Task ReloadDocumentsAt(IReadOnlyList<string> changedAbs)
+    /// <param name="relocate">Where a closed document reopens, when a file was renamed rather than changed: its old path to
+    /// its new one. The document kinds the workspace file does not list (a Smith chart, harmonicaRF, wBond) are reloaded too
+    /// then, since a reference inside one may have been rewritten.</param>
+    private async Task ReloadDocumentsAt(IReadOnlyList<string> changedAbs, Func<string, string>? relocate = null)
     {
-        // A technology whose file came back is a different technology, and the cache hands out the one
-        // it read. Invalidated per PATH — a blanket ResetTechCache would drop every entry, including
-        // the live overrides of technologies this restore never touched.
-        foreach (string abs in changedAbs)
-            if (abs.EndsWith(".ctech", StringComparison.OrdinalIgnoreCase))
-                _techCache.Invalidate(abs);
-            // brief-em3d-53 — a restored library re-resolves every technology that names it.
-            else if (abs.EndsWith(MaterialLibraryPersistence.Extension, StringComparison.OrdinalIgnoreCase))
-                _techCache.LibraryChanged(abs);
-
         var affected = OpenDocumentsAffectedBy(_openDocsByPath.Keys, changedAbs);
 
         // Captured BEFORE anything closes: closing removes the dockable from its dock, so its place in
@@ -845,7 +838,12 @@ public partial class WorkspaceViewModel
         foreach (string key in affected)
         {
             if (!_openDocsByPath.TryGetValue(key, out var dockable)) continue;
-            if (DocumentPathAndKind(dockable) is not ({ } docPath, { } kind)) continue;
+            var (docPath, kind) = DocumentPathAndKind(dockable);
+            if (docPath is null || kind is null)
+            {
+                if (relocate is null) continue;
+                (docPath, kind) = (key, "file");
+            }
 
             var dock  = dockable.Owner as IDock;
             int index = dock?.VisibleDockables?.IndexOf(dockable) ?? -1;
@@ -871,8 +869,23 @@ public partial class WorkspaceViewModel
             else if (abs.EndsWith(".clay", StringComparison.OrdinalIgnoreCase)) DiscardLayoutSessionIfUnreferenced(abs);
         }
 
-        foreach (var (docPath, kind, dock, index, wasActive) in reopen)
+        // AFTER the affected documents closed: invalidating asks every open document to resolve again, and one still holding
+        // the reference that was just rewritten would report a file that is not there.
+        //
+        // A technology whose file came back is a different technology, and the cache hands out the one
+        // it read. Invalidated per PATH — a blanket ResetTechCache would drop every entry, including
+        // the live overrides of technologies this restore never touched.
+        foreach (string abs in changedAbs)
+            if (abs.EndsWith(".ctech", StringComparison.OrdinalIgnoreCase))
+                _techCache.Invalidate(abs);
+            // brief-em3d-53 — a restored library re-resolves every technology that names it.
+            else if (abs.EndsWith(MaterialLibraryPersistence.Extension, StringComparison.OrdinalIgnoreCase))
+                _techCache.LibraryChanged(abs);
+
+        foreach (var (closedPath, kind, dock, index, wasActive) in reopen)
         {
+            string docPath = relocate?.Invoke(closedPath) ?? closedPath;
+
             // Gone with the restore — the tab closed above and there is nothing to put back.
             bool exists = string.Equals(kind, "cell", StringComparison.OrdinalIgnoreCase)
                         ? Directory.Exists(docPath)
@@ -899,6 +912,7 @@ public partial class WorkspaceViewModel
                 // discarded — the document holds the text it parsed, so the only way to show
                 // the restored file is to read it again.
                 case "markdown":    OpenOrActivateMarkdown(docPath); break;
+                case "file":        OpenDocumentByPath(docPath); break;
                 default: continue;
             }
 

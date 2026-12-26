@@ -94,7 +94,7 @@ public sealed class LineCrossSectionCanvas : Control
     private LineDrawingView? _view;       // from the first press until the line is to be fitted again
 
     private LineDrawingFrame? Frame => Section is { } s && Bounds.Width > 4 && Bounds.Height > 4
-        ? LineCrossSectionRenderer.FrameOf(new SKRect(0, 0, (float)Bounds.Width, (float)Bounds.Height), s, Field is not null, _view) : null;
+        ? LineCrossSectionRenderer.FrameOf(new SKRect(0, 0, (float)Bounds.Width, (float)Bounds.Height), s, Field is not null, _view, UnitName, UnitMetres) : null;
 
     private CrossSectionGrip? At(Point p) => Editor is null || Section is not { } s || Frame is not { } frame ? null
         : LineCrossSectionRenderer.GripAt(s.Grips, frame, new((float)p.X, (float)p.Y));

@@ -62,6 +62,9 @@ public partial class ModelComposerWindow : Window, ICrfDocumentWindow
 
     /// <summary>Opens <paramref name="path"/>, or raises the window already holding it. A refusal throws
     /// <see cref="CmcFormatException"/> naming its field.</summary>
+    /// <summary>True when a window has <paramref name="path"/> open.</summary>
+    public static bool IsOpen(string path) => Open.ContainsKey(Path.GetFullPath(path));
+
     public static ModelComposerWindow ShowFile(string path, Window? owner, Action<string>? openSchematic = null,
                                               Func<string, string?, Window, Task>? publishToLibrary = null)
     {

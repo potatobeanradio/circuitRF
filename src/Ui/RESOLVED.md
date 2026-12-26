@@ -1,5 +1,28 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Rename and duplicate a technology, a material library or a Touchstone file (2026-12-26)
+
+- **Rename… and Duplicate… are on the tree row and on the document tab** for `.ctech`, `.cmat` and `.sNp` (`WorkspaceFileRename`, `WorkspaceViewModel.FileRename`).
+  The references are the ones `MoveRefRegistry` lists, so a new kind of reference is one row there and serves Move and Rename alike.
+- **References are matched by the file they resolve to, never by their text.** Every OPEN workspace is searched, so one with its own `tech/board.ctech` is left alone,
+  and a workspace that is not open is not written. The rows that were missing for Move (schematic technology and material library, a technology's libraries, data display
+  sources and aliases, Smith chart, Model Composer, harmonicaRF, chain budget) are there now.
+- **Open documents are reloaded from the rewritten files, not edited**, so none is left with unsaved changes. The technology cache is dropped after the affected tabs
+  close and before they reopen: earlier, a closing layout that follows the workspace default resolved the old path again.
+- **A 3D run stays current.** `inputs.json` holds paths and hashes, and a rename changes both; `C3dRunRename` carries across only inputs that matched before.
+- Refused: a file of another workspace, a kit or an installed model library; a Touchstone file an EM setup writes; a file used by a document open in a window of its own.
+- Not rewritten: `.cnl` text, and a file pattern in a `.cmc`.
+
+Gate: `FileRenameTests`.
+
+## A long height was cut at the edge of a line's drawing (2026-12-26)
+
+- **The Line Calculator's side margins were a fixed width**, and a height's label grows outward from the board, so a long name or number ran off the pane.
+  `LineCrossSectionRenderer.FrameOf` now measures the labels in the unit shown and widens the margin, in 20 px steps so a drag does not shift the drawing.
+- The canvases compute the frame themselves for hit testing, so the unit is an argument of `FrameOf`: a grip has to be where it is drawn.
+
+Gate: `LineCrossSectionRendererTests.ALongHeight_IsDrawnInsideTheDrawing`.
+
 ## With every layer off, something was still drawn (2026-12-26)
 
 - **The Layers list had rows for the layout's own technology and its own shapes only.** Chips are drawn in their own technology's layers, bond wires on none, and a placed

@@ -294,6 +294,12 @@ public static class C3dRunDocument
         return text;
     }
 
+    /// <summary>Drops the cached text of a run file rewritten with its time kept (<see cref="C3dRunRename"/>).</summary>
+    internal static void ForgetCached(string path)
+    {
+        lock (Texts) Texts.Remove(path);
+    }
+
     /// <summary>
     /// <paramref name="path"/>'s hash as a run input — what it contributes (see the file's note) — recomputed only when its time
     /// or size moved. Null when it cannot be read.

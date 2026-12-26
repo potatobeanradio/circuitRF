@@ -4,9 +4,10 @@ using CircuitRF.Ui.WBond;
 namespace CircuitRF.Ui.Schematic;
 
 /// <summary>
-/// One writable string slot inside a parsed document — an object property, or an element of a string
-/// array. The rewriter needs both shapes because a <c>.cws</c> stores <c>KnownFiles</c> as a bare
-/// array of strings while everything else stores a named property.
+/// One writable string slot inside a parsed document — an object property, an element of a string
+/// array, or a property's NAME. The rewriter needs all three shapes because a <c>.cws</c> stores
+/// <c>KnownFiles</c> as a bare array of strings and a <c>.cdd</c> KEYS its <c>SourceAliases</c> by the
+/// file, while everything else stores a named property.
 /// </summary>
 public sealed class RefSlot
 {
@@ -14,10 +15,11 @@ public sealed class RefSlot
     private readonly string?     _key;
     private readonly JsonArray?  _array;
     private readonly int         _index;
+    private readonly bool        _isName;
 
-    private RefSlot(JsonObject? owner, string? key, JsonArray? array, int index, string stored)
+    private RefSlot(JsonObject? owner, string? key, JsonArray? array, int index, string stored, bool isName = false)
     {
-        _owner = owner; _key = key; _array = array; _index = index; Stored = stored;
+        _owner = owner; _key = key; _array = array; _index = index; Stored = stored; _isName = isName;
     }
 
     /// <summary>The value as the file holds it, verbatim.</summary>
@@ -26,8 +28,29 @@ public sealed class RefSlot
     /// <summary>Replaces it. The document is re-serialized by the caller, once, if anything changed.</summary>
     public void Set(string value)
     {
-        if (_owner is not null && _key is not null) _owner[_key] = JsonValue.Create(value);
+        if (_isName)                                RenameKey(value);
+        else if (_owner is not null && _key is not null) _owner[_key] = JsonValue.Create(value);
         else if (_array is not null)                _array[_index] = JsonValue.Create(value);
+    }
+
+    /// <summary>Renames the property in place, keeping its value and its position. A name already taken is left
+    /// alone: two entries for one file cannot both be kept, and the one that already names it is right.</summary>
+    private void RenameKey(string name)
+    {
+        if (_owner is null || _key is null || _owner.ContainsKey(name)) return;
+        int at = _owner.IndexOf(_key);
+        if (at < 0) return;
+        var value = _owner[_key];
+        _owner.RemoveAt(at);
+        _owner.Insert(at, name, value);
+    }
+
+    /// <summary>The NAME of every property of the object at <paramref name="key"/>, as slots.</summary>
+    public static IEnumerable<RefSlot> ForKeys(JsonNode? node, string key)
+    {
+        if (node is not JsonObject obj || obj[key] is not JsonObject map) yield break;
+        foreach (var name in map.Select(kv => kv.Key).ToList())
+            if (!string.IsNullOrWhiteSpace(name)) yield return new RefSlot(map, name, null, 0, name, isName: true);
     }
 
     /// <summary>The slot at <paramref name="key"/>, or null when it is absent, null or not a
@@ -93,9 +116,11 @@ public sealed record MoveRefSite(
 /// it silently repoints a reference at a file that is not there — so each row names the shared
 /// producer it routes through rather than doing its own <c>Path.Combine</c>.</para>
 ///
-/// <para><b>What is deliberately NOT here, because it is already immune:</b> a <c>.cdd</c>'s source
-/// references are relative to the RESULTS ROOT (<c>DataDisplayViewModel.ComputeSourceKey</c>), not
-/// to the <c>.cdd</c>, so moving a <c>.cdd</c> changes nothing; a <c>.ccell</c>'s primaries are bare
+/// <para><b>A <c>.cdd</c> is here for the files it names, not for itself.</b> Its source references are
+/// relative to the RESULTS ROOT (<c>DataDisplayViewModel.ComputeSourceKey</c>), so moving the
+/// <c>.cdd</c> changes nothing — but moving or renaming a Touchstone it plots does.</para>
+///
+/// <para><b>What is deliberately NOT here, because it is already immune:</b> a <c>.ccell</c>'s primaries are bare
 /// file names inside the cell folder, which travels whole; and a <c>.wBond</c>'s EMBEDDED geometry
 /// is a self-contained snapshot whose <c>CellRef</c>s resolve inside the scratch directory
 /// <c>WBondGeometryEmbedding.Unpack</c> writes, never against the workspace.</para>
@@ -133,12 +158,17 @@ public static class MoveRefRegistry
                  CircuitRF.Design.Workspace.WorkspaceUserPersistence.FileName,
                  StringComparison.OrdinalIgnoreCase);
 
+    private static readonly Func<string, bool> IsDataDisplay = f => Ext(".cdd")(f) || Ext(".cddt")(f);
+
     // ── Base-directory rules ──────────────────────────────────────────────────
 
     private static string? OwnDir(string file) => Path.GetDirectoryName(Path.GetFullPath(file));
 
     private static string? WorkspaceRootOf(string file) =>
         WorkspaceRootFinder.WorkspaceDirOf(Path.GetDirectoryName(Path.GetFullPath(file)));
+
+    private static string? ResultsRootOf(string file) =>
+        WorkspaceRootOf(file) is { } root ? Path.Combine(root, "results") : null;
 
     private static string? OwningRootOf(string file) =>
         OwningRoot.Of(Path.GetDirectoryName(Path.GetFullPath(file)));
@@ -194,6 +224,29 @@ public static class MoveRefRegistry
         }
         catch { return absTarget; }
     }
+
+    /// <summary>
+    /// <see cref="PlainResolve"/> for a field that holds a path OR something else — a cube reference, a
+    /// "selected source" word, a label. Only a value naming a file that is there is a path, so nothing
+    /// else is ever re-based.
+    /// </summary>
+    private static string? ExistingResolve(string stored, string baseDir)
+        => PlainResolve(stored, baseDir) is { } abs && File.Exists(abs) ? abs : null;
+
+    /// <summary>
+    /// A resolver over a value that may be a string LITERAL (<c>"data/x.s2p"</c>, quotes included), as an
+    /// expression field stores one. <see cref="KeepQuotes"/> is its other half: the quotes are part of how
+    /// the value was written and stay — and a rooted path inside them is still a rooted path.
+    /// </summary>
+    private static Func<string, string, string?> Unquoting(Func<string, string, string?> resolve)
+        => (stored, baseDir) => resolve(Inner(stored), baseDir);
+
+    private static Func<string, string, string, string> KeepQuotes(Func<string, string, string, string> store)
+        => (abs, baseDir, was) => IsQuoted(was) ? $"\"{store(abs, baseDir, Inner(was))}\"" : store(abs, baseDir, was);
+
+    private static bool IsQuoted(string s) => s.Trim() is { Length: >= 2 } t && t[0] == '"' && t[^1] == '"';
+
+    private static string Inner(string s) => IsQuoted(s) ? s.Trim()[1..^1].Trim() : s;
 
     /// <summary>
     /// True for a value carrying a <c>${NAME}</c> site token (SL1 R-sl1-5). Such a value names a
@@ -258,7 +311,16 @@ public static class MoveRefRegistry
             n => FileParamSlots(n, wBond: false),
             OwningRootOf,
             (s, b) => HasToken(s) ? null : SnpPathPolicy.Resolve(s, b, null),
-            (abs, b, was) => Path.IsPathRooted(was) ? abs : SnpPathPolicy.ToStored(abs, b)),
+            KeepQuotes((abs, b, was) => Path.IsPathRooted(was) ? abs : SnpPathPolicy.ToStored(abs, b))),
+
+        new("csch/TechRef", Ext(".csch"),
+            n => One(RefSlot.For(n, "TechRef")),
+            OwnDir, PlainResolve, PlainStore),
+
+        // The .cmat a wBond's metals come from, relative to the schematic as its link is.
+        new("csch/MaterialLibrary", Ext(".csch"),
+            n => ParamSlots(n, WBondPlacement.MaterialLibraryParameter, wBond: true),
+            OwnDir, Unquoting(PlainResolve), KeepQuotes(PlainStore)),
 
         // ── .clay ─────────────────────────────────────────────────────────────
         new("clay/CellRef", Ext(".clay"),
@@ -271,6 +333,11 @@ public static class MoveRefRegistry
 
         new("clay/TechRef", Ext(".clay"),
             n => One(RefSlot.For(n, "TechRef")),
+            OwnDir, PlainResolve, PlainStore),
+
+        // ── .ctech ────────────────────────────────────────────────────────────
+        new("ctech/MaterialLibraries", Ext(".ctech"),
+            n => RefSlot.ForArray(n, "MaterialLibraries"),
             OwnDir, PlainResolve, PlainStore),
 
         // ── .c3d ──────────────────────────────────────────────────────────────
@@ -327,6 +394,32 @@ public static class MoveRefRegistry
             n => Items(n, "Parts").Select(x => RefSlot.For(x, "ModelRef")).OfType<RefSlot>(),
             OwnDir, PlainResolve, PlainStore),
 
+        // ── Documents that plot or fit a file ─────────────────────────────────
+        // A data display names a source by its path from the results root when it is under it, and by its full path
+        // otherwise (DataDisplayViewModel.ComputeSourceKey) — RootStore's rule, over results/.
+        new("cdd/Sources", IsDataDisplay,
+            n => Deep(n, "SelectedDataSource", "SourcePath", "XSourcePath"),
+            ResultsRootOf, ExistingResolve, RootStore),
+        new("cdd/SourceAliases", IsDataDisplay,
+            n => RefSlot.ForKeys(n, "SourceAliases"),
+            ResultsRootOf, ExistingResolve, RootStore),
+
+        new("csmith/Files", Ext(".csmith"),
+            n => Deep(n, "FileRef", "SourcePath", "Source"),
+            OwnDir, ExistingResolve, PlainStore),
+
+        new("cmc/Files", Ext(".cmc"), n => DeepStrings(n), OwnDir, ExistingResolve, PlainStore),
+
+        new("charm/Files", Ext(".charm"),
+            n => Deep(n, "S2pIn", "S2pOut", "S4p", "ModelFile"),
+            OwnDir, ExistingResolve, PlainStore),
+
+        // A stage's File resolves as a schematic's does: from the workspace, else from the chain's own folder.
+        new("cchain/File", Ext(".cchain"),
+            n => Items(n, "Stages").Select(s => RefSlot.For((s as JsonObject)?["Parameters"], "File")).OfType<RefSlot>(),
+            f => CircuitRF.Design.Schematic.SchematicCircuit.ReferenceBaseOf(f),
+            Unquoting(ExistingResolve), KeepQuotes(RootStore)),
+
         // ── .cws ──────────────────────────────────────────────────────────────
         // Every one of these is relative to the workspace root, which is the `.cws`'s own directory.
         new("cws/LibraryRefs",          IsCws, n => RefSlot.ForArray(n, "LibraryRefs"),   OwnDir, PlainResolve, RootStore),
@@ -381,6 +474,9 @@ public static class MoveRefRegistry
     /// Split on that flag because the two halves have DIFFERENT bases; see the two rows above.
     /// </summary>
     private static IEnumerable<RefSlot> FileParamSlots(JsonNode node, bool wBond)
+        => ParamSlots(node, WBondPlacement.FileParameter, wBond);
+
+    private static IEnumerable<RefSlot> ParamSlots(JsonNode node, string parameter, bool wBond)
     {
         foreach (var comp in Items(node, "Components"))
         {
@@ -391,9 +487,50 @@ public static class MoveRefRegistry
             foreach (var p in Items(comp, "Parameters"))
             {
                 if ((p as JsonObject)?["Name"]?.GetValue<string?>() is not { } name) continue;
-                if (!name.Equals(WBondPlacement.FileParameter, StringComparison.Ordinal)) continue;
+                if (!name.Equals(parameter, StringComparison.Ordinal)) continue;
                 if (RefSlot.For(p, "Expression") is { } slot) yield return slot;
             }
+        }
+    }
+
+    /// <summary>Every string property with one of these names, at any depth — for a document whose plots, tabs and
+    /// overlays each carry the same field.</summary>
+    private static IEnumerable<RefSlot> Deep(JsonNode? node, params string[] names)
+    {
+        if (node is JsonObject obj)
+        {
+            foreach (string name in names)
+                if (RefSlot.For(obj, name) is { } slot) yield return slot;
+            foreach (var (_, child) in obj)
+            foreach (var s in Deep(child, names))
+                yield return s;
+        }
+        else if (node is JsonArray arr)
+        {
+            foreach (var item in arr)
+            foreach (var s in Deep(item, names))
+                yield return s;
+        }
+    }
+
+    /// <summary>Every string in the document. Only for a site whose resolver accepts nothing but a file that
+    /// exists (<see cref="ExistingResolve"/>).</summary>
+    private static IEnumerable<RefSlot> DeepStrings(JsonNode? node)
+    {
+        if (node is JsonObject obj)
+        {
+            foreach (var (name, child) in obj)
+            {
+                if (RefSlot.For(obj, name) is { } slot) yield return slot;
+                foreach (var s in RefSlot.ForArray(obj, name)) yield return s;
+                foreach (var s in DeepStrings(child)) yield return s;
+            }
+        }
+        else if (node is JsonArray arr)
+        {
+            foreach (var item in arr)
+            foreach (var s in DeepStrings(item))
+                yield return s;
         }
     }
 
