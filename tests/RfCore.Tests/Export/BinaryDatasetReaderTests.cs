@@ -239,4 +239,74 @@ public sealed class BinaryDatasetReaderTests : IDisposable
         var ex = Assert.Throws<InvalidDataException>(() => BinaryDatasetReader.Read(path));
         Assert.Equal("other.ds is not a binary dataset.", ex.Message);
     }
+
+    // Split the writer's contiguous payload into the eight-page runs used by a streaming V4
+    // writer. Two additional LINK pages are appended after the directory, away from the data.
+    private (byte[] File, int First, int Second) ChainedValues()
+    {
+        const int size = 1024, capacity = (size - 0x2C) / 8;
+        static int Page(int n) => 512 + n * size;
+        double[] x = [.. Enumerable.Range(0, 300).Select(i => (double)i)];
+        double[] y = [.. Enumerable.Range(0, 140).Select(i => (double)i)];
+        byte[] file = File.ReadAllBytes(Written("chain.ds", BinaryDatasetVersion.V4,
+            Block("Big", [R("x", x), R("y", y)],
+                R("z", [.. Enumerable.Range(0, 42_000).Select(i => i + 0.25)]), R("q", new double[42_000]))));
+        int dir = Page((int)BitConverter.ToInt64(file, Page(0) + 0x2C));
+        int entry = Enumerable.Range(0, (size - 0x14) / 24).Select(i => dir + 0x14 + i * 24)
+            .Single(pos => BitConverter.ToInt64(file, pos + 8) == 84_000L * 24);
+        int first = (int)BitConverter.ToInt64(file, entry);
+        int data = (int)BitConverter.ToInt64(file, Page(first) + 0x2C);
+        int second = (file.Length - 512) / size;
+        int runs = (84_000 * 24 + 8 * size - 1) / (8 * size);
+        Array.Resize(ref file, Page(second + 2));
+        BitConverter.TryWriteBytes(file.AsSpan(0x50), second + 2);
+        BitConverter.TryWriteBytes(file.AsSpan(entry + 16), 8L);
+        int[] pages = [first, second, second + 1];
+        const long end = -1414677826L; // sign-extended 0xABADBABE
+        for (int j = 0; j < pages.Length; j++)
+        {
+            var page = file.AsSpan(Page(pages[j]), size);
+            file.AsSpan(Page(first), 12).CopyTo(page);
+            BitConverter.TryWriteBytes(page[0x0C..], (long)j);
+            BitConverter.TryWriteBytes(page[0x14..], j == 0 ? end : pages[j - 1]);
+            BitConverter.TryWriteBytes(page[0x1C..], j == pages.Length - 1 ? end : pages[j + 1]);
+            for (int i = 0; i < capacity; i++)
+            {
+                int run = j * capacity + i;
+                BitConverter.TryWriteBytes(page[(0x2C + 8 * i)..], run < runs ? data + 8L * run : -1L);
+            }
+        }
+        return (file, Page(first), Page(second));
+    }
+
+    [Fact]
+    public void ChainedLinkPages_KeepEveryValueInOrder()
+    {
+        var (file, _, _) = ChainedValues();
+        var z = BinaryDatasetReader.Read(file, "chain.ds").Blocks.Single().Values.First();
+        Assert.Equal(42_000, z.Count);
+        for (int i = 0; i < z.Count; i++) Assert.Equal(i + 0.25, z.Real[i]);
+    }
+
+    [Theory]
+    [InlineData("cycle")]
+    [InlineData("past end")]
+    [InlineData("wrong object")]
+    [InlineData("wrong predecessor")]
+    [InlineData("wrong sequence")]
+    [InlineData("missing tail")]
+    public void InvalidLinkChain_IsRefused(string fault)
+    {
+        var (file, first, second) = ChainedValues();
+        switch (fault)
+        {
+            case "cycle": BitConverter.TryWriteBytes(file.AsSpan(second + 0x1C), (first - 512L) / 1024); break;
+            case "past end": BitConverter.TryWriteBytes(file.AsSpan(first + 0x1C), long.MaxValue); break;
+            case "wrong object": BitConverter.TryWriteBytes(file.AsSpan(second + 4), 9999); break;
+            case "wrong predecessor": BitConverter.TryWriteBytes(file.AsSpan(second + 0x14), 0L); break;
+            case "wrong sequence": BitConverter.TryWriteBytes(file.AsSpan(second + 0x0C), 3L); break;
+            case "missing tail": BitConverter.TryWriteBytes(file.AsSpan(second + 0x1C), -1L); break;
+        }
+        Assert.Throws<InvalidDataException>(() => BinaryDatasetReader.Read(file, "bad-chain.ds"));
+    }
 }
