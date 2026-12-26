@@ -242,8 +242,13 @@ public static class C3dCellCuts
                 };
                 // brief-icf-1 R-icf1-7 — where the sheet landed, said with it: the generator's return walk decided it, and a sheet that
                 // fell to the floor through a thick substrate is a different port from one that stops on metal a few µm down.
-                double tall = Math.Abs(sheet.Max.Z - sheet.Min.Z);
-                string? landing = g.PortReturns.TryGetValue(cp.Number, out var ret)
+                // A coplanar return's sheet lies flat: what it spans is the gap to the ground beside the line.
+                bool beside = g.PortReturns.TryGetValue(cp.Number, out var ret) && ret.Coplanar;
+                double tall = !beside ? Math.Abs(sheet.Max.Z - sheet.Min.Z)
+                            : Math.Abs(sheet.Direction.X) > 0.5 ? sheet.Max.X - sheet.Min.X : sheet.Max.Y - sheet.Min.Y;
+                string? landing = beside
+                    ? $"across to '{ret!.Layer}' beside it, {C3dComponentPorts.Um(tall)} µm"
+                    : ret is not null
                     ? $"{(ret.Above ? "up" : "down")} to {(ret.Floor ? "the floor, " : "")}'{ret.Layer}', {C3dComponentPorts.Um(tall)} µm"
                     : null;
                 ports.Add(new C3dComponentPort(at + cp.Refdes, cp.Pin, null, port, tall, cp.WidthM, cp.AlongX, [],
@@ -262,7 +267,8 @@ public static class C3dCellCuts
                 // on metal a few µm down; past λ/20 of the shortest wavelength in what it crosses, said as a warning with the remedy.
                 if (ret is { Floor: true } && TallLanding(sheet.Min.Z, sheet.Max.Z, bands, fMax) is { } fraction)
                     warnings.Add(TallLandingWarning($"{name} (port {port.Number})", tall, ret.Layer, fraction, fMax,
-                                                    "State the cut entry's Return (or the pin's own, in its Pins) to land the sheet on nearer metal."));
+                                                    "State the cut entry's Return (or the pin's own, in its Pins) to land the sheet on nearer metal, or on the ground beside " +
+                                                    $"the line on its own layer ('{EmPort3D.SameLayerReturn}')."));
             }
         }
         foreach (var r in ports.Where(p => p.Refusal is not null))

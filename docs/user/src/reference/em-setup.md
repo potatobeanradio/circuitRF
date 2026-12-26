@@ -508,7 +508,10 @@ that is often the backside, hundreds of µm down, and the sheet's own inductance
 with no metal across the face, or with other metal in the way, is refused, and that pin is left out of the run with the
 reason. So is a layer whose metal starts further along the line than a tenth of the face's width: the sheet is not moved
 along the line to where it starts, because that metal can be the line's own, such as the pad of a via stack on the pin's
-net. Where the walk does move a sheet in, or passes through an opening on its way, the run's notes and `check` say so
+net. A pin on the die's lowest metal has only the backside under it, so land it on ground beside its line instead:
+`"Return": "(same layer)"`, or the name of the pin's own layer, builds one flat sheet across the gap to the nearer
+same-layer ground. The gap must be straight for the line's width along it, and metal that another port is on is never taken
+as ground. Where the walk does move a sheet in, or passes through an opening on its way, the run's notes and `check` say so
 under the pin's name. Planar ignores it, since a Planar cut port has no sheet, and its notes say so once. A pin
 referenced to another pin has no Return either: its sheet runs between the two faces.
 

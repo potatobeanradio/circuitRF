@@ -483,6 +483,34 @@ public sealed class PdkCompiledModelRoutingTests : IDisposable
     }
 
     /// <summary>
+    /// A stand-in names no platform, as every other compiled model's reference does: this machine's build in the platform
+    /// folder beside the name is the one loaded, whether or not a plain file is there too. A name with builds for other platforms
+    /// only is reported naming them.
+    /// </summary>
+    [FixtureTheory(WorkerRel, HowTo)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStandIn_TakesThisPlatformsBuildBesideTheNamedFile(bool plainFileToo)
+    {
+        string build = Path.Combine(_root, "build"), mine = Path.Combine(build, OsdiBuilds.CurrentRid);
+        string other = OsdiBuilds.Rids.First(r => r != OsdiBuilds.CurrentRid);
+        Directory.CreateDirectory(mine);
+        Directory.CreateDirectory(Path.Combine(build, other));
+        File.Copy(FixturePaths.Require(ModelRel), Path.Combine(mine, "mine.osdi"));
+        if (plainFileToo) File.WriteAllText(Path.Combine(build, "mine.osdi"), "another platform's build");
+        File.WriteAllText(Path.Combine(build, other, "theirs.osdi"), "another platform's build");
+        var report = BuildKit(BuiltInNetlist, withArtefact: false);
+
+        PdkPartInstaller.InstallOutcome Declared(string file) => Install(report, System.Text.Json.Nodes.JsonNode.Parse(
+            $"{{ \"standIns\": [{StandIn.Replace("FILE", file)}] }}"));
+
+        Assert.Equal(Path.GetFullPath(Path.Combine(mine, "mine.osdi")),
+                     Assert.Single(Declared("../build/mine.osdi").OsdiModels!).FilePath);
+        Assert.Contains(Declared("../build/theirs.osdi").Diagnostics,
+                        d => d.Contains($"has no build for {OsdiBuilds.CurrentRid}, only for {other}", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// With no stand-in declared the card is refused, and the RUN is refused with the sentence saying
     /// what to declare — instead of reaching the elaborator, whose "cell not found" names the card and
     /// nothing else.

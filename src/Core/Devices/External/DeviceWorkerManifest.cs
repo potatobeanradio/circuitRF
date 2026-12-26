@@ -106,8 +106,9 @@ public sealed record DeviceWorkerPart(string Id, string NetlistFile, string Cell
 /// <param name="Model">The card's type word this stands in for, compared without case.</param>
 /// <param name="Level">The <c>level</c> the card must also state, or null for any card of
 /// <paramref name="Model"/>. A level that matched picks the model and is not forwarded to it.</param>
-/// <param name="File">The compiled <c>.osdi</c>. A relative path resolves as every other path in the
-/// manifest does (<see cref="DeviceWorkerManifest.ResolveFile"/>).</param>
+/// <param name="File">The compiled <c>.osdi</c>, naming no platform: this machine's build in a platform folder beside it is
+/// taken first (<see cref="DeviceWorkerManifest.ResolveCompiledFile"/>). A relative path resolves as every other path in the
+/// manifest does.</param>
 /// <param name="Module">The module inside <paramref name="File"/>.</param>
 /// <param name="Parameters">Card or instance names the module spells differently, each to the
 /// module's spelling; a null target drops that name. Every other name passes as written.</param>
@@ -630,6 +631,23 @@ public sealed class DeviceWorkerManifest
     /// without touching the kit — which may well be read-only.</para>
     /// </summary>
     public string ResolveFile(string value) => ResolveAgainstDirectory(value, mustExist: true);
+
+    /// <summary>
+    /// <see cref="ResolveFile"/> for a compiled model: this machine's build in the platform folder beside the name
+    /// (<see cref="OsdiBuilds"/>) when either folder holds one, else the file as named.
+    /// </summary>
+    public string ResolveCompiledFile(string value)
+    {
+        if (!OsdiBuilds.IsCompiled(value)) return ResolveFile(value);
+        string built = ResolveFile(OsdiBuilds.PlatformPath(value, OsdiBuilds.CurrentRid));
+        return File.Exists(built) ? built : ResolveFile(value);
+    }
+
+    /// <summary>The platforms <paramref name="value"/> has a build for in the folders beside it, in
+    /// <see cref="OsdiBuilds.Rids"/> order.</summary>
+    public IReadOnlyList<string> CompiledBuildsOf(string value)
+        => OsdiBuilds.IsCompiled(value)
+            ? [.. OsdiBuilds.Rids.Where(rid => File.Exists(ResolveFile(OsdiBuilds.PlatformPath(value, rid))))] : [];
 
     /// <summary>
     /// Where circuitRF's own helper programs live. Defaults to the folder its assemblies were loaded

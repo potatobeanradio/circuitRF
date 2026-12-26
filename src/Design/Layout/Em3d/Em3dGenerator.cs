@@ -672,6 +672,7 @@ public static class Em3dGenerator
             _notes.AddRange(extracted.Notes);
             if (!extracted.Ok) return extracted.Refusal;
 
+            HashSet<Piece>? driven = null;
             for (int portIndex = 0; portIndex < extracted.Ports.Count; portIndex++)
             {
                 if (portIndex < extracted.SourceLabels.Count) _labelOf[extracted.Ports[portIndex].Number] = extracted.SourceLabels[portIndex];
@@ -688,6 +689,17 @@ public static class Em3dGenerator
                 _portsLeftOut.Add(new(extracted.Ports[portIndex].Number, refusal));
             }
             return null;
+
+            // The metal each port of this run is on: beside another port's line it is that port's conductor, not ground.
+            HashSet<Piece> Driven()
+            {
+                if (driven is not null) return driven;
+                driven = new(ReferenceEqualityComparer.Instance);
+                foreach (var q in extracted.Ports)
+                    if (PieceAt(pieces[signal[q.LayerIndex ?? 0].Index], q.Location.X, q.Location.Y, q.Side, out _) is { } on)
+                        driven.Add(on);
+                return driven;
+            }
 
             string? OnePort(int portIndex)
             {
@@ -729,13 +741,15 @@ public static class Em3dGenerator
                 // A label placed for the planar kernel as coplanar means the same thing here when the setup says nothing, and
                 // the walk below answers when no straight gap is there: the setup's own table never asked for this one.
                 if (stated is null && !wave && portLabel?.PortReference == LayoutPortReference.CoplanarGround &&
-                    CoplanarPort(p, bands, band, piece, edgeAt, lo, hi, pieces, ports) is null)
+                    CoplanarPort(p, bands, band, piece, edgeAt, lo, hi, pieces, ports, Driven()) is null)
                     return null;
-                if (stated is { PerPort: true, Layer: EmPort3D.SameLayerReturn })
+                // A return naming the port's own layer can only mean the metal beside it: a cut entry's one Return, on an instance
+                // whose pins are on several levels, reaches the pins on that level too.
+                if (stated is { PerPort: true } own && (own.Layer == EmPort3D.SameLayerReturn || own.Layer == band.Layer.Name))
                     return wave
                         ? $"Port {p.Number} is a wave port, and its Return states the same layer. A wave port's return is the " +
                           "air box's face; a coplanar return is a lumped port's. Make the port lumped, or choose Automatic."
-                        : CoplanarPort(p, bands, band, piece, edgeAt, lo, hi, pieces, ports);
+                        : CoplanarPort(p, bands, band, piece, edgeAt, lo, hi, pieces, ports, Driven());
                 bool sheetAlongX = p.Side is PlanarPortSide.MinY or PlanarPortSide.MaxY;
                 double inward = p.Side is PlanarPortSide.MinX or PlanarPortSide.MinY ? 1 : -1;
                 // brief-dfr32-2 R-dfr32-2-2 — the sheet's width along the edge (EdgePortSheet, the rule the layout editor
@@ -1346,7 +1360,8 @@ public static class Em3dGenerator
                                          (w.Looked.Count == 0 ? "no conductor" : string.Join(", ", w.Looked));
             if (stated is not null && stated.Layer == band.Layer.Name)
                 return $"Port {port} is on '{band.Layer.Name}', and its return is stated as that same layer " +
-                       $"({ReturnReason(stated)}). State a plane above or below the line.";
+                       $"({ReturnReason(stated)}). State a plane above or below the line, or state the port's own Return as " +
+                       $"'{EmPort3D.SameLayerReturn}' to return across the gap to ground beside it.";
             return $"Port {port} on '{band.Layer.Name}' finds no {(stated is not null ? $"metal of {toward}" : toward)} under its " +
                    $"line's end to return through, and it is not the air box's floor — {string.Join("; ", walks.Select(Side))}. " +
                    "So the port's sheet has nothing to end on. Draw the plane under the port's end, or shorten the line so its end sits over metal" +
@@ -1570,13 +1585,15 @@ public static class Em3dGenerator
         /// <b>brief-dfr34-1 R-dfr34-1-6 — a coplanar return (Return = Same layer): one horizontal lumped sheet across the
         /// gap from the line's end to the nearer same-layer ground beside it</b> (owner decision D1: one sheet, to the
         /// nearer side). Ground is metal on the line's own level whose net is a ground-reference plane's — or, where no
-        /// net says, any metal on another net than the line's. The sheet is the line's width long, from its end inward,
-        /// at the copper's mid-height, and the gap must be straight along it: a line edge and a ground edge parallel over
-        /// the sheet's length.
+        /// net says, any metal on another net than the line's that no other port is on (<paramref name="driven"/>): on a chip whose
+        /// only ground is the undrawn backside, a transistor's collector wire is the nearest metal beside its base's. The sheet is
+        /// the line's width long, from its end inward, at a height both conductors have metal at: mid-copper, or where the one drawn
+        /// as a sheet lies (thin wide ground is a sheet at its level's face, beside a line that is a solid). The gap must be
+        /// straight along it: a line edge and a ground edge parallel over the sheet's length.
         /// </summary>
         private string? CoplanarPort(PlanarPort p, IReadOnlyList<PlanarExtractor.StackBand> bands, PlanarExtractor.StackBand band,
                                      Piece piece, double edgeAt, double lo, double hi, Dictionary<int, List<Piece>> pieces,
-                                     List<Em3dPort> ports)
+                                     List<Em3dPort> ports, HashSet<Piece> driven)
         {
             bool normalX = p.Side is PlanarPortSide.MinX or PlanarPortSide.MaxX;
             double inward = p.Side is PlanarPortSide.MinX or PlanarPortSide.MinY ? 1 : -1;
@@ -1584,7 +1601,8 @@ public static class Em3dGenerator
             var groundNets = bands.Where(b => b.Layer.IsGroundReference && pieces.ContainsKey(b.Index))
                                   .SelectMany(b => pieces[b.Index]).Select(q => q.Net).OfType<string>().ToHashSet(StringComparer.Ordinal);
             bool IsGround(Piece q) => !ReferenceEquals(q, piece) && (piece.Net is null || q.Net != piece.Net) &&
-                                      (groundNets.Count == 0 || q.Net is null || groundNets.Contains(q.Net));
+                                      (q.Net is not null && groundNets.Contains(q.Net) ||
+                                       (groundNets.Count == 0 || q.Net is null) && !driven.Contains(q));
             var others = pieces[band.Index].Where(q => !ReferenceEquals(q, piece)).ToList();
 
             // At three points along the sheet's length: the line's own edge on each side, and the nearest metal past it.
@@ -1603,7 +1621,8 @@ public static class Em3dGenerator
                                 (near is null || (c - edge) * dir < (near.Value.At - edge) * dir))
                                 near = (c, q);
                     if (near is not { } n) return (edge, 0, null, "no metal on the line's layer beside it");
-                    if (!IsGround(n.Q)) return (edge, n.At, null, $"the nearest metal beside it is '{n.Q.Name}', which is not ground");
+                    if (!IsGround(n.Q)) return (edge, n.At, null, $"the nearest metal beside it is '{n.Q.Name}', which is not ground" +
+                                                                     (driven.Contains(n.Q) ? " (another port is on it)" : ""));
                     if (first is { } f && (Math.Abs(f.Item1 - edge) > tol || Math.Abs(f.Item2 - n.At) > tol || !ReferenceEquals(f.Item3, n.Q)))
                         return (edge, n.At, null, "the gap is not straight over the sheet's length from the line's end" +
                                                   (shift == 0 && StraightFrom(dir) is { } from ? $"; it is straight from {Length(from)} along the line" : ""));
@@ -1634,7 +1653,9 @@ public static class Em3dGenerator
             var pick = usable.MinBy(s => Math.Abs(s.G.GroundEdge - s.G.LineEdge));
             var (lineEdge, groundEdge, ground, _) = pick.G;
 
-            double z = piece.IsSheet ? piece.SheetZ : (piece.ZBottom + piece.ZTop) / 2;
+            double z = piece.IsSheet ? piece.SheetZ
+                     : ground!.IsSheet ? Math.Clamp(ground.SheetZ, piece.ZBottom, piece.ZTop)
+                     : (piece.ZBottom + piece.ZTop) / 2;
             double a0 = Math.Min(edgeAt, edgeAt + inward * w), a1 = Math.Max(edgeAt, edgeAt + inward * w);
             double c0 = Math.Min(lineEdge, groundEdge), c1 = Math.Max(lineEdge, groundEdge);
             var min = normalX ? new Point3(a0, c0, z) : new Point3(c0, a0, z);

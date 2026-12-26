@@ -201,7 +201,7 @@ compiler, for instance — declare it as the card's **stand-in** in the kit's se
 |---|---|
 | `model` | The card's type word, compared without case. |
 | `level` | The level the card must also state. Leave it out to cover every level of `model`; a declaration with a level wins over one without. The level that matched picks the model and is not passed to it. |
-| `file` | The compiled `.osdi`. A relative path resolves against the kit, as every path in these settings does. |
+| `file` | The compiled `.osdi`. A relative path resolves against the kit, as every path in these settings does. Name no platform: this machine's build in a folder beside it, such as `linux-x64/` or `osx-arm64/`, is taken first. |
 | `module` | The module inside `file` that runs the card. |
 | `parameters` | Optional. Names on the card or the instance line that the module spells differently, each to the module's name; `null` drops a name the module has no use for. Any other name passes as written. |
 | `terminals` | Optional. For each of the module's terminals in its own order, the 1-based node of the element line it takes. Left out, the line's own node order is the module's. |

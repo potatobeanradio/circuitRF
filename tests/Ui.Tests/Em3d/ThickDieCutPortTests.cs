@@ -62,6 +62,39 @@ public sealed class ThickDieCutPortTests(ThickDieCutPortTests.Fixture fx, ITestO
         Assert.Contains("'Metal1' (no metal under the line's end)", b.Refusal, StringComparison.Ordinal);
     }
 
+    /// <summary>A pin on the lowest metal has only the backside under it. Its Return stated as the same layer, by that name or by the
+    /// layer's own, is one flat sheet across to the ground beside the line, at a height both have metal at: the wide ground is drawn
+    /// as a sheet at its level's face, the line as a solid.</summary>
+    [Theory]
+    [InlineData(EmPort3D.SameLayerReturn)]
+    [InlineData("Metal1")]
+    public void APinOnTheLowestMetal_ReturnsAcrossTheGapToGroundBesideIt(string stated)
+    {
+        var g = Problem(fx.Lowest(), new EmComponentPort("X1") { Return = stated });
+        var cut = g.ComponentPorts!.Ports.Where(p => p.Cutout).ToList();
+        Assert.Equal(2, cut.Count);
+        foreach (var p in cut)
+        {
+            Assert.True(p.Ok, p.Refusal);
+            Assert.Equal("across to 'Metal1' beside it, 5 µm", p.Landing);
+            var sheet = g.Problem!.Ports.Single(q => q.Number == p.Port!.Number);
+            Assert.Equal(sheet.Min.Z, sheet.Max.Z, 12);
+            Assert.Equal(g.Problem.Sheets.Single(s => s.Name == sheet.NegativeObject).Z, sheet.Min.Z, 12);
+        }
+        Assert.DoesNotContain(g.Warnings, w => w.Contains("its sheet falls", StringComparison.Ordinal) && w.StartsWith("X1.", StringComparison.Ordinal));
+    }
+
+    /// <summary>With no net naming ground, the nearest metal beside a pin's line can be another pin's wire: it carries that pin's port,
+    /// so it is not taken as this one's ground.</summary>
+    [Fact]
+    public void ASameLayerReturn_DoesNotTakeAnotherPortsWireAsGround()
+    {
+        // No pin keeps a port, so the problem itself is refused with the pin's reason.
+        var g = Em3dSetupProblem.Of(fx.Setup(new EmComponentPort("X1") { Return = EmPort3D.SameLayerReturn }), fx.Source(fx.TwoWires()), fx.Tech);
+        Assert.False(g.Ok);
+        Assert.Contains("which is not ground (another port is on it)", g.Refusal, StringComparison.Ordinal);
+    }
+
     /// <summary>R-icf6-1 — Planar has no sheet to land: a stated Return changes nothing there and is said once.</summary>
     [Fact]
     public void Planar_IgnoresReturn_AndSaysSoOnce()
@@ -294,7 +327,7 @@ public sealed class ThickDieCutPortTests(ThickDieCutPortTests.Fixture fx, ITestO
             TechPersistence.SaveToFile(Path.Combine(_root, "tech.ctech"), Tech);
             WorkspacePersistence.SaveToFile(Path.Combine(_root, ".cws"), new CwsFile { DefaultTechRef = "tech.ctech" });
             // A 40 × 20 µm cell, pin A on its left face and B on its right, 10 µm wide: on Metal3 (Q3) and on Metal2 (Q2).
-            foreach (var (name, layer) in new[] { ("Q3", M3), ("Q2", M2) })
+            foreach (var (name, layer) in new[] { ("Q3", M3), ("Q2", M2), ("Q1", M1) })
                 Cell(name, v =>
                 {
                     v.Pins.Add(new LayoutPin { Name = "A", X = 0, Y = 0, WidthDbu = Um(10), OutwardDeg = 180, Layer = layer });
@@ -339,6 +372,33 @@ public sealed class ThickDieCutPortTests(ThickDieCutPortTests.Fixture fx, ITestO
             v.Shapes.Add(R(M1, 120, -20, 150, 20));
             v.Shapes.Add(Edge(-100, LayoutRotation.R0, "1"));
             v.Shapes.Add(Edge(140, LayoutRotation.R180, "2"));
+            return v;
+        }
+
+        /// <summary>A Metal1 line through Q1, the lowest metal, with Metal1 ground 5 µm to each side of it.</summary>
+        public LayoutView Lowest()
+        {
+            var v = Line("Q1", M1);
+            v.Shapes.Add(R(M1, -100, 10, 140, 40));
+            v.Shapes.Add(R(M1, -100, -40, 140, -10));
+            return v;
+        }
+
+        /// <summary>A cell with both pins on its left face, 20 µm apart, each on its own Metal1 wire, and no ground drawn.</summary>
+        public LayoutView TwoWires()
+        {
+            if (!Directory.Exists(Path.Combine(_root, "QW")))
+                Cell("QW", c =>
+                {
+                    c.Pins.Add(new LayoutPin { Name = "A", X = 0, Y = 0, WidthDbu = Um(10), OutwardDeg = 180, Layer = M1 });
+                    c.Pins.Add(new LayoutPin { Name = "B", X = 0, Y = Um(20), WidthDbu = Um(10), OutwardDeg = 180, Layer = M1 });
+                    c.Shapes.Add(R(M1, 0, -5, 40, 5));
+                    c.Shapes.Add(R(M1, 0, 15, 40, 25));
+                });
+            var v = new LayoutView { DbuPerMicron = Dbu };
+            v.Shapes.Add(R(M1, -100, -5, 0, 5));
+            v.Shapes.Add(R(M1, -100, 15, 0, 25));
+            v.Instances.Add(new LayoutInstance { CellRef = "../../QW", X = 0, Y = 0, Mag = 1.0, SchematicId = "X1" });
             return v;
         }
 

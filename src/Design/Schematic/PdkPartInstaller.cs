@@ -337,10 +337,13 @@ public static class PdkPartInstaller
 
         foreach (var s in manifest.StandIns)
         {
-            string path = manifest.ResolveFile(s.File);
+            string path = manifest.ResolveCompiledFile(s.File);
             if (!File.Exists(path))
             {
-                diags.Add($"The stand-in for '{s.Model}' cards names '{s.File}', which was not found; " +
+                var builds = manifest.CompiledBuildsOf(s.File);
+                diags.Add($"The stand-in for '{s.Model}' cards names '{s.File}', which " +
+                          (builds.Count == 0 ? "was not found; "
+                                             : $"has no build for {OsdiBuilds.CurrentRid}, only for {string.Join(", ", builds)}; ") +
                           "those cards are not routed to it.");
                 continue;
             }

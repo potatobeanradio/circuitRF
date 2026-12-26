@@ -36051,3 +36051,23 @@ ground pads with vias to its back, on bumps in a parent layout showed these faul
 - A drawn circle is a polygon some nm off the circle, so `Bump.AcrossM` within 0.02 µm of its type's diameter is that diameter.
 
 Gates: `FlipChipTests.APackageOnAPackage`, `BallsOnAPackage`; `FlipChipExampleTests`.
+
+## A pin on the lowest metal returns to ground beside it, and a stand-in takes this platform's build (2026-12-26)
+
+Two points left open by the field test of component ports on a chip.
+
+- **A same-layer return missed its ground by half the metal's thickness.** `CoplanarPort` put the sheet at mid-copper. Thin wide metal is lowered as a
+  sheet at its level's face, so beside a line narrow enough to stay a solid the ground was 0.5 µm away on 1 µm metal. In a setup with component ports the
+  3D view's check refused the port. A solve of the layout itself has no such check and built it touching nothing on its (−) side, with no message. The
+  sheet now lies where the one drawn as a sheet is, or at mid-copper between two solids.
+- **A stated Return that is the port's own layer is the same-layer return.** It was refused, so one `Return` on an instance with pins on several levels lost
+  every pin on that level.
+- **Another port's metal is never the ground.** With the ground undrawn no net names it, and any other net's metal counted: a base's port returned through
+  the collector's wire beside it. The guard sees the ports of the problem being generated, so a drawn port still does not know a cut pin's wire.
+- `C3dCellCuts` gives such a sheet's landing as "across to 'Metal1' beside it" with the gap, since its height is 0.
+- **`standIns` skipped the platform folders.** `WithStandIns` resolved the file as named, where a library's or a placed model's reference takes
+  `<folder>/<platform>/` first. `DeviceWorkerManifest.ResolveCompiledFile` does the same over the manifest's two folders. A file with builds for other
+  platforms only is reported naming them.
+
+Gates: `ThickDieCutPortTests.APinOnTheLowestMetal_…`, `ASameLayerReturn_DoesNotTakeAnotherPortsWireAsGround`;
+`PdkCompiledModelRoutingTests.AStandIn_TakesThisPlatformsBuildBesideTheNamedFile`.
