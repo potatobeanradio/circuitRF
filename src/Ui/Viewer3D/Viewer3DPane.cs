@@ -1009,11 +1009,11 @@ public sealed class Viewer3DPane : Control
         // brief-em3d-46 — keys during a gizmo drag belong to the move it started (X/Y/Z, a typed distance, Esc).
         if (_gizmoDrag)
         {
-            if (_vm.HandleKey(e.Key, e.KeyModifiers, gestureInProgress: false)) e.Handled = true;
+            if (_vm.HandleKey(e.Key, e.KeyModifiers, gestureInProgress: false, e.KeySymbol)) e.Handled = true;
             if (e.Key == Key.Escape) { _gizmoDrag = false; _vm.CancelGizmo(); }
             return;
         }
-        if (_vm.HandleKey(e.Key, e.KeyModifiers, GestureInProgress)) e.Handled = true;
+        if (_vm.HandleKey(e.Key, e.KeyModifiers, GestureInProgress, e.KeySymbol)) e.Handled = true;
     }
 
     /// <summary>
@@ -1021,7 +1021,7 @@ public sealed class Viewer3DPane : Control
     /// a tree row): the same keys as <see cref="OnKeyDown"/>, so 1 is still Isometric and G still Move. The host decides
     /// what may forward (never a text field); a gizmo drag holds the pointer here, so none is under way.
     /// </summary>
-    public bool ForwardKey(KeyEventArgs e) => _vm?.HandleKey(e.Key, e.KeyModifiers, GestureInProgress) == true;
+    public bool ForwardKey(KeyEventArgs e) => _vm?.HandleKey(e.Key, e.KeyModifiers, GestureInProgress, e.KeySymbol) == true;
 
     /// <summary>
     /// 3D round 1 — one Esc, one step back. The workspace window binds Escape to a command and a window key binding

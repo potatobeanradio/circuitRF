@@ -534,6 +534,23 @@ public sealed class HierarchyGateTests : IDisposable
 
     // ── 8. rename and remove with placed instances of both views ─────────────────────────────
 
+    /// <summary>A placement's point can be typed, and the next one counts from it with @.</summary>
+    [Fact]
+    public void APlacement_CanBeTyped()
+    {
+        string ws = Workspace();
+        C3dCell(ws, "Die", new C3dDocument { Objects = [Box("trace", 0, 0, 0, 100, 20, 5)] });
+        var vm = Open(C3dCell(ws, "Pkg", new C3dDocument()), settleOnObjects: false);
+        foreach (string text in new[] { "10,-5", "@0,7" })
+        {
+            Assert.Null(vm.BeginInstancePlacement("../../Die", Path.Combine(ws, "Die"), C3dInstanceView.ThreeD));
+            vm.OpenField(null);
+            vm.FieldText = text;
+            vm.FieldEnter();
+        }
+        Assert.Equal([new(10 * Um, -5 * Um, 0), new C3dPoint3(10 * Um, 2 * Um, 0)], vm.Document.Instances.Select(i => i.Placement.Origin));
+    }
+
     [Fact]
     public void Gate8_RenameAndRemoveCell_FollowPlacedInstancesOfBothViews()
     {

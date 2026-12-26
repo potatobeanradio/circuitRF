@@ -277,6 +277,27 @@ offset there. A faint grid lies on the plane; moving the camera never moves it.
 showing what the next click would set — width and depth, then height (or radius, then height). **Tab**
 moves between the fields, **Enter** accepts, **Esc** goes back to the mouse. A value can carry its own unit
 (`127um` while drawing in mil) and can be an expression (see [Dimensions as expressions](#expressions)).
+
+**Typing a point.** **@** counts from the previous point, as in the [layout editor](layout-editor.html#type-a-point):
+
+| Type | Means |
+|---|---|
+| `@10,6` | 10 along the drawing plane's first axis and 6 along its second, from the previous point |
+| `@5<45` | 5 from the previous point, at 45° in the drawing plane |
+
+- **The first point:** with a tool armed, press **Tab** and type its coordinates on the drawing plane, `10,6`. After **@**
+  they count from the last point you placed. The label over the box names the axes: X, Y on an XY plane, Y, Z on a YZ one.
+  Digits alone do nothing here, since **1** to **7** are the standard views until a shape is in progress.
+- **After the first point, a number without @ is a size,** not a coordinate: `10` **Tab** `6` and `@10,6` make the same
+  10 × 6 box. (In the layout editor `10,6` is a coordinate there.)
+- **Move** takes `@10,6` or `@10,6,2`, along X, Y and Z.
+- A number left empty follows the mouse: `@10,` sets the first and leaves the second. **Tab** types the comma. A decimal in a
+  point is `2.5`, since the comma separates.
+- A number can be an expression. The size of a box or sheet stays linked to it; a first point, an angle or a polygon's vertex takes
+  its value once.
+
+A 40 × 30 × 5 box at the origin with no mouse: **Shift+A B**, **Tab** `0,0` **Enter**, `@40,30` **Enter**, `5` **Enter**.
+
 Each new object takes the toolbar's material and a name you can change (`box1`, `cyl1`, …), and each is one
 undo step. **Esc** cancels a shape; pressed again it puts the tool down.
 

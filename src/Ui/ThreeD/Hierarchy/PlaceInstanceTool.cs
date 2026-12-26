@@ -47,6 +47,7 @@ public sealed class PlaceInstanceTool(IC3dDrawHost host, C3dInstance template, s
     };
 
     public override IReadOnlyList<string> Dimensions => [];
+    public override bool TypesFirstPoint => true;
     public override long?[] Current(in C3dDrawInput input) => [];
 
     /// <summary>The handle's offset from the child's origin: none, or the bottom-centre of its bounds.</summary>
@@ -69,6 +70,7 @@ public sealed class PlaceInstanceTool(IC3dDrawHost host, C3dInstance template, s
         var placed = C3dPersistence.DeserializeInstance(C3dPersistence.SerializeInstance(Template));
         placed.Placement = placed.Placement.Translated(origin - placed.Placement.Origin);
         Placed = placed;
+        LastPoint = origin + Handle(input.Command);
         return C3dToolStep.Finish;
     }
 

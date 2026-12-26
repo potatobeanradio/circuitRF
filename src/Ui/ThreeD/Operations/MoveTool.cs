@@ -99,6 +99,8 @@ public sealed class MoveTool : C3dOperationTool
 
     public override IReadOnlyList<string> Dimensions => Step == 0 ? None : AxisLocked is not null ? Distance : Xyz;
 
+    public override IReadOnlyList<int> OffsetDims => Step > 0 && AxisLocked is null ? [0, 1, 2] : [];
+
     private C3dAxis? AxisLocked => Lock switch
     {
         C3dMoveLock.AxisX => C3dAxis.X, C3dMoveLock.AxisY => C3dAxis.Y, C3dMoveLock.AxisZ => C3dAxis.Z, _ => null,

@@ -81,6 +81,10 @@ public interface IViewer3DEditHost
     /// its Esc, Enter, Tab and the digits that open the typed field.</summary>
     bool DrawKey(Key key, KeyModifiers modifiers) => false;
 
+    /// <summary>A character typed on the view, as the keyboard layout spells it, before <see cref="DrawKey"/> sees its key:
+    /// <c>@</c>, which is a different key on each layout, opens the typed field.</summary>
+    bool DrawText(string text) => false;
+
     /// <summary>brief-em3d-45 — what the drawing adds to the 2D overlay this frame: the rubber band, the document's
     /// construction polylines, a refused outline's crossing.</summary>
     void FillDrawOverlay(Viewer3DDrawOverlay overlay) { }
@@ -695,8 +699,12 @@ public sealed partial class Viewer3DViewModel
     /// (<paramref name="gestureInProgress"/>), so Cmd+V is still paste. Esc with a gesture is the pane's to
     /// cancel (false here); with none it clears the selection. Delete and Backspace delete — in the editor.
     /// </summary>
-    public bool HandleKey(Key key, KeyModifiers modifiers, bool gestureInProgress)
+    public bool HandleKey(Key key, KeyModifiers modifiers, bool gestureInProgress, string? symbol = null)
     {
+        // Ctrl with Alt is AltGr, which types characters; Ctrl or Cmd alone is a command (Ctrl+- zooms).
+        bool types = (modifiers & KeyModifiers.Meta) == 0 && ((modifiers & KeyModifiers.Control) == 0 || (modifiers & KeyModifiers.Alt) != 0);
+        if (!gestureInProgress && types && symbol is { Length: 1 }
+            && EditHost?.DrawText(symbol) == true) return true;
         // brief-em3d-45 — the drawing's keys come first: while a tool gesture is in progress a digit opens the typed
         // field instead of choosing a standard view, and Esc cancels the gesture rather than the selection.
         if (!gestureInProgress && EditHost?.DrawKey(key, modifiers) == true) return true;

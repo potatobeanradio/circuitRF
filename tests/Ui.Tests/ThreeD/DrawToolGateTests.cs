@@ -13,6 +13,7 @@ using CircuitRF.Engine.Em3d;
 using CircuitRF.Render.Scene3D;
 using CircuitRF.Render.Scene3D.Edit;
 using CircuitRF.Ui.ThreeD;
+using CircuitRF.Ui.ThreeD.Operations;
 using CircuitRF.Ui.ThreeD.Tools;
 using CircuitRF.Ui.Viewer3D;
 using Xunit;
@@ -459,6 +460,115 @@ public sealed class DrawToolGateTests : IDisposable
         Assert.True(v.HandleKey(Key.F9, KeyModifiers.None, false));
         Assert.Equal(Snap3DKinds.Vertex | Snap3DKinds.Edge, v.SnapKinds);
         Assert.False(v.HandleKey(Key.S, KeyModifiers.Meta, false));                       // Cmd+S stays Save's
+    }
+
+    // ── typed points ─────────────────────────────────────────────────────────────────────────
+
+    private static void Type(C3dEditorViewModel vm, string text)
+    {
+        if (!vm.FieldOpen) vm.OpenField(null);
+        Assert.True(vm.FieldOpen);
+        vm.FieldText = text;
+        vm.FieldEnter();
+    }
+
+    /// <summary>Before the first click a digit is still a standard view; Tab or @ (wherever the layout has it) types the point.
+    /// A plain number there is a coordinate; after it, a plain number is the width it always was, and @ is an offset.</summary>
+    [Fact]
+    public void Point1_ABoxWithNoMouse_IsExact_AndTheNextOneCountsFromTheLastCorner()
+    {
+        var vm = Open();
+        var v = vm.Viewer;
+        vm.Arm(C3dToolKind.Box);
+        v.HandleKey(Key.D3, KeyModifiers.None, false, "3");
+        Assert.False(vm.FieldOpen);
+        Assert.True(v.HandleKey(Key.D2, KeyModifiers.Shift, false, "@"));
+        Assert.NotNull(vm.FieldError);                                         // nothing placed yet for @ to count from
+        vm.FieldEscape();
+
+        Assert.True(v.HandleKey(Key.Tab, KeyModifiers.None, false));
+        Assert.Contains("X, Y", vm.FieldLabel);
+        Type(vm, "10.0004,-5mm");                                              // finer than the snap grid, one with its own unit
+        Assert.Equal(1, vm.Tool!.Step);
+        Type(vm, "@-40,30");
+        Assert.Equal(2, vm.Tool!.Step);
+        Type(vm, "@20");                                                       // a height counts from the plane already
+        var box = Assert.IsType<C3dBox>(vm.Document.Objects[^1]);
+        Assert.Equal(new C3dPoint3(-30 * Um, -5000 * Um, 0), box.Min);
+        Assert.Equal(new C3dPoint3(40 * Um, 30 * Um, 20 * Um), box.Size);
+
+        foreach (char c in "@10,0")                                            // typed before the field has the focus
+            Assert.True(v.HandleKey(Key.None, KeyModifiers.None, false, c.ToString()));
+        v.HandleKey(Key.Enter, KeyModifiers.None, false);
+        Assert.Equal(1, vm.Tool!.Step);
+        Assert.Equal(new C3dPoint3(-20 * Um, -4970 * Um, 0), vm.Tool!.LastPoint);
+    }
+
+    [Theory]
+    [InlineData(C3dPlane.XY), InlineData(C3dPlane.YZ), InlineData(C3dPlane.XZ)]
+    public void Point2_APolygonByOffsetsAndAngles_IsOnTheDrawingPlane(C3dPlane plane)
+    {
+        var vm = Open();
+        vm.SetPlane(new DrawingPlane(plane, 7 * Um));
+        vm.Arm(C3dToolKind.Polygon);
+        Type(vm, "1,2");
+        Type(vm, "@10<0");
+        Type(vm, "@10<90");
+        vm.OpenField("@");
+        vm.FieldText = "@-10,-3";
+        var overlay = new Viewer3DDrawOverlay();
+        vm.FillDrawOverlay(overlay);                                           // the band goes to the typed point, not the mouse
+        var at = DrawGeometry.Metres(new DrawingPlane(plane, 7 * Um).FromUvw(1 * Um, 9 * Um, 7 * Um), 1000);
+        Assert.Contains(overlay.Rubber, s => Math.Abs(s.B.X - at.X) + Math.Abs(s.B.Y - at.Y) + Math.Abs(s.B.Z - at.Z) < 1e-12);
+        vm.FieldEnter();
+        vm.Viewer.HandleKey(Key.Enter, KeyModifiers.None, false);
+        var sheet = Assert.IsType<C3dSheet>(vm.Document.Objects[^1]);
+        Assert.Equal((plane, 7 * Um), (sheet.Plane, sheet.Offset));
+        Assert.Equal([new(1 * Um, 2 * Um), new(11 * Um, 2 * Um), new(11 * Um, 12 * Um), new(1 * Um, 9 * Um)], sheet.Outline!);
+    }
+
+    /// <summary>A comma inside brackets is the expression's; an expression sizes a box through @ as it does without; a radius is
+    /// one number.</summary>
+    [Fact]
+    public void Point3_ExpressionsAndSingleNumbers()
+    {
+        var vm = Open();
+        vm.Arm(C3dToolKind.Sheet);
+        Type(vm, "max(4um, 5um),0");
+        Type(vm, "@w,6");                                                      // an unknown name is asked for, as in a width
+        Assert.Single(vm.DefineRows).ValueText = "12";
+        vm.DefineEnter();
+        var sheet = Assert.IsType<C3dSheet>(vm.Document.Objects[^1]);
+        Assert.Equal((5 * Um, 12 * Um, 6 * Um), (sheet.Rect!.Min.U, sheet.Rect.Size.U, sheet.Rect.Size.V));
+        Assert.Contains("\"w\"", C3dPersistence.SerializeObject(sheet));
+
+        vm.Arm(C3dToolKind.Cylinder);
+        Type(vm, "0,0,0");
+        Assert.NotNull(vm.FieldError);
+        Type(vm, "0,0");
+        Type(vm, "@5,3");
+        Assert.NotNull(vm.FieldError);
+        Type(vm, "@5");
+        Assert.Equal(2, vm.Tool!.Step);
+    }
+
+    /// <summary>A Move takes @ along X, Y and Z, level when only two are typed.</summary>
+    [Fact]
+    public void Point4_AMoveByAnOffset()
+    {
+        var vm = Open();
+        C3dPoint3 At() => ((C3dBox)vm.Document.Objects[0]).Placement.Origin + ((C3dBox)vm.Document.Objects[0]).Min;
+        foreach (var (text, by) in new[] { ("@10,-6", new C3dPoint3(10 * Um, -6 * Um, 0)), ("@1,2,3", new(1 * Um, 2 * Um, 3 * Um)), ("@8<90", new(0, 8 * Um, 0)) })
+        {
+            var before = At();
+            vm.Viewer.SelectAllObjects();
+            vm.StartMove(C3dMoveLock.None);
+            Assert.IsType<MoveTool>(vm.Tool).SetBase(default, exact: true);
+            Type(vm, text);
+            Assert.Null(vm.FieldError);
+            Settle(vm);
+            Assert.Equal(before + by, At());
+        }
     }
 
     // ── fixtures ─────────────────────────────────────────────────────────────────────────────

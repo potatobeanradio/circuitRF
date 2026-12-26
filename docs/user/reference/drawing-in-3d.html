@@ -654,8 +654,40 @@ offset there. A faint grid lies on the plane; moving the camera never moves it.<
 <p><strong>Typing instead of clicking.</strong> While a shape is in progress, type a digit and a box opens at the cursor
 showing what the next click would set — width and depth, then height (or radius, then height). <strong>Tab</strong>
 moves between the fields, <strong>Enter</strong> accepts, <strong>Esc</strong> goes back to the mouse. A value can carry its own unit
-(<code>127um</code> while drawing in mil) and can be an expression (see <a href="#expressions">Dimensions as expressions</a>).
-Each new object takes the toolbar's material and a name you can change (<code>box1</code>, <code>cyl1</code>, …), and each is one
+(<code>127um</code> while drawing in mil) and can be an expression (see <a href="#expressions">Dimensions as expressions</a>).</p>
+<p><strong>Typing a point.</strong> <strong>@</strong> counts from the previous point, as in the <a href="layout-editor.html#type-a-point">layout editor</a>:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@10,6</code></td>
+<td>10 along the drawing plane's first axis and 6 along its second, from the previous point</td>
+</tr>
+<tr>
+<td><code>@5&lt;45</code></td>
+<td>5 from the previous point, at 45° in the drawing plane</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The first point:</strong> with a tool armed, press <strong>Tab</strong> and type its coordinates on the drawing plane, <code>10,6</code>. After <strong>@</strong>
+they count from the last point you placed. The label over the box names the axes: X, Y on an XY plane, Y, Z on a YZ one.
+Digits alone do nothing here, since <strong>1</strong> to <strong>7</strong> are the standard views until a shape is in progress.</li>
+<li><strong>After the first point, a number without @ is a size,</strong> not a coordinate: <code>10</code> <strong>Tab</strong> <code>6</code> and <code>@10,6</code> make the same
+10 × 6 box. (In the layout editor <code>10,6</code> is a coordinate there.)</li>
+<li><strong>Move</strong> takes <code>@10,6</code> or <code>@10,6,2</code>, along X, Y and Z.</li>
+<li>A number left empty follows the mouse: <code>@10,</code> sets the first and leaves the second. <strong>Tab</strong> types the comma. A decimal in a
+point is <code>2.5</code>, since the comma separates.</li>
+<li>A number can be an expression. The size of a box or sheet stays linked to it; a first point, an angle or a polygon's vertex takes
+its value once.</li>
+</ul>
+<p>A 40 × 30 × 5 box at the origin with no mouse: <strong>Shift+A B</strong>, <strong>Tab</strong> <code>0,0</code> <strong>Enter</strong>, <code>@40,30</code> <strong>Enter</strong>, <code>5</code> <strong>Enter</strong>.</p>
+<p>Each new object takes the toolbar's material and a name you can change (<code>box1</code>, <code>cyl1</code>, …), and each is one
 undo step. <strong>Esc</strong> cancels a shape; pressed again it puts the tool down.</p>
 <p><strong>How the example's package was drawn.</strong> With the material box on <em>Gold</em> and the XY plane at 0, <strong>Shift+A
 B</strong>, one click anywhere, then typed: <code>cav_w + 2*wall</code> <strong>Tab</strong> <code>cav_l + 2*wall</code> <strong>Enter</strong>, <code>floor_t</code>

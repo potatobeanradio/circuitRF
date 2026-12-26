@@ -378,7 +378,7 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
     }
 
     /// <summary>What the armed tool asks for next — the status line.</summary>
-    public string ToolPrompt => _tool?.Prompt ?? "";
+    public string ToolPrompt => _tool is not { } t ? "" : TypesFirst(t) ? t.Prompt + " Tab: type the point." : t.Prompt;
 
     /// <summary>Undo entries a tool has added — gate 8 counts them.</summary>
     public int ToolCommits { get; private set; }
@@ -510,6 +510,7 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
     private void Apply(C3dToolStep step)
     {
         _crossing = null;
+        if (step.Advanced && _tool?.LastPoint is { } placed) _lastPoint = placed;
         if (step.Refusal is { } why)
         {
             StatusMessage = why;
@@ -687,6 +688,14 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
         bool gesture = tool.Kind == C3dToolKind.Extrude || tool is C3dOperationTool || tool is C3dFaceEditTool;
         switch (key)
         {
+            // The field is open but has yet to take the focus: its own keys, not a new field or a click.
+            case Key.Tab when plain && FieldOpen:
+                FieldTab();
+                FieldFocusRequested?.Invoke();
+                return true;
+            case Key.Enter when FieldOpen && _pointText:
+                FieldEnter();
+                return true;
             case Key.Escape:
                 EscapeTool(tool, gesture);
                 return true;
@@ -701,7 +710,9 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
                 OnPropertyChanged(nameof(ToolPrompt));
                 return true;
         }
-        if (!tool.InProgress || tool.Dimensions.Count == 0) return false;
+        // A first point: Tab. Digits are the standard views until a gesture is in progress — but not once the field is open.
+        if (key == Key.Tab && plain && TypesFirst(tool)) { OpenField(null); return true; }
+        if (!FieldOpen && (!tool.InProgress || tool.Dimensions.Count == 0)) return false;
         if (key == Key.Tab || (key == Key.OemPlus && plain)) { OpenField(null); return true; }
         if (TypedChar(key, modifiers) is { } c)
         {
@@ -731,7 +742,7 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
         if (tool.InProgress && tool.StepBack())
         {
             CloseField();
-            _typedExpressions.RemoveAll(t => t.Step >= tool.Step);
+            _typedExpressions.RemoveAll(t => t.Step >= tool.Step || t.Step < 0);
             _crossing = null;
             if (tool is C3dOperationTool)
             {
@@ -781,6 +792,11 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
         {
             // brief-em3d-51 R-em3d51-3b — while the field is open, the rubber band follows what it previews.
             if (FieldOpen && _fieldValues is { } typed) tool.PreviewTyped(typed, CursorInput(), overlay.Rubber, overlay.Fixed);
+            else if (FieldOpen && _fieldPoint is { } at)
+            {
+                overlay.Fixed.Add(DrawGeometry.Metres(at, dbu));
+                tool.Preview(TypedInput(at), overlay.Rubber, overlay.Fixed);
+            }
             else tool.Preview(CursorInput(), overlay.Rubber, overlay.Fixed);
         }
         FillFaceOverlay(overlay);
@@ -862,9 +878,11 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
     /// text is <paramref name="first"/> when a key opened it (a digit replaces the prefill, Tab or = starts it empty).</summary>
     public void OpenField(string? first)
     {
-        if (_tool is not { InProgress: true } tool || tool.Dimensions.Count == 0) return;
-        var current = tool.Current(CursorInput());
-        _fieldTexts = new string[tool.Dimensions.Count];
+        if (_tool is not { } tool) return;
+        bool firstPoint = TypesFirst(tool);
+        if (!firstPoint && (!tool.InProgress || tool.Dimensions.Count == 0)) return;
+        long?[] current = firstPoint ? [] : tool.Current(CursorInput());
+        _fieldTexts = new string[firstPoint ? 1 : tool.Dimensions.Count];
         for (int i = 0; i < _fieldTexts.Length; i++)
             _fieldTexts[i] = i < current.Length && current[i] is { } v ? tool.SpellField(i, v, Document.DisplayUnit, Document.DbuPerMicron) : "";
         _fieldTexts[0] = first ?? "";
@@ -884,13 +902,23 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
         _showingField = true;
         FieldText = _fieldTexts[_fieldIndex];
         _showingField = false;
+        ShowFieldLabel();
+        UpdateFieldPreview();
+    }
+
+    private void ShowFieldLabel()
+    {
+        _pointText = IsPointText(_tool!, FieldText);
+        if (_pointText) return;                                  // PreviewPointText writes a point's label
         var dims = _tool!.Dimensions;
         string suffix = _tool.FieldSuffix(_fieldIndex) ?? Suffix;
         FieldLabel = dims.Count > 1
             ? $"{dims[_fieldIndex]} ({suffix}) — Tab: {dims[(_fieldIndex + 1) % dims.Count]}"
             : $"{dims[_fieldIndex]} ({suffix})";
-        UpdateFieldPreview();
     }
+
+    /// <summary>The field's text was last read as a point, so its label is a point's.</summary>
+    private bool _pointText;
 
     private string Suffix => LayoutUnits.Suffix(Document.DisplayUnit);
 
@@ -899,13 +927,20 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
         if (_showingField || !FieldOpen || _fieldIndex >= _fieldTexts.Length) return;
         _fieldTexts[_fieldIndex] = value;
         FieldError = null;
+        if (_tool is { } tool && IsPointText(tool, value) != _pointText) ShowFieldLabel();
         UpdateFieldPreview();
     }
 
-    /// <summary>Tab: the next dimension of the same step.</summary>
+    /// <summary>Tab: the next dimension of the same step, or a point's next number.</summary>
     public void FieldTab()
     {
         if (!FieldOpen || _fieldTexts.Length == 0) return;
+        if (_tool is { } tool && IsPointText(tool, FieldText))
+        {
+            var t = C3dPointText.Split(FieldText);
+            if (!t.Polar && t.Parts.Count < (TypesFirst(tool) ? 2 : tool.OffsetDims.Count)) FieldText += ",";
+            return;
+        }
         _fieldTexts[_fieldIndex] = FieldText;
         _fieldIndex = (_fieldIndex + 1) % _fieldTexts.Length;
         ShowFieldIndex();
@@ -931,6 +966,7 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
         FieldError = null;
         FieldPreview = "";
         _fieldValues = null;
+        _fieldPoint = null;
         DefineOpen = false;
         DefineRows.Clear();
         _fieldTexts = [];

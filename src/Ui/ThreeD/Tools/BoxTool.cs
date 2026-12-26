@@ -28,6 +28,10 @@ public abstract class C3dRectangleTool(IC3dDrawHost host) : C3dDrawTool(host)
 
     public override IReadOnlyList<string> Dimensions => Step == 1 ? WidthDepth : Corner;
 
+    public override IReadOnlyList<int> OffsetDims => Step == 1 ? [0, 1] : [];
+
+    public override DrawingPlane OffsetPlane => Plane;
+
     public override bool TakesPlaneAtFirstClick => true;
 
     public override C3dPoint3? PlaneAnchor => Step == 1 ? Plane.FromUv(A) : null;
@@ -56,6 +60,7 @@ public abstract class C3dRectangleTool(IC3dDrawHost host) : C3dDrawTool(host)
             if (Host.PlanePoint(input, out var why) is not { } p) return C3dToolStep.Refuse(why!);
             Plane = Host.Plane;
             A = Plane.ToUv(p);
+            LastPoint = Plane.FromUv(A);
             Step = 1;
             return C3dToolStep.Next;
         }
@@ -71,6 +76,7 @@ public abstract class C3dRectangleTool(IC3dDrawHost host) : C3dDrawTool(host)
     {
         if (b.U == A.U || b.V == A.V) return C3dToolStep.Refuse($"A {Name.ToLowerInvariant()} needs a width and a depth: the second corner is in line with the first.");
         B = b;
+        LastPoint = Plane.FromUv(B);
         Step = 2;
         return C3dToolStep.Next;
     }

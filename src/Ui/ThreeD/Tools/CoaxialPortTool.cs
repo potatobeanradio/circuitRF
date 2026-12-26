@@ -67,6 +67,7 @@ public sealed class CoaxialPortTool(IC3dDrawHost host, Func<C3dPort> template) :
                 if (Host.PlanePoint(input, out var why) is not { } p) return C3dToolStep.Refuse(why!);
                 _plane = Host.Plane;
                 _centre = _plane.ToUv(p);
+                LastPoint = _plane.FromUv(_centre);
                 Step = 1;
                 return C3dToolStep.Next;
             default:

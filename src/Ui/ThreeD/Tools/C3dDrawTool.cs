@@ -131,6 +131,19 @@ public abstract class C3dDrawTool(IC3dDrawHost host)
     /// <summary>The dimensions the next click would fix, in Tab order — empty when the step has none to type.</summary>
     public abstract IReadOnlyList<string> Dimensions { get; }
 
+    /// <summary>Whether the gesture's first point can be typed (Tab, or <c>@</c>). By default the tools that take the drawing plane.</summary>
+    public virtual bool TypesFirstPoint => TakesPlaneAtFirstClick;
+
+    /// <summary>The dimensions of this step that are the next point's offset from the last one, in the order <c>@</c> takes them:
+    /// two on <see cref="OffsetPlane"/>, or a move's x, y and z. Empty when the step types something else (a radius, a height).</summary>
+    public virtual IReadOnlyList<int> OffsetDims => [];
+
+    /// <summary>The plane those offsets, and an angle after <c>&lt;</c>, are on.</summary>
+    public virtual DrawingPlane OffsetPlane => Host.Plane;
+
+    /// <summary>The last point this tool placed, kept after the gesture ends: a corner, a vertex, a centre.</summary>
+    public C3dPoint3? LastPoint { get; protected set; }
+
     /// <summary>Those dimensions' values at the cursor now (DBU), for the field's prefill; null where the cursor says nothing.</summary>
     public abstract long?[] Current(in C3dDrawInput input);
 

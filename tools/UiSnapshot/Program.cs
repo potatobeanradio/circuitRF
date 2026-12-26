@@ -2236,7 +2236,11 @@ foreach (var (kind, arg) in steps)
         }
         case "--chars":
         {
-            // Typed one character at a time as a keyboard does: the key's down, its text, its up — into whatever has focus.
+            // Typed one character at a time as a keyboard does: the key's down, its text, its up — into whatever has focus. A key
+            // a control handled types no text, as in a real window.
+            bool taken = false;
+            void OnTyped(object? _, KeyEventArgs e) => taken = e.Handled;
+            host.AddHandler(InputElement.KeyDownEvent, OnTyped, RoutingStrategies.Bubble, handledEventsToo: true);
             foreach (char ch in arg)
             {
                 var key = ch switch
@@ -2247,11 +2251,13 @@ foreach (var (kind, arg) in steps)
                     '.' => Key.OemPeriod, ' ' => Key.Space, '-' => Key.OemMinus,
                     _ => Key.None,
                 };
+                taken = false;
                 host.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, ch.ToString());
-                host.KeyTextInput(ch.ToString());
+                if (!taken) host.KeyTextInput(ch.ToString());
                 host.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, ch.ToString());
                 Pump();
             }
+            host.RemoveHandler(InputElement.KeyDownEvent, OnTyped);
             if (c3dShown is { } shownVm)
                 Console.WriteLine($"  properties error '{shownVm.Properties.Error}', status '{shownVm.StatusMessage}'");
             Console.WriteLine($"--chars '{arg}': focus is {(host.FocusManager?.GetFocusedElement() as Control)?.GetType().Name ?? "none"}" +

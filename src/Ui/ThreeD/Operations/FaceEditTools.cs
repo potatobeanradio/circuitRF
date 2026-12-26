@@ -284,6 +284,7 @@ public sealed class FaceMoveTool : C3dFaceEditTool
     public override string Name => IsVertex ? "Move Vertex" : "Move Face";
     public override string Describe => IsVertex ? $"Move a vertex of {Editor.Source.Name}" : $"Move face {_face} of {Editor.Source.Name}";
     public override IReadOnlyList<string> Dimensions => _mover.Dimensions;
+    public override IReadOnlyList<int> OffsetDims => _mover.OffsetDims;
     public override string Prompt => _mover.Prompt.Replace("Move:", $"{Name}:", StringComparison.Ordinal);
 
     public override bool Key(Key key, KeyModifiers modifiers) => _mover.Key(key, modifiers);

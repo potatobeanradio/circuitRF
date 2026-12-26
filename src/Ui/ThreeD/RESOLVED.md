@@ -719,3 +719,20 @@ the Solution picker finds its row by value rather than by an index into rows tha
   world axis with no object's bounding face on its plane is now `FieldSurface.Section` and draws with the `Via` tie (a constant step,
   no slope); one lying on a face keeps the field's tie, which it needs to win there. The layer's draw range is split per run of
   section/non-section surfaces (`FieldLayerRange.Section`).
+
+## Typing a point: `@` in the 3D field (2026-12-26)
+
+`C3dEditorViewModel.TypedPoint.cs`, split by `Tools/C3dPointText.cs`.
+
+- **A plain number after the first point is still a width, a depth or an offset, not a coordinate** as it is in the layout editor. An
+  expression can be bound to it, and existing use depends on it. `@` is what says "a point".
+- **The first point opens with Tab or `@`, never a digit:** 1 to 7 are the standard views until a gesture is in progress.
+- **`@` is read from the key's symbol** (`KeyEventArgs.KeySymbol`), not its key: it is a different key on each keyboard layout.
+- **A typed first point is a click** at an exact geometry snap with no ray (`TypedInput`), so every tool takes it unchanged and an
+  edge-on drawing plane does not refuse it.
+- **A comma or `<` splits only outside brackets:** `max(a, b)` is one number.
+- **A polar offset must not reach `FieldFor`** with a real step: it would bind the distance to a width. Its expression is recorded at
+  step -1, which no tool has a field for, so it is reported as evaluated once.
+- The rubber band of a polygon ignored typed values until now (`C3dChainTool.PreviewTyped`).
+
+Gate: `DrawToolGateTests.Point1` to `Point3`.

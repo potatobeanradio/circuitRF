@@ -56,6 +56,13 @@ public sealed partial class C3dEditorViewModel
     /// <summary>R-em3d51-3a — one dimension's text: a number (exact DBU), or an expression evaluated in the document's scope.</summary>
     private TypedValue ParseTyped(C3dDrawTool tool, int i, string text)
     {
+        if (C3dPointText.IsRelative(text))
+        {
+            // "@5" for a radius or a height is that number: it counts from the previous point already.
+            var t = C3dPointText.Split(text);
+            if (t.Parts.Count > 1) return new TypedValue(null, null, null, [], $"One number: the {tool.Dimensions[i]}");
+            text = t.Parts[0];
+        }
         var d = tool.ParseField(i, text, Document.DisplayUnit, Document.DbuPerMicron);
         if (d.Kind == C3dDimensionKind.Value) return new TypedValue(d.Dbu, null, null, [], null);
         if (d.Kind == C3dDimensionKind.Invalid) return new TypedValue(null, null, null, [], d.Why);
@@ -99,8 +106,11 @@ public sealed partial class C3dEditorViewModel
     private void UpdateFieldPreview()
     {
         _fieldValues = null;
+        _fieldPoint = null;
         FieldPreview = "";
-        if (!FieldOpen || _tool is not { } tool || _fieldIndex >= _fieldTexts.Length) return;
+        if (_tool is not { } tool || _fieldIndex >= _fieldTexts.Length) return;
+        if (IsPointText(tool, FieldText)) { PreviewPointText(tool); return; }
+        if (!FieldOpen) return;
         var values = new long?[_fieldTexts.Length];
         for (int i = 0; i < _fieldTexts.Length; i++)
         {
@@ -132,6 +142,7 @@ public sealed partial class C3dEditorViewModel
     /// the Define strip opened).</summary>
     private bool TypedEnter(C3dDrawTool tool)
     {
+        if (IsPointText(tool, FieldText)) return PointEnter(tool);
         var values = new long?[_fieldTexts.Length];
         var exprs = new List<(int Dim, C3dExpr Expr, double Si)>();
         var unknown = new List<(string Name, int Dim, bool Bare)>();

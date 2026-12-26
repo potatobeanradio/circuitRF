@@ -29,6 +29,10 @@ public abstract class C3dChainTool(IC3dDrawHost host) : C3dDrawTool(host)
 
     public override IReadOnlyList<string> Dimensions => Step > 0 ? Next : None;
 
+    public override IReadOnlyList<int> OffsetDims => Step > 0 ? [1, 2] : [];
+
+    public override DrawingPlane OffsetPlane => Plane;
+
     public override bool TakesPlaneAtFirstClick => true;
 
     /// <summary>Only while the first vertex is the only one: a new orientation would flatten an outline already begun.</summary>
@@ -78,24 +82,32 @@ public abstract class C3dChainTool(IC3dDrawHost host) : C3dDrawTool(host)
     public override C3dToolStep Typed(long?[] values, in C3dDrawInput input)
     {
         if (Step == 0) return new(false);
+        if (TypedNext(values, input, out var why) is { } p) return Add(p);
+        return why is null ? new(false) : C3dToolStep.Refuse(why);
+    }
+
+    /// <summary>The next vertex the typed values give, or null (with the reason, when there is one).</summary>
+    private C3dPoint3? TypedNext(long?[] values, in C3dDrawInput input, out string? refusal)
+    {
+        refusal = null;
         var last = Points[^1];
         long? du = values.Length > 1 ? values[1] : null, dv = values.Length > 2 ? values[2] : null;
         if (du is not null || dv is not null)
         {
             var cur = Current(input);
             var luv = Plane.ToUv(last);
-            return Add(Plane.FromUvw(luv.U + Or(du, cur[1]), luv.V + Or(dv, cur[2]), Plane.W(last)));
+            return Plane.FromUvw(luv.U + Or(du, cur[1]), luv.V + Or(dv, cur[2]), Plane.W(last));
         }
         if (values.Length > 0 && values[0] is { } len)
         {
-            if (Cursor(input, out var why) is not { } c) return C3dToolStep.Refuse(why!);
+            if (Cursor(input, out refusal) is not { } c) return null;
             var d = c - last;
             double n = Math.Sqrt((double)d.X * d.X + (double)d.Y * d.Y + (double)d.Z * d.Z);
-            if (!(n > 0)) return C3dToolStep.Refuse("Point the cursor the way the segment should go, then type its length.");
+            if (!(n > 0)) { refusal = "Point the cursor the way the segment should go, then type its length."; return null; }
             long R(double v) => (long)Math.Round(v, MidpointRounding.AwayFromZero);
-            return Add(last + new C3dPoint3(R(d.X / n * len), R(d.Y / n * len), R(d.Z / n * len)));
+            return last + new C3dPoint3(R(d.X / n * len), R(d.Y / n * len), R(d.Z / n * len));
         }
-        return new(false);
+        return null;
     }
 
     private C3dToolStep Add(C3dPoint3 p)
@@ -105,6 +117,7 @@ public abstract class C3dChainTool(IC3dDrawHost host) : C3dDrawTool(host)
             Plane = Host.Plane;
             Points.Clear();
             Points.Add(p);
+            LastPoint = p;
             Step = 1;
             return C3dToolStep.Next;
         }
@@ -112,6 +125,7 @@ public abstract class C3dChainTool(IC3dDrawHost host) : C3dDrawTool(host)
         if (Points.Count >= 3 && p == Points[0]) return Finish(closed: true);
         if (p == Points[^1]) return new(false);            // the same point again: nothing to add
         Points.Add(p);
+        LastPoint = p;
         Step = Points.Count;
         return C3dToolStep.Next;
     }
@@ -120,6 +134,7 @@ public abstract class C3dChainTool(IC3dDrawHost host) : C3dDrawTool(host)
     {
         if (Points.Count == 0) return false;
         Points.RemoveAt(Points.Count - 1);
+        if (Points.Count > 0) LastPoint = Points[^1];
         Step = Points.Count;
         return true;
     }
@@ -137,10 +152,19 @@ public abstract class C3dChainTool(IC3dDrawHost host) : C3dDrawTool(host)
 
     public override void Preview(in C3dDrawInput input, List<DrawSegment> rubber, List<Point3> fixedPoints)
     {
-        if (Step == 0) return;
+        if (Step > 0) PreviewTo(Cursor(input, out _), rubber, fixedPoints);
+    }
+
+    public override void PreviewTyped(long?[] values, in C3dDrawInput input, List<DrawSegment> rubber, List<Point3> fixedPoints)
+    {
+        if (Step > 0) PreviewTo(TypedNext(values, input, out _) ?? Cursor(input, out _), rubber, fixedPoints);
+    }
+
+    private void PreviewTo(C3dPoint3? next, List<DrawSegment> rubber, List<Point3> fixedPoints)
+    {
         foreach (var p in Points) fixedPoints.Add(M(p));
         DrawGeometry.Chain(Points, false, Host.DbuPerMicron, rubber);
-        if (Cursor(input, out _) is { } c)
+        if (next is { } c)
         {
             rubber.Add(new DrawSegment(M(Points[^1]), M(c)));
             if (OnPlaneOnly && Points.Count >= 2) rubber.Add(new DrawSegment(M(c), M(Points[0])));
