@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Flip Chip</title>
+<link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: examples/Flip Chip/README.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../../index.html"><img class="logo" src="../../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="../index.html">Examples</a>
+  <div class="doc-search" data-crf-search data-root="../../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../../index.html">Docs</a> › <a href="../index.html">Examples</a> › Flip Chip</p>
+  </div>
+
+  <h1>Flip Chip</h1>
+  <p class="lede">One GaAs die on a laminate twice, on bond wires and turned over on copper pillars, with S21 of both on one plot. A second bench stacks four technologies: a die face down on a silicon interposer, in a package with a second die, on a board.</p>
+
+<div class="callout note">
+<span class="label">Open this example</span>
+<p><strong>File ▸ New ▸ Examples ▸ Flip Chip (bumps, interposer, package)</strong> copies this workspace to a folder you choose and opens it on this README. Every example is listed in <a href="../index.html">Example Workspaces</a>.</p>
+</div>
+<p>One GaAs die mounted twice on a laminate: wire-bonded face up, and turned over on copper pillars. A circuit run gives S21
+of both in a second, and a <strong>3D EM</strong> setup solves the same board in <strong>EMerge</strong>. A second bench, <strong>Stack</strong>, mounts dies
+face down at two levels: on a silicon interposer, in a package, on a board.</p>
+<p><img class="readme-picture" src="pictures/compare-3d.png" alt="Compare in 3D: the die wire-bonded at the back, and the same die turned over on its pillars in front." width="570"></p>
+<h2 id="run-it">Run it</h2>
+<ol>
+<li>Open <strong>Compare</strong> and press Simulate. <code>Compare.cdd</code> opens with both circuit curves.</li>
+<li>Open Compare's 3D view and run its setup <strong>EMerge</strong>, 1 to 40 GHz. It took 1.6 minutes and 6.7 GB on a 10-core laptop
+with 16 GB. The setup uses the <em>Standard</em> mesh. <em>Draft</em> reads the flipped die's reflection
+about 1 dB higher at 10 GHz.</li>
+<li>Open <code>Compare EM.cdd</code>: 3D as lines, the circuit dashed.</li>
+</ol>
+<p>No results ship. EMerge is installed from <strong>Settings ▸ Solvers</strong>.</p>
+<p><img class="readme-picture" src="pictures/results.png" alt="S21 of the wire-bonded die and of the flipped one, from 3D EM and from the circuit, 0.5 to 40 GHz." width="396"></p>
+<table>
+<thead>
+<tr>
+<th>S21</th>
+<th>Wire-bonded, 3D</th>
+<th>Wire-bonded, circuit</th>
+<th>Flipped, 3D</th>
+<th>Flipped, circuit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 GHz</td>
+<td>−0.29 dB</td>
+<td>−0.60 dB</td>
+<td>−0.28 dB</td>
+<td>−0.12 dB</td>
+</tr>
+<tr>
+<td>20 GHz</td>
+<td>−2.1 dB</td>
+<td>−0.7 dB</td>
+<td>−0.48 dB</td>
+<td>−0.20 dB</td>
+</tr>
+<tr>
+<td>30 GHz</td>
+<td>−8.5 dB</td>
+<td>−6.8 dB</td>
+<td>−0.44 dB</td>
+<td>−0.26 dB</td>
+</tr>
+<tr>
+<td>40 GHz</td>
+<td>−8.6 dB</td>
+<td>−10.1 dB</td>
+<td>−0.47 dB</td>
+<td>−0.33 dB</td>
+</tr>
+</tbody>
+</table>
+<p>Both say the same thing about the choice: the wires fail above about 16 GHz, and the pillars go on past 40. The bond wire
+is long because the tool that places it needs room. It rises 300 µm over the die and lands 300 µm outside the die's edge,
+so that the tool's tip clears the edge on its way down.</p>
+<h2 id="why-the-3d-run-matters">Why the 3D run matters</h2>
+<p>The die was designed face up, with a 50 Ω line over the ground on its back. Turned over, that line faces the board, and
+<strong>the board's metal acts as a second ground plane, or shield, over it</strong>. Its impedance drops. The circuit model of the
+line knows only the die, so it cannot see this. The 3D solve does:</p>
+<p><img class="readme-picture" src="pictures/reflection.png" alt="Reflection of the flipped die: about −13 dB in 3D at 20 GHz, where the circuit says −30 dB." width="396"></p>
+<ul>
+<li>The plane is 140 µm from the die's line. The Line Calculator puts the 76 µm line at 48.7 Ω in the open and at 45.0 Ω
+with a shield at that height. Copper on the board's top metal, 60 µm away, would make it 39.2 Ω.</li>
+<li>The pads, the pillars and the lands add capacitance of their own, which 3D also has.</li>
+</ul>
+<p><strong>Try it.</strong> Cut the plane out under the die: in Compare's layout, take an 800 × 600 µm window out of <em>Metal 2</em> under the
+flipped die, inside its ground pads, and run the setup again.</p>
+<table>
+<thead>
+<tr>
+<th>Flipped die, 3D</th>
+<th>Plane under the die</th>
+<th>Plane cut out</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reflection at 10 GHz</td>
+<td>−14.8 dB</td>
+<td>−17.0 dB</td>
+</tr>
+<tr>
+<td>Reflection at 20 GHz</td>
+<td>−12.8 dB</td>
+<td>−16.7 dB</td>
+</tr>
+<tr>
+<td>Reflection at 30 GHz</td>
+<td>−16.4 dB</td>
+<td>−27.5 dB</td>
+</tr>
+<tr>
+<td>S21 at 20 GHz</td>
+<td>−0.48 dB</td>
+<td>−0.33 dB</td>
+</tr>
+</tbody>
+</table>
+<p>The other way is to design the die's line for the ground it will have.</p>
+<p>The circuit is for a first look and for choosing between mounts. Trust the 3D solve for the numbers of a mounted die.</p>
+<h2 id="mount-a-die-yourself">Mount a die yourself</h2>
+<ol>
+<li>In a new layout, place <strong>Line Die</strong> and set <strong>Mount</strong> to <em>Face down</em> in Properties.</li>
+<li>Press <strong>Add Bumps…</strong> and press OK. Choose <em>This layout, under the part</em> in <strong>Draw in</strong> to leave the die's cell as it is.</li>
+<li>Open the 3D view, or run LVS.</li>
+</ol>
+<p>The lands on the board are made for you.</p>
+<h2 id="the-cells">The cells</h2>
+<table>
+<thead>
+<tr>
+<th>Cell</th>
+<th>Views</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Line Die</strong></td>
+<td>schematic, symbol, layout</td>
+<td>1.2 × 0.7 mm of GaAs with a 1 mm line, ground pads at both ends and vias to the back</td>
+</tr>
+<tr>
+<td><strong>Bumped Die</strong></td>
+<td>schematic, symbol, layout</td>
+<td>The same die with a 75 µm copper pillar on every pad</td>
+</tr>
+<tr>
+<td><strong>Compare</strong></td>
+<td>schematic, layout, 3D</td>
+<td>The bench: Line Die on bond wires, Bumped Die on its pillars. The 3D view has the EMerge setup and four lumped ports</td>
+</tr>
+<tr>
+<td><strong>Interposer</strong></td>
+<td>schematic, symbol, layout</td>
+<td>Silicon with a Bumped Die face down on it, and 100 µm solder bumps on its own back</td>
+</tr>
+<tr>
+<td><strong>Package</strong></td>
+<td>schematic, symbol, layout</td>
+<td>A laminate with the Interposer, a second Bumped Die face down beside it, and 300 µm balls underneath</td>
+</tr>
+<tr>
+<td><strong>Stack</strong></td>
+<td>schematic, layout, 3D</td>
+<td>The bench: the Package on a four-layer board</td>
+</tr>
+</tbody>
+</table>
+<p><code>Compare.cdd</code> plots the circuit run and <code>Compare EM.cdd</code> both. Four technologies are in <code>tech/</code>, each with its own bump type on its <strong>Bumps</strong> tab, except the
+board's: a bump belongs to the part that carries it.</p>
+<h2 id="the-bumps-in-compare">The bumps in Compare</h2>
+<p>The schematic has a <strong>BUMPS</strong> part under the flipped die, with every pillar's position in its <code>Map</code>. It gives the coupled
+inductance and the capacitance of the whole joint. Ground is wired on both sides of it, since the ground pillars are the
+return path.</p>
+<h2 id="stack">Stack</h2>
+<p><img class="readme-picture" src="pictures/stack-3d.png" alt="Stack in 3D: a die face down on a silicon interposer and a second die face down beside it, in one package on a board." width="590"></p>
+<p>The signal enters the package through a ball, crosses the interposer and its die, then the second die, and leaves through
+another ball. No bump is drawn in these schematics, so each joins the two pads it touches, and LVS says how large it is.
+Every part's height comes from the bumps under it.</p>
+<p>Run LVS on each cell: a part is compared by its pins, and its inside when you run its own cell. Move any bump on to
+another net and the cell it is placed in stops matching.</p>
+<h2 id="messages-you-will-see">Messages you will see</h2>
+<p><code>circuitrf check</code> gives one warning for each of Line Die, Bumped Die, Interposer and Package: they declare no analysis.
+They are parts; the analyses are on the two benches.</p>
+
+</main>
+
+<footer class="doc-footer">
+  <img src="../../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../../index.html">Documentation home</a>
+</footer>
+
+<script src="../../assets/js/search-index.js" defer></script>
+<script src="../../assets/js/docs-search.js" defer></script>
+</body>
+</html>

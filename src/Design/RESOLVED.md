@@ -1,5 +1,21 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Mixed-technology sub-cells, bumps and stacks: review (2026-12-25)
+
+- **An array of modules had its inside parts found in the first element only**, and an array inside a turned or mirrored cell kept its pitch along the wrong axis.
+  `LayoutInstanceTransform.ComposeEach` composes one element at a time; `ComposeInstances` carries the pitch through quarter turns and mirrors. Paths read `M1[0,1]/D1`.
+- **Lands under a part in a cavity were drawn on the outer copper**, with a mask opening. They go on the cavity floor's conductor, with none (`ChipCells.ConductorUnder`).
+- **A flipped die in a package read as unconnected in LVS**: a package counted as wired only by a bond wire. A bump on its inner land counts too.
+- **Inside a package, a lower die's bumps were never met by the die on top of it.** `InsideParts.Meeting` joins parts of one package.
+- **A fill, or a bump's material, was looked for in one technology only.** `MaterialLibraries.Find` asks the layout's, the part's, then circuitRF's own. A cap with no known
+  material is left out instead of failing.
+- **The side view painted a wire over the die it goes behind.** `SidePiece.Behind` splits it at the cut and paints the far stretch first.
+- **A line inside a placed cell joined that cell's two pins** in LVS at every level above. `LayoutReadBodies.Inner` lists the bodies in placed cells at any depth; their copper
+  leaves the partition and the cell's pins are read as a line's ends are. A ground via in one stays: it does ground its pad. Whether a cell keeps to its pins is still
+  asked of all it draws.
+- **Two tests pinned faults or went stale**: an inner array's pitch keeping its axis under a turn, and format version 1 for every layout. A layout is written as version 2 only
+  when a part in it is face down.
+
 ## A trace's cut: its section, its width, its line, and pairs (2026-12-25)
 
 `TraceSection`, `TraceLineMatch` and `TraceImpedanceAnalysis.Pairs.cs` in `Layout/Em`.
@@ -36005,7 +36021,5 @@ ground pads with vias to its back, on bumps in a parent layout showed these faul
 - **A generated cell with no technology of its own is read in the one that places it** (`LayoutDesignFlatten`), not in the workspace's default. A GaAs
   die's line in a workspace whose default is a laminate was drawn on the laminate's layers.
 - A drawn circle is a polygon some nm off the circle, so `Bump.AcrossM` within 0.02 µm of its type's diameter is that diameter.
-
-A line inside a placed cell of the *same* technology, two levels down, still reads as a short between its ends.
 
 Gates: `FlipChipTests.APackageOnAPackage`, `BallsOnAPackage`; `FlipChipExampleTests`.

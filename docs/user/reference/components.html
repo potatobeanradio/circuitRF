@@ -3391,17 +3391,20 @@ replaces.</p>
 	</text></svg></span>
 </span><figcaption>BUMP</figcaption></figure>
 <p>The solder bump, copper pillar or ball that joins a die mounted face down to what it stands on: a series
-resistance and inductance. The symbol is a side view: the die on top, the bumps, and the
+resistance, and an inductance if you give one. The symbol is a side view: the die on top, the bumps, and the
 board below, hatched. The top pin is the die side. Its size and
 metal come from the bump type it names, from the technology's <strong>Bumps</strong> tab.</p>
+<p><strong><code>L</code> is zero unless you type one.</strong> Draw the lines on the die and on the board to the center of the bump, and the line models
+already hold about as much inductance as the joint has: for a 75 µm pillar 60 µm high between ground bumps 150 µm away, a 3D
+solve puts the joint 4 pH <em>below</em> the two lines. For the inductance and capacitance of the real arrangement use <a href="#bumps">BUMPS</a>.</p>
 <p><code>N</code> is the number of identical bumps in parallel <strong>on one net</strong>: the resistance and inductance are one
-bump's divided by <code>N</code>. The magnetic coupling between them is not counted, so a tight group has somewhat
-more inductance than this. The symbol shows one, two or three bumps for <code>N</code> of 1, 2, and 3 or more; the
+bump's divided by <code>N</code>. The symbol shows one, two or three bumps for <code>N</code> of 1, 2, and 3 or more; the
 number itself is printed under it.</p>
 <p><strong>An array of bumps is one <code>BUMP</code> for each net it touches</strong>, not one for each bump and not a part with
 many pins. A 3 × 3 array on one ground pad is a single <code>BUMP</code> with <code>N = 9</code>; with the middle bump on an RF pad
 it is two, <code>N = 8</code> and <code>N = 1</code>. <strong>Update Schematic from Layout</strong> makes them and sets <code>N</code>.</p>
-<p>A die needs no <code>BUMP</code> at all: without one its bumps join the nets directly, and LVS says so.</p>
+<p>A die needs no <code>BUMP</code> at all: without one its bumps join the nets directly, and LVS says so. See
+<a href="flip-chip.html">Flip Chip, Bumps and Stacks</a>.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>A</td></tr>
@@ -3416,6 +3419,78 @@ it is two, <code>N = 8</code> and <code>N = 1</code>. <strong>Update Schematic f
 <tr><td>Diameter</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Empty: the type&#39;s.</td></tr>
 <tr><td>Height</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Metal to metal, the solder cap included. Empty: the type&#39;s.</td></tr>
 <tr><td>Material</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>What it is made of, a material&#39;s name. Empty: the type&#39;s.</td></tr>
+<tr><td>L</td><td>&mdash;</td><td>pH</td><td>&mdash;</td><td>What one bump adds to lines drawn to its center. May be negative. Empty: 0.</td></tr>
+</tbody></table>
+<h3 id="bumps">Bumps under a Die (BUMPS)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><rect fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" x="68.51" y="51.71" width="102.98" height="12.26" /><rect fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" x="68.51" y="86.03" width="102.98" height="12.26" /><text fill="#2D14C3" transform="translate(120 57.84)" font-size="8.34" font-family="IBM Plex Sans" x="-5.75, -0.9129, 1.17" y="3.13">
+			die
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M68.51 98.29L74.64 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M74.64 98.29L80.77 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.77 98.29L86.9 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M86.9 98.29L93.03 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M93.03 98.29L99.16 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M99.16 98.29L105.29 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M105.29 98.29L111.42 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M111.42 98.29L117.55 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M117.55 98.29L123.68 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M123.68 98.29L129.81 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M129.81 98.29L135.94 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M135.94 98.29L142.07 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M142.07 98.29L148.2 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M148.2 98.29L154.33 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M154.33 98.29L160.46 86.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M160.46 98.29L166.59 86.03" /><ellipse fill="#2D14C3" cx="95.48" cy="75" rx="11.03" ry="11.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M95.48 25.96L95.48 51.71" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M95.48 98.29L95.48 124.04" /><text fill="#2D14C3" transform="translate(102.83 41.9)" font-size="7.36" font-family="IBM Plex Sans" x="-4.41, 0.2979" y="2.76">
+			RF
+	</text><text fill="#2D14C3" transform="translate(102.83 108.1)" font-size="7.36" font-family="IBM Plex Sans" x="-4.41, 0.2979" y="2.76">
+			RF
+	</text><ellipse fill="#2D14C3" cx="144.52" cy="75" rx="11.03" ry="11.03" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M144.52 25.96L144.52 51.71" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M144.52 98.29L144.52 124.04" /><text fill="#2D14C3" transform="translate(155.09 41.9)" font-size="7.36" font-family="IBM Plex Sans" x="-7.62, -2.51, 2.69" y="2.76">
+			GND
+	</text><text fill="#2D14C3" transform="translate(155.09 108.1)" font-size="7.36" font-family="IBM Plex Sans" x="-7.62, -2.51, 2.69" y="2.76">
+			GND
+	</text><text fill="#2D14C3" transform="translate(161.93 75)" font-size="7.36" font-family="IBM Plex Sans" x="-4.41, 0" y="2.76">
+			×2
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="92.48" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="92.48" y="121.04" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="141.52" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="141.52" y="121.04" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="94.34, 104.29, 114.62, 126.88, 136.49" y="172.32">
+			BUMPS
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><rect fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" x="68.51" y="51.71" width="102.98" height="12.26" /><rect fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" x="68.51" y="86.03" width="102.98" height="12.26" /><text fill="#9684FA" transform="translate(120 57.84)" font-size="8.34" font-family="IBM Plex Sans" x="-5.75, -0.9129, 1.17" y="3.13">
+			die
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M68.51 98.29L74.64 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M74.64 98.29L80.77 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.77 98.29L86.9 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M86.9 98.29L93.03 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M93.03 98.29L99.16 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M99.16 98.29L105.29 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M105.29 98.29L111.42 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M111.42 98.29L117.55 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M117.55 98.29L123.68 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M123.68 98.29L129.81 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M129.81 98.29L135.94 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M135.94 98.29L142.07 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M142.07 98.29L148.2 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M148.2 98.29L154.33 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M154.33 98.29L160.46 86.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M160.46 98.29L166.59 86.03" /><ellipse fill="#9684FA" cx="95.48" cy="75" rx="11.03" ry="11.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M95.48 25.96L95.48 51.71" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M95.48 98.29L95.48 124.04" /><text fill="#9684FA" transform="translate(102.83 41.9)" font-size="7.36" font-family="IBM Plex Sans" x="-4.41, 0.2979" y="2.76">
+			RF
+	</text><text fill="#9684FA" transform="translate(102.83 108.1)" font-size="7.36" font-family="IBM Plex Sans" x="-4.41, 0.2979" y="2.76">
+			RF
+	</text><ellipse fill="#9684FA" cx="144.52" cy="75" rx="11.03" ry="11.03" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M144.52 25.96L144.52 51.71" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M144.52 98.29L144.52 124.04" /><text fill="#9684FA" transform="translate(155.09 41.9)" font-size="7.36" font-family="IBM Plex Sans" x="-7.62, -2.51, 2.69" y="2.76">
+			GND
+	</text><text fill="#9684FA" transform="translate(155.09 108.1)" font-size="7.36" font-family="IBM Plex Sans" x="-7.62, -2.51, 2.69" y="2.76">
+			GND
+	</text><text fill="#9684FA" transform="translate(161.93 75)" font-size="7.36" font-family="IBM Plex Sans" x="-4.41, 0" y="2.76">
+			×2
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="92.48" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="92.48" y="121.04" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="141.52" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="141.52" y="121.04" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="94.34, 104.29, 114.62, 126.88, 136.49" y="172.32">
+			BUMPS
+	</text></svg></span>
+</span><figcaption>BUMPS</figcaption></figure>
+<p>Every bump under one die: the resistance, the coupled inductance and the capacitance of the whole joint, from where the bumps
+are. It has two pins for each net, the die's above and the board's below.</p>
+<ol>
+<li>Place a <code>BUMPS</code> in a schematic whose layout has the die mounted on its bumps.</li>
+<li>Run <strong>Update Schematic from Layout</strong>. It fills <code>Map</code>, <code>Type</code> and the pins. With more than one die, set <code>Part</code> to the one it is under first.</li>
+<li>Wire the upper pins to the die and the lower ones to the board. <strong>Wire the ground net on both sides</strong>: its bumps are the return.</li>
+</ol>
+<p><code>Map</code> is also yours to write: <code>RF:0,0;GND:-150,0;GND:150,0</code> is a signal between two grounds, in µm. A third number is that bump's own
+diameter. A run warns when the saved layout's bumps are no longer those in the map; <code>WarnUnsynced</code> turns that off. LVS compares it as a
+<code>BUMP</code> on each net, and reports a pin wired to another pin of the die.</p>
+<p><strong>What it assumes.</strong> Lines end under the bumps' centers, and are 1.1 bump diameters wide unless <code>LineW</code> says otherwise. <code>Er</code> is the
+underfill's, 1 for none.</p>
+<p><strong>How good it is.</strong> Compared with 3D solves of bumps in a row, with metal of no loss, in air, at 40 GHz for a 75 µm bump and in proportion for
+other sizes, the reflection agrees to a VSWR of 1.011 between the two answers; leaving the joint out gives up to 1.12. That covers a height of 0.35 to
+1.8 diameters, a pitch of 1.33 to 3.5 and a line width of 0.6 to 2. Outside it the run warns. Two neighboring signals couple by about
+1 pH more in the part than in the solve, for a 75 µm bump: small, but do not read crosstalk through the bumps from it. An underfill, a two-dimensional
+array and a ground plane closer than a diameter are extensions of the same formulas, not compared with a solve.</p>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>RF</td></tr>
+<tr><td>2</td><td>RF.board</td></tr>
+<tr><td>3</td><td>GND</td></tr>
+<tr><td>4</td><td>GND.board</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order. Two for each net, in the map&#39;s order: the die&#39;s side, then the board&#39;s (named .board). Wire every ground bump&#39;s net to ground: that is the return.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Map</td><td><code>RF:0,0;GND:-150,0;GND:150,0</code></td><td>&mdash;</td><td>&mdash;</td><td>Its bumps: net:x,y in &#181;m for each, separated by semicolons. A third number is that bump&#39;s diameter.</td></tr>
+<tr><td>Part</td><td>&mdash;</td><td>&mdash;</td><td>shown</td><td>The die it is under. Update Schematic from Layout fills the map from it. Empty: the only one.</td></tr>
+<tr><td>Type</td><td>&mdash;</td><td>&mdash;</td><td>shown</td><td>The bump type, from the technology or from that of a cell placed here. Empty: the technology&#39;s first.</td></tr>
+<tr><td>Diameter</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Empty: the type&#39;s.</td></tr>
+<tr><td>Height</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Metal to metal, the solder cap included. Empty: the type&#39;s.</td></tr>
+<tr><td>Material</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>What they are made of, a material&#39;s name. Empty: the type&#39;s.</td></tr>
+<tr><td>LineW</td><td>&mdash;</td><td>&#181;m</td><td>&mdash;</td><td>Width of the lines that end at the bumps. Empty: 1.1 diameters.</td></tr>
+<tr><td>Er</td><td><code>1</code></td><td>&mdash;</td><td>&mdash;</td><td>Relative permittivity between the bumps: the underfill&#39;s, or 1.</td></tr>
+<tr><td>WarnUnsynced</td><td><code>true</code></td><td>&mdash;</td><td>&mdash;</td><td>Warn when the layout&#39;s bumps are not these.</td></tr>
 </tbody></table>
 <h3 id="testpad">Test Point Pad (TESTPAD)</h3>
 <figure class="symbol"><span class="frame">
@@ -9741,6 +9816,7 @@ itself: <a href="expressions.html#operators">operators</a>, <a href="expressions
 <tr><td><a href="#viagnd">VIAGND</a></td><td>ViaGnd</td><td>Microstrip</td></tr>
 <tr><td><a href="#testpad">TESTPAD</a></td><td>TestPad</td><td>Microstrip</td></tr>
 <tr><td><a href="#bump">BUMP</a></td><td>Bump</td><td>Other</td></tr>
+<tr><td><a href="#bumps">BUMPS</a></td><td>Bumps</td><td>Other</td></tr>
 <tr><td><a href="#gsgpad">GSGPAD</a></td><td>GsgPad</td><td>Microstrip</td></tr>
 <tr><td><a href="#bondpad">BONDPAD</a></td><td>BondPad</td><td>Microstrip</td></tr>
 <tr><td><a href="#package">Package</a></td><td>Package</td><td>Other</td></tr>

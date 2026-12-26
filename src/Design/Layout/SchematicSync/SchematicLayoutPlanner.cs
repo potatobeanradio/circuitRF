@@ -393,6 +393,7 @@ public static partial class SchematicLayoutPlanner
                 // plan holds this instance by reference and nothing has applied it yet, so moving it now
                 // is moving it before it exists. See PlaceNewInstances.
                 var inst = new LayoutInstance { CellRef = resolvedCellRef, X = 0, Y = 0, Mag = 1.0, SchematicId = schematicId };
+                ChipCells.NameOffWhenPlaced(inst, targetLayoutBaseDir, technology);
                 // Placed facing the way the symbol faces, and linked, so a rotation made on either side
                 // from here on is carried across by the next run.
                 // With the orientations unlinked (Settings, designer report round 15) it is placed as the cell is

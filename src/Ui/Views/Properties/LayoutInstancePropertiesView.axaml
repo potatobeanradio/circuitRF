@@ -231,7 +231,7 @@
                 <TextBlock Grid.Column="0" Text="Stands on" VerticalAlignment="Center" FontSize="11"
                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                 <ComboBox Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding InstanceStandsOnOptions}" SelectedIndex="{Binding InstanceStandsOnIndex, Mode=TwoWay}"
-                          HorizontalAlignment="Stretch" FontSize="11" ToolTip.Tip="{Binding InstanceStandsOnTip}"/>
+                          HorizontalAlignment="Stretch" FontSize="11" Padding="4,2" ToolTip.Tip="{Binding InstanceStandsOnTip}"/>
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Gap" VerticalAlignment="Center" FontSize="11"
                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                 <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding InstanceStandoffText}" Tag="InstanceStandoff"
@@ -240,7 +240,7 @@
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Fill" VerticalAlignment="Center" FontSize="11"
                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                 <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding InstanceFillOptions}" SelectedIndex="{Binding InstanceFillIndex, Mode=TwoWay}"
-                          HorizontalAlignment="Stretch" FontSize="11" ToolTip.Tip="What is in the gap: underfill, die attach."/>
+                          HorizontalAlignment="Stretch" FontSize="11" Padding="4,2" ToolTip.Tip="What is in the gap: underfill, die attach."/>
                 <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding InstanceFillNote}" VerticalAlignment="Center" FontSize="11"
                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                 <TextBlock Grid.Row="3" Grid.Column="0" Text="Height" VerticalAlignment="Center" FontSize="11"

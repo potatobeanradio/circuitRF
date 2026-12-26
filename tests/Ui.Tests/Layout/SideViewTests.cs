@@ -64,6 +64,13 @@ public sealed class SideViewTests
         Assert.True(Top(through.Where(Wire)) > Top(through.Where(p => p.Item.Part == "D1")) + 100 * Um);
         Assert.All(side.At(side.AlongX(-900 * Um)).Where(Wire), p => Assert.True(p.Beyond));
 
+        // Across a wire, at its foot on the die: on its way down to the board it is behind the die, which is painted over it.
+        var across = side.At(side.AlongY(-500 * Um));
+        var down = Assert.Single(across.Where(p => Wire(p) && p.Behind && p.Width > 0));
+        Assert.False(down.Beyond);
+        Assert.True(across.ToList().IndexOf(down) < across.ToList().FindIndex(p => p.Item.Part == "D1"));
+        Assert.All(through.Where(p => Wire(p) && p.Width > 0), p => Assert.False(p.Behind));
+
         // The wires as they are in the editor, not as last saved.
         Assert.DoesNotContain(Read("Compare", wires: new WBondDesign()).Items, i => i.Kind == SideViewKind.Wire);
     }

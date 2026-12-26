@@ -877,4 +877,45 @@ public static class DocLayoutFixtures
         canvas.SetViewport(vp);
         return (framed, () => canvas.SetViewport(vp));
     }
+
+    // ── The Side View ─────────────────────────────────────────────────────────
+
+    /// <summary>The Flip Chip example's flipped die on its pillars, over the Side View of a cut through them.</summary>
+    public static FigureScene FlipChipSideView() => SideViewOf("Compare", new Bbox(-2_100_000, -1_800_000, 2_100_000, 1_800_000), 300);
+
+    /// <summary>The same example's stack: two dies face down at two levels, in a package on a board.</summary>
+    public static FigureScene StackSideView() => SideViewOf("Stack", new Bbox(-3_100_000, -2_000_000, 3_100_000, 2_300_000), 300, trueHeights: true);
+
+    private static FigureScene SideViewOf(string cell, Bbox show, double height, bool trueHeights = false)
+    {
+        string root = ExampleWorkspaces.ResolveRoot()
+            ?? throw new InvalidOperationException("No examples/ tree beside the generator or above it, so the Side View figures have no layout.");
+        string ws = System.IO.Path.Combine(root, "Flip Chip"), clay = System.IO.Path.Combine(ws, cell, "layout", cell + ".clay");
+        var view = LayoutPersistence.LoadFromFile(clay);
+        // The lines are generated cells, which an example is not shipped with: built in memory for this picture.
+        var cells = GeneratedCellsRun.Prepare(view, clay);
+        var cache = new TechnologyCache();
+        TechResolution At(string? techRef, string beside) => TechnologyResolver.ResolveForDocument(techRef, beside, System.IO.Path.Combine(ws, ".cws"), cache).Resolution;
+        var vm = new LayoutEditorViewModel(view, clay)
+        {
+            CurrentWorkspaceRootDirProvider = () => ws, ResolveTechAt = (techRef, dir) => At(techRef, System.IO.Path.Combine(dir, "x.clay")), Technology = At(view.TechRef, clay).Tech,
+        };
+        CircuitRF.Ui.WBond.WBondCellAttach.TryAttach(vm, clay, _ => { });
+        vm.SideViewHeight = height;
+        if (trueHeights) vm.SideHeightScale = SideHeightScale.All.First(h => h.Times == 1);
+        vm.ShowSideView = true;
+        for (var until = DateTime.UtcNow.AddSeconds(60); !vm.SideViewRead.IsCompleted; System.Threading.Thread.Sleep(5))
+            if (DateTime.UtcNow > until) throw new InvalidOperationException($"{cell}.clay: the side view was never read.");
+            else Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        if (vm.SideView is not { Refusal: null }) throw new InvalidOperationException($"{cell}.clay: {vm.SideViewMessage}");
+        return new FigureScene(new LayoutEditorView { DataContext = new LayoutDocument(cell, vm) })
+        {
+            AfterLayout = c =>
+            {
+                var canvas = c.GetVisualDescendants().OfType<LayoutCanvas>().First();
+                canvas.SetViewport(LayoutViewport.ZoomToFit(show, canvas.Bounds.Width, canvas.Bounds.Height));
+            },
+            Cleanup = cells.Dispose,
+        };
+    }
 }

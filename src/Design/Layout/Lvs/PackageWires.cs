@@ -13,7 +13,7 @@ using CircuitRF.Diagnostics;
 
 namespace CircuitRF.Design.Layout.Lvs;
 
-/// <summary>The packages of one layout that a bond wire lands on.</summary>
+/// <summary>The packages of one layout that a bond wire lands on, or a bump of a part inside.</summary>
 internal sealed class PackageWires
 {
     public static readonly PackageWires None = new(PackageBonds.None, []);
@@ -37,7 +37,6 @@ internal sealed class PackageWires
 
     public static PackageWires Of(LayoutView view, string clayPath, Technology? tech, IReadOnlyList<AssemblyWBond> wbonds)
     {
-        if (wbonds.Count == 0) return None;
         var bonds = PackageBonds.Of(view, clayPath, tech);
         if (!bonds.Any) return None;
         var wired = new Dictionary<string, PlacedPackage>(StringComparer.Ordinal);
@@ -46,6 +45,8 @@ internal sealed class PackageWires
                 if (bonds.At(LayoutUnits.NmToDbu(foot.X, view.DbuPerMicron), LayoutUnits.NmToDbu(foot.Y, view.DbuPerMicron), foot.Z) is { } spot
                     && IsOwn(spot.Package))
                     wired.TryAdd(spot.Package.Path, spot.Package);
+        foreach (var part in bonds.Parts.Parts)
+            if (part.Package is { } around && IsOwn(around) && part.Joints.Any(j => j.Touches && j.Under == around.Path)) wired.TryAdd(around.Path, around);
         return new PackageWires(bonds, wired);
     }
 
@@ -242,7 +243,7 @@ internal sealed class PackageInsides
         var placed = cell.Instances.Select(i => CellLayoutResolver.Resolve(i, layouts, own.Tech)).Select(r => r.State == CellLayoutState.Resolved
             ? new PlacedCell(r.View, r.ResolvedCellDir) { Source = r.SourceView ?? r.View } : new PlacedCell(null, null)).ToArray();
         var bodies = LayoutReadBodies.Find(cell, placed, new Dictionary<int, string>(), own.Tech);
-        return _insideOf[chip] = CopperPieces.Build([.. LayoutDesignFlatten.FlattenTagged(cell, dir, own.Tech, null, null).Shapes
+        return _insideOf[chip] = CopperPieces.Build([.. LayoutDesignFlatten.FlattenTagged(cell, dir, own.Tech, null, null, bodies.Inner).Shapes
             .Where(t => !bodies.Paths.Contains(t.InstancePath)).Select(t => t.Shape)], own.Tech);
     }
 
@@ -473,7 +474,7 @@ internal sealed class PackageInsides
         if (_packageOf[chip] is { } package)
             return _wires.Bonds.At(x, y) is { } spot && ReferenceEquals(spot.Package, package) ? NetOfSpot(package, spot.Port, nets) : -1;
         if (_tech is null) return -1;
-        foreach (var key in ChipCells.OuterMetal(_tech, _sideOf.GetValueOrDefault(chip)))
+        foreach (var key in ChipCells.MetalUnder(_tech, _placementOf[chip]))
             if (_board.IndexAt(x, y, key) is >= 0 and var piece) return nets.Of(_board.NetOfPiece(piece));
         return -1;
     }

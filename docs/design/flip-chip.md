@@ -96,7 +96,7 @@ Rows are always present for such a part, so nothing moves when Mount changes.
 ### 4.3 Which cell holds the bumps
 
 **Whichever cell they are drawn in.** Normally the die, so each placement of it has them. A die from a kit that must not be edited, or one bumped at assembly, takes its bumps in the *board's* layout, under the die,
-with a type from the board's technology and `On` = top copper. **Add Bumps…** asks which when the die can be edited.
+with a type from the board's technology and `On` = top copper. **Add Bumps…** asks which when the die can be edited. It gives a bump only to pads without one, in either cell, so a second type can follow the first.
 
 ### 4.4 Height
 
@@ -106,11 +106,12 @@ capacitor under the die that is taller than the gap.
 ### 4.5 Lands
 
 Automatic lands belong to the placement and are real copper of the layout that holds it: seen by DRC, planar EM, Gerber and the mask, on whichever side the die is. They move with the die. **Convert to Shapes** makes them editable.
-A die with no bumps draws none, so existing designs do not change.
+A die with no bumps draws none, so existing designs do not change. In a cavity they are on its floor's metal, with no mask opening.
 
 ### 4.6 On the canvas
 
 Face-down dies are drawn see-through and mirrored, bumps on top, with a dashed outline to tell them from face-up ones.
+A die or a package is placed with its designator off; one tick in Properties draws it.
 
 ## 5. Sub-cells of differing technologies
 

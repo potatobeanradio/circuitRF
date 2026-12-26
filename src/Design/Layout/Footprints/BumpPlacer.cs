@@ -92,11 +92,13 @@ public static class BumpPlacer
         => [.. pads.Where(p => p.Fits).Select(p => new CircleShape { Layer = type.Layer, Cx = p.X, Cy = p.Y, R = Radius(type.DiameterDbu, dbuPerMicron) })];
 
     /// <summary>The same bumps drawn in the layout that places the cell, each on a land of its own, for a cell that is not to be changed.</summary>
-    /// <param name="type">Of the layout's technology, built on its outer copper.</param>
+    /// <param name="type">Of the layout's technology, built on the copper under the part.</param>
     public static IReadOnlyList<LayoutShape> ShapesUnder(IReadOnlyList<Pad> pads, TechBump type, LayoutInstance placed, Technology host, int dbuPerMicron)
     {
         var shapes = new List<LayoutShape>();
         var roles = placed.Side == PlacementSide.Bottom ? SurfaceRoles.For(host).Bottom : SurfaceRoles.For(host).Top;
+        var on = BumpTypes.ConductorOf(host, type);
+        bool outer = ReferenceEquals(on, BumpTypes.OuterConductor(host, placed.Side));   // no mask is over the floor of a cavity
         for (int r = 0; r < Math.Max(1, placed.Rows); r++)
             for (int c = 0; c < Math.Max(1, placed.Cols); c++)
                 foreach (var pad in pads.Where(p => p.Fits))
@@ -104,10 +106,19 @@ public static class BumpPlacer
                     var (x, y) = LayoutInstanceTransform.TransformPoint(pad.X, pad.Y, placed, r, c);
                     shapes.Add(new CircleShape { Layer = type.Layer, Cx = x, Cy = y, R = Radius(type.DiameterDbu, dbuPerMicron) });
                     long land = Radius(type.LandDbu ?? type.DiameterDbu, dbuPerMicron);
-                    if (BumpTypes.ConductorOf(host, type) is { DrawingLayers: [var metal, ..] }) shapes.Add(new CircleShape { Layer = metal, Cx = x, Cy = y, R = land });
-                    if (roles.Soldermask is { } mask) shapes.Add(new CircleShape { Layer = mask, Cx = x, Cy = y, R = land });
+                    if (on is { DrawingLayers: [var metal, ..] }) shapes.Add(new CircleShape { Layer = metal, Cx = x, Cy = y, R = land });
+                    if (outer && roles.Soldermask is { } mask) shapes.Add(new CircleShape { Layer = mask, Cx = x, Cy = y, R = land });
                 }
         return shapes;
+    }
+
+    /// <summary>Whether a bump drawn in the layout that places the cell is on this pad, as <see cref="ShapesUnder"/> draws them.</summary>
+    public static bool IsBumpedUnder(Pad pad, LayoutInstance placed, LayoutView host, Technology tech)
+    {
+        var on = ChipCells.ConductorUnder(tech, placed)?.Name;
+        var layers = tech.Bumps.Where(b => b.On == on).Select(b => b.Layer).ToHashSet();
+        var (x, y) = LayoutInstanceTransform.TransformPoint(pad.X, pad.Y, placed, 0, 0);
+        return host.Shapes.Any(s => layers.Contains(s.Layer) && LayoutGeometry.BboxOf(s) is var b && x >= b.MinX && x <= b.MaxX && y >= b.MinY && y <= b.MaxY);
     }
 
     private static long Radius(long stackDbu, int dbuPerMicron) => (long)Math.Round(stackDbu * (double)dbuPerMicron / LayoutUnits.DefaultDbuPerMicron / 2);

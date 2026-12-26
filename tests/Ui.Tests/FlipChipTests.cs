@@ -136,6 +136,96 @@ public sealed class FlipChipTests : IDisposable
         Assert.Empty(ChipCells.CannotBeMade(LayoutPersistence.LoadFromFile(clay).Instances, Path.GetDirectoryName(clay)!, _pcb, 1000));
     }
 
+    /// <summary>An array of a module cell with a flipped die in it: every die is a part in 3D, on its own lands.</summary>
+    [Fact]
+    public void AnArrayOfModulesHasADieInEach()
+    {
+        Bumped("Die", Landed(), Landed(), 25);
+        Cell("Module", "pcb", [], [], Place("Die", "D1", mirror: true, faceDown: true));
+        var modules = Place("Module", "M1", turn: 90);
+        (modules.Rows, modules.Cols, modules.PitchX) = (1, 2, 3_000_000);
+        string clay = Cell("Board", "pcb", [Rect(1, -5000, -5000, -4900, 5000)], [], modules);
+        var parts = PackageBonds.WithParts(LayoutPersistence.LoadFromFile(clay), clay, _pcb).Parts.Parts;
+        Assert.Equal(["M1[0,0]/D1", "M1[0,1]/D1"], parts.Select(p => p.Path));
+        Assert.All(parts, p => Assert.Equal((4, true), (p.Joints.Count, p.Joints.All(j => j.End == BumpEnd.Joined))));
+        Assert.Equal(["U1/M1[0,0]/D1", "U1/M1[0,1]/D1"], View3d("Board").Parts.Order());
+    }
+
+    /// <summary>A die in a cavity: its lands are on the metal it is set to stand on, with no mask, and new bumps under it are built there.</summary>
+    [Fact]
+    public void InACavityTheLandsAreOnItsFloor()
+    {
+        Bumped("Die", Landed(), Landed(), 25);
+        var floor = _pcb.Stackup.Layers.Last(l => l.Kind == StackupKind.Conductor);
+        var die = Place("Die", "D1", mirror: true, faceDown: true);
+        die.StandsOn = floor.Name;
+        string clay = Cell("Board", "pcb", [Rect(1, -5000, -5000, -4900, 5000)], [], die);
+        var view = LayoutPersistence.LoadFromFile(clay);
+        var lands = BumpLands.Of(view.Instances, Path.GetDirectoryName(clay)!, _pcb);
+        Assert.Equal(4, lands.Count);
+        Assert.All(lands, l => Assert.Contains(l.Layer, floor.DrawingLayers));
+        Assert.All(Assert.Single(PackageBonds.WithParts(view, clay, _pcb).Parts.Parts).Joints, j => Assert.Equal(BumpEnd.Joined, j.End));
+        Assert.Equal(floor.Name, ChipCells.ConductorUnder(_pcb, die)?.Name);
+    }
+
+    /// <summary>Add Bumps under a part offers no type that is built on the layout's other side.</summary>
+    [Fact]
+    public void ATypeOfTheOtherSideIsNotOfferedUnderAPart()
+    {
+        Assert.NotNull(BumpTypes.Install(_pcb, "Package ball 300", PlacementSide.Bottom));
+        string clay = Path.Combine(CellFolder.SubFolderPath(Path.Combine(_root, "Die"), ViewType.Layout), "Die.clay");
+        var here = new CircuitRF.Ui.Layout.BumpHome("here", _pcb, null, BumpTypes.OuterConductor(_pcb, PlacementSide.Top)!.Name);
+        var plan = new CircuitRF.Ui.Layout.AddBumpsPlan(LayoutPersistence.LoadFromFile(clay), clay, [new("Die", _mmic, null), here]);
+        Assert.DoesNotContain(plan.Types(here), t => t.Name == "Package ball 300");
+        Assert.Equal("Cu pillar 75", plan.FirstType(here));
+    }
+
+    /// <summary>A line's two ends are two nets above the cell it is placed in: one level down and two, whether or not that cell has a schematic. A ground via in it still grounds its pad.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void ALineInsideAPlacedCellIsNotAShort(bool drawnCell)
+    {
+        const string tech = "pcb";
+        LayoutPin[] ends = [Pin("A", -200, 0, 1), Pin("B", 200, 0, 1)];
+        Cell("Line", tech, [Rect(1, -200, -20, 200, 20)], ends);
+        Cell("Sub", tech, [], ends, Place("Line", "TL1"));
+        if (drawnCell) Schematic("Sub", new SchematicEditModel());
+        Cell("Outer", tech, [Square(1, 400, 0, 40)], [Pin("A", -200, 0, 1), Pin("B", 200, 0, 1), Pin("C", 400, 0, 1)], Place("Sub", "S1"));
+        string clay = Cell("Board", tech, [Rect(1, -500, -20, -190, 20), Rect(1, 190, -20, 300, 20)], [], Place("Sub", "X1"), Place("Outer", "X2"));
+        foreach (string part in new[] { "X1", "X2" })
+        {
+            var nets = Nets(clay, part);
+            Assert.NotEqual(nets["A"], nets["B"]);
+        }
+        Assert.Equal(Nets(clay, "X1")["B"], Nets(clay, "X2")["B"]);   // the trace they both end on
+        Assert.Equal(3, Nets(clay, "X2").Values.Distinct().Count());
+
+        // Hierarchical, the cell's own schematic or not.
+        var run = LvsRun.Run(LayoutPersistence.LoadFromFile(clay), clay, CellOf(clay), TechPersistence.LoadFromFile(Path.Combine(_root, tech + ".ctech")),
+                             new SchematicEditModel { SchematicDirectory = Path.Combine(CellOf(clay), "schematic") }, Path.Combine(CellOf(clay), "schematic", "Board.csch"));
+        var x1 = run.Layout.Devices.Single(d => d.Designator == "X1").Terminals.ToDictionary(t => t.Name!, t => t.NetIndex);
+        Assert.NotEqual(x1["A"], x1["B"]);
+
+        // The same metal as a ground via's stays, and joins.
+        string line = Path.Combine(CellFolder.SubFolderPath(Path.Combine(_root, "Line"), ViewType.Layout), "Line.clay");
+        var via = LayoutPersistence.LoadFromFile(line);
+        via.PCellOrigin = new CircuitRF.Design.Layout.PCellOrigin("VIAGND", new Dictionary<string, CircuitRF.Design.Layout.PCells.PCellValue>());
+        LayoutPersistence.SaveToFile(line, via);
+        CellLayoutResolver.InvalidateUnder(_root);
+        Assert.Equal(Nets(clay, "X1")["A"], Nets(clay, "X1")["B"]);
+    }
+
+    /// <summary>A die is placed with its designator off, a cell of the board's own technology with it on.</summary>
+    [Fact]
+    public void ADieIsPlacedWithItsDesignatorOff()
+    {
+        Cell("Resistor", "pcb", [Rect(1, 0, 0, 100, 100)], []);
+        string board = Cell("Board", "pcb", [], []);
+        var vm = new CircuitRF.Ui.ViewModels.WorkspaceViewModel().GetOrCreateLayoutSession(board);
+        Assert.True(vm.CommitDragInstancePlacement("../../Die", 0, 0));
+        Assert.True(vm.CommitDragInstancePlacement("../../Resistor", 5_000_000, 0));
+        Assert.Equal([false, true], vm.Model.Instances.Select(i => i.DesignatorShown));
+    }
+
     /// <summary>Which land a pin is on is read from the copper: two lands joined join their two pins and no others.</summary>
     [Fact]
     public void ThePinsAreOnTheLandsUnderThem()
@@ -280,6 +370,8 @@ public sealed class FlipChipTests : IDisposable
                             .. Pads.Select((p, i) => Square(i < 3 ? 40 : 41, p.X, p.Y, half))],
              [.. Pads.Select(p => Pin(p.Name, p.X, p.Y, 1)), Pin("B", 0, 0, 30)]);
     }
+
+    private static TechBump Landed() { var b = Pillar(60, cap: 20); b.LandDbu = 60_000; return b; }
 
     private static TechBump Pillar(long um, long? cap = null)
         => new() { Name = $"P{um}", DiameterDbu = 50_000, HeightDbu = um * 1000, Material = "Copper", CapMaterial = cap is null ? null : "Solder (generic lead-free)", CapHeightDbu = cap * 1000 };
@@ -587,15 +679,44 @@ public sealed class FlipChipTests : IDisposable
         Add(plan, 1);
         Assert.Equal(12, vm.Model.Shapes.Count);
         AssertJoined();
-        Assert.False(vm.CanAddBumps(0));
+        Assert.Empty(Left(0));
+        Assert.Empty(Left(1));
         vm.UndoRedo.Undo();
         Assert.Empty(vm.Model.Shapes);
 
         // In the die.
         plan = shell.PlanBumps(vm, vm.Model.Instances[0])!;
+        vm.UndoRedo.MarkSaved();
         Add(plan, 0);
-        Assert.False(vm.CanAddBumps(0));
+        Assert.Empty(Left(0));
         Assert.Empty(vm.Model.Shapes);
+        AssertJoined();
+
+        // Undone and redone from the board, also after the die has been edited; the board is not changed by it.
+        int Bumps() => shell.GetOrCreateLayoutSession(die).Model.Shapes.OfType<CircleShape>().Count();
+        int drawn = Bumps();
+        vm.UndoLast();
+        Assert.Equal((drawn - 4, 4, false), (Bumps(), Left(0).Count, vm.UndoRedo.IsModified));
+        vm.RedoLast();
+        Assert.Equal((drawn, false), (Bumps(), vm.UndoRedo.IsModified));
+        shell.GetOrCreateLayoutSession(die).AddShapes([Rect(1, 5000, 5000, 5010, 5010)], "Edit");
+        vm.UndoLast();
+        Assert.Equal(drawn - 4, Bumps());
+        vm.RedoLast();
+        Assert.Equal(drawn, Bumps());
+        AssertJoined();
+
+        // One taken away again is the only one offered, and may be drawn under the die instead.
+        var inDie = shell.GetOrCreateLayoutSession(die);
+        inDie.Model.Shapes.Remove(inDie.Model.Shapes.OfType<CircleShape>().Last());
+        CellLayoutResolver.SetLive(die, inDie.Model);
+        Assert.Single(Left(0));
+        plan = shell.PlanBumps(vm, vm.Model.Instances[0])!;
+        Add(plan, 1);
+        AssertJoined();
+        vm.UndoRedo.Undo();
+        plan = shell.PlanBumps(vm, vm.Model.Instances[0])!;
+        Add(plan, 0);
         AssertJoined();
         LayoutPersistence.SaveToFile(die, shell.GetOrCreateLayoutSession(die).Model);
         LayoutPersistence.SaveToFile(board, vm.Model);
@@ -617,6 +738,11 @@ public sealed class FlipChipTests : IDisposable
         vm.UndoRedo.Undo();
         Assert.Equal((0, PartLands.Automatic), (vm.Model.Shapes.Count, vm.Model.Instances[0].Lands));
 
+        IReadOnlyList<BumpPlacer.Pad> Left(int home)
+        {
+            var now = shell.PlanBumps(vm, vm.Model.Instances[0])!;
+            return now.Pads(now.Homes[home], now.Types(now.Homes[home]).Single(t => t.Name == "Cu pillar 75"));
+        }
         void Add(CircuitRF.Ui.Layout.AddBumpsPlan plan, int home)
         {
             var type = plan.Types(plan.Homes[home]).Single(t => t.Name == "Cu pillar 75");

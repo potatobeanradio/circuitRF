@@ -31,6 +31,11 @@
 // A cell that places other cells, or that has a schematic of its own, is never a body — it is a
 // design, and its insides are the hierarchy's business (or, under --flat, one graph with the rest).
 //
+// A LINE INSIDE SUCH A CELL is still a line. The cell's own copper is interconnect and stays; the copper of every
+// body placed in it but a ground via, at any depth, leaves the partition as a root one's does, and the cell's pins are read as a
+// body's are, since one of them may be on nothing but the end of that line. Left in, a cell with one line across it
+// shorted its two pins, at every level above the one the line is placed on.
+//
 // ── WHAT THIS DOES NOT SEE ────────────────────────────────────────────────────────────────────
 //
 // A line joins only at its ENDS. A trace that overlaps a line's body without covering an end, or a
@@ -64,18 +69,19 @@ internal sealed class LayoutReadBodies
     private readonly IReadOnlyList<PlacedCell> _placed;
     private readonly Technology? _tech;
 
-    private LayoutReadBodies(HashSet<int> instances, HashSet<string> paths,
+    private LayoutReadBodies(HashSet<int> instances, HashSet<string> paths, HashSet<string> inner,
                              LayoutView? view = null, IReadOnlyList<PlacedCell>? placed = null, Technology? tech = null)
     {
         Instances = instances;
         Paths = paths;
+        Inner = inner;
         _view = view;
         _placed = placed ?? [];
         _tech = tech;
     }
 
     /// <summary>Nothing is a body — every reading is exactly as it was.</summary>
-    public static readonly LayoutReadBodies None = new([], []);
+    public static readonly LayoutReadBodies None = new([], [], []);
 
     /// <summary>Partition nets one junction touches, which are therefore one net (brief-sdl-2): what
     /// <see cref="LayoutRead.NetTable.Join"/> is handed before any net is numbered.</summary>
@@ -87,6 +93,9 @@ internal sealed class LayoutReadBodies
     /// <summary>Their paths, as <see cref="LayoutDesignFlatten.TaggedShape.InstancePath"/> spells
     /// them — what takes their copper out of the partition.</summary>
     public HashSet<string> Paths { get; }
+
+    /// <summary>The bodies placed inside the root's cells, by the path a flatten leaves one out by.</summary>
+    public IReadOnlySet<string> Inner { get; }
 
     public bool Any => Instances.Count > 0;
 
@@ -103,27 +112,65 @@ internal sealed class LayoutReadBodies
         var byCell = new Dictionary<string, bool>(StringComparer.Ordinal);
         var instances = new HashSet<int>();
         var paths = new HashSet<string>(StringComparer.Ordinal);
+        var inner = new HashSet<string>(StringComparer.Ordinal);
+
+        // A cell with a drawing of its own is a design, even when a --flat run reads it as a
+        // leaf: its metal is its own interconnect, and flat means ONE graph of all of it.
+        bool IsBody(LayoutInstance inst, string dir, LayoutView sub)
+        {
+            if (!LayoutRead.IsDevice(inst, dir, sub) || LvsHierarchy.IsComparableCell(dir)) return false;
+            if (!byCell.TryGetValue(dir, out bool body))
+                byCell[dir] = body = IsGroundVia(sub, tech) || OwnCopperJoinsTerminals(dir, sub, tech) || DrawsOnlyPins(sub, tech);
+            return body;
+        }
+
+        // The bodies in a cell, by their paths in it, asked once per cell.
+        var within = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        IReadOnlyList<string> Within(LayoutView cell, string cellDir, int depth)
+        {
+            if (within.TryGetValue(cellDir, out var known)) return known;
+            within[cellDir] = [];   // a cell that places itself ends here
+            if (depth >= CellHierarchy.MaxDepth) return [];
+            string layouts = CellHierarchy.LayoutBaseDirOf(cellDir);
+            var found = new List<string>();
+            for (int k = 0; k < cell.Instances.Count; k++)
+            {
+                var inst = cell.Instances[k];
+                if (CellLayoutResolver.Resolve(inst, layouts, tech) is not { State: CellLayoutState.Resolved, View: { } sub, SourceView: { } source, ResolvedCellDir: { } dir }
+                    || Footprints.ChipCells.IsChip(inst, source, dir, tech)) continue;
+                string path = LayoutDesignFlatten.PathOf(inst, k);
+                if (IsGroundVia(sub, tech)) continue;   // what it joins to ground is ground up here too: no device of this level stands for it
+                if (IsBody(inst, dir, sub)) found.Add(path);
+                else foreach (string deeper in Within(sub, dir, depth + 1)) found.AddRange(Elements(inst, path).Select(e => $"{e}/{deeper}"));
+            }
+            return within[cellDir] = found;
+        }
 
         for (int i = 0; i < view.Instances.Count; i++)
         {
-            if (modules.ContainsKey(i)) continue;
             if (placed[i] is not { View: { } sub, CellDir: { Length: > 0 } dir }) continue;
-            if (!LayoutRead.IsDevice(view.Instances[i], dir, sub)) continue;
-
-            // A cell with a drawing of its own is a design, even when a --flat run reads it as a
-            // leaf: its metal is its own interconnect, and flat means ONE graph of all of it.
-            if (LvsHierarchy.IsComparableCell(dir)) continue;
-
-            if (!byCell.TryGetValue(dir, out bool body))
-                byCell[dir] = body = IsGroundVia(sub, tech) || OwnCopperJoinsTerminals(dir, sub, tech) || DrawsOnlyPins(sub, tech);
-            if (!body) continue;
-
-            instances.Add(i);
-            paths.Add(LayoutDesignFlatten.PathOf(view.Instances[i], i));
+            var inst = view.Instances[i];
+            string path = LayoutDesignFlatten.PathOf(inst, i);
+            if (!modules.ContainsKey(i) && IsBody(inst, dir, sub))
+            {
+                instances.Add(i);
+                paths.Add(path);
+            }
+            else if (sub.Instances.Count > 0 && LayoutRead.IsDevice(inst, dir, sub)
+                     && !Footprints.ChipCells.IsChip(inst, placed[i].Source ?? sub, dir, tech) && Within(sub, dir, 0) is { Count: > 0 } lines)
+            {
+                instances.Add(i);
+                foreach (string line in lines) foreach (string element in Elements(inst, path)) inner.Add($"{element}/{line}");
+            }
         }
 
-        return instances.Count == 0 ? None : new LayoutReadBodies(instances, paths, view, placed, tech);
+        return instances.Count == 0 ? None : new LayoutReadBodies(instances, paths, inner, view, placed, tech);
     }
+
+    // As the flatten names the elements of an array.
+    private static IEnumerable<string> Elements(LayoutInstance inst, string path)
+        => inst.Rows <= 1 && inst.Cols <= 1 ? [path]
+         : Enumerable.Range(0, Math.Max(1, inst.Rows)).SelectMany(r => Enumerable.Range(0, Math.Max(1, inst.Cols)).Select(c => path + LayoutInstanceTransform.ElementName(r, c)));
 
     /// <summary>
     /// A VIAGND: one drawn pin, A, and a second terminal that is the plane it lands on — the device IS the barrel

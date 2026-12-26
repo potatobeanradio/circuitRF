@@ -41,7 +41,7 @@ public sealed record MountedBumps(string Part, BumpMap Map, TechBump Type, doubl
             int unnamed = 0;
             var listed = bumps.Select(b => new MappedBump(b.Net.Length > 0 ? BumpMap.Clean(b.Net) : $"open{++unnamed}", b.X * 1e-6, b.Y * 1e-6, b.Across * 1e-6))
                               .OrderBy(b => order.IndexOf(b.Net) is >= 0 and var k ? k : int.MaxValue).ThenBy(b => b.Net, StringComparer.Ordinal).ThenBy(b => b.Y).ThenBy(b => b.X);
-            var fill = part.Placement.GapFill is { Length: > 0 } name ? tech?.FindMaterial(name) ?? part.Tech.FindMaterial(name) : null;
+            var fill = part.Placement.GapFill is { Length: > 0 } name ? MaterialLibraries.Find(name, tech, part.Tech) : null;
             made.Add(new MountedBumps(part.Path, new BumpMap([.. listed]), type, Math.Abs(high - stated) < 0.01 * stated ? null : Math.Round(high * 1e6, 1) * 1e-6, fill?.Epsr));
         }
         return made;

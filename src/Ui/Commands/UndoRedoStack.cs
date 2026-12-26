@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace CircuitRF.Ui.Commands;
@@ -27,6 +28,15 @@ public sealed partial class UndoRedoStack : ObservableObject
 
     /// <summary>The same, for the entry Redo would take next.</summary>
     public long TopRedoStamp => _redoStamps.Count > 0 ? _redoStamps.Peek() : 0;
+
+    /// <summary>The entry Undo, or Redo, would take next.</summary>
+    public IUiCommand? TopUndo => _undoStack.TryPeek(out var c) ? c : null;
+
+    /// <inheritdoc cref="TopUndo"/>
+    public IUiCommand? TopRedo => _redoStack.TryPeek(out var c) ? c : null;
+
+    // The last entry that changed this document.
+    private IUiCommand? LastHere => _undoStack.FirstOrDefault(c => c is not IEditsElsewhere);
 
     // The command on top of the undo stack at the last save (MarkSaved); null = "saved at the
     // empty stack".  Dirty (IsModified) means the current top differs from this marker, so it
@@ -161,7 +171,7 @@ public sealed partial class UndoRedoStack : ObservableObject
     /// </summary>
     public void MarkSaved()
     {
-        _savedCommand = _undoStack.Count > 0 ? _undoStack.Peek() : null;
+        _savedCommand = LastHere;
         Refresh();
     }
 
@@ -169,8 +179,7 @@ public sealed partial class UndoRedoStack : ObservableObject
     {
         CanUndo = _undoStack.Count > 0;
         CanRedo = _redoStack.Count > 0;
-        var top = _undoStack.Count > 0 ? _undoStack.Peek() : null;
-        IsModified = !ReferenceEquals(top, _savedCommand);
+        IsModified = !ReferenceEquals(LastHere, _savedCommand);
         OnPropertyChanged(nameof(UndoDescription));
         OnPropertyChanged(nameof(RedoDescription));
     }

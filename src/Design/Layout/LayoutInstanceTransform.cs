@@ -187,11 +187,10 @@ public static class LayoutInstanceTransform
     /// <br/><br/>
     /// <b>Does NOT set <see cref="LayoutInstance.CellRef"/></b> (path rebasing is a filesystem
     /// concern, out of scope for this framework-free file) — the caller must set it. Copies
-    /// <paramref name="inner"/>'s <c>Rows</c>/<c>Cols</c> verbatim (an array nested inside a flattened
-    /// instance stays an array) and scales <c>PitchX</c>/<c>PitchY</c> by <c>outer.Mag</c> ONLY — pitch
-    /// is a length applied in the array's OWN unrotated frame (the existing, deliberate L3a
-    /// simplification — see <see cref="ArrayCellOrigin"/>'s doc comment), carried into the new parent
-    /// unrotated and unmirrored, just rescaled.
+    /// <paramref name="inner"/>'s <c>Rows</c>/<c>Cols</c> where the outer placement keeps x along x, and exchanges them at 90 and
+    /// 270 degrees: an array's pitch runs along the axes of the cell that places it (<see cref="ArrayCellOrigin"/>), and that cell is
+    /// turned with the outer placement. At any other angle the grid lies along no axis and one instance cannot say it:
+    /// <see cref="ComposeEach"/> then gives its elements one by one.
     /// </summary>
     public static LayoutInstance ComposeInstances(LayoutInstance outer, int row, int col, LayoutInstance inner)
     {
@@ -200,6 +199,17 @@ public static class LayoutInstanceTransform
         double thetaOuter = outer.RotationDegrees, thetaInner = inner.RotationDegrees;
         double thetaC = outer.MirrorX ? thetaOuter - thetaInner : thetaOuter + thetaInner;
         var (tx, ty) = TransformPoint(inner.X, inner.Y, outer, row, col);
+
+        int rows = inner.Rows, cols = inner.Cols;
+        double px = inner.PitchX * outer.Mag, py = inner.PitchY * outer.Mag;
+        if (IsArray(inner) && LayoutAngle.TryCardinal(thetaOuter, out _))
+        {
+            // A step along a row and a step up a column, each carried through the outer placement as a vector.
+            var (c, s) = LayoutAngle.CosSin(thetaOuter);
+            double mx = outer.MirrorX ? -px : px;
+            if (s == 0) (px, py) = (c * mx, c * py);
+            else (rows, cols, px, py) = (cols, rows, -s * py, s * mx);
+        }
 
         return new LayoutInstance
         {
@@ -212,10 +222,10 @@ public static class LayoutInstanceTransform
             // brief-bsp-1 R-bsp1-2: sides compose by the same XOR mirrors do — a bottom placement
             // inside a cell that is itself placed on the bottom is on the top face.
             Side     = outer.Side == inner.Side ? PlacementSide.Top : PlacementSide.Bottom,
-            Rows     = inner.Rows,
-            Cols     = inner.Cols,
-            PitchX   = (long)Math.Round(inner.PitchX * outer.Mag),
-            PitchY   = (long)Math.Round(inner.PitchY * outer.Mag),
+            Rows     = rows,
+            Cols     = cols,
+            PitchX   = (long)Math.Round(px),
+            PitchY   = (long)Math.Round(py),
             StackedDie = inner.StackedDie,
             FaceDown = outer.FaceDown != inner.FaceDown,   // turned over with what holds it
             StandsOn = inner.StandsOn,
@@ -224,4 +234,25 @@ public static class LayoutInstanceTransform
             Lands    = inner.Lands,
         };
     }
+
+    private static bool IsArray(LayoutInstance inst) => inst.Rows > 1 || inst.Cols > 1;
+
+    /// <summary><see cref="ComposeInstances"/> where one instance can say the result, else each element of <paramref name="inner"/>'s array.</summary>
+    /// <param name="elements">Always the elements, so that each has the name it has in its own cell.</param>
+    /// <returns>Each with what is added to its name: <c>[row,col]</c> of an element, nothing for a whole.</returns>
+    public static IEnumerable<(LayoutInstance Instance, string Element)> ComposeEach(LayoutInstance outer, int row, int col, LayoutInstance inner, bool elements = false)
+    {
+        if (!IsArray(inner) || !elements && LayoutAngle.TryCardinal(outer.RotationDegrees, out _)) { yield return (ComposeInstances(outer, row, col, inner), ""); yield break; }
+        for (int r = 0; r < Math.Max(1, inner.Rows); r++)
+            for (int c = 0; c < Math.Max(1, inner.Cols); c++)
+            {
+                var one = LayoutGeometry.Clone(inner);
+                (one.X, one.Y) = ArrayCellOrigin(inner, r, c);
+                (one.Rows, one.Cols, one.PitchX, one.PitchY) = (1, 1, 0, 0);
+                yield return (ComposeInstances(outer, row, col, one), ElementName(r, c));
+            }
+    }
+
+    /// <summary>How an element of an array is named after its placement.</summary>
+    public static string ElementName(int row, int col) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[{row},{col}]");
 }

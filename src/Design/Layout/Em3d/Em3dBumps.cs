@@ -40,7 +40,7 @@ internal static class Em3dBumps
                 continue;
             }
             // Squashed between the two, the cap gives first.
-            double capped = b.Type.CapHeightDbu is { } cap ? Bumps.Nm(cap) * 1e-9 : 0, whole = Bumps.Nm(b.Type.HeightDbu) * 1e-9;
+            double whole = Bumps.Nm(b.Type.HeightDbu) * 1e-9, capped = b.Type is { CapMaterial: not null, CapHeightDbu: > 0 and var cap } ? Math.Min(whole, Bumps.Nm(cap) * 1e-9) : 0;
             double seam = capped == 0 ? b.TipZ : b.BaseZ + up * Math.Min(whole - capped, Math.Abs(b.TipZ - b.BaseZ));
             var rings = b.Plan.Where(r => r.Count > 2).ToList();
             int pieces = rings.Count(Clipper.IsPositive), k = 0;
@@ -61,7 +61,7 @@ internal static class Em3dBumps
 
         string Material(string name, Technology tech)
         {
-            var values = tech.FindMaterial(name) is { } m ? C3dElaborator.MaterialValues(m, tempC) : new Em3dMaterial(name, 1, null, 0, 1, 5.8e7);
+            var values = MaterialLibraries.Find(name, tech) is { } m ? C3dElaborator.MaterialValues(m, tempC) : new Em3dMaterial(name, 1, null, 0, 1, 5.8e7);
             for (string key = name; ; key += " (" + tech.Name + ")")
                 if (!materials.TryGetValue(key, out var have)) { materials[key] = values with { Name = key }; return key; }
                 else if (have with { Name = "" } == values with { Name = "" }) return key;

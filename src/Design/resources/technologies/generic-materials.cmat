@@ -459,6 +459,18 @@
       "Appearance": { "BaseColor": "#1E1F21", "Metallic": 0, "Roughness": 0.55 }
     },
     {
+      "Name": "Underfill (generic)",
+      "Epsr": 3.6,
+      "TanD": 0.012,
+      "Mur": 1,
+      "ThermalK": 0.45,
+      "DensityKgM3": 1700,
+      "SpecificHeat": 1000,
+      "Source": "Relative permittivity 3.6 and loss tangent 0.012 at 1 GHz: the midpoints of the typical ranges for silica-filled epoxy capillary underfill, about 3.3 to 3.9 and 0.006 to 0.018 - not any one product. Thermal conductivity 0.3 to 0.6 W/(m K), density 1.6 to 1.8 g/cm3 and specific heat 0.9 to 1.1 J/(g K), also midpoints. Replace with your underfill's values.",
+      "Color": "#3f4b57",
+      "Appearance": { "BaseColor": "#2B3640", "Metallic": 0, "Roughness": 0.4 }
+    },
+    {
       "Name": "Thermal interface material (generic)",
       "Epsr": 5.5,
       "TanD": 0.005,

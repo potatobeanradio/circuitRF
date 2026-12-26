@@ -34,6 +34,13 @@ public static class ChipCells
     public static Technology? ReadIn(LayoutInstance placed, LayoutView cell, string cellDir, Technology? host)
         => OwnTechnologyOfChip(placed, cell, cellDir, host) ?? host;
 
+    /// <summary>A die or a package just placed does not draw its designator: the text is sized to the part, and covers it. A footprint's is silkscreen, and does.</summary>
+    public static void NameOffWhenPlaced(LayoutInstance placed, string baseDir, Technology? host)
+    {
+        if (CellLayoutResolver.Resolve(placed, baseDir, host) is { State: CellLayoutState.Resolved, SourceView: { } cell, ResolvedCellDir: { } dir } && IsChip(placed, cell, dir, host))
+            placed.ShowRefDes = false;
+    }
+
     /// <summary>The layer a chip's pin that touches nothing of the board is on there: no technology has it.</summary>
     public static readonly LayerKey OffBoard = new(int.MinValue, 0);
 
@@ -42,7 +49,7 @@ public static class ChipCells
     /// mounted face down it is the top metal that meets the board, and the back that a wire reaches.</summary>
     public static LayerKey BoardLayerOf(LayerKey pin, Technology own, Technology host, LayoutInstance placed)
     {
-        if (OuterMetal(host, placed.Side) is not [var copper, ..] || Em.EmPinConductor.Of(own, pin) is not { } metal) return OffBoard;
+        if (MetalUnder(host, placed) is not [var copper, ..] || Em.EmPinConductor.Of(own, pin) is not { } metal) return OffBoard;
         if (placed.FaceDown) return OuterMetal(own, PlacementSide.Top).Any(metal.DrawingLayers.Contains) ? copper : OffBoard;
         bool solidBelow = own.Stackup.Layers.SkipWhile(l => !ReferenceEquals(l, metal)).Skip(1)
             .Any(l => l.Kind == StackupKind.Conductor || l is { Kind: StackupKind.Dielectric, Epsr: > 1, ThicknessDbu: > 0, OpenWithLayer: null or "" });
@@ -61,6 +68,28 @@ public static class ChipCells
             if (l.Kind == StackupKind.Conductor) { met = true; found.AddRange(l.DrawingLayers.Where(k => !found.Contains(k))); }
             else if (met && l is { Kind: StackupKind.Dielectric, Epsr: > 1, ThicknessDbu: > 0, OpenWithLayer: null or "", PresentWithLayer: null or "" }) break;
         return found;
+    }
+
+    /// <summary>The metal a placement stands on, outermost first: that of its side, or in a cavity the one conductor of <see cref="CavityFloor"/>.</summary>
+    public static IReadOnlyList<LayerKey> MetalUnder(Technology host, LayoutInstance placed)
+        => InCavity(host, placed) ? CavityFloor(host, placed)?.DrawingLayers ?? [] : OuterMetal(host, placed.Side);
+
+    /// <summary>The conductor new bumps under a placement are built on.</summary>
+    public static StackupLayer? ConductorUnder(Technology host, LayoutInstance placed)
+        => InCavity(host, placed) ? CavityFloor(host, placed) : BumpTypes.OuterConductor(host, placed.Side);
+
+    /// <summary>Whether it is set to stand on a layer of the host (<see cref="LayoutInstance.StandsOn"/>).</summary>
+    private static bool InCavity(Technology host, LayoutInstance placed)
+        => placed.StandsOn is { Length: > 0 } named && host.Stackup.Layers.Any(l => string.Equals(l.Name, named, StringComparison.OrdinalIgnoreCase));
+
+    // The first conductor from that layer inward, when nothing solid is over it.
+    private static StackupLayer? CavityFloor(Technology host, LayoutInstance placed)
+    {
+        var rows = placed.Side == PlacementSide.Bottom ? host.Stackup.Layers.Reverse<StackupLayer>() : host.Stackup.Layers;
+        foreach (var l in rows.SkipWhile(l => !string.Equals(l.Name, placed.StandsOn, StringComparison.OrdinalIgnoreCase)))
+            if (l is { Kind: StackupKind.Conductor, DrawingLayers.Count: > 0 }) return l;
+            else if (l is { Kind: StackupKind.Dielectric, Epsr: > 1, ThicknessDbu: > 0, OpenWithLayer: null or "", PresentWithLayer: null or "" }) return null;
+        return null;
     }
 
     /// <summary>For a cell that is no chip, its own technology and the layers it draws on that mean something else there than in

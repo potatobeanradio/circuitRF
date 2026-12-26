@@ -18,6 +18,7 @@ keywords: flip chip, flipped die, face down, bump, copper pillar, micro-pillar, 
 <li><a href="#stacks">Stacks</a></li>
 <li><a href="#lvs">What LVS says</a></li>
 <li><a href="#simulate">Simulating the bumps</a></li>
+<li><a href="#assembly">What the assembly house can do</a></li>
 <li><a href="#maps">Bump maps</a></li>
 </ol>
 </nav>
@@ -31,6 +32,8 @@ keywords: flip chip, flipped die, face down, bump, copper pillar, micro-pillar, 
 That is a mounted die. The board has its lands, LVS connects each pad through its bump, and the 3D view shows the die at the right
 height. The [Flip Chip example](../examples/flip-chip/index.html) has one to open, beside the same die on bond wires.
 
+{{ui: flip-chip-side-view}}
+
 A die drawn in the *same* technology as the layout is read as more of that layout's own artwork. Tick **Stacked die** first.
 
 ## The board's ground under the die {#ground}
@@ -38,7 +41,7 @@ A die drawn in the *same* technology as the layout is read as more of that layou
 **The board's ground often changes the die's circuits more than the bumps do.** Face up, a line on the die sees the ground on the
 die's back. Face down, it also sees the board's copper, a bump's height away, and its impedance drops.
 
-<figure class="fig">
+<figure class="figure">
 <svg viewBox="0 0 760 236" role="img" aria-label="Two cross-sections of a die face down on a board. Left, the board's ground plane runs on under the die and the field of the die's line reaches it. Right, the plane is cut out under the die and the field stays in the die." style="width:100%;height:auto">
   <g font-family="var(--font-sans)" font-size="13" fill="var(--text)" text-anchor="middle">
     <text x="190" y="20" font-weight="600">Ground under the die</text><text x="570" y="20" font-weight="600">Ground cut out under the die</text>
@@ -105,13 +108,13 @@ These types are offered in any technology. Choosing one adds it to the technolog
 - A ball with a **Ball diameter** works its height out from the solder and the two pads.
 - A bump is a shape on its type's layer. Draw, move, copy and array it like any other shape; its drawn size is its size.
 - **Draw in**, in Add Bumps…, says which cell gets the bumps. In the die, every placement has them. In the layout under it, the die is
-  left as it is.
-- A pad too small for the type is named and left alone.
+  left as it is. **Undo** on the layout takes them out of either.
+- A pad too small for the type is named and left alone. Press **Add Bumps…** again and choose a smaller type: only pads without a bump get one.
 
 ## The lands {#lands}
 
 **Lands** in Properties is *Automatic*: copper and a solder mask opening under each bump. They move with the part and are in Gerber,
-LVS and planar EM. **To Shapes** turns them into copper you can edit; *None* leaves the pads to you.
+LVS and planar EM. In a package's cavity they are on the cavity's floor, with no mask. **To Shapes** turns them into copper you can edit; *None* leaves the pads to you.
 
 ## A package on balls {#balls}
 
@@ -134,6 +137,8 @@ Each part keeps its own technology and stands on whatever is under it, so stacks
   it. **Bring to Front** and **Send to Back** set which is on top.
 
 Press **V** to see the stack from the side: the [Side View](layout-editor.html#side-view) opens on a cut through the most bumps.
+
+{{ui: flip-chip-stack-side-view}}
 
 Properties shows the height of each part's top and bottom. **Stands on** and **Gap** overrule what was found, and **Fill** is the underfill or
 die attach. The example's **Stack** has four technologies in one design.

@@ -58,7 +58,7 @@ public static class BumpInjection
         return new Injection(overrides, message, type);
 
         TechBump? Named(Technology t) => named is null ? t.Bumps.FirstOrDefault() : BumpTypes.Find(t, named);
-        double? SigmaOf(string name) => (from?.FindMaterial(name) ?? technology?.FindMaterial(name) ?? MaterialLibraries.LoadGeneric().FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)))?.Sigma20;
+        double? SigmaOf(string name) => MaterialLibraries.Find(name, from, technology)?.Sigma20;
         void Add(string name, double value) => overrides.Add(new ParameterAssignment(name, value.ToString("R", CultureInfo.InvariantCulture)));
     }
 
@@ -87,7 +87,7 @@ public static class BumpInjection
 
     /// <summary>The metals it can be made of.</summary>
     public static IReadOnlyList<string> MetalsFor(Technology? technology)
-        => [.. (technology?.Materials ?? []).Concat(MaterialLibraries.LoadGeneric()).Where(m => m.Sigma20 > 0).Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase)];
+        => MaterialLibraries.NamesFor(technology, m => m.Sigma20 > 0);
 
     /// <summary>The model a BUMP's rows give, or null when a row is an expression no number can be read from here.</summary>
     public static BumpGeometry? Evaluate(Technology? technology, IReadOnlyList<EditableParameter> parameters, Func<IEnumerable<Technology>>? placed, out string? message)

@@ -50,6 +50,9 @@ public sealed record SidePiece(SideViewItem Item, IReadOnlyList<IReadOnlyList<Po
 {
     /// <summary>A wire's diameter: its one ring is then the line it runs along, not an outline.</summary>
     public double Width => Item.Primitive is Em3dSweep w ? w.Diameter : 0;
+
+    /// <summary>The stretch of a wire that is behind the cut: what is cut hides it.</summary>
+    public bool Behind { get; init; }
 }
 
 /// <summary>A solid of the layout.</summary>
@@ -234,7 +237,8 @@ public sealed class LayoutSideView
     // ── The cut ──────────────────────────────────────────────────────────────
 
     /// <summary>What the cut meets, in the order to paint: insulators first, then metal, then bumps, then wires. A bond wire is drawn whole, seen
-    /// from the cut, since a cut through one shows a dot; one the cut does not meet comes first of all and is <see cref="SidePiece.Beyond"/>.</summary>
+    /// from the cut, since a cut through one shows a dot; the stretch of it behind the cut comes before what is cut, and one the cut does not meet
+    /// comes first of all and is <see cref="SidePiece.Beyond"/>.</summary>
     public IReadOnlyList<SidePiece> At(SideCut cut)
     {
         if (!(cut.Length > 0)) return [];
@@ -242,11 +246,36 @@ public sealed class LayoutSideView
         var met = Items.Where(i => i.Wire is not null).GroupBy(i => i.Wire!).Where(g => g.Any(i => Meets(i, cut))).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var i in Items)
         {
-            if (i.Wire is { } wire) { if (Silhouette(i.Primitive, cut) is { } seen) pieces.Add(new(i, [seen], !met.Contains(wire))); }
+            if (i.Wire is { } wire && !met.Contains(wire)) { if (Silhouette(i.Primitive, cut) is { } seen) pieces.Add(new(i, [seen], true)); }
+            else if (i.Primitive is Em3dSweep w) pieces.AddRange(Stretches(w, cut).Select(q => new SidePiece(i, [q.Line]) { Behind = q.Behind }));
+            else if (i.Wire is not null) { if (Silhouette(i.Primitive, cut) is { } seen) pieces.Add(new(i, [seen]) { Behind = Nearest(i, cut) > 0 }); }
             else if (Meets(i, cut) && Section(i.Primitive, cut) is { Count: > 0 } rings) pieces.Add(new(i, rings));
         }
-        return [.. pieces.OrderByDescending(p => p.Beyond).ThenBy(p => p.Item.Kind == SideViewKind.Air ? SideViewKind.Dielectric : p.Item.Kind).ThenBy(p => p.Item.Order)];
+        return [.. pieces.OrderByDescending(p => p.Beyond).ThenByDescending(p => p.Behind).ThenBy(p => p.Item.Kind == SideViewKind.Air ? SideViewKind.Dielectric : p.Item.Kind).ThenBy(p => p.Item.Order)];
     }
+
+    // A wire along the cut wanders less than its own width, and is not behind it for that.
+    private static IEnumerable<(IReadOnlyList<Point2> Line, bool Behind)> Stretches(Em3dSweep w, SideCut cut)
+    {
+        double edge = w.Diameter / 2;
+        var line = new List<Point2>();
+        for (int k = 0; k < w.Path.Count; k++)
+        {
+            var (along, off) = cut.At(w.Path[k].X, w.Path[k].Y);
+            if (k > 0 && cut.At(w.Path[k - 1].X, w.Path[k - 1].Y) is var last && last.Off > edge != off > edge)
+            {
+                double t = (edge - last.Off) / (off - last.Off);
+                var at = new Point2(last.Along + t * (along - last.Along), w.Path[k - 1].Z + t * (w.Path[k].Z - w.Path[k - 1].Z));
+                yield return ([.. line, at], last.Off > edge);
+                line = [at];
+            }
+            line.Add(new(along, w.Path[k].Z));
+        }
+        yield return (line, cut.At(w.Path[^1].X, w.Path[^1].Y).Off > edge);
+    }
+
+    private static double Nearest(SideViewItem i, SideCut cut)
+        => new[] { (i.Box.X0, i.Box.Y0), (i.Box.X1, i.Box.Y0), (i.Box.X1, i.Box.Y1), (i.Box.X0, i.Box.Y1) }.Min(q => cut.At(q.Item1, q.Item2).Off);
 
     // The box, before anything exact is asked.
     private static bool Meets(SideViewItem i, SideCut cut)

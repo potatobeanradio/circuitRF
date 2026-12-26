@@ -129,6 +129,20 @@ public static class MaterialLibraries
     /// <summary>The shipped generic library's records.</summary>
     public static IReadOnlyList<TechMaterial> LoadGeneric() => MaterialLibraryPersistence.Deserialize(GenericRawJson());
 
+    private static readonly Lazy<IReadOnlyList<TechMaterial>> Generic = new(LoadGeneric);
+
+    /// <summary>A material by name in the first technology that has it, else circuitRF's own. For a part on a layout, whose bumps and fill can be of
+    /// a material the layout's technology does not list. Read only.</summary>
+    public static TechMaterial? Find(string name, params ReadOnlySpan<Technology?> technologies)
+    {
+        foreach (var t in technologies) if (t?.FindMaterial(name) is { } found) return found;
+        return Generic.Value.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The names <see cref="Find"/> knows, the technology's first.</summary>
+    public static IReadOnlyList<string> NamesFor(Technology? technology, Func<TechMaterial, bool>? which = null)
+        => [.. (technology?.ResolvedMaterials ?? []).Concat(Generic.Value).Where(which ?? (_ => true)).Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase)];
+
     /// <summary>
     /// <i>Add Generic Materials</i>' file half (R-em3d53-8d): copies the shipped library beside
     /// <paramref name="ctechPath"/> and returns the reference to add. An identical file already there is

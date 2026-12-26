@@ -10,15 +10,13 @@ public sealed partial class LayoutEditorViewModel
     /// <summary>The workspace's Add Bumps…, for a placed die, or for this layout when null.</summary>
     public Func<LayoutInstance?, Task> AddBumps { get; set; } = _ => Task.CompletedTask;
 
-    /// <summary>Whether a placed part is a die with no bumps: none of its own, and none drawn here for it.</summary>
+    /// <summary>Whether a placed part is a die or a package. Pads that have a bump already are left out when they are listed.</summary>
     public bool CanAddBumps(int index)
     {
         if (Technology is null || index >= Model.Instances.Count
             || CellLayoutResolver.Resolve(Model.Instances[index], InstanceBaseDir, Technology) is not { State: CellLayoutState.Resolved, SourceView: { } cell, ResolvedCellDir: { } dir }) return false;
         var inst = Model.Instances[index];
-        if (!ChipCells.IsChip(inst, cell, dir, Technology) || BumpLands.HasBumps(inst, cell, dir, Technology)) return false;
-        string path = LayoutDesignFlatten.PathOf(inst, index);
-        return Bonds.Parts.Parts.FirstOrDefault(p => p.Path == path) is not { Joints.Count: > 0 };
+        return ChipCells.IsChip(inst, cell, dir, Technology);
     }
 
     /// <summary>The lands a placement draws in this layout.</summary>

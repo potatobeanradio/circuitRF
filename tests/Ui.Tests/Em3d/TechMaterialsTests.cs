@@ -216,6 +216,8 @@ public sealed class TechMaterialsTests(ITestOutputHelper output) : IDisposable
             "CircuitRF.Design.Layout.Em.PlanarExtractor::SplitBridges",
             // The carrier under a placed package is given the bottom metal's material by NAME; the 3D view resolves its values.
             "CircuitRF.Design.Plugins.PackageView3d",
+            // A picture's data lists the stackup it was drawn from, each layer's material by name; no value is picked from it.
+            "CircuitRF.Design.PictureData.LayoutPictureData",
         ];
 
         var readers = new List<string>();

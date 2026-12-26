@@ -289,9 +289,9 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
                 long high = bump.HeightNm(metal?.Region, dbuPerMicron), at = part.Outward(bump.BaseNm);
                 found.Add((name, bump, true, plan, metal, high, metal is null ? long.MinValue : part.RestsNm + metal.Nm + high - at, at, metal?.Part?.Path ?? metal?.Name));
             }
-            if (f.Package is not null) return found;
-            foreach (var bump in own.Value.Where(b => b.Up != part.OnBottom)) Rising(bump.Path, bump, bump.Plan, part.OnBottom ? -bump.BaseNm : bump.BaseNm, null);
-            foreach (var lower in parts.Where(p => p.Package is null && p.OnBottom == part.OnBottom))
+            if (f.Package is null)
+                foreach (var bump in own.Value.Where(b => b.Up != part.OnBottom)) Rising(bump.Path, bump, bump.Plan, part.OnBottom ? -bump.BaseNm : bump.BaseNm, null);
+            foreach (var lower in parts.Where(p => ReferenceEquals(p.Package, f.Package) && (f.Package is not null || p.OnBottom == part.OnBottom)))
                 foreach (var (name, bump, plan, _) in lower.BumpsOn(facing: false)) Rising(name, bump, plan, lower.Outward(bump.BaseNm), lower.Path);
             return found;
 
@@ -498,7 +498,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
 
     internal static IEnumerable<Found> Find(IReadOnlyList<LayoutInstance> instances, string baseDir, Technology? tech, IReadOnlyList<PlacedPackage> packages,
                                             int dbuPerMicron, string prefix = "", int depth = 0, Func<string?, string, Technology?>? techAt = null,
-                                            Dictionary<string, (bool Chip, bool HoldsChips)>? cells = null)
+                                            Dictionary<string, (bool Chip, bool HoldsChips)>? cells = null, IReadOnlyList<string>? pathNames = null)
     {
         if (depth >= CellHierarchy.MaxDepth) yield break;
         cells ??= new(StringComparer.OrdinalIgnoreCase);
@@ -506,21 +506,32 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
         for (int i = 0; i < instances.Count; i++)
         {
             var inst = instances[i];
-            string path = prefix + LayoutDesignFlatten.PathOf(inst, i);
+            string path = prefix + (pathNames?[i] ?? LayoutDesignFlatten.PathOf(inst, i));
             if (packages.Any(p => p.Path == path || p.Path.StartsWith(path + "[", StringComparison.Ordinal) && p.Path.IndexOf('/', path.Length) < 0)) continue;
             if (CellLayoutResolver.Resolve(inst, baseDir, tech) is not { State: CellLayoutState.Resolved, View: { } cell, ResolvedCellDir: { } dir } res) continue;
             var (chip, holdsChips) = techAt is null || tech is null ? default : ChipsOf(inst, res.SourceView ?? cell, dir, tech, techAt, cells, depth);
-            if (packages.Any(p => p.Path.StartsWith(path + "/", StringComparison.Ordinal)) || holdsChips)
+            if (holdsChips || packages.Any(p => p.Path.StartsWith(path + "/", StringComparison.Ordinal) || p.Path.StartsWith(path + "[", StringComparison.Ordinal)))
             {
                 string subDir = CellHierarchy.LayoutBaseDirOf(dir);
-                var children = (res.SourceView ?? cell).Instances.Select(k =>
-                {
-                    var composed = LayoutInstanceTransform.ComposeInstances(inst, 0, 0, k);
-                    composed.CellRef = LayoutFlatten.RebaseCellRef(k.CellRef, subDir, baseDir);
-                    (composed.SchematicId, composed.RefDes) = (k.SchematicId, k.RefDes);
-                    return composed;
-                }).ToList();
-                foreach (var f in Find(children, baseDir, tech, packages, dbuPerMicron, path + "/", depth + 1, techAt, cells)) yield return f;
+                bool array = inst.Rows > 1 || inst.Cols > 1, turned = inst.MirrorX || inst.RotationDegrees != 0;
+                var held = (res.SourceView ?? cell).Instances;
+                for (int row = 0; row < Math.Max(1, inst.Rows); row++)
+                    for (int col = 0; col < Math.Max(1, inst.Cols); col++)
+                    {
+                        string at = array ? path + LayoutInstanceTransform.ElementName(row, col) : path;
+                        if (!holdsChips && !packages.Any(p => p.Path.StartsWith(at + "/", StringComparison.Ordinal))) continue;
+                        List<LayoutInstance> children = [];
+                        List<string> names = [];
+                        for (int k = 0; k < held.Count; k++)
+                            foreach (var (composed, element) in LayoutInstanceTransform.ComposeEach(inst, row, col, held[k], elements: turned))
+                            {
+                                composed.CellRef = LayoutFlatten.RebaseCellRef(held[k].CellRef, subDir, baseDir);
+                                (composed.SchematicId, composed.RefDes) = (held[k].SchematicId, held[k].RefDes);
+                                children.Add(composed);
+                                names.Add(LayoutDesignFlatten.PathOf(held[k], k) + element);
+                            }
+                        foreach (var f in Find(children, baseDir, tech, packages, dbuPerMicron, at + "/", depth + 1, techAt, cells, names)) yield return f;
+                    }
                 continue;
             }
             if (here.Count == 0 && !chip || CellHierarchy.InstanceBbox(inst, baseDir) is not { IsEmpty: false } box) continue;

@@ -210,8 +210,10 @@ public static class LayoutRead
         // A part that IS copper — a line, a spiral — is a device and not interconnect: its metal
         // leaves the partition and its pins are read at their ends (LayoutReadBodies' header).
         var bodies = LayoutReadBodies.Find(view, placed, modules, tech);
+        // The bodies inside a placed cell too, but only from the partition: whether that cell keeps to its pins is asked of all it draws.
+        var joining = bodies.Inner.Count == 0 ? flat.Shapes : LayoutDesignFlatten.FlattenTagged(view, cellDir, tech, resolveTechAt, null, bodies.Inner).Shapes;
         IReadOnlyList<LayoutDesignFlatten.TaggedShape> shapes = bodies.Any
-            ? [.. flat.Shapes.Where(t => !bodies.Paths.Contains(t.InstancePath))]
+            ? [.. joining.Where(t => !bodies.Paths.Contains(t.InstancePath))]
             : flat.Shapes;
 
         // R-lvs9-2d: a module read as a cell keeps its internals, and only its declared boundary

@@ -94,13 +94,15 @@ public static class LayoutDesignFlatten
     /// it pays nothing for this: with no tag list to fill there is no allocation and no branch
     /// taken per shape.
     /// </remarks>
+    /// <param name="exclude">Nested placements to leave out, by path (<see cref="LayoutFlatten.FlattenAllLevels(LayoutInstance, string, Technology?, string?, IReadOnlySet{string}?)"/>).</param>
     public static TaggedFlattenResult FlattenTagged(
         LayoutView rootView, string rootCellDir, Technology? rootTech,
         Func<string?, string, TechResolution>? resolveTechAt,
-        IReadOnlyDictionary<string, IReadOnlyList<LayerMappingRow>>? resolvedCrossTechMappings)
+        IReadOnlyDictionary<string, IReadOnlyList<LayerMappingRow>>? resolvedCrossTechMappings,
+        IReadOnlySet<string>? exclude = null)
     {
         var tags = new List<string>();
-        var flat = FlattenCore(rootView, rootCellDir, rootTech, resolveTechAt, resolvedCrossTechMappings, tags);
+        var flat = FlattenCore(rootView, rootCellDir, rootTech, resolveTechAt, resolvedCrossTechMappings, tags, exclude);
 
         var tagged = new List<TaggedShape>(flat.Shapes.Count);
         for (int i = 0; i < flat.Shapes.Count; i++)
@@ -122,7 +124,7 @@ public static class LayoutDesignFlatten
         LayoutView rootView, string rootCellDir, Technology? rootTech,
         Func<string?, string, TechResolution>? resolveTechAt,
         IReadOnlyDictionary<string, IReadOnlyList<LayerMappingRow>>? resolvedCrossTechMappings,
-        List<string>? tags)
+        List<string>? tags, IReadOnlySet<string>? exclude = null)
     {
         var shapes = new List<LayoutShape>(rootView.Shapes.Count);
         foreach (var s in rootView.Shapes) { shapes.Add(LayoutGeometry.Clone(s)); tags?.Add(""); }
@@ -193,7 +195,7 @@ public static class LayoutDesignFlatten
             bool mapped = resolvedRows is not null && Footprints.ChipCells.IsChip(inst, res.SourceView!, res.ResolvedCellDir!, rootTech);
             var read = inst;
             if (mapped && inst.Side == PlacementSide.Bottom) { read = LayoutGeometry.Clone(inst); read.Side = PlacementSide.Top; }
-            var allLevels = LayoutFlatten.FlattenAllLevels(read, rootLayoutDir, mapped ? subTech : rootTech);
+            var allLevels = LayoutFlatten.FlattenAllLevels(read, rootLayoutDir, mapped ? subTech : rootTech, PathOf(inst, instIndex), exclude);
             foreach (var chip in allLevels.Chips) LeftOut(chip.CellDir);
             if (allLevels.Notes is { } levelNotes) notes.AddRange(levelNotes);
             var reconciled = ApplyCrossTechMapping(subTech, allLevels.ShapesAndLands, resolvedRows, rootTech);

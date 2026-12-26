@@ -1,5 +1,15 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Add Bumps… and mounted parts: review (2026-12-25)
+
+- **Add Bumps… was greyed once a part had any bump**, so a pad too small for the first type could never get a smaller one. It stays on; pads with a bump, in the die or
+  drawn under it (`BumpPlacer.IsBumpedUnder`), are left out, and the dialog says when none remain.
+- **Bumps drawn in the die from the board could only be undone in the die.** The board's history has an entry for them (`ShapesInCellCommand`). It finds the bumps in the die by
+  what they are, so it still works after the die is edited, or saved and opened again. `IEditsElsewhere` keeps such an entry from marking the board as changed.
+- **Under a part, only types built on the conductor it stands on are offered.** One of the other side drew bumps on the far copper.
+- **A die or a package is placed with its designator off** (`ChipCells.NameOffWhenPlaced`), by hand and by Update Layout: the text is sized to the part and covered it.
+  Footprints keep theirs, and saved layouts are as they were.
+
 ## A trace's cross-section in the side view (2026-12-25)
 
 - **The strip has two pictures and one set of controls.** `SideShowsTrace` chooses; while it is on the 3D read of the layout is not made at all.

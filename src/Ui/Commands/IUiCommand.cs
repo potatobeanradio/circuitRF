@@ -12,3 +12,6 @@ public interface IUiCommand
     void Execute();
     void Undo();
 }
+
+/// <summary>An entry whose edit is in another document: undone from here, but it leaves this one as saved as it was.</summary>
+public interface IEditsElsewhere;

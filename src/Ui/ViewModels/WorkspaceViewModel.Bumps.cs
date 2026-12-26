@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using CircuitRF.Design.Layout.Footprints;
+using CircuitRF.Ui.Commands.Layout;
 using CircuitRF.Ui.Layout;
 using CircuitRF.Ui.Views.Dialogs;
 using CommunityToolkit.Mvvm.Input;
@@ -19,7 +20,7 @@ public partial class WorkspaceViewModel
         var selected = vm.SingleSelectedInstance;
         if (selected is not null && !vm.CanAddBumps(vm.Model.Instances.IndexOf(selected)))
         {
-            Messages.Warning("The selected part is not a die without bumps.");
+            Messages.Warning("The selected part is not a die or a package.");
             return;
         }
         await AddBumpsAsync(vm, selected);
@@ -40,14 +41,16 @@ public partial class WorkspaceViewModel
             return null;
         }
         string? Refusal(string clay, string? tech) => ReadOnlyPathReason(clay) ?? (tech is null ? "It has no technology file." : ReadOnlyPathReason(tech));
-        var here = new BumpHome(die is null ? Path.GetFileNameWithoutExtension(hostPath) : "This layout, under the part", host, Refusal(hostPath, vm.ResolvedTechPath));
+        var here = new BumpHome(die is null ? Path.GetFileNameWithoutExtension(hostPath) : "This layout, under the part", host, Refusal(hostPath, vm.ResolvedTechPath),
+                                die is null ? null : ChipCells.ConductorUnder(host, die)?.Name);
         if (die is null) return new AddBumpsPlan(vm.Model, hostPath, [here]);
 
         if (LayoutHierarchyResolver.ResolvePrimaryPath(die.CellRef, vm.InstanceBaseDir) is not { } clay
             || CellLayoutResolver.Resolve(die, vm.InstanceBaseDir, host) is not { SourceView: { } cell, ResolvedCellDir: { } dir }
             || ChipCells.OwnTechnologyOfChip(die, cell, dir, host) is not { } own) return null;
         var inDie = new BumpHome(Path.GetFileName(dir), own, Refusal(clay, ResolveTechFor(cell.TechRef, clay).ResolvedPath));
-        return new AddBumpsPlan(cell, clay, [inDie, here], die.FaceDown ? PlacementSide.Top : PlacementSide.Bottom);
+        return new AddBumpsPlan(cell, clay, [inDie, here], die.FaceDown ? PlacementSide.Top : PlacementSide.Bottom,
+                                pad => BumpPlacer.IsBumpedUnder(pad, die, vm.Model, host));
     }
 
     internal void DrawBumps(LayoutEditorViewModel vm, LayoutInstance? die, AddBumpsPlan plan, AddBumpsDialog.Choice choice)
@@ -58,14 +61,23 @@ public partial class WorkspaceViewModel
         var target = inDie ? GetOrCreateLayoutSession(clay) : vm;
         if (target.ResolvedTechPath is not { } techPath) return;
         // A type lies on the pads' metal in a die, and on the copper that faces the die in the layout under it.
-        var metal = die is null || inDie ? plan.MetalFor(choice.Home, choice.Type, choice.On)?.Name : null;
+        var metal = die is null || inDie ? plan.MetalFor(choice.Home, choice.Type, choice.On)?.Name : choice.Home.Surface;
         if (BumpTypeIn(techPath, choice.Type.Name, die is null || inDie ? PlacementSide.Top : die.Side, metal) is not { } added) return;
         var (tech, type) = added;
 
         var shapes = die is null || inDie ? BumpPlacer.Shapes(choice.Pads, type, target.Model.DbuPerMicron)
                                           : BumpPlacer.ShapesUnder(choice.Pads, type, die, tech, target.Model.DbuPerMicron);
-        target.AddShapes(shapes, "Add Bumps");
-        if (inDie) CellLayoutResolver.SetLive(clay, target.Model);   // the layout that places it shows them before the die is saved
+        // Undone from either layout, and shown by this one before the die is saved. A layout that cannot be edited keeps no entry of it.
+        if (inDie && plan.Homes[^1].Refusal is not null)
+        {
+            target.AddShapes(shapes, "Add Bumps");
+            CellLayoutResolver.SetLive(clay, target.Model);
+        }
+        else if (inDie)
+            vm.Execute(new ShapesInCellCommand(() => GetOrCreateLayoutSession(clay), shapes, "Add Bumps",
+                                               () => CellLayoutResolver.SetLive(clay, GetOrCreateLayoutSession(clay).Model),
+                                               () => Messages.Info($"The bumps are not in {Path.GetFileNameWithoutExtension(clay)} any more.", clay)));
+        else target.AddShapes(shapes, "Add Bumps");
         Messages.Success($"{AddBumpsPlan.Summary(choice.Pads)} {type.Name}, in {Path.GetFileNameWithoutExtension(clay)}", clay);
     }
 

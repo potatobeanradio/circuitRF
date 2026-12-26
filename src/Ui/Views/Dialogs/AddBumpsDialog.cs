@@ -56,7 +56,7 @@ public static class AddBumpsDialog
                 on.SelectedItem = plan.MetalFor(h, picked, chosenMetal)?.Name;
                 reading = false;
             }
-            says.Text = now is null ? "" : AddBumpsPlan.Summary(now.Pads);
+            says.Text = now is null ? "" : plan.Says(now.Home, now.Type, chosenMetal, now.Pads);
             ok.IsEnabled = now?.Pads.Any(p => p.Fits) == true;
         }
         void List()

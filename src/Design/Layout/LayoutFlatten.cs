@@ -48,7 +48,8 @@ public static class LayoutFlatten
     /// <param name="tech">The technology the parent is drawn in — what a bottom-side placement's
     /// surface roles are swapped against (R-bsp1-7). Null flattens a bottom placement unswapped and
     /// says so in <see cref="OneLevelResult.Notes"/>.</param>
-    public static OneLevelResult? FlattenOneLevel(LayoutInstance inst, string parentBaseDir, Technology? tech = null)
+    /// <param name="elements">Every array inside comes back as its elements, each named as it is in its own cell.</param>
+    public static OneLevelResult? FlattenOneLevel(LayoutInstance inst, string parentBaseDir, Technology? tech = null, bool elements = false)
     {
         if (inst.Rows > 1 || inst.Cols > 1)
         {
@@ -130,12 +131,16 @@ public static class LayoutFlatten
 
         var instances = new List<LayoutInstance>(subView.Instances.Count);
         var paths = new List<string>(subView.Instances.Count);
+        int index = 0;
         foreach (var subInst in res.SourceView!.Instances)
         {
-            var composed = LayoutInstanceTransform.ComposeInstances(inst, 0, 0, subInst);
-            composed.CellRef = RebaseCellRef(subInst.CellRef, subBaseDir, parentBaseDir);
-            paths.Add(LayoutDesignFlatten.PathOf(subInst, instances.Count));
-            instances.Add(composed);
+            string path = LayoutDesignFlatten.PathOf(subInst, index++);
+            foreach (var (composed, element) in LayoutInstanceTransform.ComposeEach(inst, 0, 0, subInst, elements))
+            {
+                composed.CellRef = RebaseCellRef(subInst.CellRef, subBaseDir, parentBaseDir);
+                paths.Add(path + element);
+                instances.Add(composed);
+            }
         }
 
         return new OneLevelResult(shapes, instances, WasArray: false, notes) { InstancePaths = paths };
@@ -440,8 +445,8 @@ public static class LayoutFlatten
     /// brief-icp-2 R-icp2-1 — <see cref="FlattenAllLevels(LayoutInstance, string, Technology?)"/>, leaving out every instance
     /// whose LVS path (<paramref name="path"/> for <paramref name="inst"/>, its children's joined below it by <c>/</c>) is in
     /// <paramref name="exclude"/>: an EM setup's cut instances, which leave the solved problem and never the file. With no
-    /// exclusion (or no path) the walk is exactly the one above. An array's cells carry no path, so nothing inside an array
-    /// is excluded — a component port is refused on an arrayed placement anyway.
+    /// exclusion (or no path) the walk is exactly the one above. An array's elements are <c>path[row,col]</c>, as the parts and
+    /// packages in them are named; a component port is refused on an arrayed placement.
     /// </summary>
     public static AllLevelsResult FlattenAllLevels(LayoutInstance inst, string parentBaseDir, Technology? tech, string? path,
                                                    IReadOnlySet<string>? exclude)
@@ -477,7 +482,7 @@ public static class LayoutFlatten
             if (!visiting.Add(resolvedDir!)) { surviving.Add(inst); return; }   // cycle — leave in place
         }
 
-        var oneLevel = FlattenOneLevel(inst, baseDir, tech);
+        var oneLevel = FlattenOneLevel(inst, baseDir, tech, elements: path is not null);
         if (oneLevel is null)
         {
             surviving.Add(inst);
@@ -490,7 +495,8 @@ public static class LayoutFlatten
         if (!isArray) lands.AddRange(Footprints.BumpLands.Of(oneLevel.Instances, baseDir, tech));
         for (int i = 0; i < oneLevel.Instances.Count; i++)
         {
-            string? sub = path is not null && oneLevel.InstancePaths is { } segs ? $"{path}/{segs[i]}" : null;
+            string? sub = path is null ? null : isArray ? path + LayoutInstanceTransform.ElementName(i / Math.Max(1, inst.Cols), i % Math.Max(1, inst.Cols))
+                        : oneLevel.InstancePaths is { } segs ? $"{path}/{segs[i]}" : null;
             FlattenAllRecursive(oneLevel.Instances[i], baseDir, visiting, depth + 1, shapes, surviving, chips, lands, notes, tech, sub, exclude);
         }
 

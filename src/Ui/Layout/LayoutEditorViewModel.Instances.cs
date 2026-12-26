@@ -492,6 +492,7 @@ public sealed partial class LayoutEditorViewModel
         // so it owns its designator (R-fp4b-1b) — seeded from the part's own declared prefix where it
         // has one, and left with none where it does not.
         SeedDesignator(instance);
+        CircuitRF.Design.Layout.Footprints.ChipCells.NameOffWhenPlaced(instance, InstanceBaseDir, Technology);
         Execute(new AddInstanceCommand(Model, instance));
         int newIndex = Model.Instances.Count - 1;
         SetInstanceSelection([newIndex]);

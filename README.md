@@ -48,7 +48,7 @@ circuitRF is for RF practitioners and researchers: **power-amplifier, LNA, mixer
 - customizable [plug-in](https://potatobeanradio.github.io/circuitRF/reference/plugins.html) architecture (add your own tools in Python or C#)
 - integration of [ngspice](https://ngspice.sourceforge.io/) and [VACASK](https://codeberg.org/arpadbuermen/VACASK) ([as optional circuit solvers](https://potatobeanradio.github.io/circuitRF/reference/vacask.html))
 - [digital predistortion (DPD) linearization](https://potatobeanradio.github.io/circuitRF/reference/dpd.html)
-- supports [heterogeneous integration](https://potatobeanradio.github.io/circuitRF/reference/drawing-in-3d.html#example) / Multi-Technology Assembly design
+- supports [flip chip](https://potatobeanradio.github.io/circuitRF/reference/flip-chip.html) / [heterogeneous integration](https://potatobeanradio.github.io/circuitRF/reference/drawing-in-3d.html#example) / Multi-Technology Assembly design
 - one integrated [design flow](https://potatobeanradio.github.io/circuitRF/examples/index.html#design-flow), from system spec design to schematic, layout and EM
 - workspace and document [revision control](https://potatobeanradio.github.io/circuitRF/reference/history.html) (using git)
 - [remote solve](https://potatobeanradio.github.io/circuitRF/reference/remote-runs.html) (EM, thermal or schematic)

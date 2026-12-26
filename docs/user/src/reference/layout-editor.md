@@ -128,7 +128,8 @@ or on another die in it, tick **Stacked die** in Properties. It then behaves as 
 nets. Tick it for each die of a stack. **Check** and the 3D view warn when two dies overlap and neither is ticked. A stack with nothing
 drawn under it stands at the bottom of the 3D view.
 
-The names of the parts inside it are not drawn; to see them, tick **Inside: Show designators** in Properties.
+A die or a package is placed with its designator off; the tick beside **Designator** in Properties draws it. To see the names of the parts inside
+it, tick **Inside: Show designators**.
 
 A cell whose metal *is* the layout's, but which draws on a layer the layout uses as another metal or as a drill, is refused: its shapes
 would change meaning. The message names the layer.

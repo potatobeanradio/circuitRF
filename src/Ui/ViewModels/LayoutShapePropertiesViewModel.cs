@@ -1524,7 +1524,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     }
     private bool CanConvertInstanceLands() => InstanceIndices is [var i] && _vm?.LandsOf(i).Count > 0;
 
-    /// <summary>None first, then the materials of the layout's technology.</summary>
+    /// <summary>None first, then the materials of the layout's technology and circuitRF's own.</summary>
     [ObservableProperty] private IReadOnlyList<string> _instanceFillOptions = ["None"];
     [ObservableProperty] private int _instanceFillIndex = -1;
     /// <summary>Said beside a fill that fills nothing.</summary>
@@ -1543,7 +1543,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     private void RefreshInstanceFill(LayoutInstance inst)
     {
         var options = new List<string> { "None" };
-        options.AddRange((_vm!.Technology?.Materials ?? []).Select(m => m.Name));
+        options.AddRange(MaterialLibraries.NamesFor(_vm!.Technology));
         if (inst.GapFill is { Length: > 0 } fill && !options.Contains(fill, StringComparer.OrdinalIgnoreCase)) options.Add(fill);
         if (!InstanceFillOptions.SequenceEqual(options)) InstanceFillOptions = options;
         InstanceFillIndex = inst.GapFill is { Length: > 0 } named ? options.FindIndex(1, o => string.Equals(o, named, StringComparison.OrdinalIgnoreCase)) : 0;

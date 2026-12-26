@@ -67,17 +67,34 @@ public sealed class LayoutInstanceTransformComposeTests
         Assert.Equal(6.0, composed.Mag, precision: 9);
     }
 
-    [Fact]
-    public void ComposeInstances_PreservesInnerArrayShape_ScalesPitchByOuterMagOnly()
+    /// <summary>An array in a turned, mirrored or scaled cell: each element is where the two placements, one after the other, put it. At a right
+    /// angle it stays one array; at another it cannot, since an array's pitch is along the axes of the layout that holds it.</summary>
+    [Theory]
+    [InlineData(0, false, 1)]
+    [InlineData(90, false, 1)]
+    [InlineData(180, false, 1)]
+    [InlineData(270, true, 1)]
+    [InlineData(0, true, 1)]
+    [InlineData(30, false, 6)]
+    public void ComposeEach_AnInnerArrayIsWhereItsElementsAre(double turn, bool mirror, int placements)
     {
-        var outer = new LayoutInstance { CellRef = "O", Rot = LayoutRotation.R90, Mag = 2.0 };
-        var inner = new LayoutInstance { CellRef = "I", Rows = 5, Cols = 3, PitchX = 1000, PitchY = 2000 };
-        var composed = LayoutInstanceTransform.ComposeInstances(outer, 0, 0, inner);
-
-        Assert.Equal(5, composed.Rows);
-        Assert.Equal(3, composed.Cols);
-        Assert.Equal(2000, composed.PitchX);   // 1000 * outer.Mag(2.0), NOT rotated
-        Assert.Equal(4000, composed.PitchY);
+        var outer = new LayoutInstance { CellRef = "O", X = 700, Y = -300, RotationDegrees = turn, MirrorX = mirror, Mag = 2.0 };
+        var inner = new LayoutInstance { CellRef = "I", X = 5000, Y = 1000, Rows = 2, Cols = 3, PitchX = 1000, PitchY = 4000 };
+        var expected = new List<(double, double)>();
+        for (int r = 0; r < 2; r++)
+            for (int c = 0; c < 3; c++)
+            {
+                var (x, y) = LayoutInstanceTransform.TransformPoint(0, 0, inner, r, c);
+                expected.Add(LayoutInstanceTransform.TransformPoint(x, y, outer, 0, 0) is var (gx, gy) ? (gx, gy) : default);
+            }
+        var composed = LayoutInstanceTransform.ComposeEach(outer, 0, 0, inner).Select(e => e.Instance).ToList();
+        Assert.Equal(placements, composed.Count);
+        var found = new List<(double X, double Y)>();
+        foreach (var i in composed)
+            for (int r = 0; r < Math.Max(1, i.Rows); r++)
+                for (int c = 0; c < Math.Max(1, i.Cols); c++) found.Add(LayoutInstanceTransform.TransformPoint(0, 0, i, r, c) is var (x, y) ? (x, y) : default);
+        Assert.Equal(6, found.Count);
+        Assert.All(expected, e => Assert.Contains(found, f => Math.Abs(f.X - e.Item1) <= 1.5 && Math.Abs(f.Y - e.Item2) <= 1.5));
     }
 
     [Fact]

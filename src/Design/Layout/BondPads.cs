@@ -84,12 +84,12 @@ public static class BondPads
                     var children = (res.SourceView ?? cell).Instances;
                     string subDir = CellHierarchy.LayoutBaseDirOf(dir);
                     for (int k = 0; k < children.Count; k++)
-                    {
-                        var composed = LayoutInstanceTransform.ComposeInstances(inst, row, col, children[k]);
-                        composed.CellRef = LayoutFlatten.RebaseCellRef(children[k].CellRef, subDir, baseDir);
-                        (composed.SchematicId, composed.RefDes) = (children[k].SchematicId, children[k].RefDes);
-                        any |= Walk(composed, $"{at}/{LayoutDesignFlatten.PathOf(children[k], k)}", depth + 1, root, tech);
-                    }
+                        foreach (var (composed, element) in LayoutInstanceTransform.ComposeEach(inst, row, col, children[k], elements: true))
+                        {
+                            composed.CellRef = LayoutFlatten.RebaseCellRef(children[k].CellRef, subDir, baseDir);
+                            (composed.SchematicId, composed.RefDes) = (children[k].SchematicId, children[k].RefDes);
+                            any |= Walk(composed, $"{at}/{LayoutDesignFlatten.PathOf(children[k], k)}{element}", depth + 1, root, tech);
+                        }
                 }
             if (!any) holdsNone.Add(dir);
             return any;

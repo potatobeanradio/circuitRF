@@ -1097,7 +1097,8 @@ public sealed class LayoutInstance
 
     /// <summary>Per-instance visibility. <b>Null means SHOWN</b> (R-fp4b-7a, confirmed with the
     /// owner 2026-09-20): the report this came from is that a designer could not tell which part was
-    /// which, and a designator behind a switch nobody finds does not answer it. Turning it off for a
+    /// which, and a designator behind a switch nobody finds does not answer it. A die or a package is placed with it
+    /// off (<see cref="Footprints.ChipCells.NameOffWhenPlaced"/>). Turning it off for a
     /// crowded corner of a board is a per-instance (and multi-select) edit; there is deliberately no
     /// global view-only toggle, because a switch that makes the screen disagree with the export is
     /// the defect R-fp4b-4a exists to prevent.</summary>

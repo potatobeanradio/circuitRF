@@ -994,8 +994,8 @@ public static class Em3dLayoutSolids
             {
                 if (part.Fill is { } filled)
                 {
-                    if (tech.FindMaterial(filled.Material) is not { } m)
-                        return $"{part.Path} is filled with '{filled.Material}', which technology '{tech.Name}' does not define in its Materials.";
+                    if (MaterialLibraries.Find(filled.Material, tech, part.Tech) is not { } m)
+                        return $"{part.Path} is filled with '{filled.Material}', which no technology here defines in its Materials.";
                     _fills.Add((part, filled, m));
                 }
                 if (part.Package is null)

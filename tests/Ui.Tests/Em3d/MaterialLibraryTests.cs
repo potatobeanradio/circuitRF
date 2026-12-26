@@ -136,9 +136,12 @@ public sealed class MaterialLibraryTests(ITestOutputHelper output) : IDisposable
             "CircuitRF.Design.Interchange.Hzn.HznTranslator", // a WRITE: a translation's technology is built new, from the materials
                                                               // the translated design uses (HZN-2)
             "CircuitRF.Design.Layout.Em3d.PackageSolids",     // a WRITE: the packages' own material source, built new from the generic library
+            "CircuitRF.Design.ThreeD.C3dLines",               // a WRITE: a line placed in 3D brings the materials it is made of
             "CircuitRF.Design.ThreeD.C3dRunDocument",         // a run input's physics hash: the FILE's records (brief-em3d-105)
             "CircuitRF.Design.ThreeD.Appearance.AppearanceResolver", // a previewed look's technology keeps own and library apart, so
                                                               // the provenance still names the library (brief-em3d-108)
+            "CircuitRF.Design.Layout.BumpTypes",              // a WRITE: a bump type put into a technology brings the generic
+                                                              // records FindMaterial does not find there
             "CircuitRF.Ui.Layout.TechEditorViewModel",        // the Materials tab's own rows
             "CircuitRF.Ui.Layout.StackupLayerRowViewModel",   // a WRITE: a layer given a built-in the technology does not resolve
                                                               // (FindMaterial, libraries included) adopts it into the own list
@@ -426,7 +429,7 @@ public sealed class MaterialLibraryTests(ITestOutputHelper output) : IDisposable
     public void Gate14_TheGenericLibraryShips_EveryRecordCitesItsSource_AndAgreesWithEveryShippedTechnology()
     {
         var generic = MaterialLibraries.LoadGeneric();
-        Assert.Equal(29, generic.Count);                   // brief-em3d-73 added ten (thermal §1b); soda-lime glass one more
+        Assert.Equal(30, generic.Count);                   // brief-em3d-73 added ten (thermal §1b); soda-lime glass and underfill one more each
         foreach (var m in generic)
         {
             Assert.False(string.IsNullOrWhiteSpace(m.Source), m.Name);

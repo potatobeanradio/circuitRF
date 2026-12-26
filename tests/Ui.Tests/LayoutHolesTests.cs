@@ -45,11 +45,11 @@ public class LayoutHolesTests
     public void HoleFreeClay_StillLoads_NoFormatVersionBump()
     {
         // §0's additive/backward-compatible promise: adding Holes must not require a format bump.
-        Assert.Equal(1, LayoutPersistence.CurrentFormatVersion);
-
         var view = new LayoutView { DbuPerMicron = 1000, DisplayUnit = LayoutUnit.Um, SnapDbu = 100 };
         view.Shapes.Add(new PolygonShape { Layer = Layer1, Xy = [0, 0, 1000, 0, 1000, 1000] });
-        var reloaded = LayoutPersistence.Deserialize(LayoutPersistence.Serialize(view));
+        string json = LayoutPersistence.Serialize(view);
+        Assert.Contains("\"FormatVersion\": 1", json);
+        var reloaded = LayoutPersistence.Deserialize(json);
         var p = Assert.IsType<PolygonShape>(Assert.Single(reloaded.Shapes));
         Assert.Null(p.Holes);
     }

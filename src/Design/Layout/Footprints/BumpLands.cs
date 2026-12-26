@@ -40,10 +40,12 @@ public static class BumpLands
         var facing = OfferedBy(cell, cellDir, own).Where(b => b.Up == placed.FaceDown && b.LandNm > 0).ToList();
         if (facing.Count == 0) return [];
         var roles = placed.Side == PlacementSide.Bottom ? SurfaceRoles.For(host).Bottom : SurfaceRoles.For(host).Top;
-        if ((roles.Copper ?? BumpTypes.OuterConductor(host, placed.Side)?.DrawingLayers.Cast<LayerKey?>().FirstOrDefault()) is not { } copper) return [];
+        var surface = roles.Copper ?? BumpTypes.OuterConductor(host, placed.Side)?.DrawingLayers.Cast<LayerKey?>().FirstOrDefault();
+        // In a cavity they are on its floor, which no mask covers.
+        if ((placed.StandsOn is { Length: > 0 } ? ChipCells.MetalUnder(host, placed).Cast<LayerKey?>().FirstOrDefault() : surface) is not { } copper) return [];
 
-        // Over a part placed before it, it stands on that part and not on this layout.
-        var under = Enumerable.Range(0, index).Where(j => instances[j].Side == placed.Side && IsPart(instances[j], baseDir, host))
+        // Over a part placed before it, it stands on that part and not on this layout, unless it is set to stand on a layer.
+        var under = Enumerable.Range(0, placed.StandsOn is { Length: > 0 } ? 0 : index).Where(j => instances[j].Side == placed.Side && IsPart(instances[j], baseDir, host))
             .Select(j => CellHierarchy.InstanceBbox(instances[j], baseDir)).ToList();
         var lands = new List<LayoutShape>();
         for (int r = 0; r < Math.Max(1, placed.Rows); r++)
@@ -54,7 +56,7 @@ public static class BumpLands
                     if (under.Any(b => b.Contains(x, y))) continue;
                     long radius = (long)Math.Round(bump.LandNm * placed.Mag * cell.DbuPerMicron / 2000.0);
                     lands.Add(new CircleShape { Layer = copper, Cx = x, Cy = y, R = radius });
-                    if (roles.Soldermask is { } mask) lands.Add(new CircleShape { Layer = mask, Cx = x, Cy = y, R = radius });
+                    if (roles.Soldermask is { } mask && copper == surface) lands.Add(new CircleShape { Layer = mask, Cx = x, Cy = y, R = radius });
                 }
         return lands;
     }

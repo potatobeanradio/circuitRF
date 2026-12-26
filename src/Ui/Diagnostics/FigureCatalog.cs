@@ -198,6 +198,16 @@ public static class FigureCatalog
             WindowFrame.Titled("circuitRF - Layout editor"),
             "The layout editor: a microstrip run with a mitred bend, a crossing stub and a ground via."),
 
+        new("flip-chip-side-view", DocLayoutFixtures.FlipChipSideView, 1100, 760,
+            WindowFrame.Titled("circuitRF - Layout editor"),
+            "The Flip Chip example's flipped die, from above and in the Side View: the die on its copper pillars, "
+          + "their lands on the board, and the board's metal under them. The dashed line is the cut."),
+
+        new("flip-chip-stack-side-view", DocLayoutFixtures.StackSideView, 1100, 760,
+            WindowFrame.Titled("circuitRF - Layout editor"),
+            "The same example's Stack: a die face down on a silicon interposer and another beside it, in a package on "
+          + "solder balls, on a board."),
+
         // The Technology Editor's Stackup tab, on the shipped four-layer board technology.
         //
         // TALL ON PURPOSE, and the height is MEASURED, not chosen. A .ctech's stackup is a scrolling

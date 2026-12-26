@@ -507,6 +507,77 @@ public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
         Assert.Contains("C1", made.Instances.Select(i => i.SchematicId));
     }
 
+    /// <summary>Two dies in a package: the upper one's pads meet the bumps on top of the lower one.</summary>
+    [Fact]
+    public void BumpsOnTheLowerDieInAPackageMeetTheUpperOne()
+    {
+        var (view, clay, tech, _, cellDir, _, die) = Board("DFN-4x4-8", chip: true);
+        string root = Path.GetDirectoryName(cellDir)!, chipFile = Path.Combine(root, "chip.ctech");
+        var chip = TechPersistence.LoadFromFile(chipFile);
+        var metal = LayoutPersistence.LoadFromFile(Path.Combine(CellFolder.SubFolderPath(die, ViewType.Layout), "Die.clay")).Shapes[0].Layer;
+        var type = BumpTypes.Install(chip, "Cu pillar 75", PlacementSide.Top, chip.Stackup.Layers.Single(l => l.DrawingLayers.Contains(metal)))!;
+        TechPersistence.SaveToFile(chipFile, chip);
+        string upper = CellFolder.CreateCellFolder(root, "Upper"), dieClay = Path.Combine(CellFolder.SubFolderPath(die, ViewType.Layout), "Die.clay");
+        var drawn = LayoutPersistence.LoadFromFile(dieClay);
+        CellCreate.WriteLayoutView(upper, "Upper", drawn);
+        foreach (int x in new[] { -300, 300 }) drawn.Shapes.Add(new CircleShape { Layer = type.Layer, Cx = x * Dbu, R = 37 * Dbu });
+        LayoutPersistence.SaveToFile(dieClay, drawn);
+        var lower = view.Instances[1];
+        view.Instances.Add(new LayoutInstance { CellRef = lower.CellRef.Replace("Die", "Upper"), X = lower.X, Y = lower.Y, MirrorX = true, FaceDown = true, RefDes = "U2", SchematicId = "U2" });
+        LayoutPersistence.SaveToFile(clay, view);
+
+        var parts = PackageBonds.Of(view, clay, tech).Parts.Parts;
+        Assert.Equal(["U1", "U2"], parts.Select(p => p.Path));
+        Assert.Empty(parts[0].Joints);
+        Assert.Equal([(BumpEnd.Joined, "U1"), (BumpEnd.Joined, "U1")], parts[1].Joints.Select(j => (j.End, j.Under)));
+    }
+
+    /// <summary>A die face down on two leads and no bond wire anywhere: its bumps join it to the inside pins, and a pin on the wrong net is found.</summary>
+    [Theory]
+    [InlineData("a", "b", true)]
+    [InlineData("b", "a", false)]
+    public void ADieOnBumpsNeedsNoWire(string first, string second, bool clean)
+    {
+        var (view, clay, tech, _, cellDir, schematicDir, die) = Board("DFN-4x4-8", chip: true);
+        string root = Path.GetDirectoryName(cellDir)!, chipFile = Path.Combine(root, "chip.ctech");
+        var chip = TechPersistence.LoadFromFile(chipFile);
+        var type = BumpTypes.Install(chip, "Cu pillar 75", PlacementSide.Top)!;
+        TechPersistence.SaveToFile(chipFile, chip);
+        var metal = BumpTypes.OuterConductor(chip, PlacementSide.Top)!.DrawingLayers[0];
+        string dieClay = Path.Combine(CellFolder.SubFolderPath(die, ViewType.Layout), "Die.clay");
+        var drawn = LayoutPersistence.LoadFromFile(dieClay);
+        drawn.Shapes.Clear();
+        drawn.Pins.Clear();
+        var spots = PackageBonds.Of(view, clay, tech).Spots.ToList();
+        foreach (var (name, lead) in new[] { ("A", 0), ("B", 3) })
+        {
+            var b = Clipper2Lib.Clipper.GetBounds(spots[lead].Region);
+            long x = -(b.left + b.right) / 2, y = (b.top + b.bottom) / 2, half = 50 * Dbu;   // turned over, x is the other way
+            drawn.Shapes.Add(new RectShape { Layer = metal, X1 = x - half, Y1 = y - half, X2 = x + half, Y2 = y + half });
+            drawn.Shapes.Add(new CircleShape { Layer = type.Layer, Cx = x, Cy = y, R = 37 * Dbu });
+            drawn.Pins.Add(new LayoutPin { Name = name, X = x, Y = y, WidthDbu = 50 * Dbu, Layer = metal });
+        }
+        LayoutPersistence.SaveToFile(dieClay, drawn);
+        var u1 = view.Instances[1];
+        (u1.X, u1.Y, u1.MirrorX, u1.FaceDown) = (0, 0, true, true);
+        LayoutPersistence.SaveToFile(clay, view);
+
+        var m = new SchematicEditModel { SchematicDirectory = schematicDir };
+        var pkg = Place(m, SymbolKind.Package, "PKG1", 0);
+        pkg.Parameters.Single(p => p.Name == "Package").Expression = "DFN-4x4-8";
+        var part = new EditableComponent { InstanceName = "U1", Symbol = SymbolKind.Generic, X = 12000, CellRef = Path.GetRelativePath(schematicDir, die) };
+        m.Components.Add(part);
+        int outer = PackageTypes.Find("DFN-4x4-8")!.OuterPinCount;
+        Name(m, pkg, outer, "a"); Name(m, pkg, outer + 3, "b");
+        Name(m, part, 0, first); Name(m, part, 1, second);
+        var (gx, gy) = m.PortWorldOf(pkg, m.PortDefsOf(pkg)[outer - 1]);
+        m.Components.Add(new EditableComponent { InstanceName = "GND1", Symbol = SymbolKind.Ground, X = gx, Y = gy });
+
+        var found = LvsRun.Run(view, clay, cellDir, tech, m, Path.Combine(schematicDir, "Amp.csch")).Diagnostics;
+        foreach (var d in found) output.WriteLine($"{d.Severity} {d.Id} {d}");
+        Assert.Equal(clean, !found.Any(d => d.Severity >= DiagnosticSeverity.Warning));
+    }
+
     private IReadOnlyList<Diagnostic> Run(string code, int firstEndsOn = 1, bool firstStartsOutside = false, double shiftMm = 0, bool chip = false,
                                           bool back = false)
     {

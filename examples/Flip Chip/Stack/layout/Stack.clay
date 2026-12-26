@@ -136,7 +136,8 @@
 			"Cols": 1,
 			"PitchX": 0,
 			"PitchY": 0,
-			"SchematicId": "PKG1"
+			"SchematicId": "PKG1",
+			"ShowRefDes": false
 		}
 	]
 }
