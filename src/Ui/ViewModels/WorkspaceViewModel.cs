@@ -11451,8 +11451,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// <returns>True when rules were installed and the caller should re-run the check.</returns>
     public async Task<bool> PromptForAssemblyRulesAsync(LayoutEditorViewModel layout, Window? owner)
     {
-        if (layout.WireDesign is null) return false;
-        if (layout.AssemblyRules?.Rules is not null) return false;
+        if (!layout.WantsAssemblyRules) return false;
         if (CurrentWorkspacePath is not { } cwsPath) return false;
         if (!_assemblyRulesAsked.Add(cwsPath)) return false;
 
@@ -11460,7 +11459,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         if (resolved is null) return false;
 
         var answer = await new SaveChangesDialog(
-            "This design has bond wires, and the workspace has no assembly rules for them. It was " +
+            layout.WireDesign is null
+            ? "This layout has bumps, and the workspace has no assembly rules for them.\n\n" +
+              "Assembly rules (a .wasm file) come from your assembly house: bump pitch, the smallest gap it can underfill, " +
+              "and how accurately it places a die."
+            : "This design has bond wires, and the workspace has no assembly rules for them. It was " +
             "checked against circuitRF's own built-in rule set instead, which is one rule: wires " +
             "must not come closer to each other than the clearance in Settings.\n\n" +
             "Assembly rules (a .wasm file) come from your assembly house and state what the bonder " +
@@ -11530,6 +11533,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         foreach (var doc in _scratchWBonds.Concat(_openDocsByPath.Values.OfType<WBondDocument>()))
             ResolveWBondAssemblyRules(doc);
 
+        if (layout.ResolveAssemblyRules is { } resolve) layout.AssemblyRules = resolve();
         return layout.AssemblyRules?.Rules is not null;
     }
 
@@ -13463,6 +13467,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // wire DRC checks against are resolved, for the same reason.
         if (WBondCellAttach.TryAttach(vm, absClayPath, m => Messages.Warning(m)))
             vm.AssemblyRules = ResolveWorkspaceAssemblyRules(absClayPath);
+        vm.ResolveAssemblyRules = () => ResolveWorkspaceAssemblyRules(vm.CurrentLayoutPath ?? absClayPath);
 
         return vm;
     }

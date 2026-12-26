@@ -32,11 +32,11 @@ public partial class DrcToolView : UserControl
         // DrcRunReport; this is the third.
         Report(vm, workspace, vm.RunDrc());
 
-        // A design with bond wires and no assembly rules is the ONE moment a `.wasm` is worth asking
+        // A design with bond wires or bumps and no assembly rules is the ONE moment a `.wasm` is worth asking
         // about — the user has just asked a question the workspace cannot answer. A new workspace
         // deliberately ships no rule file, so this is where one comes from; declining is remembered
         // for the session. See WorkspaceViewModel.PromptForAssemblyRulesAsync.
-        if (vm.WireDesign is null || vm.AssemblyRules?.Rules is not null) return;
+        if (!vm.WantsAssemblyRules) return;
         if (workspace is null) return;
 
         if (await workspace.PromptForAssemblyRulesAsync(vm, TopLevel.GetTopLevel(this) as Window))

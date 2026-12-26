@@ -61,6 +61,9 @@ public enum WasmDomain
 
     /// <summary>One ordered pair of wires at a time, drawn from the two sets a pair function names.</summary>
     Pair,
+
+    /// <summary>Once per bump (<see cref="DrcBumpCheck"/>).</summary>
+    Bump,
 }
 
 /// <summary>Functions measured over a PAIR of wires.</summary>
@@ -110,6 +113,19 @@ public enum WasmWireFunction
     WireToLayer,
 }
 
+/// <summary>What a rule can measure of a bump.</summary>
+public enum WasmBumpFunction
+{
+    /// <summary>Middle to middle, to the nearest other bump of the same die in the set.</summary>
+    BumpPitch,
+
+    /// <summary>The shortest bump under a part that has a Fill: the gap the underfill runs through.</summary>
+    UnderfillGap,
+
+    /// <summary>How far the part can be put down from its place before the bump's middle leaves its land or the bump meets another net.</summary>
+    PlacementMargin,
+}
+
 public enum WasmCompareOp { Lt, Le, Gt, Ge, Eq, Ne }
 
 /// <summary>
@@ -136,10 +152,14 @@ public abstract record WasmValue
     public sealed record EnvelopeCall(string Table, WasmValue Arg) : WasmValue;
 
     /// <summary>What this value is measured in.</summary>
+    /// <summary>A measurement of one bump. The set is <c>all</c>, <c>pillar</c>, <c>ball</c> or the name of a type.</summary>
+    public sealed record BumpCall(WasmBumpFunction Fn, string Set) : WasmValue;
+
     public WasmQuantity Quantity => this switch
     {
         Literal l      => l.Kind,
         PairCall       => WasmQuantity.Length,
+        BumpCall       => WasmQuantity.Length,
         WireCall w     => w.Fn == WasmWireFunction.AngleChange ? WasmQuantity.Angle : WasmQuantity.Length,
 
         // An envelope's Y values are nanometres — the tables §8.1 exists for are loop-height-vs-span
@@ -153,6 +173,7 @@ public abstract record WasmValue
     public WasmDomain Domain => this switch
     {
         PairCall            => WasmDomain.Pair,
+        BumpCall            => WasmDomain.Bump,
         EnvelopeCall e      => e.Arg.Domain,
         _                   => WasmDomain.Wire,
     };
@@ -168,6 +189,9 @@ public abstract record WasmValue
                 break;
             case WireCall w:
                 Add(into, w.Set);
+                break;
+            case BumpCall b:
+                Add(into, b.Set);
                 break;
             case EnvelopeCall e:
                 e.Arg.CollectSets(into);
@@ -202,15 +226,42 @@ public abstract record WasmPredicate
     /// <summary>Pair domain if ANY comparison in the tree needs a pair — see this file's header.</summary>
     public WasmDomain Domain => this switch
     {
-        Compare c => c.Left.Domain == WasmDomain.Pair || c.Right.Domain == WasmDomain.Pair
-                        ? WasmDomain.Pair : WasmDomain.Wire,
-        And a     => a.A.Domain == WasmDomain.Pair || a.B.Domain == WasmDomain.Pair
-                        ? WasmDomain.Pair : WasmDomain.Wire,
-        Or o      => o.A.Domain == WasmDomain.Pair || o.B.Domain == WasmDomain.Pair
-                        ? WasmDomain.Pair : WasmDomain.Wire,
+        Compare c => Widest(c.Left.Domain, c.Right.Domain),
+        And a     => Widest(a.A.Domain, a.B.Domain),
+        Or o      => Widest(o.A.Domain, o.B.Domain),
         Not n     => n.A.Domain,
         _         => WasmDomain.Wire,
     };
+
+    private static WasmDomain Widest(WasmDomain a, WasmDomain b)
+        => a == WasmDomain.Bump || b == WasmDomain.Bump ? WasmDomain.Bump
+         : a == WasmDomain.Pair || b == WasmDomain.Pair ? WasmDomain.Pair : WasmDomain.Wire;
+
+    /// <summary>Every bump measurement in the predicate, in order.</summary>
+    public IReadOnlyList<WasmValue.BumpCall> BumpCalls()
+    {
+        var acc = new List<WasmValue.BumpCall>();
+        Walk(this, v => { if (v is WasmValue.BumpCall b) acc.Add(b); });
+        return acc;
+    }
+
+    /// <summary>Every length written in the predicate, nanometres.</summary>
+    internal IReadOnlyList<double> Literals()
+    {
+        var acc = new List<double>();
+        Walk(this, v => { if (v is WasmValue.Literal { Kind: WasmQuantity.Length } l) acc.Add(l.Value); });
+        return acc;
+    }
+
+    /// <summary>Why a rule about bumps has no one bump to be held against; null for one that has.</summary>
+    internal string? BumpProblem()
+    {
+        if (Domain != WasmDomain.Bump) return null;
+        bool wires = false;
+        Walk(this, v => wires |= v is WasmValue.PairCall or WasmValue.WireCall);
+        return wires ? "A rule measures bumps or wires, not both. Split it into two rules."
+             : ReferencedSets().Count > 1 ? $"A rule about bumps names one set of them, not {string.Join(" and ", ReferencedSets())}. Split it into one rule per set." : null;
+    }
 
     /// <summary>Every wire-set name the predicate reads, in first-seen order.</summary>
     public IReadOnlyList<string> ReferencedSets()
@@ -281,6 +332,7 @@ public abstract record WasmPredicate
         WasmValue.Literal l      => l.Value,
         WasmValue.PairCall p     => m.Pair(p.Fn, p.SetA, p.SetB),
         WasmValue.WireCall w     => m.Wire(w.Fn, w.Set, w.Region),
+        WasmValue.BumpCall b     => m.Bump(b.Fn),
         WasmValue.EnvelopeCall e => m.Envelope(e.Table, Eval(e.Arg, m)),
         _                        => 0.0,
     };
@@ -324,4 +376,7 @@ public interface IWasmMeasurements
 
     /// <summary>The named table evaluated at <paramref name="x"/> — see <see cref="WasmEnvelope"/>.</summary>
     double Envelope(string table, double x);
+
+    /// <summary>A measurement of the bump the predicate is held against.</summary>
+    double Bump(WasmBumpFunction fn) => double.NaN;
 }

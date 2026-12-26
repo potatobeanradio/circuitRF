@@ -95,6 +95,16 @@ public static class WasmResolver
     public static WasmResolution LoadDirect(string path, WasmResolutionSource source, WasmCache cache)
         => Load(path, source, cache);
 
+    /// <summary>The default rules of the workspace a file is in.</summary>
+    public static WasmResolution ForWorkspaceOf(string path)
+    {
+        if (Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(Path.GetFullPath(path))!) is not { } cws) return WasmResolution.None;
+        string? named = null;
+        try { named = Workspace.WorkspacePersistence.LoadFromFile(cws).DefaultAssemblyRef; }
+        catch { /* one that cannot be read names none */ }
+        return Resolve(null, null, Path.GetDirectoryName(cws), named, new WasmCache());
+    }
+
     private static WasmResolution Load(string path, WasmResolutionSource source, WasmCache cache)
     {
         WasmFile? rules;

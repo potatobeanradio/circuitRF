@@ -3,6 +3,8 @@
 
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
+using CircuitRF.Design.Layout.Assembly;
+using CircuitRF.Design.Layout.Drc;
 using CircuitRF.Design.Layout.Em3d;
 using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.Layout.Lvs;
@@ -751,5 +753,38 @@ public sealed class FlipChipTests : IDisposable
         Assert.Equal(BoardTop + 80e-6, b.Item6, 9);
         Assert.Equal(40e-6, b.Item4 - b.Item1, 1e-6);
         Assert.Contains("sizes the bump type 'P9', which nothing", View3d("Board", (_, inst) => inst.Params = new() { ["P9.Height"] = new("80") }).Refusals.Single());
+    }
+
+    /// <summary>The assembly house's rules for bumps. By hand: bump 1 has another net 32 µm from it, bump 2's land ends 20 µm from its middle, bump 3 has
+    /// metal 22 µm away that is joined to its own land further off, and bump 4 is in the middle of a 90 µm land.</summary>
+    [Fact]
+    public void WhatTheAssemblyHouseCanDo()
+    {
+        Bumped("Die", Pillar(60), Pillar(60), 25);
+        var die = Place("Die", "D1", mirror: true, faceDown: true);
+        LayoutShape[] board = [.. Lands(1, (400, 200), (-350, -200), (100, -250)), Rect(1, 457, 155, 470, 245), Rect(1, -345, 205, -280, 295),
+                               Rect(1, -303, -400, -290, -155), Rect(1, -395, -400, -385, -155), Rect(1, -395, -400, -290, -390)];
+        List<string> Said(string rule, string? fill = null)
+        {
+            die.GapFill = fill;
+            string clay = Cell("Board", "pcb", board, [], die);
+            WasmPersistence.SaveToFile(Path.Combine(_root, "house.wasm"), new WasmFile { Name = "House", Process = [new WasmRule { Name = "Rule", Expression = rule }] });
+            WorkspacePersistence.SaveToFile(Path.Combine(_root, ".cws"), new CwsFile { DefaultTechRef = "pcb.ctech", DefaultAssemblyRef = "house.wasm" });
+            var vm = new LayoutEditorViewModel(LayoutPersistence.LoadFromFile(clay), clay) { ResolveAssemblyRules = () => WasmResolver.ForWorkspaceOf(clay) };
+            vm.ApplyTechResolution(new TechResolution(_pcb, null, TechResolutionSource.WorkspaceDefault, []));
+            vm.ResolveTechAt = (techRef, dir) => TechnologyResolver.ResolveForDocument(techRef, Path.Combine(dir, "x.clay"), Path.Combine(_root, ".cws"), new TechnologyCache()).Resolution;
+            var found = vm.RunDrc().Violations.Where(v => v.IsAssembly).ToList();
+            Assert.Contains("House", vm.DrcAssemblyText);
+            return [.. found.Select(v => v.MeasuredText![..v.MeasuredText!.IndexOf(". The rule", StringComparison.Ordinal)]).Order()];
+        }
+        Assert.Equal(["D1/bump/1: margin 32 µm", "D1/bump/2: margin 20 µm"], Said("placement_margin(all) >= 40um"));
+        Assert.Equal(["D1/bump/2 and D1/bump/3: pitch 452.8 µm"], Said("bump_pitch(\"P60 40\") >= 500um"));
+        Assert.Empty(Said("bump_pitch(ball) >= 500um"));
+        Assert.Equal(["D1: gap 60 µm"], Said("underfill_gap(all) >= 70um", "Underfill"));
+        Assert.Empty(Said("underfill_gap(all) >= 70um"));
+
+        Assert.Equal("bump_pitch(\"P60, wide\") >= 5mil", DrcPredicateParser.Parse("bump_pitch(\"P60, wide\")>=5mil").ToString());
+        foreach (string wrong in new[] { "bump_pitch(Cu pillar 75) >= 5mil", "bump_pitch(all) >= wire_spacing(all)", "bump_pitch(ball) >= 5mil && bump_pitch(pillar) >= 4mil", "bump_pitch(\"P60) >= 5mil" })
+            Assert.False(DrcPredicateParser.TryParse(wrong, out _, out _));
     }
 }

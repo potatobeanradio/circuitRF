@@ -1099,7 +1099,8 @@ internal static class Check
 
     /// <summary>
     /// The design rules, run exactly as <c>LayoutEditorViewModel.RunDrc</c> runs them — the same
-    /// flatten, the same engine, the same waiver store (R-aut4-3). What is deliberately NOT here is
+    /// flatten, the same engine, the same waiver store (R-aut4-3), and the workspace's assembly rules for
+    /// bumps, which are in the artwork. What is deliberately NOT here is
     /// the wire half: a <c>WBondCheckContext</c> needs the wBond design the layout editor's document
     /// installs at runtime, which is a property of what is OPEN rather than of the artwork, so a
     /// headless check of a `.clay` alone has no wires to check and says so by checking none.
@@ -1111,7 +1112,8 @@ internal static class Check
         string cellDir = CellDirOf(fullPath);
         foreach (string merged in ChipCells.DrawnAsOne(view.Instances, Path.GetDirectoryName(fullPath) ?? "", tech)) f.Add(CliDiagnostics.CheckDrcNote(path, merged));
         foreach (string wrong in ChipCells.CannotBeMade(view.Instances, Path.GetDirectoryName(fullPath) ?? "", tech, view.DbuPerMicron)) f.Add(CliDiagnostics.CheckMount(path, wrong));
-        foreach (var (text, fault) in Bumps.Problems(PackageBonds.WithParts(view, fullPath, tech).Parts, view.DbuPerMicron)) f.Add(CliDiagnostics.CheckBump(path, text, fault));
+        var parts = PackageBonds.WithParts(view, fullPath, tech).Parts;
+        foreach (var (text, fault) in Bumps.Problems(parts, view.DbuPerMicron)) f.Add(CliDiagnostics.CheckBump(path, text, fault));
 
         LayoutDesignFlatten.FlattenResult flat;
         try
@@ -1148,7 +1150,14 @@ internal static class Check
                 $"\"{Path.GetFileName(chip)}\" is a separate part; its own layout's check covers its rules."));
 
         DrcRunResult result;
-        try { result = DrcEngine.Run(flat.Shapes, tech, view.DrcWaivers); }
+        BumpCheckContext? bumps = null;
+        if (parts.OpenBumps.Count > 0 || parts.Parts.Any(p => p.Joints.Count > 0))
+        {
+            var rules = WasmResolver.ForWorkspaceOf(fullPath);
+            foreach (string wrong in rules.Diagnostics) f.Add(CliDiagnostics.CheckDrcNote(path, wrong));
+            bumps = new BumpCheckContext(parts, rules.Rules, view.DbuPerMicron, view.DisplayUnit);
+        }
+        try { result = DrcEngine.Run(flat.Shapes, tech, view.DrcWaivers, bumps: bumps); }
         catch (Exception ex) { f.Add(CliDiagnostics.CheckDrcNote(path, ex.Message)); return; }
 
         foreach (var d in result.Diagnostics)
@@ -1185,7 +1194,7 @@ internal static class Check
         string region = $"({Spell(b.MinX)}, {Spell(b.MinY)})–({Spell(b.MaxX)}, {Spell(b.MaxY)})";
 
         return CliDiagnostics.CheckDrcViolation(
-            path, v.RuleName, v.Kind.ToString(),
+            path, v.RuleName, v.Section?.ToString() ?? v.Kind.ToString(),
             // A WAIVED violation is reported and does not count (§9A.1: waiving must be "persisted,
             // and visible"), so it lands as a note rather than at the rule's own severity — which is
             // what keeps a fully-waived design exiting 0.

@@ -1,5 +1,17 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Assembly rules for bumps (2026-12-25)
+
+`Layout/Drc/DrcBumpCheck.cs`; the design is `docs/design/flip-chip.md` §8.1.
+
+- **A joint keeps a way to ask for more metal** (`BumpJoint.Around`): what it ended on is clipped to the bump, which says nothing about how far the land goes or what is beside it.
+  It answers only for metal at the same height, so a trace one layer down is not a neighbor.
+- **Two pieces near a bump can be one net joined further off.** `Metal.TwoNets`, asked of both together, decides; distance alone reported a ground land beside a ground land.
+- **How far to look comes from the rule**: twice its largest length. A fixed radius would fail every rule above it, or cost a clip of the whole board per bump.
+- **`WasmCache` never read a file twice**, so an edited `.wasm` was not seen until the workspace was reopened. It now goes by the time of the last write, and a check reads the
+  rules again.
+- **Choosing rules from a wirebond cell's check did not give them to that layout**, only to open wBond documents. The layout now resolves its own (`ResolveAssemblyRules`).
+
 ## The Side View's cut (2026-12-25)
 
 `Layout/SideView/LayoutSideView.cs`; the design is `docs/design/flip-chip.md` §7.1.

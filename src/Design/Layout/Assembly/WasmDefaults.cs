@@ -57,6 +57,12 @@ public static class WasmDefaults
                     Expression  = "angle_change(all) <= 90deg",
                     Description = "Sharpest turn the loop former will produce. " + placeholder,
                 },
+                new WasmRule
+                {
+                    Name        = "Machine: die placement accuracy",
+                    Expression  = "placement_margin(all) >= 10um",
+                    Description = "How far from its place a die on bumps may be put down. " + placeholder,
+                },
             ],
 
             Process =
@@ -79,6 +85,24 @@ public static class WasmDefaults
                     Name        = "Process: maximum wire span",
                     Expression  = "span(all) <= 200mil",
                     Description = "Longest wire this house will bond unsupported. " + placeholder,
+                },
+                new WasmRule
+                {
+                    Name        = "Process: smallest gap to underfill",
+                    Expression  = "underfill_gap(all) >= 25um",
+                    Description = "Lowest gap this house can underfill. " + placeholder,
+                },
+                new WasmRule
+                {
+                    Name        = "Process: pillar pitch",
+                    Expression  = "bump_pitch(pillar) >= 40um",
+                    Description = "Closest two pillars, middle to middle. " + placeholder,
+                },
+                new WasmRule
+                {
+                    Name        = "Process: ball pitch",
+                    Expression  = "bump_pitch(ball) >= 150um",
+                    Description = "Closest two solder balls, middle to middle. " + placeholder,
                 },
             ],
 

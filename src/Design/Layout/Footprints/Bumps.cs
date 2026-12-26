@@ -98,6 +98,10 @@ public sealed record BumpJoint(string Name, Bump Bump, bool OfPart, Paths64 Plan
                                IReadOnlyList<(long X, long Y)> Contacts, StackupLayer? On, string? Under)
 {
     public (long X, long Y) At { get; } = Clipper.GetBounds(Plan) is var b ? ((b.left + b.right) / 2, (b.top + b.bottom) / 2) : default;
+
+    /// <summary>The metal it ends on and what else is at that height, under any region.</summary>
+    internal Func<Paths64, InsideParts.Metal?>? Around { get; init; }
+
     public bool Touches => End is BumpEnd.Joined or BumpEnd.TwoNets;
 
     /// <summary>What is wrong with it, or null.</summary>

@@ -111,13 +111,20 @@ public static class DrcEngine
         Technology?                tech,
         IEnumerable<DrcWaiver>?    waivers = null,
         DrcRunSettings?            settings = null,
-        WBondCheckContext?         wires = null)
+        WBondCheckContext?         wires = null,
+        BumpCheckContext?          bumps = null)
     {
         // brief-pk-3 R-pk3-3: whatever the run did, the rules it could not check ride on its result, so
         // every surface that reports it can say so — including the early returns below.
         var result = RunRules(shapes, tech, waivers, settings, wires);
         if (tech is not null && CopperInOpenings(shapes, tech) is { Count: > 0 } milled)
             result = result with { Violations = Sorted([.. result.Violations, .. ApplyWaivers(milled, waivers)]) };
+        if (bumps is not null)
+        {
+            var made = DrcBumpCheck.Run(bumps);
+            result = result with { Violations = Sorted([.. result.Violations, .. ApplyWaivers([.. made.Violations], waivers)]),
+                                   RulesEvaluated = result.RulesEvaluated + made.RulesEvaluated, Diagnostics = [.. result.Diagnostics, .. made.Diagnostics] };
+        }
         return tech?.UncheckedRules is { Count: > 0 } notChecked ? result with { Unchecked = notChecked } : result;
     }
 
@@ -1142,7 +1149,8 @@ public static class DrcEngine
 
     /// <summary>Whether a run's diagnostic is information (<see cref="SkippedAnnotation"/>) rather than something to look at.</summary>
     public static bool IsInformational(string diagnostic)
-        => diagnostic.EndsWith(SkippedAnnotationTail, StringComparison.Ordinal) || diagnostic.EndsWith(NetCountTail, StringComparison.Ordinal);
+        => diagnostic.EndsWith(SkippedAnnotationTail, StringComparison.Ordinal) || diagnostic.EndsWith(NetCountTail, StringComparison.Ordinal)
+        || diagnostic.EndsWith(DrcBumpCheck.NotNeededTail, StringComparison.Ordinal) || diagnostic.EndsWith(DrcBumpCheck.NoRulesTail, StringComparison.Ordinal);
 
     /// <summary>The tail of the net count a run with net-scoped rules reports: what was read, never a finding (brief-pk-7:
     /// `check` reported it as a warning on every such layout).</summary>

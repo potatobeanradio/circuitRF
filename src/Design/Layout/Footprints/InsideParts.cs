@@ -213,7 +213,13 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
     /// <summary>Metal a bump can end on.</summary>
     /// <param name="On">The layer, in the technology of whatever has it; null for a package's.</param>
     /// <param name="TwoNets">Whether a region of it is on more than one net.</param>
-    internal sealed record Metal(Paths64 Region, long Nm, StackupLayer? On, InsidePart? Part, string? Name, Func<bool> TwoNets);
+    internal sealed record Metal(Paths64 Region, long Nm, StackupLayer? On, InsidePart? Part, string? Name, Func<bool> TwoNets)
+    {
+        /// <summary>The metal at the same height under another region, asked of whatever has this.</summary>
+        public Func<Paths64, Metal?>? Around { get; init; }
+
+        public static Metal? With(Metal? found, Func<Paths64, Metal?> at) => found is null ? null : found with { Around = r => at(r) is { } more && more.Nm == found.Nm ? more : null };
+    }
 
     public static readonly InsideParts None = new([], []);
 
@@ -260,12 +266,17 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
             if (from is null)
                 foreach (var part in parts.AsEnumerable().Reverse())
                     if (ReferenceEquals(part.Package, f.Package) && (f.Package is not null || part.OnBottom == onBottom) && part.Covers(x, y))
-                        return part.MetalAt(region, facing: false);
-            if (f.Package is null) return board.Value?.MetalAt(region, onBottom, from);
-            if (Under(f.Package, region, [], dbuPerMicron) is not { Count: > 0 } solids) return null;
-            long top = solids.Max(q => q.Nm);
-            var there = solids.Where(q => q.Nm == top).ToList();
-            return new Metal(new Paths64(there.SelectMany(q => q.Region)), top, null, null, f.Package.Path, () => there.Count > 1);
+                        return Metal.With(part.MetalAt(region, facing: false), r => part.MetalAt(r, facing: false));
+            if (f.Package is null) return board.Value?.MetalAt(region, onBottom, from) is { } at ? Metal.With(at, r => board.Value.MetalAt(r, onBottom, at.On)) : null;
+            return Metal.With(OfPackage(region), OfPackage);
+
+            Metal? OfPackage(Paths64 region)
+            {
+                if (Under(f.Package, region, [], dbuPerMicron) is not { Count: > 0 } solids) return null;
+                long top = solids.Max(q => q.Nm);
+                var there = solids.Where(q => q.Nm == top).ToList();
+                return new Metal(new Paths64(there.SelectMany(q => q.Region)), top, null, null, f.Package.Path, () => there.Count > 1);
+            }
         }
 
         // Every bump between a part and what is under it, with the height the part would rest at were that bump the first to touch.
@@ -288,7 +299,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
             {
                 var box = Clipper.GetBounds(plan);
                 if (used.Contains(name) || !part.Covers((box.left + box.right) / 2, (box.top + box.bottom) / 2)) return;
-                var metal = part.MetalAt(Bumps.Reach(bump with { Plan = plan }, dbuPerMicron), facing: true);
+                var metal = Metal.With(part.MetalAt(Bumps.Reach(bump with { Plan = plan }, dbuPerMicron), facing: true), r => part.MetalAt(r, facing: true));
                 long high = bump.HeightNm(metal?.Region, dbuPerMicron);
                 found.Add((name, bump, false, plan, metal, high, metal is null ? long.MinValue : part.RestsNm + at + high - metal.Nm, at, under));
             }
@@ -319,7 +330,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
                     other = ball > 0 && m.Meets is { } on ? Bump.PadNm(on.Region, ball, dbuPerMicron) : own;
                 }
                 joints.Add(new BumpJoint(m.Name, m.Bump, m.OfPart, m.Plan, end, Math.Max(0, gap), Math.Min(a, b), Math.Max(a, b), m.OfPart ? (other, own) : (own, other),
-                                         m.Meets is null || gap > 0 ? [] : Bumps.Points(m.Meets.Region), m.Meets?.On, m.Under));
+                                         m.Meets is null || gap > 0 ? [] : Bumps.Points(m.Meets.Region), m.Meets?.On, m.Under) { Around = m.Meets?.Around });
             }
             var first = gapSet ? default : meeting.FirstOrDefault(m => m.OfPart && m.TouchNm == rests);
             return part with { RestsNm = rests, Joints = joints, On = first.Meets is { Part: null, On: { } layer } ? layer : part.On };

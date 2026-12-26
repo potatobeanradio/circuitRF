@@ -69,7 +69,7 @@ Example of the volume rule: a 100 µm ball between two 80 µm pads settles at 69
 Keeping bumps out of the stackup also leaves every existing reader of it alone.
 
 **Why the `.ctech` and not the assembly rules (`.wasm`)?** The same split as for bond pads: the technology says what the bump *is*, and the assembly file says what a house can *do* with it (smallest gap it can underfill, placement
-accuracy). Those rules come later and need no change here.
+accuracy). Those rules are in §8.1.
 
 ## 4. Placing a die face down
 
@@ -250,12 +250,27 @@ A strip under the layout, in the layout's own tab, opened and closed the way the
 | LVS, a run | A `BUMPS` pin on another pin of its die; a `BUMPS` whose map is not the layout's |
 | `check` | A bump that does not reach; parts that overlap in 3D; a die whose bumps are all to one side of its middle; an impossible mirror |
 
+### 8.1 The assembly house's rules
+
+The technology says what a bump is; the `.wasm` says what a house can do with it. Its rule language has three functions of a bump, evaluated by `DrcBumpCheck`
+over the joints `InsideParts` found, so they cannot disagree with LVS or 3D about what is joined:
+
+| Function | Measures |
+|---|---|
+| `bump_pitch(set)` | Middle to middle, to the nearest other bump of the same die in the set. Checked in the die's own layout too, before it is mounted |
+| `underfill_gap(set)` | The shortest joined bump under a part that has a Fill. A part with none has no gap to fill |
+| `placement_margin(set)` | The least of: a bump's middle to the edge of its land, and its outline to metal of another net at the same height |
+
+A set is `all`, `pillar`, `ball` or a type's name in quotes. A rule names one set, and measures bumps or wires, not both. Metal under solder mask is not
+counted, and metal joined to the bump's own land elsewhere is not another net.
+
 ## 9. EM and thermal
 
 - **3D:** bumps are solids with their own materials, faceted as the 3D sphere already is; Fill is a dielectric block between the parts. They follow the layout, so a sweep of `Height` or `Diameter` re-meshes by itself.
 - **Thermal:** the same solids and materials, on the solver that exists.
-- **Planar:** the board solves with the lands, and the die is left out as now, with a note. Solving a flipped die *with* its board in the planar solver may be possible, since both are layered media and one can be stacked upside down on the
-  other; bumps would be vias. The die's substrate would be endless in plan. **Worth a spike, not a promise.**
+- **Planar:** the board solves with the lands, and the die is left out, with a note that points to a 3D view. **Decided: mounted parts are simulated in 3D only.** Both are layered
+  media, so a flipped die could be stacked upside down on its board, but its substrate would then be endless in plan, with no edge, no shape to the fill and none to
+  the bumps. Its answer would need a 3D solve to be believed, and that is the solve to run.
 
 ## 10. Files, command line and agents
 
@@ -275,7 +290,7 @@ Each step is useful by itself. The requirements and gates are in `docs/briefs/br
 | **FC-4** | Built. `BUMP`, **Add Bumps…**, automatic lands, Update Layout. *The beginner's path is complete here* |
 | **FC-5** | Built. 3D calibration, `BUMPS`, bump maps in and out |
 | **FC-6** | Built. Balls on packages, `examples/Flip Chip` and the help page `reference/flip-chip.html` |
-| **FC-7** | Side View: built. Planar spike. Assembly rules in `.wasm` |
+| **FC-7** | Built. Side View, and the assembly rules in `.wasm`. The planar study was dropped (§9) |
 
 **Acceptance:** one design with four technologies, two of them face down, that passes LVS, fails it when any one bump is moved to the wrong net, and has the right height for every part in 3D. For the model, a ground–signal–ground bump transition solved by two
 3D solvers, compared by the VSWR between the answers.

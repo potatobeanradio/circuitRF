@@ -181,6 +181,7 @@ public static class DrcWireCheck
                 diagnostics.Add($"Assembly rule \"{rule.Name}\" ({section}) was not checked: {parseError}");
                 continue;
             }
+            if (predicate.Domain == WasmDomain.Bump) continue;   // DrcBumpCheck's
 
             var unknownSets = predicate.ReferencedSets()
                 .Where(s => !setIndex.ContainsKey(s))

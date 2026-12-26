@@ -13,7 +13,7 @@ namespace CircuitRF.Design.Layout.Assembly;
 /// </summary>
 public sealed class WasmCache
 {
-    private readonly Dictionary<string, WasmFile> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (WasmFile Rules, DateTime Written)> _cache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Raised after <see cref="Invalidate"/> (or once per previously-cached path from
     /// <see cref="InvalidateAll"/>) with the absolute path that changed — the live-refresh seam.</summary>
@@ -29,11 +29,13 @@ public sealed class WasmCache
     {
         absPath = Path.GetFullPath(absPath);
 
-        if (_cache.TryGetValue(absPath, out var cached)) return cached;
         if (!File.Exists(absPath)) return null;
+        // Read again once it is saved: the file is edited by hand, against a house's own document.
+        var written = File.GetLastWriteTimeUtc(absPath);
+        if (_cache.TryGetValue(absPath, out var cached) && cached.Written == written) return cached.Rules;
 
         var wasm = WasmPersistence.LoadFromFile(absPath);
-        _cache[absPath] = wasm;
+        _cache[absPath] = (wasm, written);
         return wasm;
     }
 

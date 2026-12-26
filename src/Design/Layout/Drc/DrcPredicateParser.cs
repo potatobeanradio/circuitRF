@@ -33,6 +33,8 @@
 //              | dist_to_edge '(' SET ')'
 //              | wire_to_layer'(' SET ',' REGION ')'
 //              | envelope     '(' NAME ',' value ')'
+//              | bump_pitch | underfill_gap | placement_margin  '(' BUMPS ')'
+//   BUMPS     := `all` | `pillar` | `ball` | '"' a bump type's name '"'
 //   SET       := IDENT                                 an array name, or `all`
 //   REGION    := a DrcLayerExprParser expression
 //
@@ -79,6 +81,7 @@ public static class DrcPredicateParser
                 error = $"Unexpected text after the expression at position {p.Index}.";
                 return false;
             }
+            if (predicate.BumpProblem() is { } wrong) { predicate = null; error = wrong; return false; }
             return true;
         }
         catch (FormatException ex)
@@ -191,6 +194,10 @@ public static class DrcPredicateParser
                 sb.Append(')');
                 break;
 
+            case WasmValue.BumpCall b:
+                sb.Append(NameOf(b.Fn)).Append('(').Append(IsIdentifier(b.Set) ? b.Set : $"\"{b.Set}\"").Append(')');
+                break;
+
             case WasmValue.EnvelopeCall e:
                 sb.Append("envelope(").Append(e.Table).Append(", ");
                 Write(e.Arg, sb);
@@ -253,6 +260,13 @@ public static class DrcPredicateParser
         _ => throw new NotSupportedException($"Unhandled pair function {fn}."),
     };
 
+    private static string NameOf(WasmBumpFunction fn) => fn switch
+    {
+        WasmBumpFunction.BumpPitch    => "bump_pitch",
+        WasmBumpFunction.UnderfillGap => "underfill_gap",
+        _                             => "placement_margin",
+    };
+
     private static string NameOf(WasmWireFunction fn) => fn switch
     {
         WasmWireFunction.LoopHeight  => "loop_height",
@@ -267,8 +281,8 @@ public static class DrcPredicateParser
     /// list the alternatives instead of only refusing.</summary>
     public static IReadOnlyList<string> FunctionNames { get; } =
     [
-        "angle_change", "dist_to_edge", "envelope", "foot_pitch",
-        "loop_height", "span", "wire_spacing", "wire_to_layer",
+        "angle_change", "bump_pitch", "dist_to_edge", "envelope", "foot_pitch",
+        "loop_height", "placement_margin", "span", "underfill_gap", "wire_spacing", "wire_to_layer",
     ];
 
     // ── Recursive descent ────────────────────────────────────────────────────
@@ -468,12 +482,16 @@ public static class DrcPredicateParser
         var args = new List<string>();
         var sb = new StringBuilder();
         int depth = 0;
+        bool quoted = false;
 
         while (true)
         {
             if (p.AtEnd) throw new FormatException($"Unterminated '{fnName}(' — expected ')'.");
 
             char c = p.Current;
+            // A bump type's name is taken as written, commas and brackets too.
+            if (c == '"') quoted = !quoted;
+            if (quoted || c == '"') { sb.Append(c); p.Advance(); continue; }
             if (c == '(') depth++;
             if (c == ')')
             {
@@ -502,6 +520,10 @@ public static class DrcPredicateParser
             case "span":         return Wire(WasmWireFunction.Span,        name, args, pos);
             case "angle_change": return Wire(WasmWireFunction.AngleChange, name, args, pos);
             case "dist_to_edge": return Wire(WasmWireFunction.DistToEdge,  name, args, pos);
+
+            case "bump_pitch":       return Bump(WasmBumpFunction.BumpPitch,       name, args, pos);
+            case "underfill_gap":    return Bump(WasmBumpFunction.UnderfillGap,    name, args, pos);
+            case "placement_margin": return Bump(WasmBumpFunction.PlacementMargin, name, args, pos);
 
             case "wire_to_layer":
             {
@@ -545,6 +567,17 @@ public static class DrcPredicateParser
         Require(args.Count == 1, $"'{name}' takes one wire set, e.g. {name}(G1).", pos);
         return new WasmValue.WireCall(fn, RequireSet(args[0], name, pos), null);
     }
+
+    private static WasmValue Bump(WasmBumpFunction fn, string name, List<string> args, int pos)
+    {
+        Require(args.Count == 1, $"'{name}' takes one set of bumps: {name}(all), {name}({DrcBumpCheck.Pillars}), {name}({DrcBumpCheck.Balls}) or {name}(\"Cu pillar 75\").", pos);
+        string set = args[0];
+        if (set.Length > 2 && set[0] == '"' && set.IndexOf('"', 1) == set.Length - 1) return new WasmValue.BumpCall(fn, set[1..^1].Trim());
+        Require(IsIdentifier(set), $"'{set}' is not a set of bumps for '{name}' — put a type's name in quotes, e.g. {name}(\"Cu pillar 75\").", pos);
+        return new WasmValue.BumpCall(fn, set);
+    }
+
+    private static bool IsIdentifier(string text) => text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_') && text.All(c => char.IsLetterOrDigit(c) || c == '_');
 
     private static string RequireSet(string text, string fn, int pos) =>
         RequireIdentifier(text, fn, "wire set", pos);

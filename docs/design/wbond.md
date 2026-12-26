@@ -2251,6 +2251,8 @@ things widen and nothing is replaced:
 | **operands** | layer regions | layer regions **+ wire sets** — an array (`G1`), a wire, a segment, or a selector over them |
 | **functions** | `width`, `spacing`, `enclosure`, `area`, boolean layer ops | **+ `wire_spacing`, `loop_height`, `span`, `dist_to_edge`, `wire_to_layer`, `angle_change`** |
 
+Bumps later added `bump_pitch`, `underfill_gap` and `placement_margin` in the same way (`flip-chip.md` §8.1).
+
 `loop_height` and `span` are the two definitions, not two more measurements: `loop_height` is §3.0's
 max z − min z, and `span` is §3.0a's **XY** distance between the feet. Both go through the one method
 the panel and the profile view use, so a rule written against a number the user can see on screen is

@@ -52,10 +52,19 @@ public sealed partial class LayoutEditorViewModel
     /// two sets ran and, for the built-in one, how little it covers.</para>
     /// </summary>
     public string DrcAssemblyText => WireDesign is null
-        ? ""
+        ? _checkedBumps && AssemblyRules?.Rules is not null ? AssemblyRules.Describe() : ""
         : AssemblyRules?.Rules is not null
             ? AssemblyRules.Describe()
             : WBondBuiltInRules.Describe(WBondWireClearance.Nm);
+
+    /// <summary>Reads the workspace's assembly rules, for a layout whose document names none of its own.</summary>
+    public Func<WasmResolution?>? ResolveAssemblyRules { get; set; }
+
+    /// <summary>Whether the last check met a bump.</summary>
+    private bool _checkedBumps;
+
+    /// <summary>Wires or bumps, and no assembly rules to hold them against.</summary>
+    public bool WantsAssemblyRules => (WireDesign is not null || _checkedBumps) && AssemblyRules?.Rules is null;
 
     partial void OnWireDesignChanged(WBondDesign? value)
     {
@@ -196,7 +205,20 @@ public sealed partial class LayoutEditorViewModel
             ? null
             : DrcRunSettings.Default with { WireClearanceNm = WBondWireClearance.Nm };
 
-        var result = DrcEngine.Run(flat.Shapes, Technology, Model.DrcWaivers, settings, wires);
+        // The rules may have been chosen or edited since the last check.
+        if (AssemblyRules is null or { Source: not WasmResolutionSource.DocumentRef } && ResolveAssemblyRules is { } resolve)
+        {
+            AssemblyRules = resolve();
+            wires = wires is null ? null : wires with { Assembly = AssemblyRules?.Rules };
+            // A check of wires says which rules it could not read itself.
+            if (wires is null || AssemblyRules?.Rules is null) diagnostics.AddRange(AssemblyRules?.Diagnostics ?? []);
+        }
+        var parts = Bonds.Parts;
+        _checkedBumps = parts.OpenBumps.Count > 0 || parts.Parts.Any(p => p.Joints.Count > 0);
+        var bumps = _checkedBumps ? new BumpCheckContext(parts, AssemblyRules?.Rules, Model.DbuPerMicron, Model.DisplayUnit) : null;
+        OnPropertyChanged(nameof(DrcAssemblyText));
+
+        var result = DrcEngine.Run(flat.Shapes, Technology, Model.DrcWaivers, settings, wires, bumps);
 
         DrcResult = result with { Diagnostics = [.. diagnostics, .. result.Diagnostics] };
         return DrcResult;

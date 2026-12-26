@@ -161,6 +161,28 @@ LVS on each cell of a stack.
 
 For `BUMPS`, wire the ground net on both sides.
 
+A planar EM setup solves the layout's own copper, with the lands but without the parts mounted on it. To simulate a mounted die with its board, use a 3D view.
+
+## What the assembly house can do {#assembly}
+
+Your assembly house states limits of its own. They go in an assembly rule file (`.wasm`), and **Check Design Rules** and [`check`](cli.html#check)
+hold the layout to them. Run a check from the **DRC** panel on a layout with bumps: if the workspace has no such file, circuitRF offers to use
+one you have or to create one. The values in a created file are placeholders. Replace them with your house's.
+
+| Rule | What it measures |
+|---|---|
+| `bump_pitch(pillar) >= 60um` | Middle to middle, to the nearest other bump of the same die |
+| `underfill_gap(all) >= 40um` | The shortest bump under a part that has a **Fill** |
+| `placement_margin(all) >= 15um` | How far the die can be put down from its place before a bump's middle is off its land, or a bump touches another net |
+
+In the brackets, write `all`, `pillar`, `ball`, or a bump type's name in quotes: `bump_pitch("Cu pillar 75") >= 130um`.
+
+A rule is one entry of the file's `Machine`, `Process` or `Material` list:
+
+```json
+{ "Name": "Pillar pitch", "Expression": "bump_pitch(pillar) >= 60um", "Severity": "Warning" }
+```
+
 ## Bump maps {#maps}
 
 [`import bump-map`](cli.html#import-bump-map) draws the bumps of a table on a die: a name, x, y and net for each. `convert` writes the table
