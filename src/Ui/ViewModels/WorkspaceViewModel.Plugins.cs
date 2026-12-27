@@ -147,7 +147,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         var started = PluginSession.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, KeepStaging = keepStaging,
-            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
         });
         if (started.Failure is { } refused) return Failed(refused);
 
@@ -311,7 +311,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         var started = PluginWindows.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
-            Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+            Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 if (workspaceDir is null) return new PluginWindowAnswer([], "Open a workspace to place what this plugin makes.");
@@ -402,7 +402,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             {
                 Trust = PluginHost.Trust(), Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
                 Deadlines = new PluginDeadlines(Update: Timeout.InfiniteTimeSpan, Action: Timeout.InfiniteTimeSpan),
-                Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+                Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
                 Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
                     : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
                 WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>

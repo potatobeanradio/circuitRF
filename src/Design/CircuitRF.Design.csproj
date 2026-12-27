@@ -57,6 +57,11 @@
     <!-- brief TRN-7 R-trn7-2 — the 7z reader the install assistant unpacks upstream's Windows ngspice archive with (upstream
          publishes it as .7z only). Managed C#, MIT licence, no native code. -->
     <PackageReference Include="SharpCompress" Version="0.50.9" />
+
+    <!-- The Markdown reader the User-Docs factory writes circuitRF's own pages with and Help draws a plugin's docs/ with
+         (Plugins/PluginDocs.cs). Named here only: tools/DocGen gets it through this project, so both use one version.
+         Managed C#, BSD-2-Clause, no native code. -->
+    <PackageReference Include="Markdig" Version="0.44.0" />
   </ItemGroup>
 
   <!-- Shipped default technologies (docs/sonnet-briefs/brief-misc-termg-units-technologies.md §3,

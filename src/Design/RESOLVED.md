@@ -1,5 +1,16 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A plugin's own documentation (2026-12-26, `docs/design/plugins.md` §3.3)
+
+- **One page template.** `Docs/DocShell.cs` is what `tools/DocGen` writes the shipped pages with and what Help draws a plugin's Markdown with. Regenerating the whole
+  set through it changed no file. Markdig moved here from `tools/DocGen`, which now gets it through this project.
+- **A manifest is read twice, and the first time there is no folder.** The installer reads `plugin.json` out of the archive. A Help button that relies on `docs/` states no
+  action, so that reading must not refuse it: `PluginManifest.ReadInFolder` says which reading it was.
+- **Turning raw HTML off is not enough to make Markdown safe.** Markdig's generic attributes write `{onclick=…}` onto an element, its media links turn a picture into an
+  `iframe`, and a link keeps any scheme, `javascript:` with a line break in it included. Each is dropped, and the page carries a content policy as well.
+- **`help` is a host call, not a message of its own**: a circuitRF that does not know a message ends the session, and one that does not know a host call answers with an error.
+- Gate: `tests/Ui.Tests/Plugins/PluginDocsTests.cs`.
+
 ## A plugin can read an open schematic before it is saved (2026-12-26, discussion #151)
 
 - **`schematic` is the extraction Simulate runs.** `WorkspaceViewModel.ExtractForRun` was taken out of `WriteNetlist`, and both use it, so a plugin and a run cannot

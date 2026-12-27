@@ -5927,6 +5927,10 @@ internal static class CliDiagnostics
         "check.plugin.manifest", isError ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
         "{path}: {field}: {message}", ("path", path), ("field", field), ("message", message));
 
+    /// <summary><c>check</c> on a plugin's own documentation: a page, a heading or a picture a reader would not find.</summary>
+    public static Diagnostic CheckPluginDocs(string path, string message) => Diagnostic.Create(
+        "check.plugin.docs", DiagnosticSeverity.Warning, "{path}: {message}", ("path", path), ("message", message));
+
     /// <summary><c>check</c> on a manifest that reads: what it is, and whether it can run here.</summary>
     public static Diagnostic CheckPluginSummary(string path, string id, string version, string kind, int parameters, int views) => Diagnostic.Create(
         "check.plugin.summary", DiagnosticSeverity.Info,

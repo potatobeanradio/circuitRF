@@ -5,6 +5,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using CircuitRF.Design.Plugins;
+using CircuitRF.Ui.Plugins;
 using CircuitRF.Ui.Schematic;
 
 namespace CircuitRF.Ui;
@@ -52,6 +54,50 @@ public static class DocLauncher
             OpenUrl(url);
         }
         catch { /* Help must never throw. */ }
+    }
+
+    // ── A plugin's own documentation ────────────────────────────────────────
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, PluginManifest> _plugins = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Opens a plugin's own documentation (<see cref="PluginDocs"/>) at <paramref name="page"/>, <c>file.md#heading</c>, or at its first page for null; its web
+    /// page when it supplies none. Returns why it could not, or null.
+    /// </summary>
+    public static string? OpenPlugin(PluginManifest plugin, string? page = null)
+    {
+        string? url = plugin.DocsFolder is null ? plugin.WebPage?.AbsoluteUri : null;
+        if (plugin.DocsFolder is null && url is null) return $"{plugin.Name} has no documentation.";
+        try
+        {
+            url ??= PluginUrl(plugin, page);
+            if (url is null) return "circuitRF's documentation could not be opened.";
+            OpenUrl(url);
+            return null;
+        }
+        catch (Exception e) { return $"{plugin.Name}'s documentation could not be opened: {e.Message}"; /* Help must never throw. */ }
+    }
+
+    /// <summary>The address <see cref="OpenPlugin"/> opens for a plugin with documentation, its server started; null when it cannot be.</summary>
+    internal static string? PluginUrl(PluginManifest plugin, string? page)
+    {
+        if (ResolveDocsRoot() is not { } root || EnsureServer(root) is not { } baseUrl) return null;
+        _plugins[plugin.Id] = plugin;
+        return baseUrl + PluginDocs.AddressOf(plugin.Id, page);
+    }
+
+    /// <summary>Answers <c>plugin/&lt;id&gt;/&lt;page&gt;</c>. The permission is read at each request, so a page follows it without a restart.</summary>
+    private static void ServePlugin(HttpListenerResponse resp, string rel)
+    {
+        string[] parts = rel.Split('/', 3);
+        if (parts.Length < 3 || !_plugins.TryGetValue(parts[1], out var plugin)) { resp.StatusCode = 404; resp.Close(); return; }
+        bool allowed = PluginHost.Policy.Allowed && plugin.DocsFolder is { } docs
+                       && PluginHost.Trust().Decide(Path.GetDirectoryName(docs)!) == PluginTrustDecision.Allowed;
+        var answer = PluginDocs.Answer(plugin, parts[2], allowed);
+        resp.StatusCode = answer.Status;
+        resp.Headers["X-Content-Type-Options"] = "nosniff";
+        resp.Headers["Cache-Control"] = "no-store";      // an author edits the page and reloads it
+        if (answer.Strict) resp.Headers["Content-Security-Policy"] = PluginDocs.StrictPolicy;
+        Send(resp, answer.Extension, answer.Content);
     }
 
     /// <summary>Open the Reference entry for a component (Parameter Editor "Help").</summary>
@@ -145,6 +191,7 @@ public static class DocLauncher
         var resp = ctx.Response;
         string rel = Uri.UnescapeDataString(ctx.Request.Url?.AbsolutePath ?? "/").TrimStart('/');
         if (rel.Length == 0) rel = "index.html";
+        if (rel.StartsWith("plugin/", StringComparison.Ordinal)) { ServePlugin(resp, rel); return; }
 
         string full = Path.GetFullPath(Path.Combine(rootFull, rel.Replace('/', Path.DirectorySeparatorChar)));
         // Path-traversal guard: the resolved file must stay within the docs root, and exist.
@@ -153,8 +200,12 @@ public static class DocLauncher
             resp.StatusCode = 404; resp.Close(); return;
         }
 
-        byte[] bytes = File.ReadAllBytes(full);
-        resp.ContentType = ContentType(Path.GetExtension(full));
+        Send(resp, Path.GetExtension(full), File.ReadAllBytes(full));
+    }
+
+    private static void Send(HttpListenerResponse resp, string extension, byte[] bytes)
+    {
+        resp.ContentType = ContentType(extension);
         resp.ContentLength64 = bytes.Length;
         resp.OutputStream.Write(bytes, 0, bytes.Length);
         resp.Close();

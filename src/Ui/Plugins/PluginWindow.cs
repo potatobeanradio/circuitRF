@@ -178,7 +178,9 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
         // Help is at the far right, whatever its place in the list
         var help = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         foreach (var leaf in layout.Toolbar) (leaf.Icon == "help" ? help : tools).Children.Add(CommandButton(leaf));
-        if (layout.Toolbar.Count > help.Children.Count) tools.Children.Add(Divider());
+        // A plugin that supplies documentation has a Help button without asking for one.
+        if (help.Children.Count == 0 && controller.Manifest.DocsFolder is not null) help.Children.Add(PluginUi.ToolButton("help", "Help", () => ShowHelp(null)));
+        if (layout.Toolbar.Count(b => b.Icon != "help") > 0) tools.Children.Add(Divider());
         tools.Children.Add(_busy);
         tools.Children.Add(_stop);
         Grid.SetColumn(_status, 1);
@@ -346,13 +348,24 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
         return line;
     }
 
+    private void ShowHelp(string? page)
+    {
+        if (DocLauncher.OpenPlugin(_controller.Manifest, page) is { } why) _status.Text = why;
+    }
+
     /// <summary>A button of the plugin's: its glyph, or its label where it names no icon.</summary>
     private Button CommandButton(PluginButtonLeaf b)
     {
-        // A help button opens the plugin's own page. It asks the plugin nothing, so it is never greyed by a reply or a running action.
-        if (b.Icon == "help" && _controller.Manifest.WebPage is { } page)
-            return PluginUi.ToolButton("help", b.Label, async () => await Launcher.LaunchUriAsync(page));
         Button button;
+        // Help asks the plugin nothing, so its button is never greyed by a reply or a running action.
+        if (b.OpensHelp(_controller.Manifest))
+        {
+            if (b.Icon is { } glyph) return PluginUi.ToolButton(glyph, b.Label, () => ShowHelp(b.Page), _layout.Glyphs);
+            button = new Button { Content = b.Label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4) };
+            button.Click += (_, _) => ShowHelp(b.Page);
+            ToolTip.SetTip(button, b.Tip);
+            return button;
+        }
         void Press() { if (b.Window is { } id) ShowWindow(id); else _controller.RunAction(b.Action); }
         if (b.Icon is { } icon) button = PluginUi.ToolButton(icon, b.Label, Press, _layout.Glyphs);
         else

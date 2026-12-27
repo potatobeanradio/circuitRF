@@ -51,7 +51,7 @@ public sealed class PluginsSettingsView : UserControl
     private readonly TextBlock _policyReason;
     private readonly TextBox _paste;
     private readonly ListBox _installed, _available;
-    private readonly Button _update, _rollback, _uninstall, _openFolder, _installListed;
+    private readonly Button _update, _rollback, _uninstall, _openFolder, _help, _installListed;
     private readonly TextBlock _status, _listOrigin;
     private IReadOnlyList<PluginInstalledRow> _installedRows = [];
     private IReadOnlyList<PluginAvailableRow> _availableRows = [];
@@ -81,6 +81,8 @@ public sealed class PluginsSettingsView : UserControl
         _rollback   = Btn("Roll Back", "Go back to the version this update replaced.", RollbackAsync);
         _uninstall  = Btn("Uninstall", "Remove the plugin, its permission and what was remembered for it. A linked folder is unlinked and kept.", UninstallAsync);
         _openFolder = Btn("Open Folder", "Show the plugin's folder.", OpenFolderAsync);
+
+        _help       = Btn("Help", "Open the plugin's documentation, or its web page.", HelpAsync);
 
         _available = new ListBox { Classes = { "banded" }, Height = 120, FontSize = 12, SelectionMode = SelectionMode.Single, Padding = new Thickness(0) };
         ScrollViewer.SetHorizontalScrollBarVisibility(_available, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
@@ -116,7 +118,7 @@ public sealed class PluginsSettingsView : UserControl
                 Heading("Installed", 18),
                 Header(["Name", "Tools Menu", "Version", "Source", "Permitted", "Update"]),
                 _installed,
-                Row(6, _update, _rollback, _uninstall, _openFolder),
+                Row(6, _update, _rollback, _uninstall, _openFolder, _help),
 
                 Heading("Available on circuitRF's Plugin List", 18),
                 Header(["Name", "Summary", "Latest", "Platforms", "Installed"], available: true),
@@ -190,6 +192,7 @@ public sealed class PluginsSettingsView : UserControl
         _rollback.IsEnabled = r?.CanRollBack == true;
         _uninstall.IsEnabled = r is not null;
         _openFolder.IsEnabled = r is not null;
+        _help.IsEnabled = r?.Entry.Manifest is { } m && (m.DocsFolder is not null || m.WebPage is not null);
         _installListed.IsEnabled = SelectedAvailable is { Dim: null, InstalledVersion: null };
     }
 
@@ -215,6 +218,7 @@ public sealed class PluginsSettingsView : UserControl
         MenuItem("Update", MaterialIconKind.ArrowUpBoldCircleOutline, _update.IsEnabled, UpdateAsync),
         MenuItem("Roll Back", MaterialIconKind.History, _rollback.IsEnabled, RollbackAsync),
         MenuItem("Open Folder", MaterialIconKind.FolderSearchOutline, _openFolder.IsEnabled, OpenFolderAsync),
+        MenuItem("Help", MaterialIconKind.HelpCircleOutline, _help.IsEnabled, HelpAsync),
         new Separator(),
         // "_" marks a menu's access key and is swallowed; "__" is a literal one.
         MenuItem($"{(Selected?.IsLinked == true ? "Unlink" : "Uninstall")} {Selected?.Name.Replace("_", "__")}", MaterialIconKind.DeleteOutline, _uninstall.IsEnabled, UninstallAsync),
@@ -228,6 +232,12 @@ public sealed class PluginsSettingsView : UserControl
         var item = new MenuItem { Header = header, IsEnabled = enabled, Icon = new MaterialIcon { Kind = icon, Width = 16, Height = 16 } };
         item.Click += async (_, _) => await Run(act);
         return item;
+    }
+
+    private Task HelpAsync()
+    {
+        if (Selected?.Entry.Manifest is { } m && DocLauncher.OpenPlugin(m) is { } why) Say(why, error: true);
+        return Task.CompletedTask;
     }
 
     private Task OpenFolderAsync()

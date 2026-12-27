@@ -51,6 +51,9 @@ A panel opens as a tool window, as Match Designer does, and remembers its size a
 works the panel shows a busy bar; **Stop** asks it to stop, and restarts it if it does not. If the plugin fails, the
 panel says so, keeps the last views, and shows the plugin's own log under its messages.
 
+**Help**, at the right of the panel's toolbar, opens the documentation its author supplied, in your browser. It is installed with the plugin, so it needs no
+connection.
+
 **A plugin with its own documents** has New, Open…, Save, Save As…, Undo and Redo along its top. What you do in it is
 a file (`design.ccascade`, say), opened again from the Project Tree; the title shows a dot until it is saved, and
 closing it asks first. A document can build on another of its kind; if one changes, the plugin is told.
@@ -123,8 +126,9 @@ GitLab link**: the repository's page, a clone address, or a link to a release or
 | **Roll Back** | Goes back to the version the last update replaced. The old version is kept until the new one has started once |
 | **Uninstall** | Removes the plugin, its permission and what circuitRF remembered for it. A linked folder is unlinked and left where it is |
 | **Open Folder** | Shows the plugin's folder |
+| **Help** | Opens the plugin's documentation, or its web page |
 
-Right-clicking a plugin offers the same four.
+Right-clicking a plugin offers the same five.
 
 **Available** lists the [vetted list](#list): **Install** downloads the reviewed release and checks it against the
 list before unpacking anything; **Refresh List** fetches the newest list. A green check in the **Installed** column marks

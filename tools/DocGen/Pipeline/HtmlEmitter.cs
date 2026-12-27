@@ -4,12 +4,14 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
+using CircuitRF.Design.Docs;
 using Markdig;
 
 namespace CircuitRF.DocGen.Pipeline;
 
 /// <summary>
-/// Wraps a page's body in circuitRF's existing documentation chrome.
+/// Wraps a page's body in circuitRF's existing documentation chrome (<see cref="DocShell"/>, which a plugin's
+/// Help pages are drawn with too).
 ///
 /// <para><b>This changes HOW pages are produced, not what they look like.</b> The header lock-up,
 /// the brand gradient rule, the breadcrumb, the reading column, the footer and the
@@ -40,69 +42,31 @@ public static class HtmlEmitter
                                 SiteNav? nav = null, IReadOnlyDictionary<string, string>? titles = null)
     {
         string depth = string.Concat(Enumerable.Repeat("../", page.Slug.Count(c => c == '/')));
-        string bodyHtml = BodyHtml(expandedBody);
 
-        var sb = new StringBuilder();
-        sb.AppendLine("<!DOCTYPE html>");
-        sb.AppendLine("<html lang=\"en\">");
-        sb.AppendLine("<head>");
-        sb.AppendLine("<meta charset=\"utf-8\">");
-        sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-        sb.AppendLine($"<title>circuitRF — {E(page.Title)}</title>");
-        sb.AppendLine($"<link rel=\"icon\" href=\"{depth}assets/img/favicon.svg\" type=\"image/svg+xml\">");
-        sb.AppendLine($"<link rel=\"stylesheet\" href=\"{depth}assets/css/circuitrf-docs.css\">");
-        sb.AppendLine("<!--");
-        sb.AppendLine("  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:");
-        sb.AppendLine("      dotnet run [project tools/DocGen] [flag out] docs/user");
-        sb.AppendLine("  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)");
-        sb.AppendLine($"  Source: {Comment(SourceLabel(page.SourcePath))}");
-        sb.AppendLine("-->");
-        sb.AppendLine("</head>");
-        sb.AppendLine("<body>");
-        sb.AppendLine();
-        sb.AppendLine("<header class=\"doc-header\">");
-        sb.AppendLine($"  <a class=\"brand\" href=\"{depth}index.html\">"
-                    + $"<img class=\"logo\" src=\"{depth}assets/img/favicon.svg\" alt=\"circuitRF\">"
-                    + "<span class=\"wordmark\">circuitRF</span></a>");
-        if (page.DocKind.Length > 0) sb.AppendLine(DocKindBadge(page, depth));
-        sb.Append(SearchBox(depth, "doc-search", "Search the documentation", "Search docs"));
-        sb.AppendLine("</header>");
-        sb.AppendLine("<hr class=\"doc-headrule\">");
-        sb.AppendLine();
-        sb.AppendLine("<main class=\"page\">");
         string topNav = nav is null ? "" : PageNavTop(page.Slug, depth, nav, titles);
-        if (page.Breadcrumb.Count > 0 || topNav.Length > 0)
+        var top = new StringBuilder();
+        if (page.Breadcrumb.Count > 0)
+            top.AppendLine($"    <p class=\"breadcrumb\">{Breadcrumb(page, depth)}</p>");
+        top.Append(topNav);
+
+        return new DocShell($"circuitRF — {page.Title}", depth, BodyHtml(expandedBody))
         {
-            sb.AppendLine("  <div class=\"page-top\">");
-            if (page.Breadcrumb.Count > 0)
-                sb.AppendLine($"    <p class=\"breadcrumb\">{Breadcrumb(page, depth)}</p>");
-            sb.Append(topNav);
-            sb.AppendLine("  </div>");
-        }
-        sb.AppendLine();
-        sb.AppendLine($"  <h1>{E(page.Title)}</h1>");
-        if (page.Lede.Length > 0)
-            sb.AppendLine($"  <p class=\"lede\">{E(page.Lede)}</p>");
-        sb.AppendLine();
-        sb.AppendLine(bodyHtml);
-        if (nav is not null) sb.Append(PageNav(page.Slug, depth, nav, titles));
-        sb.AppendLine("</main>");
-        sb.AppendLine();
-        sb.AppendLine("<footer class=\"doc-footer\">");
-        sb.AppendLine($"  <img src=\"{depth}assets/img/circuitRF-mark.svg\" alt=\"\">");
-        sb.AppendLine("  <span>circuitRF — RF circuit simulator</span>");
-        sb.AppendLine("  <span class=\"spacer\"></span>");
-        sb.AppendLine($"  <a href=\"{depth}index.html\">Documentation home</a>");
-        sb.AppendLine("</footer>");
-        sb.AppendLine();
-        // Both are deferred and neither blocks the page: a reader whose browser has not run them yet
-        // sees a documentation page that is complete apart from a search box that does nothing, and
-        // docs-search.js hides the box entirely if the index failed to load.
-        sb.AppendLine($"<script src=\"{depth}assets/js/search-index.js\" defer></script>");
-        sb.AppendLine($"<script src=\"{depth}assets/js/docs-search.js\" defer></script>");
-        sb.AppendLine("</body>");
-        sb.AppendLine("</html>");
-        return sb.ToString();
+            Comment =
+            [
+                "  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:",
+                "      dotnet run [project tools/DocGen] [flag out] docs/user",
+                "  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)",
+                $"  Source: {Comment(SourceLabel(page.SourcePath))}",
+            ],
+            Header = (page.DocKind.Length > 0 ? DocKindBadge(page, depth) + Environment.NewLine : "")
+                   + SearchBox(depth, "doc-search", "Search the documentation", "Search docs"),
+            Top = top.ToString(),
+            Heading = page.Title,
+            Lede = page.Lede,
+            Bottom = nav is null ? "" : PageNav(page.Slug, depth, nav, titles),
+            // docs-search.js hides the search box entirely if the index failed to load.
+            Scripts = ["assets/js/search-index.js", "assets/js/docs-search.js"],
+        }.Render();
     }
 
     /// <summary>

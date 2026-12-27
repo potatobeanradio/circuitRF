@@ -57,6 +57,7 @@
 <li><a href="#stub">A walk through the stub plugin</a></li>
 <li><a href="#compiled">Writing a plugin in C# (or any compiled language)</a></li>
 <li><a href="#rules">The rules circuitRF enforces</a></li>
+<li><a href="#docs">Documentation and the Help button</a></li>
 <li><a href="#testing">Testing a plugin</a></li>
 <li><a href="#vetted">Getting a plugin on the list</a></li>
 <li><a href="#which">Plugin, PCell, or pull request?</a></li>
@@ -494,7 +495,11 @@ receive its content; a loop is refused naming every document in it; when the fil
 </tr>
 <tr>
 <td><code>{&quot;button&quot;: &quot;Label&quot;, &quot;action&quot;: &quot;name&quot;, &quot;icon&quot;: &quot;run&quot;}</code></td>
-<td>Sends <code>action {name}</code>. <code>&quot;commit&quot;</code> is the reserved placement action. <code>icon</code> (version 3) makes it a square toolbar button with the label as its tooltip: <code>run</code>, <code>place</code>, <code>external</code>, <code>update</code>, <code>help</code>, <code>copy</code>, <code>save</code>, <code>export</code>, <code>import</code>, <code>reset</code>, <code>settings</code>, <code>plot</code>. A <code>help</code> button goes to the far right; with a <code>homepage</code> in the manifest it needs no <code>action</code>, and opens that page in the browser</td>
+<td>Sends <code>action {name}</code>. <code>&quot;commit&quot;</code> is the reserved placement action. <code>icon</code> (version 3) makes it a square toolbar button with the label as its tooltip: <code>run</code>, <code>place</code>, <code>external</code>, <code>update</code>, <code>help</code>, <code>copy</code>, <code>save</code>, <code>export</code>, <code>import</code>, <code>reset</code>, <code>settings</code>, <code>plot</code>. A <code>help</code> button goes to the far right and needs no <code>action</code>: it opens <a href="#docs">your documentation</a>, or the manifest's <code>homepage</code></td>
+</tr>
+<tr>
+<td><code>{&quot;button&quot;: &quot;Label&quot;, &quot;page&quot;: &quot;fit.md#limits&quot;}</code></td>
+<td>Opens that page of <a href="#docs">your documentation</a>, at a heading if you name one. Give it an <code>icon</code> too for a toolbar button, and an <code>action</code> as well for a circuitRF that does not know <code>page</code></td>
 </tr>
 <tr>
 <td><code>{&quot;messages&quot;: true}</code></td>
@@ -970,6 +975,11 @@ Results land in your staging folder, never in the workspace.</p>
 <td><code>{live, path, cnl, base, pins: [{instance, type, pin, net}], messages}</code>: its connections, with the edits not yet saved when <code>live</code> is true. <code>cnl</code> is the staged netlist, sub-cells included; relative file names in it are relative to <code>base</code>. <code>pins</code> lists the top level's pins, numbered from 1. Read-only</td>
 </tr>
 <tr>
+<td><code>help</code></td>
+<td><code>page</code> (optional): a page of <a href="#docs">your documentation</a>, such as <code>fit.md#limits</code></td>
+<td><code>{opened: true}</code>. From a button, or from a <code>window</code> plugin's own window</td>
+</tr>
+<tr>
 <td><code>requirements</code></td>
 <td><code>action</code>: <code>check</code> or <code>upgrade</code>; <code>package</code>: one your <code>requirements.txt</code> names</td>
 <td><code>{installed, newest, newer}</code>, or <code>{declined: true}</code>. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused</td>
@@ -1413,6 +1423,36 @@ only way into the workspace.</li>
 </ul>
 <p>A plugin that crashes, hangs, writes garbage or never answers leaves circuitRF responsive; the panel says what happened
 and shows your stderr.</p>
+<h2 id="docs">Documentation and the Help button</h2>
+<p>Put a <code>docs</code> folder beside <code>plugin.json</code>, with an <code>index.md</code> in it:</p>
+<pre><code>my-plugin/
+  plugin.json
+  docs/
+    index.md
+    fit.md
+    img/response.png
+</code></pre>
+<p>That is all. circuitRF adds a <strong>Help</strong> button to your panel or parameter dialog, and to your plugin in Settings ▸ Plugins. It draws your Markdown
+as a page like this one, in the user's browser, with your plugin's name, version and author at the top. When circuitRF's own
+documentation changes its look, yours changes with it. Nothing is fetched from the web, and the pages always match the
+version installed.</p>
+<ul>
+<li><strong>Links</strong> name the file: <code>[limits](fit.md#limits)</code>. A heading's name is its words in lower case with hyphens, as on GitHub, so your links work there too.</li>
+<li><strong>Pictures</strong> are files in <code>docs</code>: <code>![Response](img/response.png)</code>. PNG, JPEG, GIF and SVG. A picture on the web is not shown.
+To set its width, <code>![Response](img/response.png){width=400}</code>.</li>
+<li><strong>Dark pages</strong>: put <code>response-dark.svg</code> beside <code>response.svg</code>, and a user whose computer is in dark mode sees that one. Your page names only
+<code>response.svg</code>. With one picture for both, give it a white background, or dark lines disappear. Colours an SVG changes by itself for dark mode do not
+work in every browser.</li>
+<li><strong>Tables, code blocks, footnotes and task lists</strong> work. A note, tip or warning is a quote starting <code>&gt; [!NOTE]</code>, <code>&gt; [!TIP]</code> or <code>&gt; [!WARNING]</code>.</li>
+<li><strong>HTML in Markdown is shown as text</strong>, so a user can read your documentation before allowing your plugin to run.</li>
+<li><strong>To see a change</strong>, save the file and reload the page.</li>
+<li><strong><code>circuitRF check &lt;folder&gt;</code></strong> names every link, heading and picture that is not there.</li>
+</ul>
+<p><strong>Your own format.</strong> Supply <code>docs/index.html</code> instead, with its own styles and scripts, and it is shown exactly as you wrote it. HTML pages open
+only once the user has allowed your plugin. Keep an <code>index.md</code> beside it and that is shown until then.</p>
+<p><strong>A button that opens one page</strong>: <code>{&quot;button&quot;: &quot;About the fit&quot;, &quot;page&quot;: &quot;fit.md&quot;}</code> in the panel's layout. A <code>window</code> plugin draws its own button and sends
+the <code>help</code> <a href="#host">host call</a>.</p>
+<p>With no <code>docs</code> folder, Help opens your <code>homepage</code>. The <code>calculator</code> example has a small set of pages to start from.</p>
 <h2 id="testing">Testing a plugin</h2>
 <p>You need no release, zip or repository to try your plugin: circuitRF runs it from the folder you edit.</p>
 <ol>
@@ -1430,7 +1470,7 @@ copies the plugin and installs its packages as a user's computer will.</p>
 <li><strong>Keep staging</strong> (a check box on an action plugin's dialog) keeps the staging folder after the run and names it in
 Messages, so you can read what your plugin wrote.</li>
 <li><strong><code>circuitRF check plugin.json</code></strong> (or the folder) reports every manifest error with the field it is in, including the
-panel's layout tree.</li>
+panel's layout tree, and what is missing from your <a href="#docs">documentation</a>.</li>
 <li><strong><code>circuitRF plugin describe &lt;id&gt;</code></strong> shows the manifest as circuitRF read it, and how it will run on this machine.</li>
 <li><strong><code>circuitRF plugin run &lt;id&gt; --set name=value … --workspace &lt;ws&gt; -o &lt;dir&gt;</code></strong> sends <code>hello</code> (<code>mode: headless</code>) and one
 <code>update</code>, and writes every view as a file: a plot as its data and a <code>.cdd</code>, a layout as a <code>.clay</code>, a schematic as its

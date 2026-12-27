@@ -209,6 +209,10 @@ public sealed record PluginManifest
     public string? Homepage { get; init; }
     /// <summary><see cref="Homepage"/> as an address a browser may be sent to: http or https, or null.</summary>
     public System.Uri? WebPage => System.Uri.TryCreate(Homepage, System.UriKind.Absolute, out var u) && u.Scheme is ("https" or "http") ? u : null;
+    /// <summary>The plugin's own documentation folder (<see cref="PluginDocs"/>), or null when it has none. Not in the file: found beside it.</summary>
+    public string? DocsFolder { get; init; }
+    /// <summary>Whether the manifest was read in its folder, so that no <see cref="DocsFolder"/> means there is no documentation.</summary>
+    public bool ReadInFolder { get; init; }
     public string? MinCircuitRF { get; init; }
     /// <summary>RID (or <c>python</c>) → entry, as the manifest lists them.</summary>
     public required IReadOnlyDictionary<string, PluginRunEntry> Run { get; init; }
@@ -305,10 +309,12 @@ public static partial class PluginManifestReader
         {
             return (null, [new PluginDiagnostic(FileName, $"could not be read ({e.Message}).")]);
         }
-        return Read(text);
+        return Read(text, Path.GetDirectoryName(Path.GetFullPath(path)));
     }
 
-    public static (PluginManifest? Manifest, IReadOnlyList<PluginDiagnostic> Diagnostics) Read(string json)
+    /// <param name="folder">The folder the manifest is in, or null where there is none yet: an archive about to be installed. What it says of
+    /// the documentation beside it is then taken on trust, and read again once the folder is there.</param>
+    public static (PluginManifest? Manifest, IReadOnlyList<PluginDiagnostic> Diagnostics) Read(string json, string? folder = null)
     {
         var d = new List<PluginDiagnostic>();
         JsonDocument doc;
@@ -388,6 +394,8 @@ public static partial class PluginManifestReader
                 UiJson       = ui,
                 Experimental = experimental,
                 Document     = document,
+                DocsFolder   = folder is null ? null : PluginDocs.FolderOf(folder),
+                ReadInFolder = folder is not null,
             };
 
             // A panel's layout is part of the manifest: a tree that names an undeclared parameter is refused here, so

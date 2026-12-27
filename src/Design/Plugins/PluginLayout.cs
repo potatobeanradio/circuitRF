@@ -82,6 +82,13 @@ public sealed record PluginButtonLeaf(string Path, string Label, string Action) 
     /// <summary><c>"tip"</c>: one line saying what pressing it does, a text button's tooltip.</summary>
     public string? Tip { get; init; }
 
+    /// <summary><c>"page"</c>: the page of the plugin's own documentation the button opens, with a heading after <c>#</c>
+    /// (<see cref="PluginDocs"/>). It asks the plugin nothing.</summary>
+    public string? Page { get; init; }
+
+    /// <summary>Whether the button is one circuitRF answers itself, by opening help.</summary>
+    public bool OpensHelp(PluginManifest plugin) => (Page is not null || Icon == "help") && (plugin.DocsFolder is not null || plugin.WebPage is not null);
+
     public const string CommitAction = "commit";
     public bool IsCommit => Action == CommitAction;
 }
@@ -476,8 +483,11 @@ public static class PluginLayoutReader
                 case "button":
                 {
                     if (v.ValueKind != JsonValueKind.String || v.GetString()!.Trim().Length == 0) { d.Add(new($"{where}.button", "is the button's label, a string.")); return null; }
-                    // circuitRF answers a help button itself when the manifest states a homepage
-                    bool help = Str(e, "icon") == "help" && manifest.WebPage is not null;
+                    // circuitRF answers a help button itself when the plugin has documentation, or the manifest states a homepage
+                    string? page = Str(e, "page");
+                    bool help = (page is not null || Str(e, "icon") == "help") && (manifest.DocsFolder is not null || manifest.WebPage is not null || !manifest.ReadInFolder);
+                    if (page is not null && manifest.ReadInFolder && (manifest.DocsFolder is not { } docs || PluginDocs.Find(docs, page.Split('#')[0]) is null))
+                        d.Add(new($"{where}.page", $"the plugin's docs/ has no page {page}.", IsError: false));
                     string action = Str(e, "action") ?? "";
                     string? window = Str(e, "window");
                     if (window is not null)
@@ -489,7 +499,7 @@ public static class PluginLayoutReader
                     string? icon = Str(e, "icon");
                     if (icon is not null && !KnownIcon(icon, $"{where}.icon")) return null;
                     if (icon is not null && manifest.ApiVersion < PluginApi.Instance) { d.Add(new($"{where}.icon", $"needs apiVersion {PluginApi.Instance}.")); return null; }
-                    return new PluginButtonLeaf(path, v.GetString()!.Trim(), action) { Icon = icon, Window = window, Tip = Str(e, "tip") };
+                    return new PluginButtonLeaf(path, v.GetString()!.Trim(), action) { Icon = icon, Window = window, Tip = Str(e, "tip"), Page = page };
                 }
 
                 case "messages":

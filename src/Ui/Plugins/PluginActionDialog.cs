@@ -162,7 +162,7 @@ public static class PluginActionDialog
             Margin = new Thickness(20, 16),
             Children =
             {
-                new TextBlock { Text = manifest.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                Heading(manifest),
                 new TextBlock
                 {
                     Text = manifest.Summary ?? "", FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap,
@@ -184,6 +184,14 @@ public static class PluginActionDialog
             },
         };
         return dialog;
+    }
+
+    /// <summary>The plugin's name, and Help at the right when it supplies documentation.</summary>
+    private static Control Heading(PluginManifest manifest)
+    {
+        var name = new TextBlock { Text = manifest.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        if (manifest.DocsFolder is null) return name;
+        return new DockPanel { Children = { Docked(PluginUi.ToolButton("help", "Help", () => DocLauncher.OpenPlugin(manifest)), Avalonia.Controls.Dock.Right), name } };
     }
 
     private static Control Docked(Control c, Avalonia.Controls.Dock dock) { DockPanel.SetDock(c, dock); return c; }

@@ -253,6 +253,8 @@ public sealed record PluginStartOptions
     /// <summary>A schematic with its edits not yet saved, for the <c>schematic</c> call (<see cref="PluginHostServices.OpenSchematic"/>). Null
     /// where there is no window: the call then reads the file.</summary>
     public Func<string?, CancellationToken, Task<PluginSchematic?>>? OpenSchematic { get; init; }
+    /// <summary>Opens the plugin's documentation, for the <c>help</c> call (<see cref="PluginHostServices.ShowHelp"/>). Null refuses it.</summary>
+    public Func<string?, Task<string?>>? ShowHelp { get; init; }
     /// <summary>A <c>window</c> plugin's <c>placed</c> (brief-plg-4 §3): places the cells, as §6.3 places a commit's.
     /// Null refuses it.</summary>
     public Func<PluginPlaced, Task<PluginWindowAnswer>>? WindowPlaced { get; init; }
@@ -355,7 +357,7 @@ public sealed class PluginSession : IPluginPanelSession
         StagingDirectory = staging;
         _stdin = process.StandardInput.BaseStream;
         _stdout = new RecordingStream(process.StandardOutput.BaseStream, QuoteBytes);
-        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs) { Plugin = identity, Ask = options.Ask, UnsavedFiles = options.UnsavedFiles, OpenSchematic = options.OpenSchematic, Log = options.Log };
+        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs) { Plugin = identity, Ask = options.Ask, UnsavedFiles = options.UnsavedFiles, OpenSchematic = options.OpenSchematic, ShowHelp = options.ShowHelp, Log = options.Log };
 
         process.ErrorDataReceived += (_, e) =>
         {
@@ -948,7 +950,7 @@ public sealed class PluginSession : IPluginPanelSession
                 if (simulating && !quiet && id is { } pid) RaiseProgress(new PluginProgress(pid, null, PluginHostServices.SimulatingText));
                 try
                 {
-                    body = await Task.Run(() => _host.Answer(msg, request is null ? null : Budget(request), cts.Token, fromButton: request?.Type == "action"));
+                    body = await Task.Run(() => _host.Answer(msg, request is null ? null : Budget(request), cts.Token, fromButton: request?.Type == "action", ownWindow: request is null));
                 }
                 finally
                 {

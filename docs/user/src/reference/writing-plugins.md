@@ -25,6 +25,7 @@ keywords: plugin, writing a plugin, plugin author, plugin.json, manifest, frame,
 <li><a href="#stub">A walk through the stub plugin</a></li>
 <li><a href="#compiled">Writing a plugin in C# (or any compiled language)</a></li>
 <li><a href="#rules">The rules circuitRF enforces</a></li>
+<li><a href="#docs">Documentation and the Help button</a></li>
 <li><a href="#testing">Testing a plugin</a></li>
 <li><a href="#vetted">Getting a plugin on the list</a></li>
 <li><a href="#which">Plugin, PCell, or pull request?</a></li>
@@ -233,7 +234,8 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 |---|---|
 | `{"param": "f0"}` | The parameter's label and control. `"label"` and `"chars"` override the declaration's |
 | `{"readout": "lengths", "as": "value" \| "table" \| "text"}` | A `readout` parameter your reply fills; `as` defaults to `value`. `"label"` overrides |
-| `{"button": "Label", "action": "name", "icon": "run"}` | Sends `action {name}`. `"commit"` is the reserved placement action. `icon` (version 3) makes it a square toolbar button with the label as its tooltip: `run`, `place`, `external`, `update`, `help`, `copy`, `save`, `export`, `import`, `reset`, `settings`, `plot`. A `help` button goes to the far right; with a `homepage` in the manifest it needs no `action`, and opens that page in the browser |
+| `{"button": "Label", "action": "name", "icon": "run"}` | Sends `action {name}`. `"commit"` is the reserved placement action. `icon` (version 3) makes it a square toolbar button with the label as its tooltip: `run`, `place`, `external`, `update`, `help`, `copy`, `save`, `export`, `import`, `reset`, `settings`, `plot`. A `help` button goes to the far right and needs no `action`: it opens [your documentation](#docs), or the manifest's `homepage` |
+| `{"button": "Label", "page": "fit.md#limits"}` | Opens that page of [your documentation](#docs), at a heading if you name one. Give it an `icon` too for a toolbar button, and an `action` as well for a circuitRF that does not know `page` |
 | `{"messages": true}` | Your messages for the current parameters |
 | `{"view": "name", "kind": "plot" \| "smith" \| "layout" \| "schematic" \| "image" \| "table"}` | A view your reply fills |
 | `{"note": "text"}` | Fixed text, one or two lines |
@@ -535,6 +537,7 @@ Results land in your staging folder, never in the workspace.
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`, currents per array; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]` (a `substrate` object may stand for `h` to `roughness`), currents at the hottest place; base SI | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}` — the wBond's and the microstrip parts' own temperature solves. `tempC` is null past thermal runaway |
 | `unsaved` | none | `{known, files}`: the files open in circuitRF with changes not yet saved, as absolute paths. `known` is false when no window is open to ask, as in `circuitRF plugin run` |
 | `schematic` | `path` (optional): a `.csch` or a cell folder, relative to the workspace; without it, the schematic in front | `{live, path, cnl, base, pins: [{instance, type, pin, net}], messages}`: its connections, with the edits not yet saved when `live` is true. `cnl` is the staged netlist, sub-cells included; relative file names in it are relative to `base`. `pins` lists the top level's pins, numbered from 1. Read-only |
+| `help` | `page` (optional): a page of [your documentation](#docs), such as `fit.md#limits` | `{opened: true}`. From a button, or from a `window` plugin's own window |
 | `requirements` | `action`: `check` or `upgrade`; `package`: one your `requirements.txt` names | `{installed, newest, newer}`, or `{declined: true}`. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused |
 
 - `line`, not `type`: every message's `type` is the message's own.
@@ -848,6 +851,43 @@ tool's computation (keep it a function of its inputs); replace `MainWindow.cs`'s
 A plugin that crashes, hangs, writes garbage or never answers leaves circuitRF responsive; the panel says what happened
 and shows your stderr.
 
+## Documentation and the Help button {#docs}
+
+Put a `docs` folder beside `plugin.json`, with an `index.md` in it:
+
+```
+my-plugin/
+  plugin.json
+  docs/
+    index.md
+    fit.md
+    img/response.png
+```
+
+That is all. circuitRF adds a **Help** button to your panel or parameter dialog, and to your plugin in Settings ▸ Plugins. It draws your Markdown
+as a page like this one, in the user's browser, with your plugin's name, version and author at the top. When circuitRF's own
+documentation changes its look, yours changes with it. Nothing is fetched from the web, and the pages always match the
+version installed.
+
+- **Links** name the file: `[limits](fit.md#limits)`. A heading's name is its words in lower case with hyphens, as on GitHub, so your links work there too.
+- **Pictures** are files in `docs`: `![Response](img/response.png)`. PNG, JPEG, GIF and SVG. A picture on the web is not shown.
+  To set its width, `![Response](img/response.png){width=400}`.
+- **Dark pages**: put `response-dark.svg` beside `response.svg`, and a user whose computer is in dark mode sees that one. Your page names only
+  `response.svg`. With one picture for both, give it a white background, or dark lines disappear. Colours an SVG changes by itself for dark mode do not
+  work in every browser.
+- **Tables, code blocks, footnotes and task lists** work. A note, tip or warning is a quote starting `> [!NOTE]`, `> [!TIP]` or `> [!WARNING]`.
+- **HTML in Markdown is shown as text**, so a user can read your documentation before allowing your plugin to run.
+- **To see a change**, save the file and reload the page.
+- **`circuitRF check <folder>`** names every link, heading and picture that is not there.
+
+**Your own format.** Supply `docs/index.html` instead, with its own styles and scripts, and it is shown exactly as you wrote it. HTML pages open
+only once the user has allowed your plugin. Keep an `index.md` beside it and that is shown until then.
+
+**A button that opens one page**: `{"button": "About the fit", "page": "fit.md"}` in the panel's layout. A `window` plugin draws its own button and sends
+the `help` [host call](#host).
+
+With no `docs` folder, Help opens your `homepage`. The `calculator` example has a small set of pages to start from.
+
 ## Testing a plugin {#testing}
 
 You need no release, zip or repository to try your plugin: circuitRF runs it from the folder you edit.
@@ -867,7 +907,7 @@ copies the plugin and installs its packages as a user's computer will.
 - **Keep staging** (a check box on an action plugin's dialog) keeps the staging folder after the run and names it in
   Messages, so you can read what your plugin wrote.
 - **`circuitRF check plugin.json`** (or the folder) reports every manifest error with the field it is in, including the
-  panel's layout tree.
+  panel's layout tree, and what is missing from your [documentation](#docs).
 - **`circuitRF plugin describe <id>`** shows the manifest as circuitRF read it, and how it will run on this machine.
 - **`circuitRF plugin run <id> --set name=value … --workspace <ws> -o <dir>`** sends `hello` (`mode: headless`) and one
   `update`, and writes every view as a file: a plot as its data and a `.cdd`, a layout as a `.clay`, a schematic as its

@@ -163,6 +163,24 @@ from the Project Tree in its plugin's panel. The plugin never reads or writes th
 - **Revision control** keeps a plugin document like any other file of the workspace (`history checkpoint`/`commit`
   take every file; nothing filters by extension).
 
+### 3.3 Documentation
+
+`docs/` beside `plugin.json`, holding an `index.md` or an `index.html`. It is found, not declared (`PluginDocs.FolderOf`); a `docs/` with
+neither is the author's own business. Help opens it through the server the user documentation is opened with, at `plugin/<id>/<page>`.
+
+- **Markdown is converted when it is asked for** and drawn in `DocShell`, the page `tools/DocGen` writes circuitRF's own documentation with, and the
+  installed style sheet. So the default look is circuitRF's, and follows it. A page's address is its `.md` file, so no link is rewritten.
+  Heading names are GitHub's. The line above the heading names the plugin, its version and its author.
+- **A picture may have a dark one beside it**: `name-dark.svg` for `name.svg`, any picture format. The page then holds both as a `<picture>`, and the browser chooses.
+- **`index.html` is the author's own format**, sent as it is.
+- **Reading Markdown runs nothing the author wrote**, so it is shown before the plugin is allowed: HTML is shown as text, links other than `http`, `https`
+  and `mailto` are dropped, attributes other than a name, a class, a size and a title are dropped, and the page carries a content policy with no
+  scripts and nothing from the web. An HTML page is sent only while the plugin is allowed, which is read at each request.
+- **Help** is on a panel's toolbar and an action's dialog when there is documentation, unless the plugin puts a `help` button there itself, and in
+  Settings ▸ Plugins. `{"button": …, "page": "file.md#heading"}` opens one page. A `window` plugin sends the `help` host call (§7).
+  Without documentation, Help is the `homepage`.
+- **`circuitRF check`** reports a link, heading or picture that is not there, as warnings (`PluginDocs.Check`).
+
 ### 3.1 Parameters
 
 Parameters are declared once, separately from where they appear, because the CLI and MCP need them with no panel.
@@ -306,7 +324,7 @@ dragging its bottom edge sets it.
 |---|---|
 | `{"param": "f0"}` | The parameter's label and control, from its declaration. `"label"` overrides the label, `"chars"` the size hint (§3.1) |
 | `{"readout": "lengths", "as": "value"\|"table"\|"text"}` | A value the plugin fills in each reply |
-| `{"button": "Label", "action": "name", "icon": "run"}` | Sends `action`; `"commit"` is the reserved placement action (§6). With `icon` (`apiVersion` 3) it is a square toolbar button and the label is its tooltip: `run`, `place`, `external`, `update`, `help`, `copy`, `save`, `export`, `import`, `reset`, `settings` or `plot`. The name says what the button does; the glyph is circuitRF's. A `help` button stands at the toolbar's far right and, when the manifest states a `homepage`, needs no `action`: circuitRF opens that page in the browser |
+| `{"button": "Label", "action": "name", "icon": "run"}` | Sends `action`; `"commit"` is the reserved placement action (§6). With `icon` (`apiVersion` 3) it is a square toolbar button and the label is its tooltip: `run`, `place`, `external`, `update`, `help`, `copy`, `save`, `export`, `import`, `reset`, `settings` or `plot`. The name says what the button does; the glyph is circuitRF's. A `help` button stands at the toolbar's far right and needs no `action` when the plugin has documentation (§3.3) or a `homepage`: circuitRF opens it in the browser. `page` names a page of the documentation, on any button |
 | `{"messages": true}` | The plugin's errors, warnings and notes for the current parameters |
 | `{"view": "name", "kind": "plot"\|"smith"\|"layout"\|"schematic"\|"image"\|"table"}` | A view the plugin fills (§5) |
 | `{"note": "text"}` | Fixed text, one or two lines |
@@ -717,6 +735,7 @@ process** through `src/Cli/PluginVerbs.cs`, with the isolation `serve` gives a t
 | `cell` | `cell`: a placed cell's name; `action`: `read` (with `names`, optional) or `update` with `changes: [{name, expected, value, force?}]` | X7 (DOH-12): the cell's named values are its schematic's VAR rows (`PlacedCellValues`). `update` changes a value only where the schematic still holds `expected`; any other value is a **conflict**, returned and kept (`force` overwrites it: the designer's "use the tool's"). The changes are one write after one restore point, so one restore undoes them; nothing else in the drawing moves | `read`: `{values: {name: text}}`; `update`: `{applied: [names], conflicts: [{name, expected, found, value}], checkpoint?}` (`found` null: no such row) |
 | `unsaved` | none | The files open with changes not yet saved, in the window that started the plugin (`WorkspaceViewModel.UnsavedFiles`): what a plugin reads from disk is the file as last saved. A cell edited inside its parent's tab is listed under its own file; a document never saved has none. Asked at any time, so a long run can ask again at its end; a window plugin may ask too | `{known, files: [absolute paths]}`; `known` is false where there is no window (`plugin run`, `plugin host`), and `files` is then empty |
 | `schematic` | `path` (optional): a `.csch` or a cell folder, relative to the workspace; without it, the schematic in front | A read-only copy of a schematic's connections. From a window it is the extraction Simulate runs (`WorkspaceViewModel.OpenSchematicForPlugin`), so edits not yet saved are in it, those of the cells under it too; nothing is saved. With no window it is `circuitRF netlist` on the file, and `path` is required | `{live, path, cnl, base, pins: [{instance, type, pin, net}], messages}`. `live`: taken from the window. `path`: null for one never saved. `cnl`: the staged netlist, sub-cells as its `define`s; its relative file names are relative to `base`. `pins`: the top level's, `pin` from 1; `type` is the part's netlist name or the cell's name, null for a drawing symbol |
+| `help` | `page` (optional) | Opens the plugin's documentation (§3.3) at that page. From an `action`, or from a `window` plugin outside any request; refused from an update, and where there is no window | `{opened: true}` |
 | `requirements` | `action`: `check` or `upgrade`; `package`: one its own `requirements.txt` names. From `plugin host`, also `plugin`: the plugin's id | S2L-4: `check` compares the version in the plugin's Python with the newest on its index (`pip index versions`, with the options its requirements give). `upgrade` installs the newest into the shared environment or the plugin's own, after a dry run with every sharing plugin's requirements: a conflict is refused and changes nothing. **From a button only**, and it asks the person first, since both reach the network; `plugin host` in a terminal is the asking, and MCP may only `check`. The upgraded pin is kept beside `requirements.txt` as `requirements.upgraded.txt` and used by every later install | `{installed, newest, newer}`; `{declined: true}` when the person said no |
 
 - **Every host call can be made from the command line** with `circuitRF plugin host <call.json | -> [--workspace <dir>]` (or

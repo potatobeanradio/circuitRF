@@ -42,7 +42,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EnvelopeRefused = "Envelope runs are started from a button.";
     public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "unsaved", "schematic", "requirements"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "unsaved", "schematic", "help", "requirements"];
 
     public const string RequirementsRefused = "A plugin's packages are checked and upgraded from a button.";
 
@@ -55,6 +55,8 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     /// <summary>A schematic as the window has it, with the edits not yet saved: the file given, or the one in front for null. Null where
     /// there is no window to ask.</summary>
     public Func<string?, CancellationToken, Task<PluginSchematic?>>? OpenSchematic { get; init; }
+    /// <summary>Opens the plugin's documentation at a page, or at its first for null; answers why it could not. Null where there is no window.</summary>
+    public Func<string?, Task<string?>>? ShowHelp { get; init; }
     /// <summary>Where pip's output goes.</summary>
     public Action<string>? Log { get; init; }
 
@@ -68,7 +70,8 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     /// </summary>
     /// <param name="fromButton">The call was made inside an <c>action</c> (a button) — or by a person, as <c>plugin host</c>
     /// is. X5 (DOH-12): only then may <c>simulate</c> start a loadpull or an EM run; an update never does.</param>
-    public JsonObject Answer(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton = false)
+    /// <param name="ownWindow">The call was made by a plugin's own window, inside no request.</param>
+    public JsonObject Answer(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton = false, bool ownWindow = false)
     {
         string? name = Text(call, "call");
         try
@@ -85,6 +88,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "cell"      => Cell(call),
                 "unsaved"   => Unsaved(ct),
                 "schematic" => Schematic(call, ct),
+                "help"      => Help(call, fromButton || ownWindow),
                 "requirements" => Requirements(call, ct, fromButton),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
@@ -170,6 +174,16 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             ["live"] = OpenSchematic is not null, ["path"] = taken.Path, ["cnl"] = staged, ["base"] = taken.Base, ["pins"] = taken.Pins,
             ["messages"] = new JsonArray([.. taken.Problems.Select(t => (JsonNode)new JsonObject { ["severity"] = "warning", ["text"] = t })]),
         };
+    }
+
+    // ── help ─────────────────────────────────────────────────────────────────────
+
+    /// <summary>The plugin's own documentation (<see cref="PluginDocs"/>), opened as a Help button opens it.</summary>
+    private JsonObject Help(JsonObject call, bool asked)
+    {
+        if (ShowHelp is not { } show) return Error("There is no window here to open help from.");
+        if (!asked) return Error("Help is opened from a button.");
+        return show(Text(call, "page")).GetAwaiter().GetResult() is { } why ? Error(why) : new JsonObject { ["opened"] = true };
     }
 
     // ── requirements ────────────────────────────────────────────────────────────

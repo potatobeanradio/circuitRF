@@ -1669,6 +1669,8 @@ internal static class Check
         foreach (var d in diagnostics) f.Add(CliDiagnostics.CheckPluginManifest(manifestPath, d.Field, d.Message, d.IsError));
         if (manifest is null) return;
         int views = CircuitRF.Design.Plugins.PluginLayoutReader.Read(manifest).Layout?.Views.Count ?? 0;
+        if (manifest.DocsFolder is { } docs)
+            foreach (var d in CircuitRF.Design.Plugins.PluginDocs.Check(docs)) f.Add(CliDiagnostics.CheckPluginDocs(Path.Combine(docs, d.File), d.Message));
         f.Add(CliDiagnostics.CheckPluginSummary(manifestPath, manifest.Id, manifest.Version,
             manifest.Kind.ToString().ToLowerInvariant(), manifest.Params.Count, views));
         if ((manifest.NeedsNewerCircuitRF ?? manifest.ResolveRun().Refusal) is { } why)
