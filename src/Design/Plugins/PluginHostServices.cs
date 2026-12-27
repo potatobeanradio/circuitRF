@@ -42,7 +42,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EnvelopeRefused = "Envelope runs are started from a button.";
     public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "requirements"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "unsaved", "requirements"];
 
     public const string RequirementsRefused = "A plugin's packages are checked and upgraded from a button.";
 
@@ -50,6 +50,8 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public PluginIdentity? Plugin { get; init; }
     /// <summary>Asks the person before a call reaches the network; null refuses it.</summary>
     public Func<PluginQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
+    /// <summary>The files open here with changes not yet saved; null where there is no window to ask.</summary>
+    public Func<CancellationToken, Task<IReadOnlyList<string>>>? UnsavedFiles { get; init; }
     /// <summary>Where pip's output goes.</summary>
     public Action<string>? Log { get; init; }
 
@@ -78,6 +80,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "read"      => Read(call),
                 "package"   => Package(call),
                 "cell"      => Cell(call),
+                "unsaved"   => Unsaved(ct),
                 "requirements" => Requirements(call, ct, fromButton),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
@@ -109,6 +112,20 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         var reply = new JsonObject { ["result"] = npy, ["cubes"] = new JsonArray([.. data.Cubes.Keys.Select(n => (JsonNode)JsonValue.Create(n)!)]) };
         if (RfCore.Loadpull.LoadpullFiles.StatedReferencePlane(data) is { } plane) reply["plane"] = plane;
         return reply;
+    }
+
+    // ── unsaved ──────────────────────────────────────────────────────────────────
+
+    /// <summary>The files a plugin would read from disk as they were before the user's latest edits. <c>known</c> is false where no
+    /// window is asked (<c>plugin run</c>, <c>plugin host</c>): an empty list there says nothing.</summary>
+    private JsonObject Unsaved(CancellationToken ct)
+    {
+        var files = UnsavedFiles?.Invoke(ct).GetAwaiter().GetResult();
+        return new JsonObject
+        {
+            ["known"] = files is not null,
+            ["files"] = new JsonArray([.. (files ?? []).Select(f => (JsonNode)JsonValue.Create(f)!)]),
+        };
     }
 
     // ── requirements ────────────────────────────────────────────────────────────
@@ -194,6 +211,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             SParameterAnalysis       => "sparam",
             DcAnalysis               => "dc",
             HarmonicBalanceAnalysis  => "hb",
+            TransientAnalysis        => "tran",
             LoadpullAnalysis         => "lp",
             LoadpullPursuitAnalysis  => "lpp",
             EnvelopeAnalysis         => "env",
@@ -203,7 +221,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         if (base_ is LoadpullAnalysis or LoadpullPursuitAnalysis && !fromButton) return Error(LoadpullRefused);
         if (base_ is EnvelopeAnalysis && !fromButton) return Error(EnvelopeRefused);
         if (base_ is DpdAnalysis && !fromButton) return Error(DpdRefused);
-        if (verb is null) return Error($"simulate runs S-parameter, DC and harmonic-balance analyses; {top.Name} is none of them.");
+        if (verb is null) return Error($"simulate runs S-parameter, DC, harmonic-balance and transient analyses; {top.Name} is none of them.");
 
         // sparam and dc take no analysis name: they run the file's first chain of their kind, so that must be this one.
         if (verb is "sparam" or "dc")
@@ -220,10 +238,10 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         // swept one has no Touchstone form. Everything else is written by -o.
         bool touchstone = verb == "sparam" && top is SParameterAnalysis;
         var argv = new List<string> { verb, path! };
-        if (verb is "hb" or "lp" or "lpp" or "env" or "dpd") argv.AddRange(["--analysis", top.Name]);
+        if (verb is "hb" or "tran" or "lp" or "lpp" or "env" or "dpd") argv.AddRange(["--analysis", top.Name]);
         if (!touchstone) argv.AddRange(["-o", npy]);
-        // the envelope and DPD verbs resolve nothing from a workspace and take no --workspace
-        if (verb is not ("env" or "dpd") && workspaceDir is not null && Directory.Exists(workspaceDir)) argv.AddRange(["--workspace", workspaceDir]);
+        // the envelope, DPD and transient verbs resolve nothing from a workspace and take no --workspace
+        if (verb is not ("env" or "dpd" or "tran") && workspaceDir is not null && Directory.Exists(workspaceDir)) argv.AddRange(["--workspace", workspaceDir]);
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (budget is { } b && b > TimeSpan.Zero && b != Timeout.InfiniteTimeSpan) limit.CancelAfter(b);

@@ -942,7 +942,7 @@ Results land in your staging folder, never in the workspace.</p>
 <tr>
 <td><code>simulate</code></td>
 <td><code>cnl</code>: a staged <code>.cnl</code>; <code>analysis</code>: its analysis name (optional when the file has one)</td>
-<td><code>{result: &lt;staged .npy&gt;, touchstone: &lt;staged .sNp, for a plain S-parameter run&gt;, cubes: [names], messages}</code></td>
+<td><code>{result: &lt;staged .npy&gt;, touchstone: &lt;staged .sNp, for a plain S-parameter run&gt;, cubes: [names], messages}</code>. Runs S-parameter, DC, harmonic-balance and transient analyses</td>
 </tr>
 <tr>
 <td><code>resolve</code></td>
@@ -960,6 +960,11 @@ Results land in your staging folder, never in the workspace.</p>
 <td><code>{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}</code> — the wBond's and the microstrip parts' own temperature solves. <code>tempC</code> is null past thermal runaway</td>
 </tr>
 <tr>
+<td><code>unsaved</code></td>
+<td>none</td>
+<td><code>{known, files}</code>: the files open in circuitRF with changes not yet saved, as absolute paths. <code>known</code> is false when no window is open to ask, as in <code>circuitRF plugin run</code></td>
+</tr>
+<tr>
 <td><code>requirements</code></td>
 <td><code>action</code>: <code>check</code> or <code>upgrade</code>; <code>package</code>: one your <code>requirements.txt</code> names</td>
 <td><code>{installed, newest, newer}</code>, or <code>{declined: true}</code>. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused</td>
@@ -971,6 +976,10 @@ Results land in your staging folder, never in the workspace.</p>
 <li><code>cpwg</code> has a ground plane below and <code>cpw</code> has none.</li>
 <li><strong><code>simulate</code> refuses EM, loadpull and pursuit</strong>: a plugin update must not start a run measured in minutes. It is given
 nine tenths of its request's deadline; a slow sweep belongs behind a button.</li>
+<li><strong>A transient that stops before its <code>Stop</code> time is an error</strong>, with the reason. A long one belongs behind a button.</li>
+<li><strong>You read the last saved file.</strong> If the schematic you read is in <code>unsaved</code>'s <code>files</code>, ask the user to save it. A cell edited inside its parent's
+tab is listed under its own file, so check the cells under it too. After a long run, ask again.</li>
+<li>A circuitRF older than a call answers it with an error, and the session carries on.</li>
 <li>Try one without a plugin: <code>circuitRF plugin host call.json</code> answers it from the command line.</li>
 <li>Use them. <code>lineModel</code> and <code>simulate</code> make your plugin agree with what the user gets after placement, instead of
 computing a private approximation that disagrees with circuitRF's own models.</li>
@@ -1218,7 +1227,7 @@ plugin.run()
 <td><code>temperature</code></td>
 </tr>
 <tr>
-<td><code>ctx.simulate(cnl, analysis=None)</code>, <code>ctx.resolve(what, name=None, ref=None, from_=None)</code>, <code>ctx.evaluate(expr, unit=None, path=None)</code></td>
+<td><code>ctx.simulate(cnl, analysis=None)</code>, <code>ctx.resolve(what, name=None, ref=None, from_=None)</code>, <code>ctx.evaluate(expr, unit=None, path=None)</code>, and <code>ctx.host(&quot;unsaved&quot;)</code> for any call by its name</td>
 <td>The other host calls; a failure raises <code>HostError</code> with circuitRF's sentence</td>
 </tr>
 <tr>

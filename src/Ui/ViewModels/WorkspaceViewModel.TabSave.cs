@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
@@ -166,6 +168,31 @@ public partial class WorkspaceViewModel
         SmithChartDocument d    => d.IsDirty || d.FilePath is null,
         _                       => false,
     };
+
+    /// <summary>
+    /// Every file with unsaved changes in this window, as absolute paths. Schematics and layouts come from their sessions and not
+    /// from their tabs: a tab reads dirty for a cell opened inside it, and an edited cell need have no tab. A document
+    /// never saved has no file, so it is not here.
+    /// </summary>
+    internal IReadOnlyList<string> UnsavedFiles()
+    {
+        var docs = _openDocsByPath.Values.Where(d => d is not (SchematicDocument or LayoutDocument) && HasUnsavedWork(d)).Select(d => d switch
+        {
+            SymbolEditorDocument s     => s.ViewModel.CurrentSymbolPath,
+            TechDocument t             => t.FilePath,
+            EmSetupDocument e          => e.FilePath,
+            PartLibraryDocument l      => l.FilePath,
+            MaterialsDocument m        => m.FilePath,
+            ThreeD.C3dEditorDocument c => c.Key,
+            DataDisplayDocument dd     => dd.FilePath,
+            WBondDocument w            => w.FilePath,
+            HarmonicaDocument h        => h.FilePath,
+            SmithChartDocument sc      => sc.FilePath,
+            _                          => null,
+        });
+        return [.. _registry.AllDirtyPaths.Concat(_layoutRegistry.AllDirtyPaths).Concat(docs).OfType<string>()
+                 .Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)];
+    }
 
     // ── The two entry points ──────────────────────────────────────────────────
 

@@ -1,5 +1,17 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A plugin can run a transient, and ask what is not saved (2026-12-26, discussion #151)
+
+- **`simulate` takes a transient**, from an update as well as a button, as it takes harmonic balance: the request's deadline stops a long one. The verb takes no
+  `--workspace`; a staged netlist's technology is written into the file, as for an envelope.
+- **A transient that stops before its `Stop` is an error with the reason.** `tran --json` had an empty `diagnostics` for it, since the run's warnings went to stderr
+  only. They are now in the document too, for every transient run.
+- **`unsaved` is a call, not a field of each request.** A window plugin gets no requests after `hello`, and a long run has to ask again at its end; one call serves both.
+- **Its list is read from the sessions, not the tabs** (`WorkspaceViewModel.UnsavedFiles`). A schematic or layout tab reads dirty for a cell opened inside it, which would name
+  the parent's file, and an edited cell popped out of has no tab. Where no window is asked, `known` is false: an empty list alone would read as all saved.
+- No new `apiVersion`: an older circuitRF answers the call with an error and carries on.
+- Gates: `PluginHostServicesTests.ATransient_…`, `Unsaved_…`, `CloseTabDeclinedEditsTests.AnEditedSubCell_…`.
+
 ## What a pad is, in one place (2026-12-26)
 
 - **Metal with an opening in the passivation over it, or metal with a pin on it.** Add Bumps and bond wires (2D and 3D) each had a rule of their own, and Add

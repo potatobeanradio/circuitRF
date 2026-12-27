@@ -300,6 +300,56 @@ public class PluginHostServicesTests
         Assert.Equal(Run(Path.Combine(ws, "inside")), Run(Path.Combine(scratch, "staged")));
     }
 
+    // ── transient, and what is not saved ────────────────────────────────────────
+
+    private const string Rc = "V_Pulse:V1 in 0 V1=0 V2=1 Delay=1n Rise=0.1n\nR:R1 in out R=1 kOhm\nC:C1 out 0 C=1 pF\n" +
+                              "analysis TR1 type=tran Stop=10n Step=0.1n RelTol=1e-6\n";
+
+    /// <summary>An update may run a transient, and what it stages is the RC step; one that stops early is an error with the reason.</summary>
+    [PythonFact]
+    public async Task ATransient_IsRunFromAnUpdate_AndOneThatStopsEarlySaysWhy()
+    {
+        await using var session = await HostExample(PluginTestKit.NewScratch());
+        File.WriteAllText(Path.Combine(session.StagingDirectory, "rc.cnl"), Rc);
+        var answer = await Call(session, new JsonObject { ["call"] = "simulate", ["cnl"] = "rc.cnl" });
+        Assert.True(answer["error"] is null, answer["error"]?.ToString());
+        Assert.Contains("TR1/V", answer["cubes"]!.AsArray().Select(c => (string?)c));
+        var v = RfCore.Export.DataSetImporter.Import((string)answer["result"]!).DataSet.CubesIn("TR1").First(c => c.Key == "V").Value;
+        int nodes = v.Axes[1].Length, node = Array.IndexOf(v.Axes[1].Labels!, "out");
+        double at = v.RealValues[60 * nodes + node];   // 6 ns: 5 ns after the step starts, whose 0.1 ns ramp is a delay of its half
+        Assert.Equal(1 - Math.Exp(-(5.0 - 0.05)), at, 1e-3);
+
+        // A run of ten million steps ends at its deadline, not at its Stop.
+        File.WriteAllText(Path.Combine(session.StagingDirectory, "long.cnl"), Rc.Replace("Stop=10n Step=0.1n", "Stop=1m Step=0.1n MaxStep=0.1n"));
+        var late = new PluginHostServices(session.StagingDirectory, null, PluginVerbs.Instance)
+            .Answer(new JsonObject { ["call"] = "simulate", ["cnl"] = "long.cnl" }, TimeSpan.FromMilliseconds(300), CancellationToken.None);
+        Assert.Contains("did not finish within 0.3 s", (string?)late["error"] ?? "(no error)");
+
+        File.WriteAllText(Path.Combine(session.StagingDirectory, "stop.cnl"),
+            "Vdc:V1 in 0 Vdc=1\nR:R1 in out R=1 kOhm\nC:C1 out 0 C=1 nF\nSDD:X1 out 0 I[1,0]=-1e-3*_v1^3\n" +
+            "analysis TR1 type=tran Stop=4e-6 Step=20e-9 InitialState=zero\n");
+        Assert.Contains("the run stopped there", (string?)(await Call(session, new JsonObject { ["call"] = "simulate", ["cnl"] = "stop.cnl" }))["error"] ?? "(no error)");
+    }
+
+    /// <summary><c>unsaved</c> is the window's list at the moment it is asked, and says when there is no window to ask.</summary>
+    [PythonFact]
+    public async Task Unsaved_IsAskedAfreshEachTime_AndIsUnknownWithNoWindow()
+    {
+        string scratch = PluginTestKit.NewScratch();
+        var entry = PluginTestKit.Example("host");
+        IReadOnlyList<string> open = ["/ws/a.csch"];
+        await using var session = PluginSession.Start(entry, PluginTestKit.Allowed(entry, scratch) with { UnsavedFiles = _ => Task.FromResult(open) }).Value!;
+        Assert.True((await session.HelloAsync()).Ok);
+        var ask = new JsonObject { ["call"] = "unsaved" };
+        var first = await Call(session, ask);
+        Assert.True((bool)first["known"]!);
+        Assert.Equal(["/ws/a.csch"], first["files"]!.AsArray().Select(f => (string?)f));
+        open = [];
+        Assert.Empty((await Call(session, ask))["files"]!.AsArray());
+
+        Assert.False((bool)new PluginHostServices(scratch, null, null).Answer(ask, null, CancellationToken.None)["known"]!);
+    }
+
     private static (int ExitCode, string StdErr) RunCli(params string[] args)
     {
         string cliDir = System.Reflection.CustomAttributeExtensions

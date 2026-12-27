@@ -96,9 +96,11 @@ public sealed class CloseTabDeclinedEditsTests : IDisposable
 
         Assert.False(top.HasOwnUnsavedWork);
         Assert.Equal([sub], _ws.UnsavedSubCellsOf(top));
+        Assert.Equal([sub], _ws.UnsavedFiles());   // a plugin is told the cell's file, not its parent's
 
         CloseDeclined(top);
         Assert.False(_ws.HasAnyDirtyWork());
+        Assert.Empty(_ws.UnsavedFiles());
         Assert.Empty(_ws.GetOrCreateSession(sub).EditModel.Components);
     }
 

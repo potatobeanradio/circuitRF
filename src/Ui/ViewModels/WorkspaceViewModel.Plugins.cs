@@ -100,6 +100,10 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         settings.Show(owner);
     }
 
+    /// <summary>The <c>unsaved</c> host call's answer, asked for on a plugin's thread and read on the window's.</summary>
+    private Task<IReadOnlyList<string>> UnsavedFilesForPluginAsync(CancellationToken ct)
+        => Dispatcher.UIThread.InvokeAsync(UnsavedFiles, DispatcherPriority.Normal, ct).GetTask();
+
     private async Task<PluginRunAnswer> RunPluginAsync(
         Window window, PluginEntry entry, PluginTrustStore trust, string? workspaceDir,
         JsonObject values, bool keepStaging, Action<PluginProgress> progress, CancellationToken cancel, JsonObject? context = null)
@@ -109,7 +113,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         var started = PluginSession.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, KeepStaging = keepStaging,
-            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
         });
         if (started.Failure is { } refused) return Failed(refused);
 
@@ -273,7 +277,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         var started = PluginWindows.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
-            Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+            Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 if (workspaceDir is null) return new PluginWindowAnswer([], "Open a workspace to place what this plugin makes.");
@@ -364,7 +368,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             {
                 Trust = PluginHost.Trust(), Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
                 Deadlines = new PluginDeadlines(Update: Timeout.InfiniteTimeSpan, Action: Timeout.InfiniteTimeSpan),
-                Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+                Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
                 Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
                     : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
                 WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>

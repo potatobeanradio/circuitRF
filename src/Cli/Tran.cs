@@ -127,7 +127,11 @@ internal static class Tran
         foreach (string line in plan.Lines) Console.Error.WriteLine($"[circuitRF] {line}");
         var result = CircuitEvaluation.Execute(plan, request.Control, request.Measurements, [], null);
         if (plan.Notes.Count > 0) result = result.WithLeadingNotes(plan.Notes);
-        foreach (string w in result.Warnings) Console.Error.WriteLine($"[circuitRF] warning: {w}");
+        foreach (string w in result.Warnings)
+        {
+            Console.Error.WriteLine($"[circuitRF] warning: {w}");
+            JsonRun.Note(CliDiagnostics.ElaborationWarning(w));   // --json says it too: the reason a run stopped early is one of these
+        }
         if (result.Status == RunStatus.Cancelled) return 130;
         if (result.Status != RunStatus.Success || result.Results.Count == 0)
             return JsonRun.Fail(CliDiagnostics.RunFailed(result.StatusMessage));

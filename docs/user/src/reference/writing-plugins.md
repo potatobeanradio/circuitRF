@@ -529,16 +529,21 @@ Results land in your staging folder, never in the workspace.
 | `call` | Arguments | Returns |
 |---|---|---|
 | `lineModel` | `line`: `microstrip`, `stripline`, `cpwg` or `cpw`; `substrate`: the object a `substrate` parameter delivered, or `"conductor : technology path"`; `width` (m); `gap` (m, for `cpwg` and `cpw`); `freq`: Hz, a number or an array | `{z0: [...], eeff: [...], alphaDbPerM: [...], messages}`, real numbers, one entry per frequency — circuitRF's own model of that line. `messages` is `[{severity, text}]`, as in a reply: pass them on |
-| `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis name (optional when the file has one) | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain S-parameter run>, cubes: [names], messages}` |
+| `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis name (optional when the file has one) | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain S-parameter run>, cubes: [names], messages}`. Runs S-parameter, DC, harmonic-balance and transient analyses |
 | `resolve` | `what`: `technology`, `substrate`, `cell` or `reference`; `name` (a technology path; a substrate as `"conductor : technology path"`, the path absolute or relative to the workspace; a cell folder); for a reference, `ref` and `from` | `{resolved}`: the same object a parameter of that kind delivers. A `technology` with no `name` is the workspace's default |
 | `evaluate` | `expr`; optional `unit` (a base unit); optional `path` (a document whose variables are in scope) | `{value, unit}` |
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`, currents per array; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]` (a `substrate` object may stand for `h` to `roughness`), currents at the hottest place; base SI | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}` — the wBond's and the microstrip parts' own temperature solves. `tempC` is null past thermal runaway |
+| `unsaved` | none | `{known, files}`: the files open in circuitRF with changes not yet saved, as absolute paths. `known` is false when no window is open to ask, as in `circuitRF plugin run` |
 | `requirements` | `action`: `check` or `upgrade`; `package`: one your `requirements.txt` names | `{installed, newest, newer}`, or `{declined: true}`. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused |
 
 - `line`, not `type`: every message's `type` is the message's own.
 - `cpwg` has a ground plane below and `cpw` has none.
 - **`simulate` refuses EM, loadpull and pursuit**: a plugin update must not start a run measured in minutes. It is given
   nine tenths of its request's deadline; a slow sweep belongs behind a button.
+- **A transient that stops before its `Stop` time is an error**, with the reason. A long one belongs behind a button.
+- **You read the last saved file.** If the schematic you read is in `unsaved`'s `files`, ask the user to save it. A cell edited inside its parent's
+  tab is listed under its own file, so check the cells under it too. After a long run, ask again.
+- A circuitRF older than a call answers it with an error, and the session carries on.
 - Try one without a plugin: `circuitRF plugin host call.json` answers it from the command line.
 - Use them. `lineModel` and `simulate` make your plugin agree with what the user gets after placement, instead of
   computing a private approximation that disagrees with circuitRF's own models.
@@ -689,7 +694,7 @@ plugin.run()
 | `ctx.check()` | Raises `Cancelled` once the request is cancelled — call it in long loops. Let it propagate: the helper answers the cancelled request |
 | `ctx.line_model(line, substrate, width, freq, gap=None)` | `lineModel` |
 | `ctx.temperature(wires=None, traces=None)` | `temperature` |
-| `ctx.simulate(cnl, analysis=None)`, `ctx.resolve(what, name=None, ref=None, from_=None)`, `ctx.evaluate(expr, unit=None, path=None)` | The other host calls; a failure raises `HostError` with circuitRF's sentence |
+| `ctx.simulate(cnl, analysis=None)`, `ctx.resolve(what, name=None, ref=None, from_=None)`, `ctx.evaluate(expr, unit=None, path=None)`, and `ctx.host("unsaved")` for any call by its name | The other host calls; a failure raises `HostError` with circuitRF's sentence |
 | `Reply(readouts, views, messages, enabled, set)` | A reply; a message is `error(t)`, `warning(t)`, `info(t)` or a plain string |
 | `Plot(title, x, y, y2, freq_unit, legend)` / `Smith(…)` | All optional (`y={"label": "dB", "min": -40, "max": 0}`). `.axis(name, unit, values)`, `.cube(name, axes, values)` (complex values become re/im), `.data_file(staged)`, `.share_data(other)`, `.trace(cube, y=…, label=…)`, `.marker(trace, bind=… or x=…, draggable=…)`, `.line(y, side, x_start, x_end)` |
 | `Table(columns, units, rows)` | `.row(*cells)` |
