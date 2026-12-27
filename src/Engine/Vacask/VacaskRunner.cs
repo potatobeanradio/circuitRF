@@ -319,7 +319,8 @@ public static partial class VacaskRunner
 
     private static Run Execute(Analysis a, string who, ElaboratedNetlist nl, string? outputDirectory, RunControl? control,
                                string benchName, string version, Func<string, Exception> refuse,
-                               IReadOnlyDictionary<string, double>? kickDc = null)
+                               IReadOnlyDictionary<string, double>? kickDc = null,
+                               Func<IReadOnlyDictionary<string, double>?>? restartFrom = null, IReadOnlyDictionary<string, double>? startDc = null)
     {
         var program = Locate() ?? throw refuse($"{who}: {NotFound}");
         control?.ThrowIfCancellationRequested();
@@ -328,7 +329,7 @@ public static partial class VacaskRunner
 
         var deck = VacaskDeckWriter.Write(new VacaskDeckRequest
         {
-            Netlist = nl, Analyses = [a], BenchName = benchName, Version = version, Fits = new TransientSpiceFits(), KickDc = kickDc,
+            Netlist = nl, Analyses = [a], BenchName = benchName, Version = version, Fits = new TransientSpiceFits(), KickDc = kickDc, StartDc = startDc,
             SnpModels = SnpModelSource.Current, Cancel = control?.Token ?? default,
         });
         if (deck.Text is not { } text)
@@ -357,6 +358,11 @@ public static partial class VacaskRunner
         if (exit != 0) throw refuse($"{who}: {tag} stopped with exit code {exit}: {run.Last()} (its deck and log: {dir})");
         // VACASK exits 0 on an analysis it aborted (measured on 0.3.4), so its own words are read too
         var failed = said.LastOrDefault(l => Failure.IsMatch(l));
+        if (failed is not null && restartFrom?.Invoke() is { } from)
+        {
+            nl.AddNoteOnce($"vacask-restart:{a.Name}", $"{who}: {tag} did not converge from 0 V, so it was run again from circuitRF's DC operating point.");
+            return Execute(a, who, nl, outputDirectory, control, benchName, version, refuse, kickDc, null, from);
+        }
         if (failed is not null) throw refuse($"{who}: {tag}: {failed.Trim()} (its deck and log: {dir})");
 
         nl.AddNoteOnce($"vacask-ran:{a.Name}", $"{who} was solved by {tag} ({program.Path}); its deck: {deckPath}");

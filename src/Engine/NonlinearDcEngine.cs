@@ -1041,8 +1041,83 @@ public sealed class NonlinearDcEngine
     {
         var direct = SolveDirect(throwOnFailure: false);
         if (direct.Converged) return _unsettled is null ? direct : SolveSettledRamp(direct);
-        // Direct failed — fall back to ramped continuation.
-        return SolveRamped();
+        // Direct failed — fall back to ramped continuation, and to conductance stepping when that fails too.
+        bool deferred = _deferFailureReport;
+        _deferFailureReport = true;
+        var ramped = SolveRamped();
+        _deferFailureReport = deferred;
+        if (!ramped.Converged && SolveByConductance(ramped) is { } stepped) { _deferredFailureReport = null; return stepped; }
+        if (!deferred) EmitDeferredFailureReport();
+        return ramped;
+    }
+
+    /// <summary>
+    /// The operating point by conductance stepping, or null: every node gets the same conductance to ground, large enough that the circuit is
+    /// nearly linear, which is then removed a step at a time with each solution starting the next. A source ramp stops at the bias where a switch
+    /// or a hard limit flips, since the solution jumps there; here the sources are at full value throughout and there is no such bias to pass. A circuit with a temperature among its nodes is left alone:
+    /// a conductance to ground would tie it to 0 °C, and with heat feeding back on itself what that settles on is no operating point.
+    /// </summary>
+    private DcResult? SolveByConductance(DcResult ramped)
+    {
+        const double Start = 1e-2, Last = 1e-13, Finest = 1.0005, Shortest = 1e-7;
+        const int MaxConductanceBuilds = 4000;
+        if (_thermalNodes.Count > 0) return null;
+        double[]? solved = null;
+        double done = double.PositiveInfinity, g = Start, factor = 10;
+        int builds = 0;
+        int[]? perm = null;
+        while (builds < MaxConductanceBuilds)
+        {
+            var y = solved ?? new double[_systemSize];
+            bool ok = false;
+            double[]? from = null, step = null;
+            double lambda = 1, was = 0;
+            for (int inner = 0; inner < _settings.NonlinearMaxIter && builds < MaxConductanceBuilds; inner++)
+            {
+                builds++;
+                bool read = TryBuildResidualAndJacobian(y, 1.0, out var f, out var j);
+                if (read && g > 0)
+                    for (int i = 0; i < _nodeCount; i++) { f[i] += g * y[i]; j.Add((i, i, g)); }
+                double now = read ? L2(f) : double.PositiveInfinity;
+                // a switch a millivolt wide is stepped over and back again for ever by full steps, the residual leaping each time
+                if (from is not null && !(now < 10 * was) && now > _settings.NonlinearAbsTol && lambda > Shortest)
+                {
+                    lambda *= 0.5;
+                    y = Advance(from, step!, lambda);
+                    continue;
+                }
+                if (!read || NewtonStep(f, j, ref perm) is not { } dx) break;
+                if (IsSettled(y, dx)) { ok = true; break; }
+                (from, step, lambda, was) = (y, dx, 1, now);
+                y = Advance(y, dx, 1.0);
+            }
+            if (ok)
+            {
+                solved = y;
+                if (g <= 0) break;
+                done = g;
+                g = g <= Last ? 0 : g / factor;
+                factor = Math.Min(10, factor * factor);
+                continue;
+            }
+            if (solved is null)
+            {
+                g *= 10;                       // the start itself is too light a hold
+                if (g > 1e3) return null;
+                continue;
+            }
+            factor = Math.Sqrt(factor);
+            if (factor < Finest) return null;
+            g = done / factor;
+        }
+        if (solved is null || g > 0) return null;
+        // a current with no DC return settles on gmin alone, at a voltage no circuit has
+        for (int i = 0; i < _nodeCount; i++) if (!(Math.Abs(solved[i]) < 1e9)) return null;
+        if (SafeResidualVector(solved, 1.0) is not { } last || !ResidualConverged(solved, last)) return null;
+        CaptureControlBias(solved);
+        return new DcResult(solved[.._nodeCount], true, ramped.Iterations + builds, L2(last), ramped.Trace, ExtractProbeCurrents(solved), last, _branchOwners,
+                            CollectOperatingPointVars(solved))
+            { WBondArrayCurrents = ExtractWBondArrayCurrents(solved), TraceDcCurrents = ExtractTraceDcCurrents(solved) };
     }
 
     /// <summary>

@@ -68,6 +68,10 @@ A placed SPICE file is solved in one of two ways, and the analysis's **Solver** 
 So a file circuitRF cannot translate still runs, on ngspice only. Its parameter dialog says so and gives the reason,
 and an analysis on another solver is refused with the same words.
 
+circuitRF's own engine runs a translated part in every analysis: DC, AC, S-parameters, transient, harmonic balance and
+envelope. An op-amp model driven until its output limits is the hard case: harmonic balance and the envelope can fail
+to converge there, and say so. Use a transient for it.
+
 **Always translate to circuitRF**, on the part's parameter dialog, gives ngspice the translation too. Use it to compare the
 two, or to run one part of a bench the way the other solvers do.
 

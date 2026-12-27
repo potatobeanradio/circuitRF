@@ -462,8 +462,7 @@ public class SpiceSourceImportTests
     /// <summary>
     /// The idiom this whole family of models writes a nonlinear capacitance with: a behavioural
     /// voltage source driving a linear capacitor, nothing else on the node between them. The pair
-    /// IS one charge, and it is placed as one — which is the only form harmonic balance can carry,
-    /// because a branch-current unknown is not one of its unknowns.
+    /// IS one charge, and it is placed as one — which needs no net between them.
     /// </summary>
     [Fact]
     public void M1_AChargePairBecomesOneChargeEquation()

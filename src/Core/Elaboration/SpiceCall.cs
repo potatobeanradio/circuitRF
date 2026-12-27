@@ -75,6 +75,7 @@ public sealed class SpiceFileModel(SpiceCall call) : ComponentModel
     public SpiceCall Call => call;
     public override int PortCount => call.Nodes.Count;
     public override ModelKind Kind => ModelKind.Linear;
+    public override Activity Activity => Activity.BlackBox;     // never read: every native run stops at the stamp
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
         => throw new InvalidOperationException(call.NgspiceOnly);
 }

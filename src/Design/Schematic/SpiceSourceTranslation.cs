@@ -241,9 +241,7 @@ internal static class SpiceSourceTranslation
             ? "'ddt' marks a charge rather than a function to evaluate, so the expression inside it "
             + "is the device's charge equation."
             : isVoltage
-                ? "Its expression HOLDS the source's own pair at a voltage, which is a branch "
-                + "equation — solved at DC and linearised for S-parameters. Harmonic balance "
-                + "refuses it by name."
+                ? "Its expression HOLDS the source's own pair at a voltage."
                 : "Its expression is the current the source delivers.");
 
         return new SubcircuitElement(

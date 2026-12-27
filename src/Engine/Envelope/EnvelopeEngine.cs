@@ -183,6 +183,8 @@ public sealed class EnvelopeEngine
     public EnvelopeEngine(ElaboratedNetlist netlist, AnalysisSettings? settings = null)
     {
         _nl = netlist;
+        HeldVoltages.AsCurrents(netlist);
+        HeldVoltages.BufferSensedPairs(netlist);
         _settings = settings ?? new AnalysisSettings();
     }
 
@@ -903,6 +905,8 @@ public sealed class EnvelopeEngine
             zcol[j] = z;
             for (int i = 0; i < N; i++) zP[i, j] = z[ifNodes[i] - 1];
         }
+        // a supply straight on a device's pin holds that net rigidly: the same stand-in harmonic balance uses, without which there is no Y
+        for (int i = 0; i < N; i++) if (HbLinearExtractor.IsPinned(zP, i)) zP[i, i] = PinnedOhms;
         var Y = Invert(zP, N);
         var xs = new Complex[n];
         lu.Solve((Complex[])bStatic.Clone(), xs);
@@ -914,6 +918,8 @@ public sealed class EnvelopeEngine
         }
         return (lu, zcol, Y, xs, xu);
     }
+
+    private static readonly double PinnedOhms = new AnalysisSettings().InductanceRegR;
 
     internal static Complex[,] Invert(Complex[,] a, int n)
     {

@@ -32,7 +32,7 @@ public static partial class VacaskRunner
         string who = $"HB '{a.Name}'";
         var setup = Resolve(() => VacaskPeriodic.Resolve(a, nl));
         var run = Execute(a, who, nl, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "",
-                          msg => new VacaskRefusedException(msg));
+                          msg => new VacaskRefusedException(msg), restartFrom: setup.Shooting ? null : () => StartDc(nl, settings));
         var plot = run.Plot(setup.Shooting ? "periodic steady state" : "harmonic balance", who, msg => new VacaskRefusedException(msg));
         var ds = PackPeriodic(nl, run, plot, setup, who, oscillator: false, out _);
         if (setup.SsHz.Length > 0) AddPortS(a, nl, run, ds, setup, who);
@@ -41,6 +41,17 @@ public static partial class VacaskRunner
             ? $"{who}: solved by VACASK's shooting (pss) over one period of {(1e9 / setup.FundamentalHz):G6} ns, {setup.Harmonics} harmonics, stabilised for {setup.TStabS * 1e9:G6} ns."
             : $"{who}: solved by VACASK's harmonic balance (hb), {(setup.ToneHz.Length == 1 ? $"{setup.MaxHarm} harmonics" : $"diamond order {setup.MaxMix}")}.");
         return ds;
+    }
+
+    /// <summary>Every net's DC voltage, which a harmonic balance VACASK could not converge from 0 V starts from; null when DC does not converge.</summary>
+    private static Dictionary<string, double>? StartDc(ElaboratedNetlist nl, AnalysisSettings? settings)
+    {
+        try
+        {
+            if (NonlinearDcEngine.Run(nl, settings) is not { Converged: true } dc) return null;
+            return Enumerable.Range(1, Math.Min(nl.Nodes.Count - 1, dc.NodeVoltages.Length)).ToDictionary(nl.Nodes.NameOf, i => dc.NodeVoltages[i - 1]);
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { return null; }   // VACASK's own words are the refusal
     }
 
     /// <summary>The operating point of each oscillator analysis's kick net, by analysis name: the kick is added to it. The DC engine finds it; an analysis
@@ -129,6 +140,8 @@ public static partial class VacaskRunner
         catch (InvalidOperationException ex) when (ex is not VacaskRefusedException) { throw new VacaskRefusedException(ex.Message); }
     }
 
+    private const double RunawayVolts = 1e12;
+
     private static DataSet PackPeriodic(ElaboratedNetlist nl, Run run, RawPlot plot, VacaskPeriodic s, string who, bool oscillator, out double foscHz)
     {
         string tag = run.Tag;
@@ -192,6 +205,10 @@ public static partial class VacaskRunner
             Complex[] Vec(string v, string what) => plot.Find(v) is { } rv ? plot.Complex![rv.Index] : throw Missing($"the vector {v} ({what})");
             var nodeVec = nodeNames.Select(n => Vec(run.Deck.Names.Net(n), $"net {n}")).ToArray();
             var branchVec = probes.Select(c => Vec(Flow(c), $"IProbe {c.InstancePath}")).ToArray();
+            // VACASK's test is on the change relative to the solution, so a Newton that ran away passes it (measured on 0.3.4: 1e197 V, exit 0)
+            for (int i = 0; i < nodeVec.Length; i++)
+                if (nodeVec[i].Select(z => z.Magnitude).FirstOrDefault(v => !(v < RunawayVolts)) is var bad && bad != 0)
+                    throw new VacaskRefusedException(PeriodicDiagnostics.Runaway(who, nodeNames[i], bad.ToString("G3"), tag).Render());
             if (s.ToneHz.Length > 1)
                 return PackLattice(nl, run, s, who, nodeNames.ToArray(), probes, probeNames, freq, nodeVec, branchVec);
             // a single tone: the harmonics 0..K of the one fundamental, each at its own frequency on VACASK's grid

@@ -78,6 +78,23 @@ public sealed class VacaskPeriodicTests(ITestOutputHelper output)
         C:CL out 0 C=1 pF
         """;
 
+    /// <summary>10 mA from an ideal source into a diode overflows VACASK's harmonic balance on its first step from 0 V; from circuitRF's DC point it runs.</summary>
+    [VacaskFact]
+    public void AnHbThatFailsFromZero_IsRunAgainFromTheDcPoint()
+    {
+        var ds = Hb("""
+            V_1Tone:VIN in 0 V=0.1 Freq=1 MHz
+            Idc:I1 d 0 Idc=10 mA
+            Diode:D1 d 0 Is=1e-16 N=1
+            VCVS:E1 o 0 d 0 E=1
+            R:R1 o x R=1000
+            R:R2 x in R=1000
+            """, "analysis HB1 type=hb Solver=vacask Tone=1 MHz MaxHarm=5");
+        var x = Mag(ds, "x");
+        Assert.InRange(x[0], 0.40, 0.43);     // half the junction's voltage
+        Assert.Equal(0.05, x[1], 6);
+    }
+
     [VacaskFact]
     public void Gate2_SwitchedMixer_ConversionGain_NativeAgainstShooting()
     {

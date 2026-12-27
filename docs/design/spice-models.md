@@ -1106,8 +1106,10 @@ log must not be parsed line by line to discover that it includes nothing.
    instead of transformed. The collapsed and general paths are held together entry-by-entry at three
    frequencies (M4b1).
 
-   **Still refused by HB:** a voltage constraint that is not a charge — a logic or behavioural block
-   written as one.
+   **A voltage constraint that is not a charge** runs in HB, transient and the envelope too, since 2026-12-27.
+   `HeldVoltages.AsCurrents` restates it before those engines read the netlist: the device drives the expression's
+   value, as a current, into 1 Ω on a net of its own, and an ideal source copies that net's voltage across the held
+   port. DC and S-parameters keep the branch row.
 
 6. **Does an undriven thermal pin need a structural guard?** §7.1.1: the `limit` fix turns a visible
    divergence into a converged answer at the clamp limit. The detection is a general engine

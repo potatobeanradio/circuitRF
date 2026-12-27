@@ -63,6 +63,10 @@ public sealed class TransientEngine
     /// <summary>Newton iterations a step may take before it is rejected.</summary>
     internal const int MaxNewton = 50;
 
+    /// <summary>A residual under this share of its row's own terms is their rounding; asked only once Newton has had this many iterations.</summary>
+    private const double RoundingFloor = 64 * 2.220446049250313e-16;
+    private const int RoundingFloorAfter = 8;
+
     /// <summary>The conductance (S) an IC net is held by during the operating-point solve: a 1 µΩ source.</summary>
     internal const double HoldConductance = 1e6;
 
@@ -96,6 +100,7 @@ public sealed class TransientEngine
     public TransientEngine(ElaboratedNetlist netlist, AnalysisSettings? settings = null)
     {
         _nl = netlist;
+        HeldVoltages.AsCurrents(netlist);
         _settings = settings ?? new AnalysisSettings();
     }
 
@@ -898,7 +903,7 @@ public sealed class TransientEngine
         if (_lines is not null) extra.AddRange(_lines.Coupling(double.PositiveInfinity));   // a line's steady state: the wave now
         if (extra.Count > 0) a = Add(_g, extra);
         var stage = new Stage { Lu = Factor(a), A = a };
-        var sol = SolveFull(stage, 0, rhs, x, out string failure);
+        var sol = SolveFull(stage, 0, rhs, x, out string failure) ?? Follow(stage, rhs, x);
         return sol ?? throw new TransientRefusedException($"{who}: the starting state did not converge. {failure} InitialState=zero starts the run without one.");
     }
 
@@ -1126,6 +1131,37 @@ public sealed class TransientEngine
         return o;
     }
 
+    /// <summary>
+    /// The starting state reached from <paramref name="x"/> by degrees, or null: what is unbalanced at x is taken off the sources and given back a
+    /// part at a time. For a drive whose value at t = 0 is far from the DC value x was found at.
+    /// </summary>
+    private double[]? Follow(Stage st, double[] rhs, double[] x)
+    {
+        var off = new double[_n];
+        Mul(st.A, x, off);
+        foreach (var d in _devs)
+        {
+            NonlinearResult r;
+            try { r = Eval(d, x); }
+            catch (ExternalDeviceException ex) when (ex is not DeviceWorkerExitedException) { return null; }
+            for (int q = 0; q < d.P; q++)
+            {
+                if (d.Rp[q] >= 0) off[d.Rp[q]] += r.I[q];
+                if (d.Rm[q] >= 0) off[d.Rm[q]] -= r.I[q];
+            }
+        }
+        for (int i = 0; i < _n; i++) off[i] -= rhs[i];
+        var part = new double[_n];
+        for (double done = 0, step = 0.25; done < 1;)
+        {
+            double next = Math.Min(1, done + step);
+            for (int i = 0; i < _n; i++) part[i] = rhs[i] + (1 - next) * off[i];
+            if (SolveFull(st, 0, part, x, out _) is { } y) { x = y; done = next; step *= 2; }
+            else if ((step /= 4) < 1e-6) return null;
+        }
+        return x;
+    }
+
     // ── Newton ────────────────────────────────────────────────────────────
 
     private double[]? Solve(Stage stage, double alpha, double[] rhs, double[] guess, out string failure)
@@ -1264,6 +1300,7 @@ public sealed class TransientEngine
             var f = new double[_n];
             for (int i = 0; i < _n; i++) { f[i] = ax[i] - rhs[i]; scale[i] += Math.Abs(rhs[i]); }
             var trip = new List<(int, int, double)>();
+            var floor = new double[_n];     // what the row's terms can hold as rounding, beyond its scale: a device reads differences of net voltages
             foreach (var d in _devs)
             {
                 var pv = new double[d.P];
@@ -1281,6 +1318,9 @@ public sealed class TransientEngine
                         double dd = r.Dg[q, u] + alpha * r.Dc[q, u];
                         if (dd == 0) continue;
                         int rp = d.Rp[q], rm = d.Rm[q], cp = d.Rp[u], cm = d.Rm[u];
+                        double carried = Math.Abs(dd) * ((cp >= 0 ? Math.Abs(x[cp]) : 0) + (cm >= 0 ? Math.Abs(x[cm]) : 0));
+                        if (rp >= 0) floor[rp] += carried;
+                        if (rm >= 0) floor[rm] += carried;
                         if (rp >= 0 && cp >= 0) trip.Add((rp, cp, dd));
                         if (rp >= 0 && cm >= 0) trip.Add((rp, cm, -dd));
                         if (rm >= 0 && cp >= 0) trip.Add((rm, cp, -dd));
@@ -1292,6 +1332,13 @@ public sealed class TransientEngine
             for (int i = 0; i < _n; i++)
                 if (!(Math.Abs(f[i]) <= _p.RelTol * scale[i] + (i < _nNode ? _p.ITol : _p.VTol))) { resOk = false; break; }
             if (it > 0 && updateOk && resOk) { failure = ""; return x; }
+            // At the rounding floor a high-gain net still moves by the rounding times the gain, for ever: no step can improve this point.
+            if (it >= RoundingFloorAfter && resOk)
+            {
+                bool rounding = true;
+                for (int i = 0; i < _n && rounding; i++) rounding = Math.Abs(f[i]) <= RoundingFloor * (scale[i] + floor[i]) + 1e-3 * (i < _nNode ? _p.ITol : _p.VTol);
+                if (rounding) { failure = ""; return x; }
+            }
             var J = trip.Count > 0 ? Add(st.A, trip) : st.A;
             SparseLU lu;
             try { lu = trip.Count > 0 ? Factor(J) : st.Lu; }

@@ -12,14 +12,9 @@ namespace CircuitRF.Design.Schematic;
 /// Rewrites the pair a library file states a nonlinear CHARGE with — a behavioural voltage source
 /// driving a linear capacitor — as the one charge equation it algebraically is.
 ///
-/// <para><b>This is not an optimisation, and that is the whole reason it exists.</b> A behavioural
-/// voltage source is a branch equation: a relation BETWEEN node voltages, carrying a branch-current
-/// unknown of its own. DC and S-parameter analysis solve one exactly. Harmonic balance cannot: its
-/// unknowns are the voltage phasors at the nonlinear-facing nodes, and a branch current is neither
-/// one of them nor reducible into the linear subnetwork, because its own row is nonlinear. The
-/// COLLAPSED device states a charge instead, and harmonic balance has applied <c>jkω</c> to charge
-/// harmonics since it was written — so this is the only formulation in which the idiom runs in the
-/// analysis the physics is written for.</para>
+/// <para>The uncollapsed pair is a held voltage in series with a capacitor. Every analysis solves it
+/// (<see cref="CircuitRF.Core.Elaboration.HeldVoltages"/>), but as one charge it needs no net between
+/// them and no controlled source.</para>
 ///
 /// <para><b>The algebra, in full, because the sign is the part that is silent when it is wrong.</b>
 /// With the source holding <c>V(p) − V(mid) = f</c> and a linear capacitor <c>K</c> from
@@ -36,8 +31,7 @@ namespace CircuitRF.Design.Schematic;
 /// <para><b>"Nothing else on <c>mid</c>" is the entire correctness condition</b>, and it is checked
 /// against the definition's own port list and every other element in it, never against the text. A
 /// third element there makes the two no longer in series and the collapse simply wrong — it is not
-/// approximated, the pair is left as the general branch-row device, which still solves at DC and in
-/// S-parameters.</para>
+/// approximated, the pair is left as the held voltage and the capacitor it was written as.</para>
 ///
 /// <para><b>One further condition the brief did not state:</b> <c>f</c> must not sense the
 /// constrained pair itself, because that pair is what ceases to exist. Such a source is implicit in
@@ -208,8 +202,7 @@ internal static class SpiceChargePairCollapse
             $"It drives '{cap.InstanceName}' and nothing else, which is how this dialect writes a "
           + "nonlinear CHARGE: the two are one capacitance whose stored charge is "
           + $"({k})·(V(port) − its expression), and '{cap.InstanceName}'s own value cancels. Placed "
-          + "as that one device, so harmonic balance can carry it — a voltage constraint on its own "
-          + "solves at DC and in S-parameters, but is not one of harmonic balance's unknowns.",
+          + "as that one device.",
         };
 
         return source with

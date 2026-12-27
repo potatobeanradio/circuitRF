@@ -409,7 +409,6 @@ src/Engine/HarmonicBalance/HbEngine.cs|HB: SDD '{sddName}': Cport[{n}]={port} ou
 src/Engine/HarmonicBalance/HbEngine.cs|HB: SDD '{sddName}': Cport[{n}]={port} — {kind} is two-terminal; 
 src/Engine/HarmonicBalance/HbEngine.cs|HB: {tones} tones at MaxMixOrder={maxMixOrder} retains {products:N0} mixing products 
 src/Engine/HarmonicBalance/HbEngine.cs|HB: {tones} tones declared, but this engine supports at most {_settings.HbMaxTones} 
-src/Engine/HarmonicBalance/HbEngine.cs|Harmonic balance cannot run this circuit: {string.Join(
 src/Engine/HarmonicBalance/HbEngine.cs|Vstar dimensions [{Vstar.GetLength(0)},{Vstar.GetLength(1)}] 
 src/Engine/HarmonicBalance/TwoToneMeasurements.cs|Interface node '{node}' not found among [{string.Join(
 src/Engine/HarmonicBalance/TwoToneMeasurements.cs|Mixing product {MixingLattice.Label(k)} and its conjugate are not in the retained set 

@@ -273,6 +273,43 @@ public sealed class SddModel : ComponentModel
     /// </summary>
     public int[] BranchPorts { get; }
 
+    /// <summary>
+    /// This device with every <c>V[p]</c> turned into a current (<see cref="HeldVoltages"/>): one port more for each, which drives the
+    /// equation's value, as amperes, into the net it is given. <paramref name="reads"/> says which of the old ports any equation still
+    /// reads or drives; a port none does can be left off the circuit.
+    /// </summary>
+    internal SddModel WithHeldVoltagesAsCurrents(out bool[] reads)
+    {
+        int n = _portCount, held = BranchPorts.Length;
+        T?[] Grown<T>(T?[] a) => [.. a, .. new T?[held]];
+        var current = Grown(_currentAst);
+        for (int k = 0; k < held; k++) current[n + k] = new UnaryExpr("-", _voltageAst[BranchPorts[k]]!);
+
+        var named = _currentAst.Concat(_chargeAst).Concat(_voltageAst).Where(a => a is not null).Select(a => a!)
+            .Concat(_higherAst.SelectMany(h => h.Select(x => x.Ast))).SelectMany(AstWalker.CollectRefs).ToHashSet(StringComparer.Ordinal);
+        reads = new bool[n];
+        for (int p = 0; p < n; p++)
+            reads[p] = _currentAst[p] is not null || _chargeAst[p] is not null || _higherAst[p].Count > 0 || named.Contains($"_v{p + 1}");
+
+        return new SddModel(_name, n + held, current, Grown(_chargeAst), _params,
+            [.. _higherAst, .. Enumerable.Range(0, held).Select(_ => (IReadOnlyList<(int, Expr)>)[])], _weightAst, ControlRefs);
+    }
+
+    /// <summary>Whether port <paramref name="p"/> (from 0) states no current, charge or held voltage, so that its nets are only read.</summary>
+    internal bool OnlySenses(int p) => _currentAst[p] is null && _chargeAst[p] is null && _voltageAst[p] is null && _higherAst[p].Count == 0;
+
+    /// <summary>Whether any port states a current or a charge of its own.</summary>
+    internal bool StatesCurrents => _currentAst.Any(a => a is not null) || _chargeAst.Any(a => a is not null) || _higherAst.Any(h => h.Count > 0);
+
+    /// <summary>The value the <paramref name="k"/>-th held voltage has whatever the circuit does, or null when it moves with it.</summary>
+    internal double? HeldConstant(int k)
+    {
+        var refs = AstWalker.CollectRefs(_voltageAst[BranchPorts[k]]!);
+        if (!refs.All(_params.ContainsKey)) return null;
+        double value = _compiledVoltage[BranchPorts[k]]!.EvalDual(new double[_portCount], BuildControlSeeds(new ControlCurrents(new double[ControlRefs.Length])), _name).Item1;
+        return double.IsFinite(value) ? value : null;
+    }
+
     private readonly int[] _branchIndices;
 
     /// <inheritdoc/>

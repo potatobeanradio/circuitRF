@@ -405,9 +405,24 @@ public sealed class HbLinearExtractor
     internal Complex[,] RegularizePinned(Complex[,] zNN)
     {
         for (int i = 0; i < _N; i++)
-            if (_interfaceNodes[i] > 0 && Complex.Abs(zNN[i, i]) < 1e-15)
+            if (_interfaceNodes[i] > 0 && IsPinned(zNN, i))
                 zNN[i, i] = new Complex(_settings.InductanceRegR, 0);
         return zNN;
+    }
+
+    /// <summary>
+    /// Whether port <paramref name="i"/> is held rigidly. A rigid node's own impedance is 0, but it is read off a solve whose round-off
+    /// follows the largest entry of the row: an ideal source that copies a 1 MΩ node reads 1e-11 Ω, and dividing by that noise put 1e44 S
+    /// in the inverse. So below 1 nΩ, which no network has, an impedance the row's round-off accounts for is 0 as well.
+    /// </summary>
+    internal static bool IsPinned(Complex[,] zNN, int i)
+    {
+        double own = Complex.Abs(zNN[i, i]);
+        if (own < 1e-15) return true;
+        if (own >= 1e-9) return false;
+        double row = 0;
+        for (int j = 0; j < zNN.GetLength(1); j++) row = Math.Max(row, Complex.Abs(zNN[i, j]));
+        return own < 1e-12 * row;
     }
 
     /// <summary>I_src[k] = −Σ_j Y_{N×N}[k,j]·V_oc[j], with V_oc read off a full solution vector.</summary>

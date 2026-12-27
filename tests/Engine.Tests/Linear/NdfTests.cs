@@ -1061,6 +1061,9 @@ public sealed class NdfTests(ITestOutputHelper output)
         // measured passive (σ_max ≤ 1 + 1e-6).
         ["SnpModel"]              = Activity.BlackBox,
         ["ChainModel"]            = Activity.BlackBox,
+
+        // A SPICE part only ngspice can solve: every native run stops at its stamp.
+        ["SpiceFileModel"]        = Activity.BlackBox,
     };
 
     private static string Fmt(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);

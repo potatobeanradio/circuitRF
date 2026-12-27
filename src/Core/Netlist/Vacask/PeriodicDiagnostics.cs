@@ -67,6 +67,10 @@ public static class PeriodicDiagnostics
         "{who}: the OscProbe '{probe}' has both terminals on ground, so there is no node to kick.", ("who", who), ("probe", probe));
 
     // the runner's
+    public static Diagnostic Runaway(string who, string net, string volts, string tag) => Diagnostic.Create("vacask.periodic.runaway", DiagnosticSeverity.Error,
+        "{who}: {tag} reports success with {volts} V at net {net}, which is not a solution. Raise MaxHarm, lower the drive, or run it native.",
+        ("who", who), ("tag", tag), ("volts", volts), ("net", net));
+
     public static Diagnostic OffGrid(string who, string what, string hz, string tag) => Diagnostic.Create("vacask.periodic.off-grid", DiagnosticSeverity.Error,
         "{who}: {what} ({hz} GHz) is not on {tag}'s frequency grid, and the two grids share only the frequencies they both retain; it is refused, never interpolated.",
         ("who", who), ("what", what), ("hz", hz), ("tag", tag));

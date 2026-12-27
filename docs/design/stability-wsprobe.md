@@ -1291,6 +1291,7 @@ branch at all.
 | `VerilogA`, `ExtDevice` | ActiveUserScaled | an instance parameter the model exposes, named in `PassiveParams=` (`X1.gmscale`). With no entry reaching it the run is refused, which is the black-box outcome stated as a remediable one |
 | `SnP` | data-dependent | **Passive** when `σ_max(S) ≤ 1 + 1e-6` at every sampled frequency **of the file**; otherwise **BlackBox** — "an S-parameter block with gain hides its dependent sources". The FILE's own grid, not the run's: interpolating between two passive points cannot manufacture gain, and a block that is an amplifier at 12 GHz is not made passive by sweeping to 6 |
 | `Chain` | data-dependent | the same test over the block's own evaluated ABCD, at every frequency the run will visit — a `Chain` has no grid of its own |
+| `SpiceFile` | BlackBox | a placed SPICE part only ngspice can solve; every native run is refused at its stamp, so the value is never read |
 
 **Two deviations from brief-wsprobe-6 §3's table, both stated rather than silent.** `wBond` is
 grouped there with the `SnP`-backed blocks; in this repository it stamps a physically-derived R/L/M

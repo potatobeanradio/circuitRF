@@ -20,6 +20,11 @@ public sealed record VacaskDeckRequest
     /// <summary>The operating-point voltage of each oscillator analysis's kick net (brief VCK-5), by analysis name: the kick is added to it.
     /// Absent, the net's operating point is taken as 0 V, which is what a deck written for inspection (<c>netlist -o x.sim</c>) shows.</summary>
     public IReadOnlyDictionary<string, double>? KickDc { get; init; }
+    /// <summary>The operating point a harmonic balance starts from, by circuitRF net name; absent, VACASK starts it from 0 V everywhere. VACASK 0.3.4
+    /// takes no operating point as an <c>hb</c> start (it crashes on one), so every net is held at its voltage by a source through 1 Ω, solved once
+    /// with the tones off and stored, and the holds are opened for the analysis itself. The hold is no stiffer because a net another source fixes sends
+    /// the round-off between the two voltages through the hold, and a circuit that senses its own current reads it.</summary>
+    public IReadOnlyDictionary<string, double>? StartDc { get; init; }
     public string BenchName { get; init; } = "";
     public string Version { get; init; } = "";
     /// <summary>The design the netlist was elaborated from, to find placed SPICE files, which VACASK cannot read.</summary>
@@ -355,6 +360,7 @@ public static class VacaskDeckWriter
             foreach (var (ec, snp) in _snpBlocks) Touchstone(ec, snp);
 
             if (_noiseSparam && _refusals.Count == 0) NoiseSensors();
+            WriteHolds();
             string control = Control();
             if (_refusals.Count > 0) return new VacaskDeck { Names = _names, Refusals = _refusals, Touchstone = _snp.Uses };
             return new VacaskDeck
@@ -1519,6 +1525,23 @@ public static class VacaskDeckWriter
 
         private static string AnalysisName(Analysis a) => AnalysisId(a.Name);
 
+        private readonly List<string> _holds = [];
+
+        /// <summary>The sources and resistors that hold each net at <see cref="VacaskDeckRequest.StartDc"/>, open until an <c>hb</c> closes them.</summary>
+        private void WriteHolds()
+        {
+            if (req.StartDc is not { } at) return;
+            string vs = Builtin("vsource"), mr = Load("resistor.osdi", "resistor");
+            foreach (var (net, deck) in _names.Nets.ToArray())
+            {
+                if (!at.TryGetValue(net, out double v) || !double.IsFinite(v)) continue;
+                string n = (_holds.Count + 1).ToString(Inv), mid = "crf_hold_n" + n;
+                _el.Append("crf_hold_v").Append(n).Append(" (").Append(mid).Append(" 0) ").Append(vs).Append(" dc=").AppendLine(N(v));
+                _el.Append("crf_hold_r").Append(n).Append(" (").Append(deck).Append(' ').Append(mid).Append(") ").Append(mr).AppendLine(" r=1e30 noisy=0");
+                _holds.Add("crf_hold_r" + n);
+            }
+        }
+
         /// <summary>
         /// The <c>hb</c> or <c>pss</c> line of one periodic analysis (brief VCK-5). Tight tolerances go with it: the deck's own are a
         /// transient's (reltol 1e-3), under which a shooting run's harmonics are good to about 0.02 dB, and the harmonic balance it is
@@ -1548,6 +1571,14 @@ public static class VacaskDeckWriter
                 string hbKeys = s.ToneHz.Length == 1
                     ? $"freq=[{N(s.ToneHz[0])}] nharm={s.MaxHarm.ToString(Inv)} truncate=\"box\" samplefac=1 shift=0"
                     : $"freq=[{string.Join(", ", s.ToneHz.Select(N))}] nharm={s.MaxMix.ToString(Inv)} immax={s.MaxMix.ToString(Inv)} truncate=\"diamond\"";
+                if (_holds.Count > 0)
+                {
+                    string start = id + "_start", all = string.Join(", ", _holds.Select(Q));
+                    sb.Append(Sources(false, false)).Append("  alter instance(").Append(all).AppendLine(") r=1");
+                    sb.Append("  analysis ").Append(start).Append(" hb ").Append(hbKeys).Append(" store=").Append(Q(start)).AppendLine(" write=0");
+                    sb.Append("  alter instance(").Append(all).AppendLine(") r=1e30").Append(Sources(true, false));
+                    hbKeys += $" nodeset={Q(start)}";
+                }
                 sb.Append("  analysis ").Append(id).Append(" hb ").AppendLine(hbKeys);
                 // S-parameters under drive (brief VCK-6): one hbac per port, that port's source the only one with a small-signal magnitude. The
                 // magnitude 2·√Z0 is a unit incident power wave, so the port voltages read back are the waves the native run reads.

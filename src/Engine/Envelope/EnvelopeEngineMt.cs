@@ -50,6 +50,8 @@ public sealed class EnvelopeEngineMt
     public EnvelopeEngineMt(ElaboratedNetlist netlist, AnalysisSettings? settings = null)
     {
         _nl = netlist;
+        HeldVoltages.AsCurrents(netlist);
+        HeldVoltages.BufferSensedPairs(netlist);
         _settings = settings ?? new AnalysisSettings();
     }
 

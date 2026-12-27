@@ -6,6 +6,7 @@ using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Netlist;
 using CircuitRF.Engine;
 using CircuitRF.Engine.HarmonicBalance;
+using CircuitRF.Engine.Transient;
 using RfCore.Data;
 using Xunit;
 using Xunit.Abstractions;
@@ -284,29 +285,76 @@ public class SddBranchEquationTests(ITestOutputHelper output)
         Assert.Equal(sb.Imaginary, sa.Imaginary, 10);
     }
 
-    // ── T9 — harmonic balance refuses rather than dropping the constraint ─────
+    // ── T9 — the engines that solve for node voltages hold it too ─────────────
+
+    private const string SquareLaw = """
+        V_1Tone:VS in 0  V=0.5 Freq=1 MHz
+        SDD:E1  n2 0  in 0  V[1]=0.7+_v2^2
+        SDD:E2  n3 0  V[1]=0.3
+        R:RL    n2 0  R=50 Ohm
+        R:R3    n3 0  R=50 Ohm
+
+        """;
+
+    /// <summary>0.7 + (0.5 cos)² is 0.825 V at DC and 0.125 V at the second harmonic, whatever it drives; a constant is a constant.</summary>
+    [Fact]
+    public void T9_HarmonicBalanceAndTransientHoldANonlinearVoltage()
+    {
+        var ds = Hb(SquareLaw + "analysis HB1 type=hb Tone=1 MHz MaxHarm=5");
+        int n = NodeIndex(ds, "n2");
+        double[] want = [0.825, 0, 0.125, 0];
+        for (int k = 0; k < want.Length; k++) Assert.Equal(want[k], ((Complex)ds["V"][n, k]).Magnitude, 9);
+        Assert.Equal(0.3, ((Complex)ds["V"][NodeIndex(ds, "n3"), 0]).Real, 9);
+
+        var (lib, tb) = new CnlReader().Read(SquareLaw + "analysis TR1 type=tran Stop=1u Step=10n");
+        var nl = new Elaborator(lib).Elaborate(tb);
+        var r = new TransientEngine(nl).Run(TransientRunner.Resolve(tb.Analyses.OfType<TransientAnalysis>().Single(), nl.ResolvedGlobals));
+        int vin = Array.IndexOf(r.NodeNames, "in"), vout = Array.IndexOf(r.NodeNames, "n2");
+        Assert.All(r.V, v => Assert.Equal(0.7 + v[vin] * v[vin], v[vout], 5));
+    }
+
+    // ── T11 — nets held rigidly by controlled sources ─────────────────────────
 
     /// <summary>
-    /// A device evaluating to zero port current would let an HB run converge on a circuit in which
-    /// the source is simply absent — a plausible answer with nothing wrong on the face of it. It is
-    /// refused by name instead, and the message says what circuitRF does have for the circuit.
+    /// A device drives a net an ideal source holds, and another reads that net's current through an ideal current-controlled source. The
+    /// inverse of the interface impedance was 1e12 S there, whose rounding stopped harmonic balance at 1e-5 A.
     /// </summary>
     [Fact]
-    public void T9_HarmonicBalanceRefusesANonlinearVoltageConstraintByName()
-    {
-        var (lib, tb) = new CnlReader().Read("""
-            Vdc:VS  n1 0  Vdc=1 V
-            R:R1    n1 n2  R=100 Ohm
-            R:RL    n2 0   R=250 Ohm
-            SDD:E1  n2 0  n1 0  V[1]=tanh(_v2)
+    public void T11_HarmonicBalanceConvergesOnReadsOfRigidNets()
+        => Hb("""
+            V_1Tone:VIN in 0 V=0.5 Freq=1 MHz
+            VCVS:E1 a 0 in 0 E=1
+            IProbe:IS a b
+            CCVS:H1 s 0 H=1 Probe="IS"
+            SDD:SW c 0 b 0 I[1,0]=_v1 I[2,0]=0.01*tanh(_v2-_v1)
+            SDD:B1 o 0 s 0 I[1,0]=-if(_v2>0.001,0.01,0)*_v2-0.01*tanh(100*_v2)
+            R:RL o 0 R=100
+            analysis HB1 type=hb Tone=1 MHz MaxHarm=7
             """);
-        var nl = new Elaborator(lib).Elaborate(tb);
 
-        var ex = Assert.Throws<InvalidOperationException>(() => new HbEngine(nl, tb));
-        output.WriteLine(ex.Message);
-        Assert.Contains("E1", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("V[p]", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("S-parameter", ex.Message, StringComparison.Ordinal);
+    // ── T12 — an amplifier driven into its clamp ──────────────────────────────
+
+    /// <summary>
+    /// The loop cannot follow its input, so the gain node rests on a clamp a millivolt wide. Full Newton steps cross it and return for ever
+    /// at every point of the source ramp; conductance stepping gets there.
+    /// </summary>
+    [Fact]
+    public void T12_AnOverloadedAmplifierHasAnOperatingPoint()
+    {
+        double g = V("""
+            Vdc:VIN in 0 Vdc=2 V
+            SDD:A1 g 0 in 0 fb 0 I[1,0]=-min(max(0.01*(_v2-_v3),-0.1),0.1)
+            R:RG g 0 R=1 MOhm
+            VSwitch:S1 g hi g hi Ron=0.01 Roff=1G Von=0.001 Voff=0
+            Vdc:VH hi 0 Vdc=0.65 V
+            VSwitch:S2 lo g lo g Ron=0.01 Roff=1G Von=0.001 Voff=0
+            Vdc:VL lo 0 Vdc=-0.65 V
+            VCVS:E1 b 0 g 0 E=10
+            R:RO b fb R=1000
+            R:RL fb 0 R=5
+            analysis DC1 type=dc
+            """, "g");
+        Assert.InRange(g, 0.65, 0.651);
     }
 
     // ── T10 — a port cannot state both what it is and what it carries ─────────

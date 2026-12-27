@@ -200,6 +200,20 @@ public sealed class ElaboratedNetlist : IDisposable
         foreach (var c in kept.Concat(add)) AddComponent(c);
     }
 
+    /// <summary>Puts <paramref name="part"/> in the place of component <paramref name="index"/>, and the nonlinear partition with it.</summary>
+    internal void Replace(int index, ElaboratedComponent part)
+    {
+        Components[index] = part;
+        _nonlinearComponents.Clear();
+        _nonlinearNodes.Clear();
+        for (int i = 0; i < Components.Count; i++)
+        {
+            if (!Components[i].IsNonlinear) continue;
+            _nonlinearComponents.Add(i);
+            _nonlinearNodes.UnionWith(Components[i].Nodes);
+        }
+    }
+
     internal void SetResolvedGlobal(string name, Value val) => _resolvedGlobals[name] = val;
 
     /// <summary>

@@ -6214,3 +6214,35 @@ What does answer that bench: harmonic balance at the RF with the mains as a `Vdc
 transient within 0.12 dB on harmonics 1 to 5 at the instant compared.
 
 Gate: `EnvelopeIgnoredSourcesTests`.
+
+## An op-amp macromodel in transient, harmonic balance and the envelope (2026-12-27)
+
+A behavioural voltage source (an SDD's `V[p]`) was refused by the three engines that solve for node voltages only. `HeldVoltages.AsCurrents`
+(`src/Core/Elaboration`) restates it as a current into 1 Ohm and an ideal copy, so nothing in those engines had to learn a branch row. What the
+macromodel then found, each on a circuit of ideal controlled sources and switches a millivolt wide:
+
+- **HB: rigid nets made the interface admittance 1e12 S.** A net an ideal source holds has zero impedance and gets a 1 uOhm stand-in; a net that
+  follows the current of such a net multiplies two of them. The rounding of 1e12 S is 1e-4 A, a floor no Newton removes. `BufferSensedPairs` gives
+  the pairs a device only reads a 1 Ohm copy. Two such stages in a chain, each driven by a device, still reach 1e12 S and still stall.
+- **HB: a rigid net whose impedance read 1e-11 Ohm, not 0, was not recognised**, and the inverse reached 1e44 S. The solve's rounding follows the
+  row's largest entry (1 MOhm here), so `HbLinearExtractor.IsPinned` compares against that. The envelope uses the same test; it had none, and
+  stopped with "singular port impedance matrix" whenever a supply sat straight on a device's pin.
+- **DC: an overloaded amplifier stopped the source ramp at 4 % bias.** The solution jumps where a switch flips, so no smaller ramp step passes it.
+  `SolveByConductance` runs only after the ramp has failed: sources at full value, a conductance from every node to ground removed in steps. Full
+  Newton steps cycled across the switch there too, so a step the residual leaps on is shortened, down to 1e-7 of itself.
+  Two answers it must not give: a circuit with a temperature among its nodes is skipped (the conductance ties it to 0 degC, and thermal runaway
+  then "converges"), and a node past 1e9 V is refused (a current with no DC return, resting on gmin).
+- **Transient: a clipped amplifier took steps of 1e-19 s.** Newton was already at the solution: the residual was rounding, and a net behind a gain
+  of 1e6 kept moving by that rounding times the gain, over the update tolerance. A residual at the rounding floor of its rows' own terms is now
+  accepted after eight iterations. No small circuit reproduced this one; it was checked on a macromodel against ngspice (4 mV on a 2.4 V swing).
+- **Transient: a drive far from its DC value at t = 0** starts from the DC point by degrees (`Follow`).
+
+**VACASK 0.3.4** starts its harmonic balance from 0 V everywhere, where 10 mA into a diode overflows on the first step, and crashes when given an
+operating point as `nodeset`. When a run aborts, the deck is written again with every net held at circuitRF's DC voltage through 1 Ohm, solved once
+with the tones off and stored, and the holds opened for the run. At 1 mOhm the difference between two rigid voltages (1e-8 V) is a current the
+circuit's own ammeters read, and it fails. VACASK also reports success on a solution of 1e197 V, since its test is relative; that is refused.
+
+**Not solved:** harmonic balance of an output driven into its limits (neither engine converges), and a transient that starts inside the narrow
+range where the overload switch flips. Both say so.
+
+Gates: `SddBranchEquationTests.T9`, `T11`, `T12`, `EnvelopeHeldVoltageTests`, `VacaskPeriodicTests.AnHbThatFailsFromZero_IsRunAgainFromTheDcPoint`.
