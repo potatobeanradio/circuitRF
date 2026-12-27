@@ -296,10 +296,11 @@ public sealed class PCellWorkerResolver : IPCellGeneratorResolver, IDisposable
     /// </summary>
     public void Rescan()
     {
-        StopProviders();
-
+        List<PCellWorkerProvider> stopped;
         lock (_gate)
         {
+            // under one lock with the keys: a lookup between the two would start the kits again under the old keys, and keep them
+            stopped = TakeProvidersLocked();
             _contentKeys.Clear();
             _manifests.Clear();
 
@@ -313,6 +314,7 @@ public sealed class PCellWorkerResolver : IPCellGeneratorResolver, IDisposable
                 if (manifest is not null) _manifests.Add((dir, manifest));
             }
         }
+        DisposeAll(stopped);
 
         // One NOTE per gdsfactory kit per open when what is installed is not what was declared — a
         // kit upgraded under a workspace is ordinary, and still worth knowing (R-gdf2-2d). Files only.
@@ -341,16 +343,24 @@ public sealed class PCellWorkerResolver : IPCellGeneratorResolver, IDisposable
     public void StopProviders()
     {
         List<PCellWorkerProvider> providers;
-        lock (_gate)
-        {
-            providers = [.. _providers];
-            _providers.Clear();
-            _byGeneratorId = null;
-            _contentKeyByGeneratorId.Clear();
-            _kitNameByGeneratorId.Clear();
-            _kitDirectoryByGeneratorId.Clear();
-        }
+        lock (_gate) providers = TakeProvidersLocked();
+        DisposeAll(providers);
+    }
 
+    /// <summary>Forgets what the started interpreters offered; the caller ends them outside the lock.</summary>
+    private List<PCellWorkerProvider> TakeProvidersLocked()
+    {
+        List<PCellWorkerProvider> providers = [.. _providers];
+        _providers.Clear();
+        _byGeneratorId = null;
+        _contentKeyByGeneratorId.Clear();
+        _kitNameByGeneratorId.Clear();
+        _kitDirectoryByGeneratorId.Clear();
+        return providers;
+    }
+
+    private static void DisposeAll(List<PCellWorkerProvider> providers)
+    {
         foreach (var provider in providers)
             try { provider.Dispose(); } catch { /* teardown must not fail the caller */ }
     }

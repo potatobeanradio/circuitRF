@@ -1,5 +1,11 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## An edited PCell script could keep its old content key (2026-12-27)
+
+`PCellWorkerResolver.Rescan` stopped the interpreters under one lock and cleared the content keys under a second. A lookup on another thread between the two started the
+kits again under the old keys, which then stayed: the edit appeared to do nothing, now and then. Both are under one lock now, and the interpreters are ended outside it.
+Gate: `PCellAuthoringLoopTests.Rescan_BesideALookupOnAnotherThread_StillRereadsTheContentHash`, which failed every time before.
+
 ## A symbol pin can have a type (2026-12-27, discussion #151)
 
 - **`PinType` is free text on a `.csym` pin**, left out when there is none, so the format version stands and a symbol without one is written as before.

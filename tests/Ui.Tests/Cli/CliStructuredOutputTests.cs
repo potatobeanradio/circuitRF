@@ -525,6 +525,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.picture.kind",
         "check.picture.no-drawing",
         "check.plugin.cannot-run-here",
+        "check.plugin.docs",
         "check.plugin.summary",
         "check.process-device.range",   // brief-pk-2: a placed process device outside its validated range
         "check.rail.no-reference-layer",
@@ -541,6 +542,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.schematic.host-cell.used",
         "check.schematic.measurements-not-evaluated",
         "check.schematic.missing-symbol",
+        "check.schematic.pin-types-differ",
         "check.schematic.technology-unresolved",
         "check.schematic.unknown-field",
         "check.schematic.unknown-symbol",
@@ -551,6 +553,8 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         // updated with it, which is exactly the omission this test exists to report.
         "check.smith.summary",
         "check.solver.invalid",   // brief VCK-3
+        "check.spice.ngspice-only",
+        "check.symbol.pin-off-grid",
         "check.symbol.unknown-field",
         "check.tech.problem",
         "check.technology.none",
@@ -1434,6 +1438,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "run.vendor-part.unreadable",
         "schematic.host-cell.ambiguous",
         "schematic.host-cell.used",
+        "schematic.pin-types-differ",
         "serve.args.json-not-applicable",
         "serve.args.not-for-mode",
         "serve.args.print-config-json",

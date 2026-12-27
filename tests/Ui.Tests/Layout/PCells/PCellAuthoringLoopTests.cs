@@ -161,6 +161,25 @@ public sealed class PCellAuthoringLoopTests : IDisposable
         Assert.NotEqual(before, PCellRegistry.GeneratorContentKey("TESTCELL"));
     }
 
+    /// <summary>A lookup from another thread while the kits are read again must not bring the old content hash back.</summary>
+    [PythonFact]
+    public void Rescan_BesideALookupOnAnotherThread_StillRereadsTheContentHash()
+    {
+        WriteKit("kit", length: 1000);
+        var resolver = NewResolver();
+        string? before = resolver.ContentKeyFor("TESTCELL");
+        Assert.NotNull(before);
+
+        WriteKit("kit", length: 2000);
+        using var stop = new System.Threading.CancellationTokenSource();
+        var looking = new System.Threading.Thread(() => { while (!stop.IsCancellationRequested) resolver.ContentKeyFor("TESTCELL"); });
+        looking.Start();
+        try { resolver.Rescan(); }
+        finally { stop.Cancel(); looking.Join(); }
+
+        Assert.NotEqual(before, resolver.ContentKeyFor("TESTCELL"));
+    }
+
     /// <summary>The deliberate counterpart: a permission change does NOT re-read the scripts, so a
     /// session-scoped fallback key stays stable and the same cells are not regenerated twice.</summary>
     [PythonFact]

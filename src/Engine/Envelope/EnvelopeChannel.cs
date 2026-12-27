@@ -132,7 +132,8 @@ public static class EnvelopeChannel
     /// <summary>brief-pch-10b — whether a receive array on the fast path is replaced by its feed (a test turns it off to compare).</summary>
     public static bool ReplaceReceiveArrays { get; set; } = true;
 
-    /// <summary>brief-pch-10b R-pch10b-1 — the parts the last run took out (an array, its feed and its channel cells), 0 when none was replaced.</summary>
+    /// <summary>brief-pch-10b R-pch10b-1 — the parts the last run with an array on a channel took out (the array, its feed and its channel cells), 0 when none was
+    /// replaced. Any other run leaves it, so one beside it does not clear it.</summary>
     public static int ReplacedParts { get; private set; }
 
     /// <summary>A receive array's feed while the array is out of the run: Γ_F from the fast path, solved at each product and at the product
@@ -597,9 +598,9 @@ public static class EnvelopeChannel
                             IReadOnlyDictionary<string, ChannelRecording>? drive = null, bool record = false, bool noise = false)
     {
         var run = new Run(h, i0);
-        ReplacedParts = 0;
         var chans = nl.Components.Where(c => c.Model is PropagationChannelModel).ToList();
         if (chans.Count == 0) return run;
+        if (chans.Any(c => ((PropagationChannelModel)c.Model).HasInstanceEnd)) ReplacedParts = 0;
         if (PropagationChannelGraph.Cycles(nl) is { Count: > 0 } cycles)
             throw new InvalidOperationException(PropagationChannelDiagnostics.Cycle(cycles[0]).Render());
         if (PropagationChannelGraph.SharedReceivePins(nl) is { Count: > 0 } shared)
