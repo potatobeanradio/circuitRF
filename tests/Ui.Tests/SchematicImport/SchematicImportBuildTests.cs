@@ -264,6 +264,7 @@ public sealed class SchematicImportBuildTests : IDisposable
         var built = SchematicImportBuild.Build(source, "Fifty", Path.Combine(_dir, "Fifty", "schematic"), Path.Combine(_dir, "fifty_parts"));
         var top = built.Top!;
         Assert.Equal(50, top.Model.GridSize);
+        Assert.All(built.SymbolCells, c => Assert.Equal(50, c.Symbol.GridSize));
         Assert.Equal(sourcePins.Order(), PinsOf(top.Model).Order());
 
         var snapped = NetlistSchematic.Build(new CircuitRF.Core.Design.Library("x"), top.TestBench, exact: top.Placement with { SnapToGrid = true });

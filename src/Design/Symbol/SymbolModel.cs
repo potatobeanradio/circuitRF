@@ -512,6 +512,10 @@ public sealed class Symbol
     /// </summary>
     public int PortCount { get; }
 
+    /// <summary>The connection grid the pins are on. 100, except on a symbol imported from a schematic drawn on
+    /// a finer grid, whose pins stay where that schematic has them.</summary>
+    public double GridSize { get; init; } = 100.0;
+
     public Symbol(IReadOnlyList<SymbolPrimitive> primitives, IReadOnlyList<SymbolPin> pins,
                   int portCount = 0)
     {

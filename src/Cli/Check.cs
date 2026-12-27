@@ -606,8 +606,13 @@ internal static class Check
             return false;
         }
         if (view == ViewType.Symbol)
+        {
             foreach (string text in CircuitRF.Design.Symbol.SymbolPersistence.UnknownFields(File.ReadAllText(path)))
                 f.Add(CliDiagnostics.CheckSymbolUnknownField(path, text));
+            foreach (string text in CircuitRF.Design.Symbol.SymbolPersistence.OffGridPins(
+                         CircuitRF.Design.Symbol.SymbolPersistence.LoadFromFile(path)))
+                f.Add(CliDiagnostics.CheckSymbolPinOffGrid(path, text));
+        }
         return true;
     }
 

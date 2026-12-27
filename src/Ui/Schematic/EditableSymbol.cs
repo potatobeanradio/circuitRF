@@ -21,6 +21,9 @@ public sealed class EditableSymbol
     /// </summary>
     public int  PortCount    { get; set; } = 1;
 
+    /// <summary>Carried from the .csym file so that saving keeps it; see <see cref="Symbol.GridSize"/>.</summary>
+    public double GridSize   { get; set; } = 100.0;
+
     /// <summary>
     /// When non-null, this symbol is cell-bound: the cell declares this many ports and the
     /// editor shows the count read-only.  Unmapped-port warnings fire when pin count is less
@@ -52,10 +55,11 @@ public sealed class EditableSymbol
         e.Primitives.AddRange(symbol.Primitives);
         e.Pins.AddRange(symbol.Pins);
         e.PortCount = symbol.PortCount;
+        e.GridSize  = symbol.GridSize;
         return e;
     }
 
     /// <summary>Produces an immutable snapshot of the current state.</summary>
     public Symbol ToSymbol() =>
-        new(Primitives.AsReadOnly(), Pins.AsReadOnly(), PortCount);
+        new(Primitives.AsReadOnly(), Pins.AsReadOnly(), PortCount) { GridSize = GridSize };
 }

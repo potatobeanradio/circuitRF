@@ -158,7 +158,7 @@ public static class SymbolClipboard
         // Offset and P-snap pins (pins always land on the connection grid P=100).
         static double PSnap(double v) => Math.Round(v / 100.0) * 100.0;
         var pins = payload.Pins
-            .Select(p => new SymbolPin(PSnap(p.LocalX + offsetX), PSnap(p.LocalY + offsetY), p.PortIndex, p.Name))
+            .Select(p => new SymbolPin(PSnap(p.LocalX + offsetX), PSnap(p.LocalY + offsetY), p.PortIndex, p.Name) { NameAlign = p.NameAlign })
             .ToList();
 
         return (payload.Primitives, pins, payload.GridSize);
@@ -180,6 +180,7 @@ public static class SymbolClipboard
                 LocalY    = p.LocalY,
                 PortIndex = p.PortIndex,
                 Name      = p.Name,
+                NameAlign = p.NameAlign,
             }).ToList(),
         };
         try   { return JsonSerializer.Serialize(payload, _opts); }

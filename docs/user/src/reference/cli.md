@@ -3202,6 +3202,10 @@ an error (`check.workspace.vendor-library.missing`), and so is a part placed in 
 schematics that the library no longer holds (`check.workspace.vendor-library.part-missing`). Files in
 the library that could not be read are a warning (`check.workspace.vendor-library.unreadable`).
 
+On a symbol, a pin off the [connection grid](grid.html) is a warning (`check.symbol.pin-off-grid`) naming the pin and
+where it is: a schematic connects it at the nearest grid point, not where it is drawn. A symbol imported from a
+schematic with a finer grid is checked against that grid.
+
 A [model library](model-library-format.html#checking), a model folder, a `part.cpart` or a `library.clib` is checked
 against the model-library format: each model folder gets the cell checks and then its own (`check.model.*`), and a
 library adds one part number in two folders (`check.model.duplicate-part`). A folder holding model folders is walked to

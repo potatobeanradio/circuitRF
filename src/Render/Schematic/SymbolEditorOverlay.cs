@@ -29,6 +29,9 @@ public sealed record class SymbolEditorOverlay
     /// </summary>
     public (double X0, double Y0, double X1, double Y1)? RubberBand { get; init; }
 
+    /// <summary>True for a band drawn right to left, which takes what it touches; drawn dashed.</summary>
+    public bool RubberBandCrossing { get; init; }
+
     /// <summary>
     /// The primitive currently being drawn (in-progress), or null when no draw is active.
     /// Rendered as a ghost/preview via DrawSymbol before the user commits the placement.

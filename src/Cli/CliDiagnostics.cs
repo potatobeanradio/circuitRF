@@ -2214,6 +2214,11 @@ internal static class CliDiagnostics
         "check.symbol.unknown-field", DiagnosticSeverity.Warning,
         "{path}: {text}", ("path", path), ("text", text));
 
+    /// <summary>A pin off its symbol's connection grid; the sentence is <c>SymbolPersistence.OffGridPins</c>'.</summary>
+    public static Diagnostic CheckSymbolPinOffGrid(string path, string text) => Diagnostic.Create(
+        "check.symbol.pin-off-grid", DiagnosticSeverity.Warning,
+        "{path}: {text}", ("path", path), ("text", text));
+
     private static Diagnostic CheckLayoutUnknownField(string path, string text) => Diagnostic.Create(
         "check.layout.unknown-field", DiagnosticSeverity.Warning,
         "{path}: {text}", ("path", path), ("text", text));

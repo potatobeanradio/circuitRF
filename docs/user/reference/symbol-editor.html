@@ -117,7 +117,8 @@ the body to the pin is ordinary art, but the pin tip itself always lands on the 
 <p>This is the <a href="grid.html">two-grid rule</a> applied to symbols: <strong>pins snap to the connection grid <code>P</code>
 (100 units)</strong> so placed instances always connect, while <strong>body art snaps to the fine authoring
 grid <code>p</code> (5 units)</strong> for drawing freedom. Bitmaps are exempt from both — placed and resized freely
-as tracing aids. You can toggle the art-grid snap; the pin grid is always enforced.</p>
+as tracing aids. You can toggle the art-grid snap; the pin grid is always enforced.
+<a href="cli.html#check"><code>check</code></a> reports a pin that is off it, as an older or hand-written file can have.</p>
 <h2 id="orientation">Orientation convention</h2>
 <p>The standard library follows the conventional EDA look:</p>
 <ul>
@@ -309,8 +310,8 @@ drawn far more often in this application than in a general drawing tool.</li>
 <li><strong>Text and pins</strong> — the Text tool for labels, the <strong>Pin</strong> tool for the things that actually connect.
 A symbol with no pins is a picture.</li>
 <li><strong>Bitmap</strong> — for tracing over a datasheet outline; see the note on locking one below.</li>
-<li><strong>Snap and rotate</strong> — the same snap ladder the schematic uses, and rotation about the origin, which
-is what keeps a pin on grid.</li>
+<li><strong>Snap and rotate</strong> — the same snap ladder the schematic uses, and a 90° turn (<code>R</code>) about the middle
+of the selection. A pin that is on the connection grid stays on it.</li>
 <li><strong>Stroke weight</strong> — thin, normal, thick, applied to the selection or to what you draw next.</li>
 <li><strong>Undo / Redo</strong> — on the symbol's own stack.</li>
 </ul>
@@ -322,6 +323,15 @@ is what keeps a pin on grid.</li>
 commit).</p>
 </li>
 <li><p><strong>Text</strong> — click an anchor, type, Enter to commit.</p>
+</li>
+<li><p><strong>Marquee</strong> — drag from an empty place. Left to right selects what the box encloses; right to left
+(dashed) also selects what it touches. <kbd>Shift</kbd> adds to the selection.</p>
+</li>
+<li><p><strong>Arrow keys</strong> — move the selection: art by 5 units, or by 100 when a pin is selected with it, so a
+pin, its lead and its number stay together.</p>
+</li>
+<li><p><strong>Moving a pin to another side</strong> — drag a box left to right around the pin, its lead and its number
+(it can start inside the body), press <code>R</code> until the lead points the right way, then drag them to the body.</p>
 </li>
 <li><p><strong>Esc</strong> — cancels the gesture in progress, or clears the selection when idle.</p>
 </li>

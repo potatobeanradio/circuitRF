@@ -7,13 +7,17 @@ namespace CircuitRF.Ui.Commands.Symbol;
 /// the selection's bounding-box CENTER — ((minX+maxX)/2, (minY+maxY)/2) of the combined bbox.
 /// Undo restores exact original coordinates from a snapshot taken at construction time.
 /// The center is rotation-invariant, so N×90° composes to identity for grid-aligned selections.
-/// Pins rotate with full precision (no per-step snap) to avoid cumulative drift.
+/// Pins rotate with full precision (no per-step snap) to avoid cumulative drift; with a pin on the
+/// connection grid in the selection the center moves to the nearest point that keeps it there.
 /// </summary>
 internal sealed class RotateSelectionCommand : IUiCommand
 {
     private readonly EditableSymbol        _symbol;
     private readonly List<SymbolPrimitive> _prims;
     private readonly List<SymbolPin>       _pins;
+
+    // Connection / pin grid.
+    private const double PinGrid = 100.0;
 
     // center of the combined prims+pins bbox — rotation-invariant so 4× Execute = identity.
     private readonly double _cx, _cy;
@@ -23,6 +27,7 @@ internal sealed class RotateSelectionCommand : IUiCommand
 
     // Pin positions captured at construction for exact Undo.
     private readonly double[] _pinOldX, _pinOldY;
+    private readonly SymbolPinNameAlign[] _pinOldAlign;
 
     public string Description => "Rotate";
 
@@ -35,6 +40,8 @@ internal sealed class RotateSelectionCommand : IUiCommand
         _pins   = pins?.ToList() ?? [];
 
         (_cx, _cy) = ComputeCenter(_prims, _pins);
+        if (_pins.Any(p => IsOnPinGrid(p.LocalX) && IsOnPinGrid(p.LocalY)))
+            (_cx, _cy) = GridKeepingCenter(_cx, _cy);
 
         // Snapshot all primitive coordinate fields before any mutation.
         _primRestores = _prims.Select(SnapshotRestore).ToList();
@@ -42,6 +49,7 @@ internal sealed class RotateSelectionCommand : IUiCommand
         // Capture pin positions at construction for exact Undo.
         int n = _pins.Count;
         _pinOldX = new double[n]; _pinOldY = new double[n];
+        _pinOldAlign = _pins.Select(p => p.NameAlign).ToArray();
         for (int i = 0; i < n; i++)
         {
             _pinOldX[i] = _pins[i].LocalX;
@@ -51,7 +59,12 @@ internal sealed class RotateSelectionCommand : IUiCommand
 
     public void Execute()
     {
-        foreach (var p in _prims) SymbolGeometry.RotateBy90About(p, _cx, _cy);
+        foreach (var p in _prims)
+        {
+            SymbolGeometry.RotateBy90About(p, _cx, _cy);
+            if (p is TextPrimitive { ForceReadable: true, Rotation: SymbolRotation.R180 or SymbolRotation.R270 } t)
+                TurnUpright(t);
+        }
         // Rotate each pin about center from its current position — incremental so
         // 4× Execute chains 4 rotations (= identity), matching the prim semantics.
         // No per-step Snap: rounding each step accumulates drift; exact Undo is always available.
@@ -61,6 +74,15 @@ internal sealed class RotateSelectionCommand : IUiCommand
             // 90° CW about (_cx, _cy): x' = cx + cy − y,  y' = cy − cx + x
             _pins[i].LocalX = _cx + _cy - y;
             _pins[i].LocalY = _cy - _cx + x;
+            // The name runs from the edge of the body the pin is on, and the turn changes which edge.
+            _pins[i].NameAlign = _pins[i].NameAlign switch
+            {
+                SymbolPinNameAlign.Left   => SymbolPinNameAlign.Top,
+                SymbolPinNameAlign.Top    => SymbolPinNameAlign.Right,
+                SymbolPinNameAlign.Right  => SymbolPinNameAlign.Bottom,
+                SymbolPinNameAlign.Bottom => SymbolPinNameAlign.Left,
+                var center                => center,
+            };
         }
         _symbol.NotifyChanged();
     }
@@ -72,11 +94,51 @@ internal sealed class RotateSelectionCommand : IUiCommand
         {
             _pins[i].LocalX = _pinOldX[i];
             _pins[i].LocalY = _pinOldY[i];
+            _pins[i].NameAlign = _pinOldAlign[i];
         }
         _symbol.NotifyChanged();
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Turns an upside-down readable label over about its own center. A schematic already draws it that
+    /// way at every instance rotation, so only the editor's picture changes. The justification turns with
+    /// it, so the label still grows away from the edge it stands at, and a second time over restores it.
+    /// </summary>
+    private static void TurnUpright(TextPrimitive t)
+    {
+        var (cx, cy) = SymbolGeometry.TextCenter(t);
+        t.Rotation = t.Rotation == SymbolRotation.R180 ? SymbolRotation.R0 : SymbolRotation.R90;
+        t.Align = t.Align switch
+        {
+            SymbolTextAlign.Left  => SymbolTextAlign.Right,
+            SymbolTextAlign.Right => SymbolTextAlign.Left,
+            var center            => center,
+        };
+        t.VAlign = t.VAlign switch
+        {
+            SymbolTextVAlign.Top    => SymbolTextVAlign.Bottom,
+            SymbolTextVAlign.Bottom => SymbolTextVAlign.Top,
+            var other               => other,
+        };
+        SymbolGeometry.SetTextCenter(t, cx, cy);
+    }
+
+    private static bool IsOnPinGrid(double v) => Math.Abs(v - Math.Round(v / PinGrid) * PinGrid) < 1e-6;
+
+    /// <summary>
+    /// The nearest center whose 90° turn maps the connection grid onto itself. The turn is
+    /// x' = (cx + cy) − y, y' = (cy − cx) + x, so it is the sum and the difference that must be whole
+    /// squares, not cx and cy. A lead's own center is usually not such a point, and turning about it
+    /// left the pin off the grid with its lead unable to meet the body (issue #152).
+    /// </summary>
+    private static (double cx, double cy) GridKeepingCenter(double cx, double cy)
+    {
+        double sum  = Math.Round((cx + cy) / PinGrid) * PinGrid;
+        double diff = Math.Round((cy - cx) / PinGrid) * PinGrid;
+        return ((sum - diff) * 0.5, (sum + diff) * 0.5);
+    }
 
     // Returns the center ((minX+maxX)/2, (minY+maxY)/2) of the union bbox of prims and pins.
     // The center is rotation-invariant: rotating the selection about its own center leaves it fixed,
@@ -203,8 +265,8 @@ internal sealed class RotateSelectionCommand : IUiCommand
             case TextPrimitive t:
             {
                 double anx = t.AnchorX, any = t.AnchorY;
-                var rot = t.Rotation;
-                return () => { t.AnchorX = anx; t.AnchorY = any; t.Rotation = rot; };
+                var (rot, al, val) = (t.Rotation, t.Align, t.VAlign);
+                return () => { t.AnchorX = anx; t.AnchorY = any; t.Rotation = rot; t.Align = al; t.VAlign = val; };
             }
             case BitmapPrimitive bm:
             {

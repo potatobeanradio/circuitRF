@@ -148,6 +148,7 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
     // ── Select-tool drag state ────────────────────────────────────────────────
 
     private bool   _isDragging;
+    private int[]  _rbBaseSelection = [], _rbBasePins = [];   // what a Shift band adds to
     private double _dragStartLocalX, _dragStartLocalY;
     private double _liveDx, _liveDy;
 
@@ -324,6 +325,42 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
     private static double SnapToConnectionGrid(double v)
         => Math.Round(v / PinGrid) * PinGrid;
 
+    /// <summary>
+    /// The one delta a selection holding pins moves by: it lands a selected pin on the connection grid,
+    /// and everything else selected takes the same delta and keeps its place. A pin already on the grid
+    /// decides when there is one, so no move can take a pin off it; with none, the given pin comes back to it.
+    /// </summary>
+    private (double Dx, double Dy) PinGridDelta(double pinX, double pinY, double dx, double dy)
+    {
+        if (SelectedPinList().Find(p => p.LocalX == SnapToConnectionGrid(p.LocalX)
+                                     && p.LocalY == SnapToConnectionGrid(p.LocalY)) is { } onGrid)
+            (pinX, pinY) = (onGrid.LocalX, onGrid.LocalY);
+        return (SnapToConnectionGrid(pinX + dx) - pinX, SnapToConnectionGrid(pinY + dy) - pinY);
+    }
+
+    private List<SymbolPin> SelectedPinList() => _selectedPins
+        .Where(i => i >= 0 && i < EditableSymbol.Pins.Count).Order()
+        .Select(i => EditableSymbol.Pins[i]).ToList();
+
+    /// <summary>Moves the selected art and pins together, as one undo step.</summary>
+    private void MoveSelectionBy(double dx, double dy)
+    {
+        var prims = _selection
+            .Where(i => i >= 0 && i < EditableSymbol.Primitives.Count)
+            .Select(i => EditableSymbol.Primitives[i]).ToList();
+        var pins = SelectedPinList();
+
+        IUiCommand? cmd = prims.Count > 0
+            ? new MoveSymbolPrimitivesCommand(EditableSymbol, prims, dx, dy) : null;
+        if (pins.Count > 0)
+        {
+            var pinCmd = new MoveMultipleSymbolPinsCommand(EditableSymbol,
+                pins.Select(p => (p, p.LocalX + dx, p.LocalY + dy)));
+            cmd = cmd is null ? pinCmd : new CompositeCommand(cmd, pinCmd);
+        }
+        if (cmd is not null) Execute(cmd);
+    }
+
     private (double X, double Y)? SingleSelectedTextAnchor()
     {
         if (_selection.Count != 1) return null;
@@ -467,7 +504,8 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
         (double X, double Y)? resizeHandle   = null;
         (double X, double Y)? resizeHandleTL = null;
         SymbolPrimitive? resizeLivePrim = null;
-        if (!IsLocked && ActiveTool == Tool.Select && _selection.Count == 1 && !_isDragging && !_isRubberBanding)
+        if (!IsLocked && ActiveTool == Tool.Select && _selection.Count == 1 && _selectedPins.Count == 0
+            && !_isDragging && !_isRubberBanding)
         {
             int idx = _selection.First();
             if (idx >= 0 && idx < EditableSymbol.Primitives.Count)
@@ -526,7 +564,8 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
         }
 
         IReadOnlyList<(double X, double Y)>? cornerRadiusHandles = null;
-        if (!IsLocked && ActiveTool == Tool.Select && _selection.Count == 1 && !_isDragging && !_isRubberBanding
+        if (!IsLocked && ActiveTool == Tool.Select && _selection.Count == 1 && _selectedPins.Count == 0
+            && !_isDragging && !_isRubberBanding
             && !_isResizing)
         {
             int idx = _selection.First();
@@ -556,6 +595,7 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
                    Math.Max(_rbStartX, _rbCurX), Math.Max(_rbStartY, _rbCurY))
                 : null,
             InProgressPrimitive = inProgress ?? resizeLivePrim,
+            RubberBandCrossing  = _isRubberBanding && _rbCurX < _rbStartX,
             SelectedPinIndices  = _selectedPins.ToHashSet(),
             PinLiveDragOffset   = (_pinLiveDx, _pinLiveDy),
             UnmappedPortIndices = ComputeUnmappedPorts(),
@@ -701,10 +741,8 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
             }
             if (_isPinDragging)
             {
-                double destX = SnapToConnectionGrid(_pinOrigX + (lx - _pinGrabX));
-                double destY = SnapToConnectionGrid(_pinOrigY + (ly - _pinGrabY));
-                _pinLiveDx = destX - _pinOrigX;
-                _pinLiveDy = destY - _pinOrigY;
+                (_pinLiveDx, _pinLiveDy) =
+                    PinGridDelta(_pinOrigX, _pinOrigY, lx - _pinGrabX, ly - _pinGrabY);
                 // If primitives are also selected, carry them along at the same delta.
                 if (_selection.Count > 0) { _liveDx = _pinLiveDx; _liveDy = _pinLiveDy; }
                 RebuildOverlay();
@@ -712,11 +750,11 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
             }
             if (_isDragging)
             {
-                if (_selectedPins.Count > 0)
+                if (SelectedPinList() is [var refPin, ..])
                 {
-                    // Pins constrain snap to P=100 so they stay on the connection grid.
-                    _liveDx = SnapToConnectionGrid(lx - _dragStartLocalX);
-                    _liveDy = SnapToConnectionGrid(ly - _dragStartLocalY);
+                    // Grabbed by the art, but the pins still decide where the selection can land.
+                    (_liveDx, _liveDy) = PinGridDelta(refPin.LocalX, refPin.LocalY,
+                                                      lx - _dragStartLocalX, ly - _dragStartLocalY);
                     _pinLiveDx = _liveDx;
                     _pinLiveDy = _liveDy;
                 }
@@ -823,25 +861,7 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
             {
                 _isPinDragging = false;
                 if ((_pinLiveDx != 0 || _pinLiveDy != 0) && !IsLocked)
-                {
-                    double dx = _pinLiveDx, dy = _pinLiveDy;
-                    if (_selectedPins.Count > 0)
-                    {
-                        var moves = _selectedPins
-                            .Where(i => i >= 0 && i < EditableSymbol.Pins.Count)
-                            .Select(i => EditableSymbol.Pins[i])
-                            .Select(p => (p, p.LocalX + dx, p.LocalY + dy));
-                        Execute(new MoveMultipleSymbolPinsCommand(EditableSymbol, moves));
-                    }
-                    if (_selection.Count > 0)
-                    {
-                        var prims = _selection
-                            .Where(i => i >= 0 && i < EditableSymbol.Primitives.Count)
-                            .Select(i => EditableSymbol.Primitives[i]).ToList();
-                        if (prims.Count > 0)
-                            Execute(new MoveSymbolPrimitivesCommand(EditableSymbol, prims, dx, dy));
-                    }
-                }
+                    MoveSelectionBy(_pinLiveDx, _pinLiveDy);
                 _pinLiveDx = 0; _pinLiveDy = 0;
                 _liveDx    = 0; _liveDy    = 0;
                 RebuildOverlay();
@@ -850,25 +870,7 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
             if (_isDragging)
             {
                 if ((_liveDx != 0 || _liveDy != 0) && !IsLocked)
-                {
-                    if (_selection.Count > 0)
-                    {
-                        var prims = _selection
-                            .Where(i => i >= 0 && i < EditableSymbol.Primitives.Count)
-                            .Select(i => EditableSymbol.Primitives[i]).ToList();
-                        if (prims.Count > 0)
-                            Execute(new MoveSymbolPrimitivesCommand(EditableSymbol, prims, _liveDx, _liveDy));
-                    }
-                    if (_selectedPins.Count > 0)
-                    {
-                        double dx = _liveDx, dy = _liveDy;
-                        var moves = _selectedPins
-                            .Where(i => i >= 0 && i < EditableSymbol.Pins.Count)
-                            .Select(i => EditableSymbol.Pins[i])
-                            .Select(p => (p, p.LocalX + dx, p.LocalY + dy));
-                        Execute(new MoveMultipleSymbolPinsCommand(EditableSymbol, moves));
-                    }
-                }
+                    MoveSelectionBy(_liveDx, _liveDy);
                 _isDragging = false;
                 _liveDx     = 0; _liveDy     = 0;
                 _pinLiveDx  = 0; _pinLiveDy  = 0;
@@ -958,38 +960,17 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
             return;
         }
 
-        // Arrow keys — nudge selected primitives (p=5) and/or pins (P=100).
+        // Arrow keys — nudge the selection: art alone by p=5, anything with a pin in it by P=100, all
+        // of it together. A pin and its lead stepping by their own grids came apart (issue #152).
         if (!IsLocked && ActiveTool == Tool.Select &&
             (key == Key.Left || key == Key.Right || key == Key.Up || key == Key.Down))
         {
-            bool hasPrims = _selection.Any(i => i >= 0 && i < EditableSymbol.Primitives.Count);
-            bool hasPins  = _selectedPins.Any(i => i >= 0 && i < EditableSymbol.Pins.Count);
-            if (hasPrims || hasPins)
-            {
-                double adx = key == Key.Left ? -SmallGrid : key == Key.Right ? SmallGrid : 0;
-                double ady = key == Key.Up   ? -SmallGrid : key == Key.Down  ? SmallGrid : 0;
-                double pdx = key == Key.Left ? -PinGrid   : key == Key.Right ? PinGrid   : 0;
-                double pdy = key == Key.Up   ? -PinGrid   : key == Key.Down  ? PinGrid   : 0;
-
-                IUiCommand? cmd = null;
-                if (hasPrims)
-                {
-                    var prims = _selection
-                        .Where(i => i >= 0 && i < EditableSymbol.Primitives.Count)
-                        .Select(i => EditableSymbol.Primitives[i]).ToList();
-                    cmd = new MoveSymbolPrimitivesCommand(EditableSymbol, prims, adx, ady);
-                }
-                if (hasPins)
-                {
-                    var moves = _selectedPins
-                        .Where(i => i >= 0 && i < EditableSymbol.Pins.Count)
-                        .Select(i => EditableSymbol.Pins[i])
-                        .Select(p => (p, SnapToConnectionGrid(p.LocalX + pdx), SnapToConnectionGrid(p.LocalY + pdy)));
-                    var pinCmd = new MoveMultipleSymbolPinsCommand(EditableSymbol, moves);
-                    cmd = cmd is null ? pinCmd : new CompositeCommand(cmd, pinCmd);
-                }
-                if (cmd is not null) { Execute(cmd); RebuildOverlay(); }
-            }
+            var    pins = SelectedPinList();
+            double step = pins.Count > 0 ? PinGrid : SmallGrid;
+            double dx   = key == Key.Left ? -step : key == Key.Right ? step : 0;
+            double dy   = key == Key.Up   ? -step : key == Key.Down  ? step : 0;
+            if (pins.Count > 0) (dx, dy) = PinGridDelta(pins[0].LocalX, pins[0].LocalY, dx, dy);
+            if (HasSelection) { MoveSelectionBy(dx, dy); RebuildOverlay(); }
             return;
         }
 
@@ -1085,8 +1066,10 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
 
         bool shift = (mods & KeyModifiers.Shift) != 0;
 
-        // Check gripper first so a resize drag doesn't accidentally move the prim.
-        var gripCorner = !IsLocked && _selection.Count == 1
+        // Check gripper first so a resize drag doesn't accidentally move the prim. Shift-click on a pin
+        // comes before it: a selected lead's grip lies on its pin, which could then not be added.
+        bool addsPin = shift && HitTestPin(lx, ly) >= 0;
+        var gripCorner = !IsLocked && !addsPin && _selection.Count == 1
             ? HitTestGripper(lx, ly) : ResizeCorner.None;
         if (gripCorner != ResizeCorner.None)
         {
@@ -1109,7 +1092,7 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
 
         // Corner-radius grips after the resize grips: at R = 0 the top-left radius grip sits on the
         // top-left resize grip and resizing keeps it; the top-right and bottom-left ones stay free.
-        int crGrip = !IsLocked && _selection.Count == 1 ? HitTestCornerRadiusGrip(lx, ly) : -1;
+        int crGrip = !IsLocked && !addsPin && _selection.Count == 1 ? HitTestCornerRadiusGrip(lx, ly) : -1;
         if (crGrip >= 0)
         {
             int idx = _selection.First();
@@ -1197,6 +1180,8 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
         {
             if (!shift) { _selection.Clear(); _selectedPins.Clear(); }
             _isRubberBanding = true;
+            _rbBaseSelection = [.. _selection];   // empty unless Shift kept it
+            _rbBasePins      = [.. _selectedPins];
             _rbStartX = lx; _rbStartY = ly;
             _rbCurX   = lx; _rbCurY   = ly;
         }
@@ -1589,6 +1574,7 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
 
         // Pins — collect all pins whose centre falls within the band.
         _selectedPins.Clear();
+        _selectedPins.UnionWith(_rbBasePins);
         var pins = EditableSymbol.Pins;
         for (int i = 0; i < pins.Count; i++)
         {
@@ -1598,13 +1584,17 @@ public sealed partial class SymbolEditorViewModel : ObservableObject
         }
         SyncSelectedPinPortIndex();
 
-        // Primitives — collect all whose bboxes intersect the band.
+        // Primitives — the schematic's rule: left to right takes what the band encloses, right to left
+        // what it touches. Touching alone always took the body along with a pin and its lead.
+        bool crossing = _rbCurX < _rbStartX;
         _selection.Clear();
+        _selection.UnionWith(_rbBaseSelection);
         var prims = EditableSymbol.Primitives;
         for (int i = 0; i < prims.Count; i++)
         {
             var (bx0, by0, bx1, by1) = SymbolGeometry.BboxOf(prims[i]);
-            if (bx0 <= rbX1 && bx1 >= rbX0 && by0 <= rbY1 && by1 >= rbY0)
+            if (crossing ? bx0 <= rbX1 && bx1 >= rbX0 && by0 <= rbY1 && by1 >= rbY0
+                         : bx0 >= rbX0 && bx1 <= rbX1 && by0 >= rbY0 && by1 <= rbY1)
                 _selection.Add(i);
         }
     }

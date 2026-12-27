@@ -144,6 +144,8 @@ public static class SchematicImportBuild
         var byRef = mapping.ToDictionary(d => d.Reference, StringComparer.Ordinal);
         foreach (var d in mapping) if (d.Note is { } n) notes.Add(n);
 
+        int grid = GridOf(source);
+
         // ── the symbol cells and the sheet cells ─────────────────────────────────────────────────
         var cellNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var symbolCells = new Dictionary<(string Key, int Unit), ImportSymbolCell>();
@@ -158,7 +160,7 @@ public static class SchematicImportBuild
                     continue;
                 }
                 string name = Unique(SchematicImportMap.CellNameFor(symbol.DisplayName) + (symbol.UnitCount > 1 ? "_" + UnitLetter(unit.Unit) : ""), cellNames);
-                if (SymbolCellOf(symbol, unit, name, notes) is { } cell) symbolCells[(inst.SymbolKey, inst.Unit)] = cell;
+                if (SymbolCellOf(symbol, unit, name, grid, notes) is { } cell) symbolCells[(inst.SymbolKey, inst.Unit)] = cell;
                 else refusals.Add($"{inst.Reference}: its symbol '{symbol.DisplayName}' could not be drawn.");
             }
 
@@ -169,12 +171,11 @@ public static class SchematicImportBuild
                 {
                     if (sheetCells.ContainsKey(si.SheetName)) continue;
                     if (source.Sheet(si.SheetName) is null) { refusals.Add($"Sheet '{si.Name}' shows '{si.SheetName}', which the design does not contain."); continue; }
-                    if (SheetCellOf(si, Unique(SchematicImportMap.CellNameFor(si.SheetName), cellNames), notes) is { } cell) sheetCells[si.SheetName] = cell;
+                    if (SheetCellOf(si, Unique(SchematicImportMap.CellNameFor(si.SheetName), cellNames), grid, notes) is { } cell) sheetCells[si.SheetName] = cell;
                     else refusals.Add($"Sheet '{si.Name}' has no ports, so it has nothing to connect to its parent.");
                 }
         if (refusals.Count > 0) return Refuse();
 
-        int grid = GridOf(source);
         if (grid < (int)P)
             notes.Add($"The source is drawn on a {grid}-mil grid, finer than circuitRF's {P:0}; the schematic keeps its points "
                     + $"exactly, on a {grid}-unit connection grid.");
@@ -1146,7 +1147,7 @@ public static class SchematicImportBuild
     /// (<see cref="ComponentImport.BuildSymbol"/>). Translated so its first pin is the local origin — what lets an
     /// instance put every pin on the source's point. Ports in declaration order.
     /// </summary>
-    private static ImportSymbolCell? SymbolCellOf(ForeignSymbol symbol, ForeignSymbolUnit unit, string name, List<string> notes)
+    private static ImportSymbolCell? SymbolCellOf(ForeignSymbol symbol, ForeignSymbolUnit unit, string name, int grid, List<string> notes)
     {
         double ox = unit.Pins[0].X, oy = unit.Pins[0].Y;
         var drawing = new ComponentSymbolDrawing { Name = name };
@@ -1168,6 +1169,7 @@ public static class SchematicImportBuild
         var messages = new List<string>();
         var ports = Enumerable.Range(0, unit.Pins.Count).ToDictionary(i => i, i => i + 1);
         if (ComponentImport.BuildSymbol(drawing, ports, unit.Pins.Count, messages, snapPins: false) is not { } built) return null;
+        built = new(built.Primitives, built.Pins, built.PortCount) { GridSize = grid };
         foreach (var m in messages) notes.Add($"{name}: {m}");
         var pins = built.Pins.OrderBy(p => p.PortIndex).Select(p => ((float)p.LocalX, (float)p.LocalY)).ToList();
         return new ImportSymbolCell(name, symbol.Key, unit.Unit, symbol.DisplayName, built, SymbolPersistence.Serialize(built), numbers, pins);
@@ -1175,7 +1177,7 @@ public static class SchematicImportBuild
 
     /// <summary>A child sheet's rectangle symbol (overview D5): the rectangle the parent draws, its ports where the parent
     /// draws them, the first at the local origin.</summary>
-    private static ImportSheetCell? SheetCellOf(ForeignSheetInstance si, string name, List<string> notes)
+    private static ImportSheetCell? SheetCellOf(ForeignSheetInstance si, string name, int grid, List<string> notes)
     {
         if (si.Pins.Count == 0) return null;
         var ports = si.Pins.Select(p => p.Name).Distinct(StringComparer.Ordinal).ToList();
@@ -1191,6 +1193,7 @@ public static class SchematicImportBuild
         var messages = new List<string>();
         if (ComponentImport.BuildSymbol(drawing, Enumerable.Range(0, ports.Count).ToDictionary(i => i, i => i + 1), ports.Count, messages, snapPins: false) is not { } built)
             return null;
+        built = new(built.Primitives, built.Pins, built.PortCount) { GridSize = grid };
         foreach (var m in messages) notes.Add($"{name}: {m}");
         var pins = built.Pins.OrderBy(p => p.PortIndex).Select(p => ((float)p.LocalX, (float)p.LocalY)).ToList();
         return new ImportSheetCell(name, si.SheetName, built, SymbolPersistence.Serialize(built), ports, pins);

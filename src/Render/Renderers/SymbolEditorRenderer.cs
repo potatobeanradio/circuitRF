@@ -56,9 +56,21 @@ internal static class SymbolEditorRenderer
                         suppressed.Add(sel);
         }
 
-        IReadOnlyList<SymbolPrimitive> basePrims = suppressed.Count == 0
+        // The rest of a dragged selection is drawn where it is going, as its pins are: a lead left at
+        // full strength in its old place looked as though the pin had come away from it.
+        var (liveDx, liveDy) = overlay.LiveDragOffset;
+        bool live = (liveDx != 0 || liveDy != 0) && overlay.SelectedIndices.Count > 0;
+        SymbolPrimitive AtLivePosition(SymbolPrimitive prim, int i)
+        {
+            if (!live || !overlay.SelectedIndices.Contains(i)) return prim;
+            var moved = SymbolGeometry.Clone(prim);
+            SymbolGeometry.TranslateBy(moved, liveDx, liveDy);
+            return moved;
+        }
+        IReadOnlyList<SymbolPrimitive> basePrims = suppressed.Count == 0 && !live
             ? symbol.Primitives
-            : symbol.Primitives.Where((_, i) => !suppressed.Contains(i)).ToList();
+            : symbol.Primitives.Select((p, i) => (p, i)).Where(t => !suppressed.Contains(t.i))
+                    .Select(t => AtLivePosition(t.p, t.i)).ToList();
         SchematicRenderer.DrawSymbol(
             canvas, basePrims,
             compX: 0, compY: 0,
@@ -533,9 +545,11 @@ internal static class SymbolEditorRenderer
             using var rbStroke = new SKPaint
             { IsAntialias = true,  Style = SKPaintStyle.Stroke, StrokeWidth = 1f,
               Color = theme.RubberBandStroke };
+            if (overlay.RubberBandCrossing)
+                rbStroke.PathEffect = SKPathEffect.CreateDash([6f, 4f], 0f);
 
             canvas.DrawRect(rbRect, rbFill);
-            canvas.DrawRect(rbRect, rbStroke);
+            canvas.DrawRectDashSafe(rbRect, rbStroke);
         }
     }
 }

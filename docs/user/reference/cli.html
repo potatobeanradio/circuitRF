@@ -4115,6 +4115,9 @@ same Validate the Manage Libraries dialog runs. A library that is missing or hol
 an error (<code>check.workspace.vendor-library.missing</code>), and so is a part placed in one of the workspace's
 schematics that the library no longer holds (<code>check.workspace.vendor-library.part-missing</code>). Files in
 the library that could not be read are a warning (<code>check.workspace.vendor-library.unreadable</code>).</p>
+<p>On a symbol, a pin off the <a href="grid.html">connection grid</a> is a warning (<code>check.symbol.pin-off-grid</code>) naming the pin and
+where it is: a schematic connects it at the nearest grid point, not where it is drawn. A symbol imported from a
+schematic with a finer grid is checked against that grid.</p>
 <p>A <a href="model-library-format.html#checking">model library</a>, a model folder, a <code>part.cpart</code> or a <code>library.clib</code> is checked
 against the model-library format: each model folder gets the cell checks and then its own (<code>check.model.*</code>), and a
 library adds one part number in two folders (<code>check.model.duplicate-part</code>). A folder holding model folders is walked to

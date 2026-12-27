@@ -109,6 +109,26 @@ public sealed class CheckAndExplainCliVerbTests(ITestOutputHelper output) : IDis
         Assert.Equal(1, run.ExitCode);
     }
 
+    /// <summary><c>SymbolPersistence.OffGridPins</c>: a warning per pin, judged by the grid the symbol states, so
+    /// one imported from a schematic on a finer grid is clean.</summary>
+    [Fact]
+    public void SymbolPersistence_APinOffTheConnectionGrid_IsAWarning()
+    {
+        string cell = CellFolder.CreateCellFolder(Dir("ws"), "Amp");
+        string csym = Path.Combine(CellFolder.SubFolderPath(cell, ViewType.Symbol), "Amp.csym");
+        SymbolPin[] pins = [new(-200, 0, 0, "1"), new(250, 450, 1, "OUT")];
+
+        SymbolPersistence.SaveToFile(csym, new Symbol([], pins));
+        var run = RunCli("check", cell, "--json");
+        AssertHasDiagnostic(run, "check.symbol.pin-off-grid");
+        Assert.Contains("(250, 450)", run.StdOut);
+        Assert.DoesNotContain("(-200, 0)", run.StdOut);
+        Assert.Equal(0, run.ExitCode);
+
+        SymbolPersistence.SaveToFile(csym, new Symbol([], pins) { GridSize = 50 });
+        Assert.DoesNotContain("pin-off-grid", RunCli("check", cell, "--json").StdOut);
+    }
+
     /// <summary><c>CellFolder.ResolvePrimary</c>: the `.ccell` names a primary that is not there.
     /// <c>PrimaryState</c>'s own remarks say do not collapse this into NoPrimary, so it has its own id.</summary>
     [Fact]

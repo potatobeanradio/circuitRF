@@ -44141,3 +44141,35 @@ shape underneath, so the shape is noted before that press (`NoteShapeForDoubleCl
 was commits nothing (`_shownText`), since its text is rounded to four decimals and writing it back moved an off-grid shape.
 
 Gate: `LayoutTypedPointTests`.
+
+## Symbol editor: a pin came away from its lead (issue #152, 2026-12-27)
+
+Moving port 3 of a generated symbol to the bottom of its body could not be done, for three reasons:
+
+- **An arrow key moved the art by 5 and the pins by 100.** A selection with a pin in it now moves as one, by 100.
+- **R turned the selection about its bounding-box centre, which took the pin off the connection grid** (a 120-unit lead with its number put it at
+  25, 75). `RotateSelectionCommand` now moves the centre to the nearest point whose quarter turn maps the grid onto itself: cx + cy and cy - cx must
+  both be whole squares, which is not the same as cx and cy being on the grid. Art alone, or pins already off the grid, still turns about the exact centre.
+- **A drag begun on the lead stepped by whole squares from wherever the pin was**, so an off-grid pin never came back; begun on the pin, it did. Both now
+  put the pin on the grid (`PinGridDelta`), which also repairs a symbol saved in that state. With several pins selected one already on the grid is
+  followed, or lining up an off-grid pin would have taken the good ones off.
+
+A mouse drag of art and pins together was two undo steps, so one undo separated them; `MoveSelectionBy` makes it one for the drag and the arrow keys.
+
+Replaying the same edit on 4- and 5-port symbols, by marquee, by shift-click and by dragging the pin or the lead, found six more:
+
+- **A selected lead's resize grip lies on its pin**, so a shift-click meant to add the pin was taken by the grip. Shift-click on a pin now comes first, and
+  a selection with a pin in it shows no grips, or dragging that pin would have resized the lead.
+- **A marquee took everything it touched, so a pin and its lead always came with the body.** It follows the schematic's rule now: left to right encloses,
+  right to left (dashed) touches. Shift adds to the selection instead of replacing it.
+- **R left `NameAlign` alone**, and it names the edge of the body the pin is on. It turns with the pin.
+- **R twice left a readable port number upside down in the editor**, though a schematic drew it upright. `TurnUpright` stores it upright; the schematic's flip is
+  modulo 180 degrees, so no placed symbol changes. A number on a top or bottom pin still reads along its lead, as pin names do.
+- **Copy and paste dropped `NameAlign`**, so a pasted pin's name ran from the left edge's side.
+- **While dragging, the art was drawn at its old place** with only the highlight moving, beside a pin and a number that did move.
+
+Gate: `SymbolEditorViewModelTests` (the issue #152 tests), `RotateSelectionCommandTests`.
+
+`check` warns of each pin off the grid (`check.symbol.pin-off-grid`, `SymbolPersistence.OffGridPins`), judged by the symbol's own `GridSize`. Import Schematic
+keeps a finer source's pin spacing but wrote 100 there; it now writes the source's grid, and the symbol editor keeps it on save (`Symbol.GridSize`). A symbol
+imported before this still says 100, so its pins are reported until it is imported again.

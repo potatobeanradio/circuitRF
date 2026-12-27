@@ -102,6 +102,7 @@ This is the [two-grid rule](grid.html) applied to symbols: **pins snap to the co
 (100 units)** so placed instances always connect, while **body art snaps to the fine authoring
 grid `p` (5 units)** for drawing freedom. Bitmaps are exempt from both — placed and resized freely
 as tracing aids. You can toggle the art-grid snap; the pin grid is always enforced.
+[`check`](cli.html#check) reports a pin that is off it, as an older or hand-written file can have.
 
 ## Orientation convention {#orientation}
 
@@ -131,8 +132,8 @@ The toolbar is grouped by what you are doing, and the groups are worth learning 
 - **Text and pins** — the Text tool for labels, the **Pin** tool for the things that actually connect.
   A symbol with no pins is a picture.
 - **Bitmap** — for tracing over a datasheet outline; see the note on locking one below.
-- **Snap and rotate** — the same snap ladder the schematic uses, and rotation about the origin, which
-  is what keeps a pin on grid.
+- **Snap and rotate** — the same snap ladder the schematic uses, and a 90° turn (`R`) about the middle
+  of the selection. A pin that is on the connection grid stays on it.
 - **Stroke weight** — thin, normal, thick, applied to the selection or to what you draw next.
 - **Undo / Redo** — on the symbol's own stack.
 
@@ -144,6 +145,15 @@ Gestures:
   commit).
 
 - **Text** — click an anchor, type, Enter to commit.
+
+- **Marquee** — drag from an empty place. Left to right selects what the box encloses; right to left
+  (dashed) also selects what it touches. <kbd>Shift</kbd> adds to the selection.
+
+- **Arrow keys** — move the selection: art by 5 units, or by 100 when a pin is selected with it, so a
+  pin, its lead and its number stay together.
+
+- **Moving a pin to another side** — drag a box left to right around the pin, its lead and its number
+  (it can start inside the body), press `R` until the lead points the right way, then drag them to the body.
 
 - **Esc** — cancels the gesture in progress, or clears the selection when idle.
 

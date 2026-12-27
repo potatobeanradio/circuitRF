@@ -64,6 +64,24 @@ public class RotateSelectionCommandTests
         Assert.Equal(100.0, pin.LocalY);
     }
 
+    [Fact]
+    public void ReadableText_IsNeverLeftUpsideDown_AndFourTurnsReturn()
+    {
+        var sym  = new EditableSymbol();
+        var text = new TextPrimitive { Content = "12", AnchorX = -60, AnchorY = 100, FontSize = 18,
+                                       Align = SymbolTextAlign.Left, VAlign = SymbolTextVAlign.Middle, ForceReadable = true };
+        sym.Primitives.Add(text);
+        var cmd = new RotateSelectionCommand(sym, sym.Primitives);
+
+        cmd.Execute(); cmd.Execute();
+        Assert.Equal((SymbolRotation.R0, SymbolTextAlign.Right), (text.Rotation, text.Align));
+
+        cmd.Execute(); cmd.Execute();
+        Assert.Equal((SymbolRotation.R0, SymbolTextAlign.Left), (text.Rotation, text.Align));
+        Assert.Equal(-60.0, text.AnchorX, 1e-9);
+        Assert.Equal(100.0, text.AnchorY, 1e-9);
+    }
+
     // ── Undo restores exact original coordinates ─────────────────────────────────
 
     [Fact]

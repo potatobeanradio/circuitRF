@@ -189,6 +189,138 @@ public class SymbolEditorViewModelTests
         Assert.Equal(10.0, rr.Radius, 1e-9);
     }
 
+    // ── A pin, its lead and its number move as one (issue #152) ───────────────
+
+    // The default 3-port symbol's port 3: pin on the grid, lead from the body edge, number inside it.
+    private static (LinePrimitive Lead, TextPrimitive Number, SymbolPin Pin, SymbolEditorViewModel Vm) MakePinWithLead()
+    {
+        var sym    = new EditableSymbol();
+        var lead   = new LinePrimitive(SymbolColorRole.SymbolLine, SymbolStrokeTier.Normal, 80, 100, 200, 100);
+        var number = new TextPrimitive { AnchorX = 60, AnchorY = 100, Content = "3" };
+        var pin    = new SymbolPin(200, 100, 2) { NameAlign = SymbolPinNameAlign.Right };
+        sym.Primitives.Add(lead);
+        sym.Primitives.Add(number);
+        sym.Pins.Add(pin);
+        var vm = new SymbolEditorViewModel(sym);
+        vm.SelectAll();   // the art; pins are a separate set, so shift-click that one in
+        vm.OnPointerPressed(200, 100, KeyModifiers.Shift);
+        vm.OnPointerReleased(200, 100);
+        return (lead, number, pin, vm);
+    }
+
+    [Fact]
+    public void ArrowKey_PinAndLead_MoveTogether_AsOneUndoStep()
+    {
+        var (lead, number, pin, vm) = MakePinWithLead();
+
+        vm.OnKeyDown(Key.Down, KeyModifiers.None);
+
+        Assert.Equal((200.0, 200.0), (pin.LocalX, pin.LocalY));
+        Assert.Equal((200.0, 200.0), (lead.X2, lead.Y2));
+        Assert.Equal(200.0, number.AnchorY);
+
+        vm.UndoRedo.Undo();
+        Assert.Equal((200.0, 100.0), (pin.LocalX, pin.LocalY));
+        Assert.Equal((200.0, 100.0), (lead.X2, lead.Y2));
+        Assert.False(vm.UndoRedo.CanUndo);
+    }
+
+    [Fact]
+    public void Rotate_KeepsPinOnGrid_AndLeadDragsToTheBodyEdge()
+    {
+        var (lead, _, pin, vm) = MakePinWithLead();
+
+        vm.OnKeyDown(Key.R, KeyModifiers.None);
+        Assert.Equal((0.0, 0.0), (pin.LocalX % 100, pin.LocalY % 100));
+        Assert.Equal((pin.LocalX, pin.LocalY), (lead.X2, lead.Y2));
+        Assert.Equal(SymbolPinNameAlign.Bottom, pin.NameAlign);   // was Right: the name turns with the edge
+
+        // Grab the LEAD, not the pin, and take it to the middle of the body's bottom edge (y = 180).
+        double gx = lead.X1, gy = (lead.Y1 + lead.Y2) / 2;
+        double tx = gx - pin.LocalX, ty = gy + (300 - pin.LocalY);
+        vm.OnPointerPressed(gx, gy, KeyModifiers.None);
+        vm.OnPointerMoved(tx + 8, ty - 11, leftDown: true);
+        vm.OnPointerReleased(tx + 8, ty - 11);
+
+        Assert.Equal((0.0, 300.0), (pin.LocalX, pin.LocalY));
+        Assert.Equal((0.0, 180.0), (lead.X1, lead.Y1));
+    }
+
+    [Fact]
+    public void EditingAnImportedSymbol_KeepsTheGridItsPinsAreOn()
+    {
+        var imported = SymbolPersistence.Deserialize(SymbolPersistence.Serialize(
+            new Symbol([], [new SymbolPin(0, 0, 0), new SymbolPin(0, 50, 1)]) { GridSize = 50 }));
+        Assert.Equal(50, EditableSymbol.FromSymbol(imported).ToSymbol().GridSize);
+        Assert.Empty(SymbolPersistence.OffGridPins(imported));
+    }
+
+    // Whatever the edit, a pin on the grid ends on the grid, also beside one that is not.
+    [Theory]
+    [InlineData("arrow")] [InlineData("rotate")] [InlineData("drag the off-grid pin")] [InlineData("drag the lead")]
+    public void NoEdit_TakesAPinOffTheGrid(string edit)
+    {
+        var (_, _, pin, vm) = MakePinWithLead();
+        var off = new SymbolPin(-225, -130, 0);
+        vm.EditableSymbol.Pins.Insert(0, off);   // first, so it would be the one followed
+        vm.OnKeyDown(Key.Escape, KeyModifiers.None);
+        foreach (var (x, y) in new[] { (150.0, 100.0), (200.0, 100.0), (-225.0, -130.0) })
+        {
+            vm.OnPointerPressed(x, y, KeyModifiers.Shift);
+            vm.OnPointerReleased(x, y);
+        }
+        Assert.Equal(2, vm.Overlay.SelectedPinIndices.Count);
+
+        if (edit == "arrow")       vm.OnKeyDown(Key.Right, KeyModifiers.None);
+        else if (edit == "rotate") vm.OnKeyDown(Key.R, KeyModifiers.None);
+        else
+        {
+            var (x, y) = edit == "drag the lead" ? (150.0, 100.0) : (-225.0, -130.0);
+            vm.OnPointerPressed(x, y, KeyModifiers.None);
+            vm.OnPointerMoved(x + 137, y + 61, leftDown: true);
+            vm.OnPointerReleased(x + 137, y + 61);
+        }
+
+        Assert.NotEqual((200.0, 100.0), (pin.LocalX, pin.LocalY));
+        Assert.Equal((0.0, 0.0), (pin.LocalX % 100, pin.LocalY % 100));
+    }
+
+    [Fact]
+    public void ShiftClickOrMarquee_PicksAPinWithItsLead_AndNotTheBody()
+    {
+        var (_, _, _, vm) = MakePinWithLead();
+        vm.EditableSymbol.Primitives.Add(new RectPrimitive { Cx = 0, Cy = 0, W = 160, H = 360 });
+
+        // The lead first: its resize grip then lies on the pin, and must not take the shift-click.
+        vm.OnKeyDown(Key.Escape, KeyModifiers.None);
+        vm.OnPointerPressed(150, 100, KeyModifiers.None);  vm.OnPointerReleased(150, 100);
+        vm.OnPointerPressed(200, 100, KeyModifiers.Shift); vm.OnPointerReleased(200, 100);
+        Assert.Equal([0], vm.Overlay.SelectedIndices);
+        Assert.Equal([0], vm.Overlay.SelectedPinIndices);
+
+        // Left to right, from inside the body.
+        vm.OnKeyDown(Key.Escape, KeyModifiers.None);
+        vm.OnPointerPressed(20, 70, KeyModifiers.None);
+        vm.OnPointerMoved(230, 130, leftDown: true);
+        vm.OnPointerReleased(230, 130);
+        Assert.Equal([0, 1], vm.Overlay.SelectedIndices.Order());
+        Assert.Equal([0], vm.Overlay.SelectedPinIndices);
+    }
+
+    [Fact]
+    public void DragByTheLead_BringsAnOffGridPinBackToTheGrid()
+    {
+        var (lead, _, pin, vm) = MakePinWithLead();
+        pin.LocalX += 25; lead.X1 += 25; lead.X2 += 25;   // as an earlier rotate could leave it
+
+        vm.OnPointerPressed(150, 100, KeyModifiers.None);
+        vm.OnPointerMoved(150, 190, leftDown: true);
+        vm.OnPointerReleased(150, 190);
+
+        Assert.Equal((200.0, 200.0), (pin.LocalX, pin.LocalY));
+        Assert.Equal((200.0, 200.0), (lead.X2, lead.Y2));
+    }
+
     [Fact]
     public void ZeroDrag_NoCommandOnStack()
     {

@@ -20,9 +20,8 @@ public sealed class CsymFile
 {
     public int    FormatVersion { get; set; } = 1;
     /// <summary>
-    /// Grid pitch P_src (100 units per grid square by default) — the authoring grid
-    /// this symbol was drawn on.  Written for the future cross-grid paste check;
-    /// not acted on in this version.
+    /// Grid pitch P_src (100 units per grid square by default) — the connection grid
+    /// this symbol's pins are on. <see cref="SymbolPersistence.OffGridPins"/> judges them by it.
     /// </summary>
     public double GridSize     { get; set; } = 100.0;
 
@@ -79,13 +78,14 @@ public static class SymbolPersistence
 
     // ── Write ─────────────────────────────────────────────────────────────────
 
-    public static string Serialize(Symbol symbol, double gridSize = 100.0)
+    /// <param name="gridSize">Null writes the symbol's own.</param>
+    public static string Serialize(Symbol symbol, double? gridSize = null)
     {
-        var file = ToFileModel(symbol, gridSize);
+        var file = ToFileModel(symbol, gridSize ?? symbol.GridSize);
         return JsonSerializer.Serialize(file, _jsonOpts);
     }
 
-    public static void SaveToFile(string path, Symbol symbol, double gridSize = 100.0)
+    public static void SaveToFile(string path, Symbol symbol, double? gridSize = null)
         => AtomicFile.WriteAllText(path, Serialize(symbol, gridSize));
 
     // ── Read ──────────────────────────────────────────────────────────────────
@@ -103,6 +103,17 @@ public static class SymbolPersistence
         // default gracefully (e.g. PortCount defaults to 0 → falls back to pin count).
 
         return FromFileModel(file);
+    }
+
+    /// <summary>One sentence for every pin off the symbol's connection grid. A schematic connects such a pin at the
+    /// nearest grid point, which is not where it is drawn.</summary>
+    public static IReadOnlyList<string> OffGridPins(Symbol symbol)
+    {
+        double grid = symbol.GridSize;
+        bool On(double v) => Math.Abs(v - Math.Round(v / grid) * grid) < 1e-6;
+        return [.. symbol.Pins.Where(p => !On(p.LocalX) || !On(p.LocalY)).Select(p => string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"pin {p.PortIndex + 1}{(p.Name is { Length: > 0 } n && n != $"{p.PortIndex + 1}" ? $" '{n}'" : "")} is at ({p.LocalX:0.###}, {p.LocalY:0.###}), off the {grid:0.###}-unit connection grid. A schematic connects it at the nearest grid point, not where it is drawn. Move it in the symbol editor."))];
     }
 
     /// <summary>One sentence for every key of a <c>.csym</c> the reader does not know, and so ignored: a pin written
@@ -196,6 +207,6 @@ public static class SymbolPersistence
         var pins = file.Pins
             .Select(p => new SymbolPin(p.LocalX, p.LocalY, p.PortIndex, p.Name) { NameAlign = p.NameAlign })
             .ToList();
-        return new Symbol(file.Primitives, pins, file.PortCount);
+        return new Symbol(file.Primitives, pins, file.PortCount) { GridSize = file.GridSize > 0 ? file.GridSize : 100.0 };
     }
 }
