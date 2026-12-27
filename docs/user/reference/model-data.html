@@ -583,7 +583,8 @@ which is out of the device, so the bias sources' currents (<code>VD.i</code>, <c
 reads the drain current as positive into the drain. Mapped without the <code>-</code>, the import flags it and names the
 spelling: <code>To read it negated, map it as -DC1.VD.i=id.</code> The window's map takes the same spelling.</p>
 <p><strong>Only a full grid is read.</strong> Every outer point must sweep the same inner values. A sweep whose inner points change
-from one outer point to the next is refused, naming the variable.</p>
+from one outer point to the next is refused, naming the variable. That includes transient runs with different time
+points: the Data Display puts those on one axis, but a fit needs the values the file stores.</p>
 <h3 id="format-large-signal">Large-signal sweeps as CSV</h3>
 <p>One row per input power. The quantities are <code>pin</code>, <code>pout</code>, <code>im3</code> and <code>im5</code> in dBm, <code>gain</code> in dB, <code>pae</code> and <code>de</code> in %,
 and the DC currents <code>id</code> and <code>ig</code> in any unit; <code>pin</code> is required. The conditions say what was measured: the

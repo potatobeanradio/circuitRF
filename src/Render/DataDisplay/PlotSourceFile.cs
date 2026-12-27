@@ -44,8 +44,9 @@ public static class PlotSourceFile
             if (IsBinaryDataset(path))
             {
                 var skipped = new List<(string Name, string Why)>();
-                var data = BinaryDatasetReader.Read(path).ToDataSet(skipped);
-                var notes = new List<string>();
+                var file = BinaryDatasetReader.Read(path);
+                var data = file.ToDataSet(skipped);
+                var notes = new List<string>(file.Blocks.Where(b => b.TimeNote is not null).Select(b => $"{b.Group}: {b.TimeNote}"));
                 if (skipped.Count > 0)
                     notes.Add($"Not read, text rather than numbers: {string.Join(", ", skipped.Select(s => s.Name))}.");
                 notes.AddRange(DataSourceView.AddZ0FromPortZ(data));

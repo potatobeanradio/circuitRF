@@ -394,7 +394,8 @@ reads the drain current as positive into the drain. Mapped without the `-`, the 
 spelling: `To read it negated, map it as -DC1.VD.i=id.` The window's map takes the same spelling.
 
 **Only a full grid is read.** Every outer point must sweep the same inner values. A sweep whose inner points change
-from one outer point to the next is refused, naming the variable.
+from one outer point to the next is refused, naming the variable. That includes transient runs with different time
+points: the Data Display puts those on one axis, but a fit needs the values the file stores.
 
 ### Large-signal sweeps as CSV {#format-large-signal}
 

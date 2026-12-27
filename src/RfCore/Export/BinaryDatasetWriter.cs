@@ -137,9 +137,13 @@ public static class BinaryDatasetWriter
     /// <summary>
     /// The file, with — for tests of the reader's refusals only — the first block's innermost counts
     /// (<paramref name="innerCounts"/>, one per outer run) or innermost values (<paramref name="innerAxis"/>, one array
-    /// per outer run) stored as given rather than as its grid says.
+    /// per outer run) stored as given rather than as its grid says; given both, a
+    /// two-level block's dependents are cut to those counts too. <paramref name="chunkSize"/> splits every version-4
+    /// block's dependents into chunks of that many, and <paramref name="secondAttribute"/> gives every version-4 entry
+    /// one more attribute than its flags — layouts the reader takes and this writer never chooses.
     /// </summary>
-    internal static byte[] ToBytes(BinaryDataset data, BinaryDatasetVersion version, int[]? innerCounts, double[][]? innerAxis)
+    internal static byte[] ToBytes(BinaryDataset data, BinaryDatasetVersion version, int[]? innerCounts, double[][]? innerAxis,
+        int chunkSize = int.MaxValue, bool secondAttribute = false)
     {
         bool v4 = version == BinaryDatasetVersion.V4;
         int pageSize = v4 ? 1024 : 8192, valueRun = v4 ? 8 : 1;
@@ -159,7 +163,7 @@ public static class BinaryDatasetWriter
         for (int b = 0; b < blocks.Count; b++)
         {
             var (p, d) = BlockParts(b, blocks[b], v4, valueRun, Str, textIds,
-                b == 0 ? innerCounts : null, b == 0 ? innerAxis : null);
+                b == 0 ? innerCounts : null, b == 0 ? innerAxis : null, v4 ? chunkSize : int.MaxValue, secondAttribute);
             parts.Add(p);
             descriptions.Add(d);
         }
@@ -241,7 +245,8 @@ public static class BinaryDatasetWriter
     }
 
     private static (List<(string, byte[], int)> Parts, byte[] Description) BlockParts(int b, BinaryDatasetBlock block, bool v4,
-        int valueRun, Func<string, int> str, Dictionary<string, int> textIds, int[]? innerCounts, double[][]? innerAxis)
+        int valueRun, Func<string, int> str, Dictionary<string, int> textIds, int[]? innerCounts, double[][]? innerAxis, int chunkSize,
+        bool secondAttribute)
     {
         int levels = block.Axes.Count;
         if (levels == 0) throw new ArgumentException($"Block '{block.Name}' has no axis.");
@@ -266,7 +271,7 @@ public static class BinaryDatasetWriter
             var stored = new List<Complex>();
             for (long o = 0; o < outer; o++)
                 if (inner && innerAxis is not null) stored.AddRange(innerAxis[o].Select(x => new Complex(x, 0)));
-                else for (int k = 0; k < axis.Count; k++) stored.Add(new Complex(axis.Real[k], axis.Imag?[k] ?? 0));
+                else for (int k = 0; k < axis.Count; k++) stored.Add(Number(axis, k));
             if (inner && levels >= 3)
             {
                 int per = stored.Count / n[0];
@@ -295,49 +300,62 @@ public static class BinaryDatasetWriter
         }
         else parts.Add((Key("DNS_Y", Zeros(levels - 1)), Sweep(counts), 1));
 
-        // Dependent values, interleaved point by point.
-        int nd = block.Values.Count;
-        if (nd > 0)
+        // Dependent values, interleaved point by point within each chunk.
+        var chunkBytes = new List<long>();
+        foreach (var chunk in block.Values.Chunk(chunkSize))
         {
+            int nd = chunk.Length;
+            string g = chunkBytes.Count == 0 ? "" : $"=G={chunkBytes.Count}";
+            chunkBytes.Add((long)points * nd * 24);
             var all = new Complex[(long)points * nd];
             for (int c = 0; c < nd; c++)
             {
-                var v = block.Values[c];
+                var v = chunk[c];
                 for (int p = 0; p < points; p++)
                     all[(long)p * nd + c] = v.Text is { } t
                         ? new Complex(BitConverter.Int64BitsToDouble(textIds[t[p]]), 0)
-                        : new Complex(v.Real[p], v.Imag?[p] ?? 0);
+                        : Number(v, p);
             }
+            if (innerCounts is not null && innerAxis is not null)
+                all = [.. all.Where((_, k) => k / nd % n[^1] < innerCounts[k / nd / n[^1]])];
             if (levels >= 3)
             {
                 int per = points / n[0];
                 for (int k = 0; k < n[0]; k++)
-                    parts.Add((Key("DNS_D", [k, .. Zeros(levels - 2)]), Records(all.Skip(k * per * nd).Take(per * nd)), valueRun));
+                    parts.Add((Key("DNS_D", [k, .. Zeros(levels - 2)]) + g, Records(all.Skip(k * per * nd).Take(per * nd)), valueRun));
             }
-            else parts.Add((Key("DNS_D", Zeros(levels - 1)), Records(all), valueRun));
+            else parts.Add((Key("DNS_D", Zeros(levels - 1)) + g, Records(all), valueRun));
         }
 
         // The description: independents, then dependents.
         var iv = new List<int>();
-        iv.AddRange(v4 ? [5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] : [4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        iv.AddRange(v4 ? [5, 1, 0, 0, 0, 0, 0, 0, 0, 0, Math.Max(chunkBytes.Count, 1), 0] : [4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        // One chunk leaves its size 0, as it always has; the reader takes sizes from the objects themselves.
+        if (v4) iv.AddRange(chunkBytes.Count > 1 ? [.. chunkBytes.SelectMany(s => new[] { (int)s, (int)(s >> 32) })] : [0, 0]);
         void Group(IReadOnlyList<BinaryDatasetVariable> vars, bool indep)
         {
             iv.AddRange([v4 ? 3 : 2, vars.Count, 0]);
-            foreach (var v in vars)
+            foreach (var (n, v) in vars.Index())
             {
-                int type = v.Kind switch { BinaryValueKind.Complex => 500, BinaryValueKind.Text => 600, _ => 400 };
+                int type = v.Kind switch { BinaryValueKind.Complex => 500, BinaryValueKind.Text => 600, BinaryValueKind.Integer => 300, _ => 400 };
                 int name = str(v.Name);
                 if (!v4) { iv.AddRange([type, name, 0, 24, 0, 0, 10, 0, 0, 0]); continue; }
                 int flags = str("flags");
-                string kind = type switch { 500 => "complex", 600 => "string", _ => "real" };
+                string kind = type switch { 500 => "complex", 600 => "string", 300 => "int", _ => "real" };
                 int q = str($"{(v.Quantity.Length > 0 ? v.Quantity + " " : "")}type={kind} indep={(indep ? "yes" : "no")}");
-                iv.AddRange([type, name, 0, 0, 0, 24, 0, 0, 1, 0, 28, 0, 2, 1, 0, flags, 0, q, 0]);
+                iv.AddRange([type, name, 0, indep ? 0 : n / chunkSize, 0, 24, 0, 0, 1, 0, 28, 0, 2, secondAttribute ? 2 : 1, 0, flags, 0, q, 0]);
+                if (secondAttribute) iv.AddRange([str("note"), 0, str("made up"), 0]);
             }
         }
         Group(block.Axes, true);
         Group(block.Values, false);
         return (parts, [.. iv.SelectMany(BitConverter.GetBytes)]);
     }
+
+    /// <summary>One value as its record's two doubles; an integer is stored as its bits.</summary>
+    private static Complex Number(BinaryDatasetVariable v, int k) => v.Kind == BinaryValueKind.Integer
+        ? new Complex(BitConverter.Int64BitsToDouble((long)v.Real[k]), 0)
+        : new Complex(v.Real[k], v.Imag?[k] ?? 0);
 
     private static byte[] Records(IEnumerable<Complex> values)
     {

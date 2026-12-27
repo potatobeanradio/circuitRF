@@ -3749,7 +3749,8 @@ documents comes back as **its own bytes**, unchanged.
 
 A `.ds` lists the cubes a trace can name — a uniform `PortZ` read as `Z0`, and the `Z` and `Y` it
 brings — and then a `note:` for anything not read as plainly: text variables, or a `PortZ` that varies.
-A file that is not a full grid is refused with the reader's own sentence.
+Transient runs with different time points are put on one time axis, and a `note:` says so. Any other file that is
+not a full grid is refused with the reader's own sentence.
 
 It writes nothing, and it takes one file at a time. For "what is in this workspace", use `check` or
 `explain`; for a GDSII or a Gerber set, use `convert`.

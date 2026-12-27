@@ -240,6 +240,75 @@ public sealed class BinaryDatasetReaderTests : IDisposable
         Assert.Equal("other.ds is not a binary dataset.", ex.Message);
     }
 
+    /// <summary>Three transient runs: one on its own steps with a jump at 2 s, one that stopped early, one that never
+    /// left its first point. Every stored sample is kept, a gap between samples is a straight line, and nothing is made
+    /// up after a run ends; asked for as arrays (a model import), the block is refused.</summary>
+    [Fact]
+    public void TransientRunsWithDifferentTimePoints_ShareOneAxis()
+    {
+        double[][] t = [[0, 1, 2, 2, 4], [0, 3], [0]];
+        double nan = double.NaN;
+        var data = new BinaryDataset([Block("Sweep.TR1.TRAN", [R("vg", [1.0, 2.0, 3.0]), R("time", new double[5], "time")],
+            R("v", [10, 20, 30, 50, 70, /**/ 1, 7, nan, nan, nan, /**/ 5, nan, nan, nan, nan], "voltage"))]);
+        string path = Path.Combine(_dir, "tran.ds");
+        File.WriteAllBytes(path, BinaryDatasetWriter.ToBytes(data, BinaryDatasetVersion.V4, innerCounts: [5, 2, 1], innerAxis: t));
+
+        var block = BinaryDatasetReader.Read(path).Blocks.Single();
+        Assert.Equal([0, 1, 2, 2, 3, 4], block.Axes[1].Real);
+        Assert.Equal([10, 20, 30, 50, 60, 70, /**/ 1, 3, 5, 5, 7, nan, /**/ 5, nan, nan, nan, nan, nan], block.Values[0].Real);
+        Assert.Contains("1 to 5 time points", block.TimeNote);
+
+        Assert.Contains("'TR1.v'", Assert.Throws<InvalidDataException>(() => BinaryDatasetReader.ReadArrays(path, ["TR1.v"])).Message);
+        Assert.Empty(BinaryDatasetReader.List(path).Arrays);
+    }
+
+    /// <summary>A swept spectrum: the harmonic number is an integer variable, and entries carry a second attribute.</summary>
+    [Fact]
+    public void ASpectrum_ReadsItsHarmonicNumbersAndEveryVariableAfterThem()
+    {
+        double[] pin = [-5, 1, 6], freq = [0, 2e9, 4e9, 6e9];
+        Complex V(int[] p) => new(0.4 * p[0] - 0.3 * p[1], 0.05 * p[0] * p[1] + 0.2);
+        var data = new BinaryDataset([Block("SweepPin.HB1.HB", [R("pin", pin), R("freq", freq, "frequency")],
+            new BinaryDatasetVariable("Mix[1]", "", BinaryValueKind.Integer, [.. Points(3, 4).Select(p => (double)(p[1] - 1))], null, null),
+            C("Vout", [.. Points(3, 4).Select(V)], "voltage"), R("Pdc", [.. Points(3, 4).Select(p => 1.5 + p[0])]))]);
+        var ds = BinaryDatasetReader.Read(BinaryDatasetWriter.ToBytes(data, BinaryDatasetVersion.V4, null, null, secondAttribute: true), "hb.ds").ToDataSet();
+
+        var mix = ds["HB1.Mix"];
+        Assert.Equal(["pin", "freq", "tone"], mix.Axes.Select(a => a.Name));
+        Assert.Equal(["pin", "freq"], ds["HB1.Vout"].Axes.Select(a => a.Name));
+        Assert.Equal("V", ds["HB1.Vout"].Unit);
+        int k = 0;
+        foreach (var p in Points(3, 4))
+        {
+            Assert.Equal(p[1] - 1, mix.RealValues[k]);
+            Assert.Equal(V(p), ds["HB1.Vout"].ComplexValues[k]);
+            Assert.Equal(1.5 + p[0], ds["HB1.Pdc"].RealValues[k++]);
+        }
+    }
+
+    [Fact]
+    public void DependentsSplitIntoChunks_ReadAsTheSameBlocks()
+    {
+        var whole = BinaryDatasetReader.Read(QuantityLayout());
+        byte[] split = BinaryDatasetWriter.ToBytes(whole, BinaryDatasetVersion.V4, null, null, chunkSize: 3);
+        var read = BinaryDatasetReader.Read(split, "chunks.ds");
+        foreach (var (a, b) in whole.Blocks.Zip(read.Blocks))
+        {
+            Assert.Equal(a.Shape, b.Shape);
+            Assert.Equal(a.Values.Select(v => (v.Name, v.Quantity, v.Kind)), b.Values.Select(v => (v.Name, v.Quantity, v.Kind)));
+            foreach (var (v, w) in a.Values.Zip(b.Values))
+            {
+                Assert.Equal(v.Real, w.Real);
+                Assert.Equal(v.Imag, w.Imag);
+                Assert.Equal(v.Text, w.Text);
+            }
+        }
+        // A chunk key the description does not count: the values it holds would otherwise be dropped in silence.
+        int at = split.AsSpan().IndexOf("=G=2\0"u8);
+        split[at + 3] = (byte)'7';
+        Assert.Throws<InvalidDataException>(() => BinaryDatasetReader.Read(split, "chunks.ds"));
+    }
+
     // Split the writer's contiguous payload into the eight-page runs used by a streaming V4
     // writer. Two additional LINK pages are appended after the directory, away from the data.
     private (byte[] File, int First, int Second) ChainedValues()

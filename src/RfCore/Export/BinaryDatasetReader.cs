@@ -23,18 +23,24 @@
 //    Blocks     The block index (i32 2003 first): i32 [2] is the block count, then from i32 [7] one entry per 4
 //               ints — the block name's string id, and at +2 the block number.
 //    Variables  A block's description: i32 version 4 (12-int header, entries of 10 ints) or 5 (14-int header,
-//               entries of 19 ints); two groups (marker, count, 0) — independents, then dependents. An entry's first
-//               two ints are its type (400 real, 500 complex, 600 text) and its name's string id; a version-5 entry
-//               names a quantity string at int 17 ("voltage type=real indep=no").
+//               one chunk); two groups (marker, count, 0) — independents, then dependents. An entry's first two ints
+//               are its type (300 integer, 400 real, 500 complex, 600 text) and its name's string id. A version-5
+//               entry is 15 ints plus 4 per attribute, int 13 the attribute count; an attribute is the string ids of
+//               its key (at 0) and value (at 2), and "flags" names the quantity ("voltage type=real indep=no").
 //    Values     24-byte records: f64 real, f64 imaginary, 8 bytes not read. A text value's real part holds the
-//               string id in its bits. DNS_I at level l holds level l's independent values once per outer point;
+//               string id in its bits, an integer's the i32 in its first 4 bytes. DNS_I at level l holds level l's independent values once per outer point;
 //               DNS_D holds the dependents interleaved, point by point, innermost fastest.
+//    Chunks     A block of many dependents splits them into chunks, each its own DNS_D object interleaved on its own.
+//               Chunk 0 has the plain key and chunk g the same key with "=G=<g>" after it. A version-5 description
+//               states the chunk count at int 10 and one i64 byte size per chunk from int 12 (so its header is
+//               12 + 2 × count ints), and each entry its chunk at int 3.
 //    Counts     Sweep records (i32 30195 first) carry at byte 36 the i64 count − 1 of the level below them: a DN
 //               key with a d-long position gives level d's count, every DNS_Y record the innermost one.
 //
 //  Only a full grid is read — every outer point sweeping the same inner values. A sweep whose inner counts or values
 //  change from one outer point to the next is refused, naming the variable, rather than reshaped into something the
-//  writer never meant.
+//  writer never meant. The one exception is an innermost TIME axis, whose steps are the simulator's own choice and
+//  whose runs can stop early: see OneTimeAxis.
 // ================================================================
 
 using System;
@@ -50,8 +56,8 @@ using RfCore.Data;
 
 namespace RfCore.Export;
 
-/// <summary>What a variable of a binary dataset holds.</summary>
-public enum BinaryValueKind { Real, Complex, Text }
+/// <summary>What a variable of a binary dataset holds. An integer's values are in its <c>Real</c> array.</summary>
+public enum BinaryValueKind { Real, Complex, Text, Integer }
 
 /// <summary>
 /// One variable of a block. An independent variable holds its axis values; a dependent one holds a value at every
@@ -81,6 +87,10 @@ public sealed record BinaryDatasetBlock(
     string Name, string Group, IReadOnlyList<BinaryDatasetVariable> Axes, IReadOnlyList<BinaryDatasetVariable> Values)
 {
     public int[] Shape => [.. Axes.Select(a => a.Count)];
+
+    /// <summary>Null for a block read as stored. For a transient whose runs have different time points, a sentence
+    /// saying how they were put on one axis.</summary>
+    public string? TimeNote { get; init; }
 }
 
 /// <summary>Every block of one binary dataset.</summary>
@@ -93,16 +103,23 @@ public sealed class BinaryDataset(IReadOnlyList<BinaryDatasetBlock> blocks)
     /// <summary>
     /// The numeric arrays, each named <c>Group.Variable</c>: every independent variable as its axis values, every
     /// dependent one over the block's grid. A family of elements <c>S[1,1]</c> … <c>S[n,n]</c> (or <c>X[1]</c> …
-    /// <c>X[n]</c>) that is complete is read as one array <c>Group.S</c> with port axes i, j (or port) last; text
+    /// <c>X[n]</c>) that is complete is read as one array <c>Group.S</c> with port axes i, j (or port; tone for
+    /// integers, which are a spectrum's harmonic of each tone) last; text
     /// variables are named in <paramref name="skipped"/> with the reason. <paramref name="withAxes"/> false leaves the
-    /// independent variables out (they are already every array's axes).
+    /// independent variables out (they are already every array's axes); <paramref name="asStored"/> true leaves out,
+    /// and names in <paramref name="skipped"/>, every block whose runs were put on one time axis.
     /// </summary>
     public IReadOnlyList<(string Name, string Unit, Axis[] Axes, double[] Real, double[]? Imag)> Arrays(
-        List<(string Name, string Why)>? skipped = null, bool withAxes = true)
+        List<(string Name, string Why)>? skipped = null, bool withAxes = true, bool asStored = false)
     {
         var result = new List<(string, string, Axis[], double[], double[]?)>();
         foreach (var b in Blocks)
         {
+            if (asStored && b.TimeNote is not null)
+            {
+                foreach (var v in b.Values) skipped?.Add(($"{b.Group}.{v.Name}", "its runs have different time points."));
+                continue;
+            }
             var axes = b.Axes.Select(a => new Axis(a.Name, a.Real, a.Unit)).ToArray();
             if (withAxes)
                 foreach (var a in b.Axes)
@@ -148,7 +165,9 @@ public sealed class BinaryDataset(IReadOnlyList<BinaryDatasetBlock> blocks)
                 }
                 Axis[] full = matrix
                     ? [.. axes, new Axis("i", ports, "port"), new Axis("j", ports, "port")]
-                    : [.. axes, new Axis("port", ports, "port")];
+                    : list[0].V.Kind == BinaryValueKind.Integer
+                        ? [.. axes, new Axis("tone", ports, "")]
+                        : [.. axes, new Axis("port", ports, "port")];
                 result.Add(($"{b.Group}.{name}", list[0].V.Unit, full, re, im));
             }
         }
@@ -177,6 +196,8 @@ public sealed class BinaryDataset(IReadOnlyList<BinaryDatasetBlock> blocks)
 public static class BinaryDatasetReader
 {
     private const int HeaderSize = 512, RecordSize = 24, SweepMagic = 30195, IndexMagic = 2003;
+    /// <summary>The most values a transient's runs are spread to when they are put on one time axis (0.8 GB).</summary>
+    private const double MaxJoinedValues = 1e8;
     private const uint PoolMagic = 0x7A3C0E3B, SignatureWord = 0xCEFAEDFE;
 
     /// <summary>True when <paramref name="path"/> starts as a binary dataset does. Reads 0x28 bytes; never throws for a
@@ -204,11 +225,17 @@ public static class BinaryDatasetReader
     public static BinaryDataset Read(string path) => Read(File.ReadAllBytes(path), Path.GetFileName(path));
 
     /// <summary>The numeric arrays of <paramref name="path"/> by name (see <see cref="BinaryDataset.Arrays"/>);
-    /// <paramref name="names"/> limits what is returned.</summary>
+    /// <paramref name="names"/> limits what is returned. Only values the file stores: a transient whose runs have
+    /// different time points is not among them, and asking for one is refused.</summary>
     public static IReadOnlyDictionary<string, MatArray> ReadArrays(string path, IReadOnlyCollection<string>? names = null)
     {
         var result = new Dictionary<string, MatArray>(StringComparer.Ordinal);
-        foreach (var (name, _, axes, re, im) in Read(path).Arrays())
+        var data = Read(path);
+        if (names is not null)
+            foreach (var b in data.Blocks)
+                if (b.TimeNote is not null && names.FirstOrDefault(n => n.StartsWith(b.Group + ".", StringComparison.Ordinal)) is { } asked)
+                    throw Bad(Path.GetFileName(path), $"holds '{asked}' at different time points in each run — only a full grid is read as arrays");
+        foreach (var (name, _, axes, re, im) in data.Arrays(asStored: true))
             if (names is null || names.Contains(name))
                 result[name] = new MatArray(name, [.. axes.Select(a => a.Length)], re, im);
         return result;
@@ -219,7 +246,7 @@ public static class BinaryDatasetReader
     {
         var skipped = new List<(string, string)>();
         var result = new Dictionary<string, MatArray>(StringComparer.Ordinal);
-        foreach (var (name, _, axes, re, im) in Read(path).Arrays(skipped))
+        foreach (var (name, _, axes, re, im) in Read(path).Arrays(skipped, asStored: true))
             result[name] = new MatArray(name, [.. axes.Select(a => a.Length)], re, im);
         return (result, skipped);
     }
@@ -255,16 +282,17 @@ public static class BinaryDatasetReader
         if (!byKey.TryGetValue("DATAMANAGER_INDEX", out var indexBlob)) throw Bad(fileName, "holds no block index");
         var blockNames = BlockIndex(indexBlob, fileName).ToDictionary(e => e.Block, e => Str(e.NameId));
 
-        var parsed = new Dictionary<int, List<(string Role, int[] Pos, byte[] Blob)>>();
+        var parsed = new Dictionary<int, List<(string Role, int[] Pos, int Chunk, byte[] Blob)>>();
         var tops = new Dictionary<int, byte[]>();
         foreach (var (key, blob) in byKey)
         {
-            var m = Regex.Match(key, @"^(DN|DNS_I|DNS_D|DNS_Y)=(\d+)=([\d,]+)$", RegexOptions.CultureInvariant);
+            var m = Regex.Match(key, @"^(DN|DNS_I|DNS_D|DNS_Y)=(\d+)=([\d,]+)(?:=G=(\d+))?$", RegexOptions.CultureInvariant);
             if (m.Success)
             {
                 int[] pos = [.. m.Groups[3].Value.Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture))];
                 if (!parsed.TryGetValue(pos[0], out var list)) parsed[pos[0]] = list = [];
-                list.Add((m.Groups[1].Value, pos, blob));
+                int chunk = m.Groups[4].Success ? int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) : 0;
+                list.Add((m.Groups[1].Value, pos, chunk, blob));
                 continue;
             }
             var t = Regex.Match(key, @"_top_(\d+)$", RegexOptions.CultureInvariant);
@@ -324,6 +352,7 @@ public static class BinaryDatasetReader
 
         public List<(long Id, byte[] Blob)> Objects()
         {
+            if (Page(0).IndexOfAnyExcept((byte)0) < 0) throw Bad(fileName, "is empty: whatever wrote it stopped before storing any results");
             var entries = new List<(long Id, long Size, long Run)>();
             foreach (long dirPage in Starts(0))
             {
@@ -388,18 +417,21 @@ public static class BinaryDatasetReader
 
     // ── one block ────────────────────────────────────────────────────────────
 
-    private sealed record Entry(int Type, long NameId, long QuantityId);
+    private sealed record Entry(int Type, long NameId, long QuantityId, int Chunk);
 
-    private static (List<Entry> Indep, List<Entry> Dep) Description(byte[] blob, string fileName, string block)
+    private static (List<Entry> Indep, List<Entry> Dep, int Chunks) Description(byte[] blob, Func<long, string> str, string fileName, string block)
     {
         int[] iv = Ints(blob);
         int version = iv.Length > 0 ? iv[0] : 0;
         (int header, int length, int marker) = version switch
         {
             4 => (12, 10, 2),
-            5 => (14, 19, 3),
+            5 => (14, 15, 3),
             _ => throw Bad(fileName, $"describes block '{block}' in a layout ({version}) this reader does not read"),
         };
+        int chunks = version == 5 && iv.Length > 10 ? Math.Max(iv[10], 1) : 1;
+        if (12 + 2L * chunks > iv.Length) throw Bad(fileName, $"describes block '{block}' with fewer chunks than it counts");
+        if (version == 5) header = 12 + 2 * chunks;
         var groups = new List<List<Entry>>();
         int i = header;
         while (groups.Count < 2 && i + 3 <= iv.Length)
@@ -408,38 +440,49 @@ public static class BinaryDatasetReader
             int count = iv[i + 1];
             var list = new List<Entry>(count);
             i += 3;
-            for (int e = 0; e < count; e++, i += length)
+            for (int e = 0; e < count; e++)
             {
-                if (i + length > iv.Length) throw Bad(fileName, $"describes block '{block}' with fewer variables than it counts");
-                list.Add(new Entry(iv[i], iv[i + 1], length == 19 ? iv[i + 17] : 0));
+                // A version-5 entry grows with its attributes: a spectrum carries one more than its flags.
+                long attributes = version == 5 && i + length <= iv.Length ? iv[i + 13] : 0;
+                if (attributes < 0 || i + length + 4 * attributes > iv.Length) throw Bad(fileName, $"describes block '{block}' with fewer variables than it counts");
+                int chunk = chunks > 1 ? iv[i + 3] : 0;
+                if (chunk < 0 || chunk >= chunks) throw Bad(fileName, $"describes block '{block}' with a variable in chunk {chunk} of {chunks}");
+                long quantity = 0;
+                for (int a = 0, at = i + length; a < attributes; a++, at += 4)
+                    if (str(iv[at]) == "flags") quantity = iv[at + 2];
+                list.Add(new Entry(iv[i], iv[i + 1], quantity, chunk));
+                i += length + 4 * (int)attributes;
             }
             groups.Add(list);
         }
         if (groups.Count == 0 || groups[0].Count == 0) throw Bad(fileName, $"describes block '{block}' with no independent variable");
-        return (groups[0], groups.Count > 1 ? groups[1] : []);
+        return (groups[0], groups.Count > 1 ? groups[1] : [], chunks);
     }
 
-    private static BinaryDatasetBlock Block(string name, byte[] top, List<(string Role, int[] Pos, byte[] Blob)> parts,
+    private static BinaryDatasetBlock Block(string name, byte[] top, List<(string Role, int[] Pos, int Chunk, byte[] Blob)> parts,
         Func<long, string> str, string fileName)
     {
-        var (indep, dep) = Description(top, fileName, name);
+        var (indep, dep, chunks) = Description(top, str, fileName, name);
         int levels = indep.Count;
         foreach (var e in indep.Concat(dep))
-            if (e.Type is not (400 or 500 or 600))
+            if (e.Type is not (300 or 400 or 500 or 600))
                 throw Bad(fileName, $"holds variable '{str(e.NameId)}' of block '{name}' in a type ({e.Type}) this reader does not read");
 
         // Each level's count, from the sweep records: every record at a level must agree.
         var counts = new HashSet<long>[levels];
         for (int l = 0; l < levels; l++) counts[l] = [];
-        foreach (var (role, pos, blob) in parts.Where(p => p.Role is "DN" or "DNS_Y"))
+        foreach (var (role, pos, _, blob) in parts.Where(p => p.Role is "DN" or "DNS_Y"))
         {
             int level = pos.Length;
             if (level < 1 || level > levels) continue;
             foreach (long c in SweepCounts(blob)) counts[level - 1].Add(c + 1);
         }
+        bool time = levels > 1 && (str(indep[^1].NameId).Equals("time", StringComparison.OrdinalIgnoreCase)
+            || indep[^1].QuantityId > 0 && QuantityWord(str(indep[^1].QuantityId)) == "time");
         var shape = new int[levels];
         for (int l = 0; l < levels; l++)
         {
+            if (time && l == levels - 1 && counts[l].Count > 1) break;
             if (counts[l].Count != 1)
                 throw Bad(fileName, counts[l].Count == 0
                     ? $"holds no sweep count for '{str(indep[l].NameId)}' in block '{name}'"
@@ -452,7 +495,7 @@ public static class BinaryDatasetReader
             for (int k = 0; k < Math.Min(a.Length, b.Length); k++) if (a[k] != b[k]) return a[k].CompareTo(b[k]);
             return a.Length.CompareTo(b.Length);
         }
-        byte[] Join(IEnumerable<(string Role, int[] Pos, byte[] Blob)> xs)
+        byte[] Join(IEnumerable<(string Role, int[] Pos, int Chunk, byte[] Blob)> xs)
         {
             var list = xs.ToList();
             list.Sort((a, b) => Cmp(a.Pos, b.Pos));
@@ -464,10 +507,29 @@ public static class BinaryDatasetReader
 
         var axes = new List<BinaryDatasetVariable>(levels);
         long outer = 1;
+        OneTimeAxis? joined = null;
         for (int l = 0; l < levels; l++)
         {
             byte[] raw = Join(parts.Where(p => p.Role == "DNS_I" && p.Pos.Length == l + 1));
             var all = Values(raw, indep[l], str, fileName, name);
+            if (time && l == levels - 1)
+            {
+                var runs = new List<long>();
+                foreach (var y in parts.Where(p => p.Role == "DNS_Y" && p.Pos.Length == levels).OrderBy(p => p.Pos, Comparer<int[]>.Create(Cmp)))
+                    runs.AddRange(SweepCounts(y.Blob).Select(c => c + 1));
+                if (runs.Count == outer && runs.All(r => r > 0) && runs.Sum() == all.Count && all.Kind == BinaryValueKind.Real
+                    && OneTimeAxis.Differ(all.Real, runs))
+                {
+                    joined = OneTimeAxis.Of(all.Real, runs)
+                        ?? throw Bad(fileName, $"sweeps '{all.Name}' in block '{name}' with times that go backwards within a run");
+                    if ((double)outer * joined.Times.Length * dep.Count > MaxJoinedValues)
+                        throw Bad(fileName, $"holds {outer} runs of block '{name}' at different time points, too many to put on one axis");
+                    axes.Add(all with { Real = joined.Times });
+                    break;
+                }
+                if (counts[l].Count != 1)
+                    throw Bad(fileName, $"holds {all.Count} values of '{all.Name}' in block '{name}' where its sweep counts give {runs.Sum()}");
+            }
             if (all.Kind == BinaryValueKind.Text)
                 throw Bad(fileName, $"sweeps '{all.Name}' in block '{name}' over text, which this reader does not read as an axis");
             long expect = outer * shape[l];
@@ -490,19 +552,107 @@ public static class BinaryDatasetReader
         var values = new List<BinaryDatasetVariable>(dep.Count);
         if (dep.Count > 0)
         {
-            byte[] raw = Join(parts.Where(p => p.Role == "DNS_D"));
-            long points = outer;
-            if (raw.Length != points * dep.Count * RecordSize)
-                throw Bad(fileName, $"holds {raw.Length / RecordSize} values for the {dep.Count} variables of block '{name}' where its sweep counts give {points * dep.Count}");
-            for (int c = 0; c < dep.Count; c++)
+            var stored = parts.Where(p => p.Role == "DNS_D").ToLookup(p => p.Chunk);
+            var held = dep.Select((e, k) => (Entry: e, Index: k)).ToLookup(x => x.Entry.Chunk);
+            var columns = new BinaryDatasetVariable[dep.Count];
+            long points = joined?.Stored ?? outer;
+            if (stored.Any(s => s.Key >= chunks)) throw Bad(fileName, $"holds more chunks of block '{name}' than the {chunks} it describes");
+            for (int g = 0; g < chunks; g++)
             {
-                var column = new byte[points * RecordSize];
-                for (long p = 0; p < points; p++)
-                    Buffer.BlockCopy(raw, (int)((p * dep.Count + c) * RecordSize), column, (int)(p * RecordSize), RecordSize);
-                values.Add(Values(column, dep[c], str, fileName, name));
+                byte[] raw = Join(stored[g]);
+                var vars = held[g].ToList();
+                if (raw.Length != points * vars.Count * RecordSize)
+                    throw Bad(fileName, $"holds {raw.Length / RecordSize} values for {vars.Count} variables of block '{name}' where its sweep counts give {points * vars.Count}");
+                for (int c = 0; c < vars.Count; c++)
+                {
+                    var column = new byte[points * RecordSize];
+                    for (long p = 0; p < points; p++)
+                        Buffer.BlockCopy(raw, (int)((p * vars.Count + c) * RecordSize), column, (int)(p * RecordSize), RecordSize);
+                    var read = Values(column, vars[c].Entry, str, fileName, name);
+                    columns[vars[c].Index] = joined?.Place(read) ?? read;
+                }
             }
+            values.AddRange(columns);
         }
-        return new BinaryDatasetBlock(name, "", axes, values);
+        return new BinaryDatasetBlock(name, "", axes, values) { TimeNote = joined?.Note };
+    }
+
+    /// <summary>
+    /// Transient runs with different time points, on one axis holding every time any run has. Each stored sample keeps
+    /// its exact value at its exact time. A time between two of a run's samples takes the value on the straight line
+    /// between them, which is what a plot of that run draws; a time after a run ends (or before it starts) takes none:
+    /// NaN, or an empty text. Text and integers hold their last sample instead of following a line.
+    /// </summary>
+    private sealed class OneTimeAxis(double[] own, IReadOnlyList<long> runs, double[] times)
+    {
+        public double[] Times => times;
+        public long Stored => own.Length;
+        public string Note { get; } = $"runs of {runs.Min()} to {runs.Max()} time points, put on one axis of {times.Length}. "
+            + (times.Length > runs.Max() ? "Values between a run's own points are interpolated. " : "") + "No value after a run ends.";
+
+        public static bool Differ(double[] own, IReadOnlyList<long> runs)
+        {
+            int first = (int)runs[0], at = 0;
+            foreach (long n in runs)
+            {
+                if (n != first || !own.AsSpan(at, first).SequenceEqual(own.AsSpan(0, first))) return true;
+                at += first;
+            }
+            return false;
+        }
+
+        /// <summary>Null when a run's times decrease or are not numbers. A time a run holds twice (a step) stays twice.</summary>
+        public static OneTimeAxis? Of(double[] own, IReadOnlyList<long> runs)
+        {
+            var all = new List<double>();
+            int at = 0;
+            foreach (long n in runs)
+            {
+                var run = own.AsSpan(at, (int)n);
+                at += (int)n;
+                for (int k = 0; k < run.Length; k++)
+                    if (!double.IsFinite(run[k]) || k > 0 && run[k] < run[k - 1]) return null;
+                var merged = new List<double>(all.Count + run.Length);
+                int a = 0, b = 0;
+                while (a < all.Count || b < run.Length)
+                {
+                    double t = a == all.Count ? run[b] : b == run.Length ? all[a] : Math.Min(all[a], run[b]);
+                    if (a < all.Count && all[a] == t) a++;
+                    if (b < run.Length && run[b] == t) b++;
+                    merged.Add(t);
+                }
+                all = merged;
+            }
+            return new OneTimeAxis(own, runs, [.. all]);
+        }
+
+        public BinaryDatasetVariable Place(BinaryDatasetVariable v)
+        {
+            int total = checked(runs.Count * times.Length), at = 0, to = 0;
+            var re = v.Text is null ? new double[total] : [];
+            var im = v.Imag is null ? null : new double[total];
+            var text = v.Text is null ? null : new string[total];
+            foreach (long n in runs)
+            {
+                int j = at, end = at + (int)n;
+                foreach (double t in times)
+                {
+                    bool sample = j < end && own[j] == t;
+                    bool inside = sample || j > at && (j < end || own[j - 1] == t);
+                    int p = sample ? j : j - 1;
+                    double Value(double[] y) => !inside ? double.NaN
+                        : sample || j == end || v.Kind == BinaryValueKind.Integer ? y[p]
+                        : y[p] + (y[j] - y[p]) * ((t - own[p]) / (own[j] - own[p]));
+                    if (text is not null) text[to] = inside ? v.Text![p] : "";
+                    else re[to] = Value(v.Real);
+                    if (im is not null) im[to] = Value(v.Imag!);
+                    if (sample) j++;
+                    to++;
+                }
+                at = end;
+            }
+            return v with { Real = re, Imag = im, Text = text };
+        }
     }
 
     private static BinaryDatasetVariable Values(byte[] raw, Entry e, Func<long, string> str, string fileName, string block)
@@ -517,18 +667,18 @@ public static class BinaryDatasetReader
         {
             var r = raw.AsSpan(k * RecordSize);
             if (text is not null) { text[k] = str(BinaryPrimitives.ReadInt64LittleEndian(r)); continue; }
-            re[k] = BinaryPrimitives.ReadDoubleLittleEndian(r);
+            re[k] = e.Type == 300 ? BinaryPrimitives.ReadInt32LittleEndian(r) : BinaryPrimitives.ReadDoubleLittleEndian(r);
             if (im is not null) im[k] = BinaryPrimitives.ReadDoubleLittleEndian(r[8..]);
         }
-        var kind = e.Type switch { 500 => BinaryValueKind.Complex, 600 => BinaryValueKind.Text, _ => BinaryValueKind.Real };
+        var kind = e.Type switch { 500 => BinaryValueKind.Complex, 600 => BinaryValueKind.Text, 300 => BinaryValueKind.Integer, _ => BinaryValueKind.Real };
         return new BinaryDatasetVariable(name, e.QuantityId > 0 ? QuantityWord(str(e.QuantityId)) : "", kind, text is null ? re : [], im, text);
     }
 
-    /// <summary>"voltage type=real indep=no" → "voltage"; "type=real indep=yes" → "".</summary>
+    /// <summary>"voltage type=real indep=no" → "voltage"; "type=real indep=yes" and "0⇥output type=int" → "".</summary>
     private static string QuantityWord(string flags)
     {
         string first = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
-        return first.Contains('=') || first == "none" ? "" : first;
+        return first.Contains('=') || first.Contains('\t') || first == "none" ? "" : first;
     }
 
     private static IEnumerable<long> SweepCounts(byte[] blob)

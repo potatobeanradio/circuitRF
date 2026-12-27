@@ -1087,8 +1087,25 @@ the reader's header; these are the parts that are easy to get wrong:
 - **The key table is matched to objects by LINK id, not by order of appearance.** Key n (from 1) names the object
   whose LINK page carries id n + 1. When one block's keys are interleaved with another's, matching by key order
   reads the wrong values with no error.
+- **A page list can run over several LINK pages** (2026-12-26). One 1 KB list of eight-page runs covers 999,424 bytes;
+  the reader follows the continuation and refuses a broken chain.
+- **A block of many variables stores its values in chunks** (2026-12-26): `DNS_D` objects with `=G=<g>` after the key,
+  each interleaved on its own. The description's header grows by one size per chunk, so a fixed 14-int header finds no
+  variables. Each entry names its chunk; a chunk key the description does not count is refused, never dropped. Every
+  file seen in this layout had one sweep level; nested sweeps are read by the same rule and tested only against files
+  `BinaryDatasetWriter` made, through an internal parameter. The writer itself never splits.
+- **A version-5 description entry is not a fixed 19 ints** (2026-12-26): it is 15 plus 4 per attribute, int 13 the
+  count. A harmonic-balance spectrum carries a second attribute, so a fixed length reads every entry after the first
+  spectrum as nonsense. The refusal only ever named the harmonic number's type (300, an i32), which comes first.
+  `Mix[t]` reads as `Mix` on a `tone` axis. Only single-tone files were at hand; the value is read as a signed i32.
 - **Strings resolve through the pool's own index** (25-byte entries), not by splitting the pool on NULs. A pool
   can also hold text values (port names), so counting strings goes wrong as soon as there is one.
+- **Swept transients are the one exception to the full grid** (2026-12-27). A run can stop early or choose its own
+  steps, so runs share an axis holding every time any run has (`OneTimeAxis`): stored samples are exact, times between
+  a run's samples are interpolated, and there is NaN after its end. Limited to time: a line between two points of a
+  spectrum or a bias sweep means nothing. `ReadArrays` / `List` (the model import) still refuse such a block.
+- **A blank page 0 means an empty file**: the program that wrote it stopped before storing any results. The refusal
+  says so instead of naming a page list.
 - **Only a full grid is read.** Counts come from the sweep records and must agree at every level, and every outer
   point must sweep the same inner values; otherwise the file is refused, naming the variable. Dividing the stored
   value count by the outer count would accept an uneven sweep and lay it out wrong without a word.
