@@ -5,6 +5,7 @@ using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Assembly;
 using CircuitRF.Design.Layout.Drc;
+using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em3d;
 using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.Layout.Lvs;
@@ -684,6 +685,85 @@ public sealed class FlipChipTests : IDisposable
 
         List<(long, long, long)> LandsOn(LayerKey? layer) => [.. LayoutDesignFlatten.Flatten(board, CellOf(clay), _pcb, null, null).Shapes.OfType<CircleShape>()
             .Where(c => c.Layer == layer).Select(c => ((c.Cx + 500) / 1000, (long)Math.Round(c.Cy / 1000.0), c.R / 1000)).Order()];
+    }
+
+    /// <summary>A die under a coat with an opening layer. Its pads: the opened metal, a BONDPAD left closed, a placed cell with one pin on its metal's edge, and the die's own
+    /// pin; not a cell with two pins, nor a one-pin cell with a via through the substrate. Each is where a wire's foot sticks, by name, and a bump on one with no opening is said
+    /// in the dialog, and by LVS and check.</summary>
+    [Fact]
+    public void WhatIsAPad()
+    {
+        var open = new LayerKey(60, 0);
+        int top = _mmic.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor).DrawingLayers[0].Layer;
+        _mmic.Layers.Add(new LayerDef { Key = open, Name = "PAD_OPEN" });
+        _mmic.Stackup.Layers.Insert(0, new StackupLayer { Kind = StackupKind.Dielectric, Name = "Coat", Epsr = 7, ThicknessDbu = 1000, OpenWithLayer = "PAD_OPEN" });
+        var type = BumpTypes.Install(_mmic, "Cu pillar 75", metal: _mmic.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor))!;
+        TechPersistence.SaveToFile(Path.Combine(_root, "mmic.ctech"), _mmic);
+        int back = _mmic.Stackup.Layers.Where(l => l.Kind == StackupKind.Via).MaxBy(l => l.SpanToLayer == _mmic.Stackup.Layers.Last(c => c.Kind == StackupKind.Conductor).Name)!.DrawingLayers[0].Layer;
+        Cell("PadCell", "mmic", [Square(top, 0, 0, 45)], [Pin("p", -45, 0, top)]);
+        Cell("CapCell", "mmic", [Square(top, 0, 0, 45)], [Pin("a", -45, 0, top), Pin("b", 45, 0, top)]);
+        Cell("ViaCell", "mmic", [Square(top, 0, 0, 45), Square(back, 0, 0, 20)], [Pin("p", 0, 0, top)]);
+        string closed = GeneratedCellStore.GetOrCreate(_root, "BONDPAD", new Dictionary<string, PCellValue> { ["W"] = 90e-6, ["L"] = 90e-6, ["Opening"] = PCellValue.Text("No") },
+                                                       _mmic, null, PCellLayerSelection.Default, out _);
+        string die = Cell("Padded", "mmic", [Square(top, 0, 300, 45), Square(60, 0, 300, 20), Square(top, 300, 0, 45), Square(top, 0, -300, 45), Rect(30, -500, -400, 500, 400)], [Pin("OUT", 300, 0, top)],
+                          Place("PadCell", "P1", -300), Place("CapCell", "C1", -300, 200), Place("ViaCell", "V1", -300, -200));
+        var view = LayoutPersistence.LoadFromFile(die);
+        view.Instances.Add(new LayoutInstance { CellRef = Path.GetRelativePath(Path.GetDirectoryName(die)!, closed), RefDes = "BP1", X = 300_000, Y = 300_000, Mag = 1 });
+
+        var pads = BumpPlacer.PadsOf(view, die, _mmic, BumpPlacer.MetalOf(view, die, _mmic), type.DiameterDbu);
+        Assert.Equal([("0, 300 µm", 0, 300_000, null), ("P1", -300_000, 0, "Coat"), ("BP1", 300_000, 300_000, "Coat"), ("OUT", 300_000, 0, "Coat")],
+                     pads.Select(p => (p.Name, p.X, p.Y, p.Coat)));
+        Assert.Equal("4 bumps. No opening in Coat: P1, BP1, OUT.", AddBumpsPlan.Summary(pads));
+
+        // Pad Impedance reads the opened one as a pad too, with nothing else to say it is.
+        var opened = PadImpedanceProbe.PadAt(view, die, CellOf(die), _mmic, null, 0, 300_000, null);
+        Assert.Equal(90_000L * 90_000, Clipper2Lib.Clipper.Area(opened!.Outline));
+
+        view.Shapes.AddRange(BumpPlacer.Shapes(pads, type, 1000));
+        LayoutPersistence.SaveToFile(die, view);
+        CellLayoutResolver.InvalidateUnder(_root);
+        string clay = Cell("Board", "pcb", [], [], Place("Padded", "D1", 1000, mirror: true, faceDown: true));
+        Assert.Equal(["D1/BP1", "D1/P1", "D1:0,300", "D1:OUT"],
+                     BondPads.Of(LayoutPersistence.LoadFromFile(clay).Instances, Path.GetDirectoryName(clay)!, _pcb).Select(p => p.Path).Order(StringComparer.Ordinal));
+        Assert.Contains("D1: 3 bumps go through Coat, with no opening there: bump/2, bump/3, bump/4.", Notes(clay));
+        Assert.Contains("3 bumps go through Coat, with no opening there: bump/2, bump/3, bump/4.",
+                        LayoutRead.Read(view, die, CellOf(die), _mmic).Notes.Select(n => n.Render()));
+    }
+
+    /// <summary>A bump goes through whatever covers the metal it ends on, the die's or the board's: joined, in 3D too, with a warning.</summary>
+    [Theory]
+    [InlineData(true)]    // the die's bumps on the board's covered lands
+    [InlineData(false)]   // bumps drawn in the board under the die's covered pads
+    public void ABumpGoesThroughACoat(bool ofDie)
+    {
+        var tech = ofDie ? _pcb : _mmic;
+        var metal = tech.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor);
+        tech.Layers.Add(new LayerDef { Key = new LayerKey(60, 0), Name = "PAD_OPEN" });
+        tech.Stackup.Layers.Insert(tech.Stackup.Layers.IndexOf(metal), new StackupLayer { Kind = StackupKind.Dielectric, Name = "Coat", Epsr = 4, ThicknessDbu = 10_000, OpenWithLayer = "PAD_OPEN" });
+        var type = BumpTypes.Install(ofDie ? _mmic : _pcb, "Cu pillar 75", metal: (ofDie ? _mmic : _pcb).Stackup.Layers.First(l => l.Kind == StackupKind.Conductor))!;
+        TechPersistence.SaveToFile(Path.Combine(_root, "pcb.ctech"), _pcb);
+        TechPersistence.SaveToFile(Path.Combine(_root, "mmic.ctech"), _mmic);
+        int top = _mmic.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor).DrawingLayers[0].Layer, land = _pcb.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor).DrawingLayers[0].Layer;
+        LayoutShape[] pads = [Square(top, -200, 0, 45), Square(top, 200, 0, 45), Rect(30, -400, -300, 400, 300)], lands = [Square(land, -200, 0, 45), Square(land, 200, 0, 45)];
+        LayoutShape Bump(int x) => new CircleShape { Layer = type.Layer, Cx = x * 1000, Cy = 0, R = type.DiameterDbu / 2 };
+        // One of the two is opened: only the other gets the warning.
+        LayoutShape[] more = [Bump(-200), Bump(200)], open = [Square(60, 200, 0, 30)];
+        Cell("Coated", "mmic", ofDie ? [.. pads, .. more] : [.. pads, .. open], []);
+        string clay = Cell("Board", "pcb", ofDie ? [.. lands, .. open] : [.. lands, .. more], [], Place("Coated", "D1", mirror: ofDie, faceDown: true));
+        var part = Assert.Single(PackageBonds.WithParts(LayoutPersistence.LoadFromFile(clay), clay, _pcb).Parts.Parts);
+        Assert.All(part.Joints, j => Assert.Equal(BumpEnd.Joined, j.End));
+        Assert.Single(Notes(clay), n => n.Contains(ofDie ? "1 bump goes through Coat, with no opening there" : "1 bump goes through Coat of D1, with no opening there"));
+
+        var e = View3d("Board");
+        Assert.Contains(e.Warnings, w => w.Contains("goes through Coat"));
+        (double Low, double High) Z(Em3dSolid s) => Em3dProblem.Bounds(s.Primitive) is var b ? (b.Item3, b.Item6) : default;
+        var solids = e.Solids.Where(s => s.Name.Contains("bump/")).Select(Z).ToList();
+        var coat = Z(e.Solids.First(s => s.Name.Contains("Coat")));
+        // Metal to metal on both, past the coat's outer face.
+        Assert.Equal(solids.Min(z => z.Low), BoardTop, 9);
+        Assert.Equal(2, solids.Count(z => Math.Abs(z.Low - BoardTop) < 1e-9));
+        Assert.Equal(2, solids.Count(z => Math.Abs(z.High - solids.Max(q => q.High)) < 1e-9));
+        Assert.True(ofDie ? solids.Min(z => z.Low) < coat.High - 9e-6 : solids.Max(z => z.High) > coat.Low + 9e-6);
     }
 
     /// <summary>A bare die placed on a bare board, set face down, then Add Bumps: nothing else, and LVS, 3D and Gerber are whole. Drawn in the

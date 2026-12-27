@@ -78,7 +78,8 @@ public partial class WorkspaceViewModel
                                                () => CellLayoutResolver.SetLive(clay, GetOrCreateLayoutSession(clay).Model),
                                                () => Messages.Info($"The bumps are not in {Path.GetFileNameWithoutExtension(clay)} any more.", clay)));
         else target.AddShapes(shapes, "Add Bumps");
-        Messages.Success($"{AddBumpsPlan.Summary(choice.Pads)} {type.Name}, in {Path.GetFileNameWithoutExtension(clay)}", clay);
+        string done = $"{AddBumpsPlan.Summary(choice.Pads)} {type.Name}, in {Path.GetFileNameWithoutExtension(clay)}";
+        if (choice.Pads.Any(p => p is { Fits: true, Coat: not null })) Messages.Warning(done, clay); else Messages.Success(done, clay);
     }
 
     /// <summary>A bump type of a technology file, added to it when it lacks it: in its editor when that is open, else in the file, which is

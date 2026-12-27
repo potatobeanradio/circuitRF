@@ -1880,7 +1880,7 @@ and in the layout.
 
 **Opening.** With `Opening = Yes` the layout also draws the opening that cuts the covers away over the pad, `Inset`
 inside its edge, on each cover's **Opened by** layer in the technology. A cover with no such layer is named in the
-placement's messages. `No` leaves the pad covered.
+placement's messages. `No` leaves the pad covered: it is still a [pad](flip-chip.html#pads), and a bump on it gets a warning.
 
 **StackTo** names a conductor below to draw the pad on too, joined to it over the whole pad by the technology's via
 between the two, as a die's bond pad is built. Empty: one metal.

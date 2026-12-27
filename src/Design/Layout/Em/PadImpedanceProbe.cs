@@ -1,8 +1,10 @@
 // "What is this pad?" — the right-click Trace Impedance on a pad (2026-12-26). A pad has no straight run to measure, so its size comes
 // from its own outline and not from the copper it is joined to; everything after that is the trace's: the same cut, the same solve.
 //
-// Which copper is a pad is said by what drew it: a placed part's pin standing on a shape, a Gerber pad attribute, or a pin of the cell
-// being edited. A drawing that says nothing has only its shapes, and a compact one is taken for a pad where no trace can be measured.
+// Which copper is a pad is said by what drew it: a placed part's pin standing on a shape, a Gerber pad attribute, a pin of the cell
+// being edited, or an opening in the coat over it. A board drawing often says none of these, so a compact shape is a pad too, unless it is
+// a piece of a line: copper as wide as itself runs on from it, or a pin stands at each end. That is looser than what a bump or a bond wire
+// lands on (BondPads), and it can be: nothing is built on the answer.
 //
 // The capacitance is of the whole pad. One cut gives a strip's capacitance per length, plates and the fringe of two edges; the cut the
 // other way gives the other two. Their sum counts the plates twice, so they are taken off once.
@@ -42,8 +44,10 @@ public static class PadImpedanceProbe
     /// </summary>
     /// <param name="near">The layout with only the placements near the point: they are flattened.</param>
     /// <param name="clayPath">Where it was read from, which its cell references are relative to.</param>
+    /// <param name="around">The layout with what is in a box, for what joins a shape nothing marks; <paramref name="near"/> is all of it otherwise.</param>
     public static LayoutPad? PadAt(LayoutView near, string? clayPath, string cellDir, Technology tech,
-        Func<string?, string, TechResolution>? resolveTechAt, long x, long y, LayerKey? preferred, Func<LayerKey, bool>? visible = null)
+        Func<string?, string, TechResolution>? resolveTechAt, long x, long y, LayerKey? preferred, Func<LayerKey, bool>? visible = null,
+        Func<Bbox, LayoutView>? around = null)
     {
         var order = Conductors(tech);
         var flat = LayoutDesignFlatten.FlattenTagged(near, cellDir, tech, resolveTechAt, null);
@@ -61,6 +65,7 @@ public static class PadImpedanceProbe
         }
 
         var found = new List<(LayerKey Layer, string Name, Paths64 Copper)>();
+        var lines = new HashSet<LayoutShape>(ReferenceEqualityComparer.Instance);
         foreach (var (shape, path, _) in flat.Shapes)
         {
             if (shape is LabelShape or BitmapShape || !LayoutGeometry.BboxOf(shape).Contains(x, y)) continue;
@@ -77,9 +82,34 @@ public static class PadImpedanceProbe
                     return new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }.All(d => Regions.Contains(copper, p.X + (long)(d.Item1 * reach), p.Y + (long)(d.Item2 * reach)));
                 }
                 if (on.Select(p => p.Name).Distinct().Count() == 1 || on.All(Inside)) found.Add((layer, on.MinBy(p => Math.Pow(p.X - x, 2) + Math.Pow(p.Y - y, 2)).Named, copper));
+                else lines.Add(shape);
             }
         }
-        if (found.Count == 0) return null;
+        if (found.Count == 0)
+        {
+            List<LayoutShape> shapes = [.. flat.Shapes.Select(t => t.Shape)];
+            return OpenedPadAt(shapes, tech, near.DbuPerMicron, x, y, preferred, visible) ?? UnmarkedPadAt();
+
+            LayoutPad? UnmarkedPadAt()
+            {
+                // On the copper the click means, and no other: a trace over an inner pad is a trace
+                var here = shapes.Where(s => s is not (LabelShape or BitmapShape) && LayoutGeometry.BboxOf(s).Contains(x, y))
+                                 .SelectMany(s => CopperOf(s, tech, order)).Where(c => visible?.Invoke(c.Layer) != false && Regions.Contains(c.Copper, x, y))
+                                 .Select(c => c.Layer).Distinct().ToList();
+                if (here.Count == 0) return null;
+                var on = here.OrderBy(l => l == preferred ? 0 : 1).ThenBy(l => order[l]).First();
+                if (DrawnPadAt([.. shapes.Where(s => s is not ViaShape && !lines.Contains(s))], tech, near.DbuPerMicron, x, y, on) is not { } pad) return null;
+                double sliver = Sliver(BoxOf(pad.Outline), near.DbuPerMicron);
+                var b = Clipper.GetBounds(pad.Outline);
+                long reach = (long)Math.Ceiling(2 * sliver);
+                var beside = around is null ? flat
+                    : LayoutDesignFlatten.FlattenTagged(around(new Bbox(b.left - reach, b.top - reach, b.right + reach, b.bottom + reach)), cellDir, tech, resolveTechAt, null);
+                if (beside.ExceedsCeiling) return null;
+                var copper = Clipper.Union([.. beside.Shapes.Where(t => t.Shape is not (LabelShape or BitmapShape)).SelectMany(t => CopperOf(t.Shape, tech, order))
+                                                     .Where(c => c.Layer == on).SelectMany(c => c.Copper)], LayoutClipper.Rule);
+                return RunsOn(pad.Outline, copper, sliver) ? null : pad;
+            }
+        }
 
         var at = found.Select(f => f.Layer).Distinct().OrderBy(l => l == preferred && visible?.Invoke(l) != false ? 0 : visible?.Invoke(l) == false ? 2 : 1)
                       .ThenBy(l => order[l]).First();
@@ -88,6 +118,29 @@ public static class PadImpedanceProbe
         // One pin may be drawn in pieces; another part's pad over the same copper is not one of them
         string named = here[0].Name;
         return Made(named, at, here.Where(f => f.Name == named).Select(f => f.Copper), x, y);
+    }
+
+    /// <summary>Whether any conductor has a coat with openings: where one is over metal, that metal is a pad.</summary>
+    public static bool HasOpenings(Technology tech)
+        => tech.Stackup.Layers.Any(l => l.Kind == StackupKind.Conductor && Bumps.Coats(tech, l).Any(c => InsideParts.OpeningsOf(tech, c).Count > 0));
+
+    /// <summary>The metal under a compact opening in the coat: the shape drawn there, or what shows through where that shape is more than the pad.</summary>
+    private static LayoutPad? OpenedPadAt(IReadOnlyList<LayoutShape> shapes, Technology tech, int dbuPerMicron, long x, long y, LayerKey? preferred, Func<LayerKey, bool>? visible)
+    {
+        var faces = new Lazy<InsideParts.BoardFaces>(() => new InsideParts.BoardFaces(tech, shapes, dbuPerMicron));
+        foreach (var on in tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor).OrderBy(l => preferred is { } first && l.DrawingLayers.Contains(first) ? 0 : 1))
+        {
+            var open = Bumps.Coats(tech, on).SelectMany(c => InsideParts.OpeningsOf(tech, c)).Distinct().ToList();
+            if (open.Count == 0 || !shapes.Any(s => open.Contains(s.Layer))) continue;
+            var over = Clipper.Union([.. open.SelectMany(faces.Value.Each).SelectMany(p => p)], LayoutClipper.Rule);
+            foreach (var layer in on.DrawingLayers.Where(l => visible?.Invoke(l) != false))
+            {
+                var shown = Clipper.Intersect(over, Clipper.Union([.. faces.Value.Each(layer).SelectMany(p => p)], LayoutClipper.Rule), LayoutClipper.Rule);
+                if (Made("", layer, [shown], x, y) is not { } pad || BoxOf(pad.Outline) is var box && box.Long > MostAspect * box.Short) continue;
+                return DrawnPadAt(shapes, tech, dbuPerMicron, x, y, layer) ?? pad;
+            }
+        }
+        return null;
     }
 
     /// <summary>
@@ -179,22 +232,39 @@ public static class PadImpedanceProbe
         return best with { Round = round };
     }
 
-    /// <summary>The way the current runs through the pad: in from the side its trace joins, or along it where none does.</summary>
-    private static (double X, double Y) Along(Box box, Path64 ring, TraceCopper copper, double sliver)
+    /// <summary>How far outside a pad what joins it is looked for.</summary>
+    private static double Sliver(Box box, int dbuPerMicron) => Math.Max(1.0 * dbuPerMicron, 0.01 * box.Short);
+
+    /// <summary>Whether copper as wide as the shape's own side runs on from it: it is a piece of a trace, or of a pour.</summary>
+    private static bool RunsOn(Path64 ring, Paths64 copper, double sliver)
+    {
+        var box = BoxOf(ring);
+        return Necks(box, ring, copper, sliver).Any(n => n.Width >= 0.9 * (n.AtEnd ? box.Short : box.Long));
+    }
+
+    /// <summary>What joins a pad's outline: the width of each, whether it is at an end of the long side, and which way it lies.</summary>
+    private static IEnumerable<(double Width, bool AtEnd, double Dx, double Dy)> Necks(Box box, Path64 ring, Paths64 copper, double sliver)
     {
         var grown = Clipper.InflatePaths([ring], sliver, JoinType.Miter, EndType.Polygon);
-        var b = Clipper.GetBounds(grown);
-        var beside = Clipper.Difference(Clipper.Intersect(Clipper.RectClip(b, copper.Paths), grown, LayoutClipper.Rule), [ring], LayoutClipper.Rule);
-        double along = 0, across = 0, most = 0;
-        (double X, double Y) entry = (box.Ax, box.Ay);
+        var beside = Clipper.Difference(Clipper.Intersect(Clipper.RectClip(Clipper.GetBounds(grown), copper), grown, LayoutClipper.Rule), [ring], LayoutClipper.Rule);
         foreach (var neck in beside.Where(Clipper.IsPositive))
         {
             double width = Clipper.Area(neck) / sliver;
             if (width < 0.02 * box.Short) continue;
             var n = Clipper.GetBounds(neck).MidPoint();
             double dx = n.X - box.X, dy = n.Y - box.Y;
-            double a = Math.Abs(dx * box.Ax + dy * box.Ay) / box.Long, c = Math.Abs(dy * box.Ax - dx * box.Ay) / box.Short;
-            if (a >= c) along += width; else across += width;
+            yield return (width, Math.Abs(dx * box.Ax + dy * box.Ay) / box.Long >= Math.Abs(dy * box.Ax - dx * box.Ay) / box.Short, dx, dy);
+        }
+    }
+
+    /// <summary>The way the current runs through the pad: in from the side its trace joins, or along it where none does.</summary>
+    private static (double X, double Y) Along(Box box, Path64 ring, TraceCopper copper, double sliver)
+    {
+        double along = 0, across = 0, most = 0;
+        (double X, double Y) entry = (box.Ax, box.Ay);
+        foreach (var (width, atEnd, dx, dy) in Necks(box, ring, copper.Paths, sliver))
+        {
+            if (atEnd) along += width; else across += width;
             if (width <= most) continue;
             most = width;
             double l = Math.Sqrt(dx * dx + dy * dy);
@@ -229,7 +299,7 @@ public static class PadImpedanceProbe
         if (!ctx.Copper.TryGetValue(signal.Index, out var merged)) return Refused($"There is no copper at {called}.");
 
         var own = new TraceCopper([pad.Outline]);
-        var (vx, vy) = Along(box, pad.Outline, merged, Math.Max(1.0 * dbuPerMicron, 0.01 * box.Short));
+        var (vx, vy) = Along(box, pad.Outline, merged, Sliver(box, dbuPerMicron));
         double limit = half - 0.5 * box.Long - 1;
 
         // Is it ground itself? Asked of the cut square to its trace, whichever way it is shown: copper of its own net is under it, over it

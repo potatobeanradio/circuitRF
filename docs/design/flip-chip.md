@@ -79,6 +79,9 @@ accuracy). Those rules are in §8.1.
 2. In **Properties**, set **Mount** to **Face down**.
 3. If the die has no bumps, the row offers **Add Bumps…**: pick a type, press OK. One lands on every pad.
 
+**A pad** is metal with an opening in the passivation over it, or metal with a pin on it: the die's own pin, or the one pin of a placed cell. A `BONDPAD` always is one. `BondPads` finds
+them for bumps and for bond wires. A bump with no opening under it anywhere, at either end, goes through the coat and joins, which Add Bumps…, LVS, `check` and the 3D view warn about; one wider than its opening is ordinary.
+
 The die is mirrored, stands on its bumps at the right height, and its lands appear in the board's copper. **New 3D View from Layout**, LVS and Update Layout work with nothing else to set. No layer is ever mapped by hand.
 
 ### 4.2 The Properties rows

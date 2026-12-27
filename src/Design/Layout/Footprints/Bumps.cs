@@ -20,6 +20,9 @@ namespace CircuitRF.Design.Layout.Footprints;
 /// <param name="Net">The name of that metal's net, when something names it.</param>
 public sealed record Bump(string Path, TechBump Type, Technology Tech, Paths64 Plan, bool Up, long BaseNm, Paths64 Pad, string? Net)
 {
+    /// <summary>The coats it goes through with no opening in them under it, by name; null when there are none.</summary>
+    public string? Coat { get; init; }
+
     /// <summary>How wide it is, m: the mean of its outline's width and height, which is what its diameter is stated against.
     /// A circle's outline is a polygon on the layout's grid, some nm off it: within that of the type's size, it is the type's size.</summary>
     public double AcrossM(int dbuPerMicron)
@@ -102,6 +105,9 @@ public sealed record BumpJoint(string Name, Bump Bump, bool OfPart, Paths64 Plan
     /// <summary>The metal it ends on and what else is at that height, under any region.</summary>
     internal Func<Paths64, InsideParts.Metal?>? Around { get; init; }
 
+    /// <summary>The coat over the metal it ends on, and whose it is, when it has no opening there; null when it has.</summary>
+    public string? Coat { get; init; }
+
     public bool Touches => End is BumpEnd.Joined or BumpEnd.TwoNets;
 
     /// <summary>What is wrong with it, or null.</summary>
@@ -156,17 +162,48 @@ public static class Bumps
             var bands = InsideParts.Bands(tech).ToList();
             int on = bands.FindIndex(b => b.Layer.Kind == StackupKind.Conductor && b.Layer.Name == type.On);
             if (on < 0) continue;
-            // Built on the back: nothing solid is under that metal but a mask with openings.
-            bool up = bands.Take(on).Any(b => b.TopNm > b.BottomNm && (b.Layer.Kind == StackupKind.Conductor || b.Layer is { Epsr: > 1, OpenWithLayer: null or "" }));
+            bool up = PointsUp(bands, on);
             foreach (var drawn in cell.Each(type.Layer))
             {
                 var bump = new Bump($"bump/{found.Count + 1}", type, tech, sized(drawn, dbuPerMicron), up, up ? bands[on].TopNm : bands[on].BottomNm, [], null);
                 var pad = cell.On(bands[on].Layer.DrawingLayers, Reach(bump, dbuPerMicron));
-                found.Add(bump with { Pad = pad, Net = netOf(pad, bands[on].Layer) });
+                found.Add(bump with { Pad = pad, Net = netOf(pad, bands[on].Layer), Coat = ClosedCoat(tech, bands[on].Layer, cell, bump.Plan) });
             }
         }
         return found;
     }
+
+    // Built on the back: nothing solid is under that metal but a mask with openings.
+    private static bool PointsUp(IReadOnlyList<(StackupLayer Layer, long BottomNm, long TopNm)> bands, int on)
+        => bands.Take(on).Any(b => b.TopNm > b.BottomNm && (b.Layer.Kind == StackupKind.Conductor || b.Layer is { Epsr: > 1, OpenWithLayer: null or "" }));
+
+    /// <summary>What coats a cell on the side a bump built on <paramref name="on"/> points to: the dielectrics outside all of its metal. Those between two
+    /// metals are opened by the vias.</summary>
+    internal static IReadOnlyList<StackupLayer> Coats(Technology tech, StackupLayer on)
+    {
+        var bands = InsideParts.Bands(tech).ToList();
+        int at = bands.FindIndex(b => b.Layer.Kind == StackupKind.Conductor && b.Layer.Name == on.Name);
+        if (at < 0) return [];
+        var outside = PointsUp(bands, at) ? bands.Skip(bands.FindLastIndex(b => b.Layer.Kind == StackupKind.Conductor) + 1)
+                                          : bands.TakeWhile(b => b.Layer.Kind != StackupKind.Conductor);
+        return [.. outside.Where(b => b.TopNm > b.BottomNm && b.Layer is { Kind: StackupKind.Dielectric, Epsr: > 1, PresentWithLayer: null or "" }).Select(b => b.Layer)];
+    }
+
+    /// <summary>The coats with no opening anywhere under a bump, by name, or null. A bump wider than its opening is the usual way to make one.</summary>
+    internal static string? ClosedCoat(Technology tech, StackupLayer on, InsideParts.BoardFaces cell, Paths64 plan)
+        => Coats(tech, on).Where(c => InsideParts.OpeningsOf(tech, c) is var open && (open.Count == 0 || Clipper.Area(cell.On(open, plan)) == 0))
+            .Select(c => c.Name).Distinct().ToList() is { Count: > 0 } closed ? string.Join(" and ", closed) : null;
+
+    /// <summary>A sentence for each part, and for the layout itself, with bumps through a closed coat.</summary>
+    private static IEnumerable<string> ThroughCoats(InsideParts parts)
+        => parts.Parts.SelectMany(p => p.Joints).SelectMany(j => new[] { (j.Name, j.Bump.Coat), (j.Name, j.Coat) }).Concat(parts.OpenBumps.Select(b => (Name: b.Path, b.Coat)))
+            .Where(b => b.Coat is not null).Distinct().GroupBy(b => (Part: b.Name[..Math.Max(0, b.Name.LastIndexOf("/bump/", StringComparison.Ordinal))], b.Coat))
+            .Select(g =>
+            {
+                var names = g.Select(b => b.Name[(g.Key.Part.Length == 0 ? 0 : g.Key.Part.Length + 1)..]).ToList();
+                return $"{(g.Key.Part.Length == 0 ? "" : g.Key.Part + ": ")}{(names.Count == 1 ? "1 bump goes" : $"{names.Count} bumps go")} through {g.Key.Coat}, with no opening there: "
+                       + string.Join(", ", names.Take(6)) + (names.Count > 6 ? $" and {names.Count - 6} more." : ".");
+            });
 
     /// <summary>The pin a point of a cell is joined to by its copper, the nearest where the net has several; null for metal with no pin.</summary>
     /// <remarks>Its second argument is the conductor to look on first: outermost otherwise.</remarks>
@@ -203,6 +240,7 @@ public static class Bumps
     /// to hold a die level.</summary>
     public static IEnumerable<(string Text, bool Fault)> Problems(InsideParts parts, int dbuPerMicron)
         => parts.Parts.SelectMany(p => p.Joints).Select(j => (Text: j.Problem(dbuPerMicron), Fault: j.End is BumpEnd.Short or BumpEnd.TwoNets)).Where(p => p.Text is not null).Select(p => (p.Text!, p.Fault))
+            .Concat(ThroughCoats(parts).Select(t => (t, false)))
             .Concat(parts.Parts.Where(Tips).Select(p => ($"{p.Path}: its bumps are all to one side of its middle.", false)))
             .Concat(Clashes(parts.Parts).Select(c => ($"{c.A.Path} and {c.B.Path} take up the same space.", true)));
 

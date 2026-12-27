@@ -218,6 +218,9 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
         /// <summary>The metal at the same height under another region, asked of whatever has this.</summary>
         public Func<Paths64, Metal?>? Around { get; init; }
 
+        /// <summary>The coat over it that has no opening there, which a bump goes through; null when it shows.</summary>
+        public string? Coat { get; init; }
+
         public static Metal? With(Metal? found, Func<Paths64, Metal?> at) => found is null ? null : found with { Around = r => at(r) is { } more && more.Nm == found.Nm ? more : null };
     }
 
@@ -267,7 +270,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
                 foreach (var part in parts.AsEnumerable().Reverse())
                     if (ReferenceEquals(part.Package, f.Package) && (f.Package is not null || part.OnBottom == onBottom) && part.Covers(x, y))
                         return Metal.With(part.MetalAt(region, facing: false), r => part.MetalAt(r, facing: false));
-            if (f.Package is null) return board.Value?.MetalAt(region, onBottom, from) is { } at ? Metal.With(at, r => board.Value.MetalAt(r, onBottom, at.On)) : null;
+            if (f.Package is null) return board.Value?.MetalAt(region, onBottom, from, throughCoat: true) is { } at ? Metal.With(at, r => board.Value.MetalAt(r, onBottom, at.On)) : null;
             return Metal.With(OfPackage(region), OfPackage);
 
             Metal? OfPackage(Paths64 region)
@@ -330,7 +333,8 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
                     other = ball > 0 && m.Meets is { } on ? Bump.PadNm(on.Region, ball, dbuPerMicron) : own;
                 }
                 joints.Add(new BumpJoint(m.Name, m.Bump, m.OfPart, m.Plan, end, Math.Max(0, gap), Math.Min(a, b), Math.Max(a, b), m.OfPart ? (other, own) : (own, other),
-                                         m.Meets is null || gap > 0 ? [] : Bumps.Points(m.Meets.Region), m.Meets?.On, m.Under) { Around = m.Meets?.Around });
+                                         m.Meets is null || gap > 0 ? [] : Bumps.Points(m.Meets.Region), m.Meets?.On, m.Under)
+                    { Around = m.Meets?.Around, Coat = m.Meets?.Coat is { } coat ? (m.OfPart ? m.Meets.Part?.Path : part.Path) is { } whose ? $"{coat} of {whose}" : coat : null });
             }
             var first = gapSet ? default : meeting.FirstOrDefault(m => m.OfPart && m.TouchNm == rests);
             return part with { RestsNm = rests, Joints = joints, On = first.Meets is { Part: null, On: { } layer } ? layer : part.On };
@@ -464,7 +468,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
             foreach (var part in _read.Value.Held.Reverse())
                 if (part.Package is null && part.OnBottom == below && part.Covers((box.left + box.right) / 2, (box.top + box.bottom) / 2))
                     return part.MetalAt(region, facing: false) is { } m ? m with { Nm = below ? -m.Nm : m.Nm } : null;
-            return _read.Value.Own.MetalAt(region, below, null) is { } own ? own with { Nm = below ? -own.Nm : own.Nm } : null;
+            return _read.Value.Own.MetalAt(region, below, null, throughCoat: true) is { } own ? own with { Nm = below ? -own.Nm : own.Nm } : null;
         });
 
         /// <summary>The bumps of the cell, and of what it holds, that meet nothing in it.</summary>
@@ -598,9 +602,16 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
         public IReadOnlyList<(Paths64 Region, long Nm)> Pieces(Paths64 outline, bool onBottom) => [.. Showing(outline, onBottom, null).Select(p => (p.Region, p.Nm))];
 
         /// <summary>The outermost metal that shows from outside under a region, down from layer <paramref name="from"/>.</summary>
-        public Metal? MetalAt(Paths64 region, bool onBottom, StackupLayer? from)
-            => Showing(region, onBottom, from).Where(p => p.Layer.Kind == StackupKind.Conductor).OrderByDescending(p => p.Nm).FirstOrDefault() is { Layer: { } on } m
-                ? new Metal(m.Region, m.Nm, on, null, null, () => Footprints.Bumps.TwoNets(m.Region, on, _copper)) : null;
+        /// <param name="throughCoat">Where none shows, that under a coat with no opening there.</param>
+        public Metal? MetalAt(Paths64 region, bool onBottom, StackupLayer? from, bool throughCoat = false)
+        {
+            if (Outermost(false) is { } shows) return shows;
+            return throughCoat && Outermost(true) is { On: { } under } covered && Footprints.Bumps.ClosedCoat(tech, under, this, covered.Region) is { } coat ? covered with { Coat = coat } : null;
+
+            Metal? Outermost(bool bare)
+                => Showing(region, onBottom, from, bare).Where(p => p.Layer.Kind == StackupKind.Conductor).OrderByDescending(p => p.Nm).FirstOrDefault() is { Layer: { } on } m
+                    ? new Metal(m.Region, m.Nm, on, null, null, () => Footprints.Bumps.TwoNets(m.Region, on, _copper)) : null;
+        }
 
         private readonly Lazy<Extraction.CopperPieces> _copper = new(() => Extraction.CopperPieces.Build(shapes, tech));
 
@@ -613,7 +624,8 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
         public IEnumerable<Paths64> Each(LayerKey key)
             => _shapes.Where(s => s.Shape.Layer == key).Select(s => Outlines(s.Shape)).Where(p => p.Count > 0);
 
-        private List<(Paths64 Region, long Nm, StackupLayer Layer)> Showing(Paths64 outline, bool onBottom, StackupLayer? from)
+        /// <param name="bare">Without what coats the outermost metal.</param>
+        private List<(Paths64 Region, long Nm, StackupLayer Layer)> Showing(Paths64 outline, bool onBottom, StackupLayer? from, bool bare = false)
         {
             var pieces = new List<(Paths64, long, StackupLayer)>();
             if (!Drawn) return pieces;
@@ -622,7 +634,8 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
             foreach (var (layer, bottom, top) in (onBottom ? bands : bands.Reverse()).SkipWhile(b => from is not null && !ReferenceEquals(b.Layer, from)))
             {
                 if (Clipper.Area(left) == 0) break;
-                if (layer.Kind != StackupKind.Conductor && !(layer.Epsr > 1)) continue;
+                if (layer.Kind == StackupKind.Conductor) bare = false;
+                else if (bare || !(layer.Epsr > 1)) continue;
                 var solid = layer.Kind == StackupKind.Conductor ? On(layer.DrawingLayers, left)
                           : layer.PresentWithLayer is { Length: > 0 } tie ? KeysOf(tech, tie) is { } film ? On(film, left) : left
                           : layer.OpenWithLayer is { Length: > 0 } mask && KeysOf(tech, mask) is { } open ? Clipper.Difference(left, On(open, left), FillRule.NonZero)
@@ -689,6 +702,10 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
     private static IReadOnlyList<LayerKey>? KeysOf(Technology tech, string name)
         => tech.Stackup.Layers.FirstOrDefault(l => l.Kind == StackupKind.Conductor && l.Name == name)?.DrawingLayers
            ?? (tech.Layers.FirstOrDefault(l => l.Name == name) is { } drawing ? [drawing.Key] : null);
+
+    /// <summary>The layers a coat's openings are drawn on; none for one that nothing opens.</summary>
+    internal static IReadOnlyList<LayerKey> OpeningsOf(Technology tech, StackupLayer coat)
+        => coat.OpenWithLayer is { Length: > 0 } mask ? KeysOf(tech, mask) ?? [] : [];
 
     private static PartExtent? ExtentOf(LayoutView cell, string clay, Technology tech)
     {

@@ -37,18 +37,24 @@ public partial class LayoutEditorViewModel
                     .Select(k => (LayerKey?)k).FirstOrDefault();
     }
 
-    /// <summary>The pad of a placed part, or one the artwork marks, at the point: on the current layer where it has one there, else on the
+    /// <summary>The pad of a placed part, one the artwork marks, or a compact shape that is no piece of a line, at the point: on the current layer where it has one there, else on the
     /// highest visible copper. Null where there is none.</summary>
     public LayoutPad? PadAt(long x, long y)
     {
         if (Technology is not { } tech) return null;
-        var near = new LayoutView { DbuPerMicron = Model.DbuPerMicron, TechRef = Model.TechRef };
-        foreach (var shape in Model.Shapes) if (LayoutGeometry.BboxOf(shape).Contains(x, y)) near.Shapes.Add(shape);
-        foreach (var inst in Model.Instances) if (CellHierarchy.InstanceBbox(inst, InstanceBaseDir).Contains(x, y)) near.Instances.Add(inst);
-        near.Pins.AddRange(Model.Pins);
-        if (near.Instances.Count == 0 && near.Pins.Count == 0 && !near.Shapes.Any(s => s.Pin is { Length: > 0 })) return null;
+        var near = Within(b => b.Contains(x, y));
+        if (near.Instances.Count == 0 && near.Shapes.Count == 0) return null;
         return PadImpedanceProbe.PadAt(near, Path.Combine(InstanceBaseDir, "pads.clay"), CurrentCellDir ?? "", tech, ResolveTechAt, x, y,
-            CurrentLayerKey, k => ResolveLayerDef(k).Visible);
+            CurrentLayerKey, k => ResolveLayerDef(k).Visible, box => Within(box.Intersects));
+
+        LayoutView Within(Func<Bbox, bool> there)
+        {
+            var part = new LayoutView { DbuPerMicron = Model.DbuPerMicron, TechRef = Model.TechRef };
+            part.Shapes.AddRange(Model.Shapes.Where(s => there(LayoutGeometry.BboxOf(s))));
+            part.Instances.AddRange(Model.Instances.Where(i => there(CellHierarchy.InstanceBbox(i, InstanceBaseDir))));
+            part.Pins.AddRange(Model.Pins);
+            return part;
+        }
     }
 
     /// <summary>Probes the pad at the point, or else the trace, and posts the result to Messages. Null when there is

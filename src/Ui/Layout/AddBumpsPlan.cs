@@ -61,7 +61,7 @@ public sealed class AddBumpsPlan
         if (pads.Count > 0) return Summary(pads);
         var metal = MetalFor(home, type, chosen)?.Name;
         bool has = Homes[0].Tech.Bumps.Any(b => b.On == metal && _die.Shapes.Any(s => s.Layer == b.Layer)) || All(home, type, chosen).Count > 0;
-        return has ? "Every pad has a bump." : "No pads found. A pad is a pin, a bond pad or an opening in the passivation.";
+        return has ? "Every pad has a bump." : "No pads found. A pad is metal with an opening in the passivation, or metal with a pin on it.";
     }
 
     /// <summary>What was drawn, or would be.</summary>
@@ -69,7 +69,9 @@ public sealed class AddBumpsPlan
     {
         int fit = pads.Count(p => p.Fits);
         var small = pads.Where(p => !p.Fits).Select(p => p.Name).ToList();
-        string named = small.Count > 6 ? $"{string.Join(", ", small.Take(6))} and {small.Count - 6} more" : string.Join(", ", small);
-        return (fit == 1 ? "1 bump." : $"{fit} bumps.") + (small.Count > 0 ? $" Too small: {(small.Count == 1 ? "pad" : "pads")} {named}." : "");
+        return (fit == 1 ? "1 bump." : $"{fit} bumps.") + (small.Count > 0 ? $" Too small: {(small.Count == 1 ? "pad" : "pads")} {Named(small)}." : "")
+             + string.Concat(pads.Where(p => p is { Fits: true, Coat: not null }).GroupBy(p => p.Coat).Select(g => $" No opening in {g.Key}: {Named([.. g.Select(p => p.Name)])}."));
+
+        static string Named(List<string> names) => names.Count > 6 ? $"{string.Join(", ", names.Take(6))} and {names.Count - 6} more" : string.Join(", ", names);
     }
 }

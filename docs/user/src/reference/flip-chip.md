@@ -17,6 +17,7 @@ and a 3D EM setup. Open it with <strong>File ▸ New ▸ Examples ▸ 3D EM ▸ 
 <h2>On this page</h2>
 <ol>
 <li><a href="#steps">Three steps</a></li>
+<li><a href="#pads">What a pad is</a></li>
 <li><a href="#ground">The board's ground under the die</a></li>
 <li><a href="#sizes">Bump types and sizes</a></li>
 <li><a href="#lands">The lands</a></li>
@@ -41,6 +42,26 @@ height. The [Flip Chip example](../examples/flip-chip/index.html) has one to ope
 {{ui: flip-chip-side-view}}
 
 A die drawn in the *same* technology as the layout is read as more of that layout's own artwork. Tick **Stacked die** first.
+
+## What a pad is {#pads}
+
+**Metal with an opening in the passivation over it, or metal with a pin on it.** No layer marks it and nothing has to be set.
+
+| Pad | Found by |
+|---|---|
+| Any metal under an opening | The passivation's [**Opened by**](stackup.html) layer in the technology |
+| A [BONDPAD](components.html#bondpad) | Always, opened or not |
+| A pad placed as a cell, yours or an imported one | It is a placed cell with one pin. A cell with two or more is a part, and a ground via is not a pad |
+| The die's own pin | The metal it is on |
+
+Where nothing covers the metal there is nothing to open: the pads are the ones with a pin.
+
+**A bump goes through a coat with no opening**, on the die or on the board, and joins the metal under it, in 3D and in a 3D simulation too. Add Bumps… names the
+die's covered pads, and LVS, [`check`](cli.html#check) and the 3D view warn about the bumps.
+
+[Pad Impedance](layout-editor.html#pad-impedance) takes more than these for a pad: on a board, any compact copper.
+
+A [bond wire](wbond.html#bond-pads) stays on the same pads when the die moves.
 
 ## The board's ground under the die {#ground}
 
@@ -159,6 +180,7 @@ LVS on each cell of a stack.
 | Bumps read as ideal | Nothing: the schematic has no bump. It gives their size |
 | A short through a bump | The bump touches two lands, or stands on another net's |
 | An open at a pad | The pad has no bump, or its bump has no metal under it |
+| Bumps go through the passivation | Draw the opening over the pad, on the passivation's **Opened by** layer. On a BONDPAD, set `Opening = Yes` |
 | A bump does not reach its land | The parts are at different heights. The message gives the distance |
 
 ## Simulating the bumps {#simulate}

@@ -1636,8 +1636,9 @@ Right-click a pad and choose **Pad Impedance**. The [side view](#trace-section) 
 **H** fields and **Open in Line Calculator** as a trace, which takes the pad's length with it. The line above the picture reads, for example,
 *Pad R1.2 · Z0 29.8 Ω · W 800 µm · L 1000 µm · C 0.252 pF*.
 
-- **What counts as a pad:** a placed part's pad, a pad marked in a Gerber file, or a pin of the cell you are editing. In artwork that marks
-  none, a compact shape is taken for a pad where no trace can be measured; its menu item still reads **Trace Impedance**.
+- **What counts as a pad:** a placed part's pad, a pad marked in a Gerber file, a pin of the cell you are editing, metal under an opening, or
+  any compact shape, up to four times as long as it is wide. It needs no opening and no pin. A shape whose copper runs on at its full width
+  is a piece of a line, and gives **Trace Impedance**.
 - **The size is the pad's own**, without the trace that joins it.
 - **The cut is square to the trace that enters the pad**, or across its short side where none does. **↻** cuts it the other way.
 - **C is the whole pad's capacitance** to the copper around it, its ends included. It says *without its ends* where the ground differs along

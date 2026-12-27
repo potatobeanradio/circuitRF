@@ -40,6 +40,20 @@ public sealed class FlipChipExampleTests : IDisposable
     public void EveryCellMatchesItsSchematic()
         => Assert.All(["Line Die", "Bumped Die", "Compare", "Interposer", "Package", "Stack"], cell => Assert.Equal(0, Errors(cell)));
 
+    /// <summary>The README's own steps: Add Bumps on Line Die puts a pillar on every pad.</summary>
+    [Fact]
+    public void AddBumpsOnLineDieBumpsEveryPad()
+    {
+        using var generated = GeneratedCellsRun.Prepare(Clay("Line Die"));
+        var view = LayoutPersistence.LoadFromFile(Clay("Line Die"));
+        var tech = TechPersistence.LoadFromFile(Path.Combine(Path.GetDirectoryName(Clay("Line Die"))!, view.TechRef!));
+        var pads = BumpPlacer.PadsOf(view, Clay("Line Die"), tech, BumpPlacer.MetalOf(view, Clay("Line Die"), tech), tech.Bumps[0].DiameterDbu);
+        Assert.All(pads, p => Assert.True(p.Fits, p.Name));
+        Assert.Equal(6, pads.Count);
+        // The signal pads are narrower than a pillar: it stands on the pin, half on the line.
+        Assert.Equal([(-500_000L, 0L), (500_000L, 0L)], pads.Where(p => p.Name is "IN" or "OUT").Select(p => (p.X, p.Y)).Order());
+    }
+
     /// <summary>Export a fresh copy as the CLI does, before the line's generated cell exists. The two signal pins sit on pad edges.</summary>
     [Fact]
     public void BumpMapKeepsBothSignalPinsAtThePadEdges()

@@ -1,4 +1,4 @@
-// Wires drawn in a 3D view stay stuck to the BONDPADs they land on (the 3D half of BondPads, which does it for a layout's
+// Wires drawn in a 3D view stay stuck to the pads they land on (the 3D half of BondPads, which does it for a layout's
 // own .wBond). An end on a pad records the pad's name through the layout instance that places it (U1/BP1) and where on the
 // pad it is, in the pad's own frame; when the die moves (its instance, or the pad inside its layout) the end is put back
 // where that point now is and the wire is re-shaped to its feet (WireEdits.MoveFeet), keeping its loop height.
@@ -14,7 +14,7 @@ using CircuitRF.WBond;
 
 namespace CircuitRF.Design.ThreeD;
 
-/// <summary>A BONDPAD in a layout a 3D view places: its name in the view (<c>U1/BP1</c>) and the way from its frame to the
+/// <summary>A pad in a layout a 3D view places: its name in the view (<c>U1/BP1</c>) and the way from its frame to the
 /// view's. <paramref name="Placement"/> is the instance's, in the view's DBU.</summary>
 public sealed record C3dBondPad(string Path, PlacedBondPad Pad, int LayoutDbuPerMicron, C3dTransform Placement, int DocumentDbuPerMicron)
 {
@@ -56,7 +56,7 @@ public static class C3dBondPads
     private static readonly ConcurrentDictionary<string, Read> Cache = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Every BONDPAD in the layouts <paramref name="doc"/> places directly (a <see cref="C3dInstanceView.Layout"/> instance,
+    /// Every pad (<see cref="BondPads"/>) in the layouts <paramref name="doc"/> places directly (a <see cref="C3dInstanceView.Layout"/> instance,
     /// not an array). <paramref name="docPath"/> is where the view is, which its cell references resolve from. A layout that
     /// cannot be read has no pads here: elaboration is what says why.
     /// </summary>
@@ -74,7 +74,7 @@ public static class C3dBondPads
             if (PadsOf(clay, fallbackCws, technologies) is not { } read) continue;
             var placement = inst.Placement.ToTransform();
             foreach (var pad in read.Pads)
-                found.Add(new C3dBondPad(inst.Name + "/" + pad.Path, pad, read.DbuPerMicron, placement, doc.DbuPerMicron));
+                found.Add(new C3dBondPad(pad.Path.StartsWith(':') ? inst.Name + pad.Path : inst.Name + "/" + pad.Path, pad, read.DbuPerMicron, placement, doc.DbuPerMicron));
         }
         return found;
     }
@@ -88,7 +88,7 @@ public static class C3dBondPads
             var view = LayoutPersistence.LoadFromFile(clay);
             var (tech, _) = TechnologyResolver.ResolveForDocument(view.TechRef, clay, fallbackCws, technologies);
             List<string> files = [clay, .. LayoutFlatten.FilesRead(view, clay), .. tech.ResolvedPath is { } t ? [t] : Array.Empty<string>()];
-            var read = new Read(files, Stamps(files), view.DbuPerMicron, BondPads.Of(view.Instances, Path.GetDirectoryName(clay) ?? "", tech.Tech));
+            var read = new Read(files, Stamps(files), view.DbuPerMicron, BondPads.OfDie(view, Path.GetDirectoryName(clay) ?? "", tech.Tech));
             Cache[clay] = read;
             return read;
         }

@@ -109,6 +109,24 @@ public class PadImpedanceProbeTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    /// <summary>Board artwork that marks nothing: a compact shape is a pad, and a piece of a line or of a pour is not.</summary>
+    [Fact]
+    public void AnUnmarkedBoardPad_IsAPad_AndAPieceOfALineIsNone()
+    {
+        var view = new LayoutView();
+        view.Shapes.AddRange([Plane,
+            Rect(Top, -500, -400, 500, 400), Rect(Top, 400, -100, 6000, 100),             // a pad on a narrower trace
+            Rect(Top, -3000, 3000, -1000, 4000), Rect(Top, -1000, 3000, 1000, 4000),      // a line in two pieces
+            new CircleShape { Layer = Top, Cx = Um(-6000), Cy = 0, R = Um(400) }]);
+        var vm = new LayoutEditorViewModel(view) { Technology = Tech(35, 200, 4.4) };
+        Assert.Equal(800, Math.Round(vm.ProbeTraceImpedance(0, 0)!.WidthM * 1e6));
+        Assert.NotNull(vm.PadAt(0, 0));
+        Assert.NotNull(vm.PadAt(Um(-6000), 0));
+        Assert.Null(vm.PadAt(Um(3000), 0));
+        Assert.Null(vm.PadAt(Um(-2000), Um(3500)));
+        Assert.Null(vm.PadAt(Um(8000), Um(8000)));
+    }
+
     [Fact]
     public void ATrace_OpensTheSideViewToo()
     {

@@ -1,5 +1,23 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## What a pad is, in one place (2026-12-26)
+
+- **Metal with an opening in the passivation over it, or metal with a pin on it.** Add Bumps and bond wires (2D and 3D) each had a rule of their own, and Add
+  Bumps read only the pins of the die's top cell, so a pad placed as a cell was not found. `BondPads` now says what a pad is.
+- **A pad cell is a placed cell with one pin**, on metal no longer than four widths. Where the pin stands says nothing: it may be on the pad's edge, as a line's is. A cell
+  with a via across the thickest dielectric is a ground, and circuitRF's own one-pin cells are stubs. A BONDPAD always counts.
+- **A cell inside a face-down die has `FaceDown` once composed**, so every cell in it read as a die of its own, and a capacitor's pins as pads. The walk puts back what the cell's
+  own placement says.
+- **A bump through the passivation** is one with no opening anywhere under it, in a coat outside all the metal (`Bumps.ClosedCoat`). Partly over the opening is not one: a bump is
+  usually wider than its opening. It is a warning, one for each part, and the bump still joins. The openings of a bottom metal are now looked for under it, not over it.
+- **At its other end too.** A bump landing on covered metal read as over no metal, so in 3D the part stood wrong and nothing joined. It now meets the metal through the coat, the
+  die's or the board's, with the same warning. A film drawn there (`PresentWithLayer`) is not a coat, and still reads as no metal. In a solve metal wins over dielectric where they overlap.
+- **A pad narrower than the bump, with its line running on from it,** was too small at its middle though the bump fits on its pin. It goes on the pin then
+  (`FlipChipExampleTests.AddBumpsOnLineDieBumpsEveryPad`).
+- **Pad Impedance is looser.** Board artwork often has no opening and no pin, so any compact shape counts, unless copper as wide as its side runs on from it or a pin stands at each
+  end: a piece of a line. Nothing is built on that answer, so it can be.
+- Gate: `FlipChipTests.WhatIsAPad`, `ABumpGoesThroughACoat`, `PadImpedanceProbeTests.AnUnmarkedBoardPad_IsAPad_AndAPieceOfALineIsNone`.
+
 ## A bump takes the net of the pad it touches, not of what is under its middle (2026-12-26, issue #147)
 
 - In a fresh copy of Flip Chip, the line's generated cell is absent. The input pillar sits on the right edge of its pad. Its polygon's bounding box puts the

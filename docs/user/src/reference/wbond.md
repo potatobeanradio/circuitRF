@@ -128,7 +128,7 @@ not moved by a drag, a nudge or a transform, nor by a bond pad that moves under 
 
 ### Wires that stay on a bond pad {#bond-pads}
 
-A foot on a [BONDPAD](components.html#bondpad) is stuck to it. Move the pad, or the die it is in, and the wire
+A foot on a [pad](flip-chip.html#pads), a [BONDPAD](components.html#bondpad) or any other, is stuck to it. Move the pad, or the die it is in, and the wire
 goes with it, live as you drag: the span and the angle follow the feet and the loop height is kept. Moving a foot
 off the pad lets go. To keep a group's wires where they are, untick **Pads: Follow (group)** in the wire's
 properties.

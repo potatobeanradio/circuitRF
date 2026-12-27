@@ -35,7 +35,7 @@ public static class AddBumpsDialog
             if (h.Refusal is { } why) ToolTip.SetTip(item, why);
             home.Items.Add(item);
         }
-        var says = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Height = 48 };
+        var says = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Height = 64 };
         var ok = new Button { Content = "OK", Width = 80, IsDefault = true, HorizontalContentAlignment = HorizontalAlignment.Center };
         var cancel = new Button { Content = "Cancel", Width = 80, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center };
         cancel.Click += (_, _) => dialog.Close();
