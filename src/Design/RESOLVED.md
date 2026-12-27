@@ -1,5 +1,13 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A plugin can read an open schematic before it is saved (2026-12-26, discussion #151)
+
+- **`schematic` is the extraction Simulate runs.** `WorkspaceViewModel.ExtractForRun` was taken out of `WriteNetlist`, and both use it, so a plugin and a run cannot
+  see different circuits. It writes no `netlist.cnl` and leaves the nets of the last run alone, which View ▸ Show DC Operating Point reads.
+- **With no window it runs the `netlist` verb first**, which loads the design's kits, then reads the pins from the same file.
+- **The netlist's relative file names stay relative to the schematic's workspace**, and the reply gives that folder as `base`: the staging folder is somewhere else.
+- Gates: `CloseTabDeclinedEditsTests.APluginsCopyOfASchematic_HasTheUnsavedEdits`, `PluginHostServicesTests.Schematic_WithNoWindow_IsTheNetlistVerbsOwn`.
+
 ## A plugin can run a transient, and ask what is not saved (2026-12-26, discussion #151)
 
 - **`simulate` takes a transient**, from an update as well as a button, as it takes harmonic balance: the request's deadline stops a long one. The verb takes no

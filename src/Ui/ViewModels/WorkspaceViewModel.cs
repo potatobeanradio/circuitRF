@@ -4630,6 +4630,23 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// <summary>The pins' nets of the last netlist written, for View ▸ Show DC Operating Point.</summary>
     private IReadOnlyList<NetExtractor.PinNet> _lastNetlistPinNets = [];
 
+    /// <summary>The extraction Simulate runs, from the open sessions, and what it could not take as drawn. Writes nothing.</summary>
+    private (NetExtractor.ExtractionResult Result, IReadOnlyList<string> Conflicts) ExtractForRun(SchematicEditModel model, string testBenchName)
+    {
+        // The corners this design is set to, resolved through the kits the workspace references.
+        // Every way that can fail — a kit no longer referenced, a section it no longer declares, a
+        // file that has moved — comes back as a conflict rather than as silence, because a design
+        // running at a corner nobody chose produces numbers that are wrong and entirely plausible.
+        var cornerProblems = new List<string>();
+        var corners = WorkspaceCorners.Bind(
+            AvailableCornerAxes, model.CornerSelections, cornerProblems);
+
+        var result = NetExtractor.Extract(model, testBenchName, cells: this, cornerVariables: corners.Variables,
+            cornerBinder: (selections, problems) => WorkspaceCorners.BindingsFor(AvailableCornerAxes, selections, problems),
+            cornerSections: corners.Sections);
+        return (result, cornerProblems.Count == 0 ? result.Conflicts : [.. cornerProblems, .. result.Conflicts]);
+    }
+
     /// <summary>
     /// Extracts <paramref name="model"/> and writes one netlist.cnl (overwritten each
     /// run) to the workspace root when a workspace is open, or to the RecoveryManager
@@ -4643,21 +4660,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var targetPath = Path.Combine(destDir, "netlist.cnl");
         var tmpPath    = targetPath + ".tmp";
 
-        // The corners this design is set to, resolved through the kits the workspace references.
-        // Every way that can fail — a kit no longer referenced, a section it no longer declares, a
-        // file that has moved — comes back as a conflict rather than as silence, because a design
-        // running at a corner nobody chose produces numbers that are wrong and entirely plausible.
-        var cornerProblems = new List<string>();
-        var corners = WorkspaceCorners.Bind(
-            AvailableCornerAxes, model.CornerSelections, cornerProblems);
-
-        var result = NetExtractor.Extract(model, testBenchName, cells: this, cornerVariables: corners.Variables,
-            cornerBinder: (selections, problems) => WorkspaceCorners.BindingsFor(AvailableCornerAxes, selections, problems),
-            cornerSections: corners.Sections);
+        var (result, conflicts) = ExtractForRun(model, testBenchName);
         _lastNetlistPinNets = result.PinNets;
-        var conflicts = cornerProblems.Count == 0
-            ? result.Conflicts
-            : (IReadOnlyList<string>)[.. cornerProblems, .. result.Conflicts];
 
         // Which cell each instance of a loose Known File ran with, where this workspace was asked:
         // a warning when there were two to choose from, information when this workspace's was used.

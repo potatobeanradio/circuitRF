@@ -104,6 +104,33 @@ public sealed class CloseTabDeclinedEditsTests : IDisposable
         Assert.Empty(_ws.GetOrCreateSession(sub).EditModel.Components);
     }
 
+    /// <summary>What a plugin is given of an open schematic has the edits not yet saved, its own and those of a cell under it, and saves nothing.</summary>
+    [Fact]
+    public void APluginsCopyOfASchematic_HasTheUnsavedEdits()
+    {
+        string path = Csch("top");
+        Edit(Open(path).ViewModel);
+        var front = _ws.OpenSchematicForPlugin(null)!;
+        Assert.Equal(path, front.Path);
+        Assert.Equal([("R1", "R", 1), ("R1", "R", 2)], front.Pins.Select(p => ((string)p!["instance"]!, (string)p["type"]!, (int)p["pin"]!)));
+        Assert.All(front.Pins, p => Assert.Contains((string)p!["net"]!, front.Cnl));
+        Assert.Empty(CircuitRF.Design.Plugins.PluginSchematic.FromFile(path, null).Pins);
+
+        string repo = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(repo, "VERSION"))) repo = Path.GetDirectoryName(repo)!;
+        string from = Path.Combine(repo, "examples", "Hierarchy"), ws = Path.Combine(_tmp, "ws");
+        foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(ws, Path.GetRelativePath(from, f)))!);
+            File.Copy(f, Path.Combine(ws, Path.GetRelativePath(from, f)));
+        }
+        string bench = Path.Combine(ws, "Bench", "schematic", "Bench.csch"), saved = CircuitRF.Design.Plugins.PluginSchematic.FromFile(bench, ws).Cnl;
+        Assert.Equal(saved, _ws.OpenSchematicForPlugin(bench)!.Cnl);
+        Edit(_ws.GetOrCreateSession(Path.Combine(ws, "Board", "schematic", "Board.csch")));
+        Assert.NotEqual(saved, _ws.OpenSchematicForPlugin(bench)!.Cnl);
+        Assert.Equal(saved, CircuitRF.Design.Plugins.PluginSchematic.FromFile(bench, ws).Cnl);
+    }
+
     [Fact]
     public async Task SavingOnClose_WritesTheSubCell()
     {

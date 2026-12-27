@@ -9,7 +9,9 @@ using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CircuitRF.Design.Plugins;
+using CircuitRF.Design.Schematic;
 using CircuitRF.Ui.Plugins;
+using CircuitRF.Ui.Schematic;
 using CircuitRF.Ui.Views.Dialogs;
 
 namespace CircuitRF.Ui.ViewModels;
@@ -104,6 +106,38 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     private Task<IReadOnlyList<string>> UnsavedFilesForPluginAsync(CancellationToken ct)
         => Dispatcher.UIThread.InvokeAsync(UnsavedFiles, DispatcherPriority.Normal, ct).GetTask();
 
+    /// <summary>The <c>schematic</c> host call's answer, likewise.</summary>
+    private Task<PluginSchematic?> OpenSchematicForPluginAsync(string? path, CancellationToken ct)
+        => Dispatcher.UIThread.InvokeAsync(() => OpenSchematicForPlugin(path), DispatcherPriority.Normal, ct).GetTask();
+
+    /// <summary>
+    /// The schematic at <paramref name="path"/>, or the one in front for null, extracted as Simulate extracts it: from the open session where
+    /// there is one, and with the open sessions of the cells under it. Nothing is saved, and netlist.cnl is not written. A file open nowhere is
+    /// read without opening it. Null when none is named and none is in front.
+    /// </summary>
+    internal PluginSchematic? OpenSchematicForPlugin(string? path)
+    {
+        SchematicEditModel model;
+        if (path is not null)
+        {
+            path = Path.GetFullPath(path);
+            if (_registry.TryGet(path, out var open)) model = open!.EditModel;
+            else
+            {
+                model = SchematicPersistence.LoadFromFile(path).model;
+                model.HostWorkspaceRoot = CurrentWorkspaceRoot;
+            }
+        }
+        else
+        {
+            if ((ActiveSchematicDocument ?? _lastActiveSchematicDoc) is not { } doc) return null;
+            (model, path) = (doc.ViewModel.EditModel, doc.FilePath is { } f ? Path.GetFullPath(f) : null);
+        }
+        string name = path is null ? "untitled" : Path.GetFileNameWithoutExtension(path);
+        var (extracted, problems) = ExtractForRun(model, name);
+        return PluginSchematic.Of(model, extracted, problems, path, name);
+    }
+
     private async Task<PluginRunAnswer> RunPluginAsync(
         Window window, PluginEntry entry, PluginTrustStore trust, string? workspaceDir,
         JsonObject values, bool keepStaging, Action<PluginProgress> progress, CancellationToken cancel, JsonObject? context = null)
@@ -113,7 +147,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         var started = PluginSession.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, KeepStaging = keepStaging,
-            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
         });
         if (started.Failure is { } refused) return Failed(refused);
 
@@ -277,7 +311,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         var started = PluginWindows.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
-            Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+            Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 if (workspaceDir is null) return new PluginWindowAnswer([], "Open a workspace to place what this plugin makes.");
@@ -368,7 +402,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             {
                 Trust = PluginHost.Trust(), Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
                 Deadlines = new PluginDeadlines(Update: Timeout.InfiniteTimeSpan, Action: Timeout.InfiniteTimeSpan),
-                Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+                Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
                 Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
                     : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
                 WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>

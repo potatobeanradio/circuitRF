@@ -33,9 +33,11 @@ public class PluginHostServicesTests
         throw new DirectoryNotFoundException("the repository root");
     }
 
-    private static string CopyOfPatchAntenna(string scratch)
+    private static string CopyOfPatchAntenna(string scratch) => CopyOf("Patch Antenna", scratch);
+
+    private static string CopyOf(string example, string scratch)
     {
-        string from = Path.Combine(RepoRoot(), "examples", "Patch Antenna"), ws = Path.Combine(scratch, "ws");
+        string from = Path.Combine(RepoRoot(), "examples", example), ws = Path.Combine(scratch, "ws");
         foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
         {
             string dest = Path.Combine(ws, Path.GetRelativePath(from, f));
@@ -348,6 +350,25 @@ public class PluginHostServicesTests
         Assert.Empty((await Call(session, ask))["files"]!.AsArray());
 
         Assert.False((bool)new PluginHostServices(scratch, null, null).Answer(ask, null, CancellationToken.None)["known"]!);
+    }
+
+    /// <summary>With no window, a schematic is its file: the netlist is <c>circuitRF netlist</c>'s, and every net on a pin is in it.</summary>
+    [PythonFact]
+    public async Task Schematic_WithNoWindow_IsTheNetlistVerbsOwn()
+    {
+        string scratch = PluginTestKit.NewScratch(), ws = CopyOf("Hierarchy", scratch);
+        await using var session = await HostExample(scratch, ws);
+        var answer = await Call(session, new JsonObject { ["call"] = "schematic", ["path"] = "Bench" });
+        Assert.True(answer["error"] is null, answer["error"]?.ToString());
+        Assert.False((bool)answer["live"]!);
+        string csch = (string)answer["path"]!, cli = Path.Combine(scratch, "cli.cnl"), text = File.ReadAllText((string)answer["cnl"]!);
+        Assert.Equal(0, RunCli("netlist", csch, "-o", cli).ExitCode);
+        Assert.Equal(File.ReadAllText(cli), text);
+        Assert.NotEmpty(answer["pins"]!.AsArray());
+        Assert.Equal(Path.GetFullPath(ws), Path.GetFullPath((string)answer["base"]!));
+
+        Assert.Contains("names its schematic as path", (string?)(await Call(session, new JsonObject { ["call"] = "schematic" }))["error"] ?? "(no error)");
+        Assert.Contains("is not a schematic", (string?)(await Call(session, new JsonObject { ["call"] = "schematic", ["path"] = "README.md" }))["error"] ?? "(no error)");
     }
 
     private static (int ExitCode, string StdErr) RunCli(params string[] args)

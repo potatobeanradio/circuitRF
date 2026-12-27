@@ -42,7 +42,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EnvelopeRefused = "Envelope runs are started from a button.";
     public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "unsaved", "requirements"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "unsaved", "schematic", "requirements"];
 
     public const string RequirementsRefused = "A plugin's packages are checked and upgraded from a button.";
 
@@ -52,6 +52,9 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public Func<PluginQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
     /// <summary>The files open here with changes not yet saved; null where there is no window to ask.</summary>
     public Func<CancellationToken, Task<IReadOnlyList<string>>>? UnsavedFiles { get; init; }
+    /// <summary>A schematic as the window has it, with the edits not yet saved: the file given, or the one in front for null. Null where
+    /// there is no window to ask.</summary>
+    public Func<string?, CancellationToken, Task<PluginSchematic?>>? OpenSchematic { get; init; }
     /// <summary>Where pip's output goes.</summary>
     public Action<string>? Log { get; init; }
 
@@ -81,6 +84,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "package"   => Package(call),
                 "cell"      => Cell(call),
                 "unsaved"   => Unsaved(ct),
+                "schematic" => Schematic(call, ct),
                 "requirements" => Requirements(call, ct, fromButton),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
@@ -125,6 +129,46 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         {
             ["known"] = files is not null,
             ["files"] = new JsonArray([.. (files ?? []).Select(f => (JsonNode)JsonValue.Create(f)!)]),
+        };
+    }
+
+    // ── schematic ────────────────────────────────────────────────────────────────
+
+    /// <summary>A schematic's netlist, staged, and the net on each of its pins. From the window where there is one, so edits not yet
+    /// saved are in it (<c>live</c>); otherwise from its file, by the run of <c>circuitRF netlist</c> that also loads the design's kits.</summary>
+    private JsonObject Schematic(JsonObject call, CancellationToken ct)
+    {
+        string? file = null;
+        if (Text(call, "path") is { } named)
+        {
+            if (Document(named) is not { } full) return Error($"{named} is not in the workspace.");
+            if (PluginSchematic.FileOf(full) is not { } csch) return Error($"{named} is not a schematic, or a cell with one.");
+            file = csch;
+        }
+
+        PluginSchematic? taken;
+        if (OpenSchematic is { } ask)
+        {
+            taken = ask(file, ct).GetAwaiter().GetResult();
+            if (taken is null) return Error("No schematic is in front. Name one as path.");
+        }
+        else
+        {
+            if (file is null) return Error("schematic names its schematic as path: there is no window to take the open one from.");
+            if (verbs is null) return Error("This circuitRF cannot read a schematic for a plugin here.");
+            var run = verbs.Run(["netlist", file, .. (string[])(workspaceDir is null ? [] : ["--workspace", workspaceDir])], null, ct);
+            if (run.ExitCode != 0)
+                return Error(Diagnostics(run.Document).OfType<JsonObject>().Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+                             ?? $"{Path.GetFileName(file)} could not be read.");
+            taken = PluginSchematic.FromFile(file, workspaceDir);
+        }
+
+        string staged = Path.Combine(stagingDir, (taken.Path is { } p ? Path.GetFileNameWithoutExtension(p) : "untitled") + ".schematic.cnl");
+        File.WriteAllText(staged, taken.Cnl);
+        return new JsonObject
+        {
+            ["live"] = OpenSchematic is not null, ["path"] = taken.Path, ["cnl"] = staged, ["base"] = taken.Base, ["pins"] = taken.Pins,
+            ["messages"] = new JsonArray([.. taken.Problems.Select(t => (JsonNode)new JsonObject { ["severity"] = "warning", ["text"] = t })]),
         };
     }
 

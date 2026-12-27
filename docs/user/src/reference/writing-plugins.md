@@ -534,6 +534,7 @@ Results land in your staging folder, never in the workspace.
 | `evaluate` | `expr`; optional `unit` (a base unit); optional `path` (a document whose variables are in scope) | `{value, unit}` |
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`, currents per array; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]` (a `substrate` object may stand for `h` to `roughness`), currents at the hottest place; base SI | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}` — the wBond's and the microstrip parts' own temperature solves. `tempC` is null past thermal runaway |
 | `unsaved` | none | `{known, files}`: the files open in circuitRF with changes not yet saved, as absolute paths. `known` is false when no window is open to ask, as in `circuitRF plugin run` |
+| `schematic` | `path` (optional): a `.csch` or a cell folder, relative to the workspace; without it, the schematic in front | `{live, path, cnl, base, pins: [{instance, type, pin, net}], messages}`: its connections, with the edits not yet saved when `live` is true. `cnl` is the staged netlist, sub-cells included; relative file names in it are relative to `base`. `pins` lists the top level's pins, numbered from 1. Read-only |
 | `requirements` | `action`: `check` or `upgrade`; `package`: one your `requirements.txt` names | `{installed, newest, newer}`, or `{declined: true}`. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused |
 
 - `line`, not `type`: every message's `type` is the message's own.
@@ -541,8 +542,9 @@ Results land in your staging folder, never in the workspace.
 - **`simulate` refuses EM, loadpull and pursuit**: a plugin update must not start a run measured in minutes. It is given
   nine tenths of its request's deadline; a slow sweep belongs behind a button.
 - **A transient that stops before its `Stop` time is an error**, with the reason. A long one belongs behind a button.
-- **You read the last saved file.** If the schematic you read is in `unsaved`'s `files`, ask the user to save it. A cell edited inside its parent's
-  tab is listed under its own file, so check the cells under it too. After a long run, ask again.
+- **A file you open yourself is the last saved one.** `schematic` gives the drawing as it is now; for any other document, look for it in `unsaved`'s
+  `files` and ask the user to save it. A cell edited inside its parent's tab is listed under its own file. After a long run, ask again.
+- `schematic` with no window open, as in `circuitRF plugin run`, reads the saved file: `live` is false and `path` is required.
 - A circuitRF older than a call answers it with an error, and the session carries on.
 - Try one without a plugin: `circuitRF plugin host call.json` answers it from the command line.
 - Use them. `lineModel` and `simulate` make your plugin agree with what the user gets after placement, instead of

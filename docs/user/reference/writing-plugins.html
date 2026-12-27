@@ -965,6 +965,11 @@ Results land in your staging folder, never in the workspace.</p>
 <td><code>{known, files}</code>: the files open in circuitRF with changes not yet saved, as absolute paths. <code>known</code> is false when no window is open to ask, as in <code>circuitRF plugin run</code></td>
 </tr>
 <tr>
+<td><code>schematic</code></td>
+<td><code>path</code> (optional): a <code>.csch</code> or a cell folder, relative to the workspace; without it, the schematic in front</td>
+<td><code>{live, path, cnl, base, pins: [{instance, type, pin, net}], messages}</code>: its connections, with the edits not yet saved when <code>live</code> is true. <code>cnl</code> is the staged netlist, sub-cells included; relative file names in it are relative to <code>base</code>. <code>pins</code> lists the top level's pins, numbered from 1. Read-only</td>
+</tr>
+<tr>
 <td><code>requirements</code></td>
 <td><code>action</code>: <code>check</code> or <code>upgrade</code>; <code>package</code>: one your <code>requirements.txt</code> names</td>
 <td><code>{installed, newest, newer}</code>, or <code>{declined: true}</code>. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused</td>
@@ -977,8 +982,9 @@ Results land in your staging folder, never in the workspace.</p>
 <li><strong><code>simulate</code> refuses EM, loadpull and pursuit</strong>: a plugin update must not start a run measured in minutes. It is given
 nine tenths of its request's deadline; a slow sweep belongs behind a button.</li>
 <li><strong>A transient that stops before its <code>Stop</code> time is an error</strong>, with the reason. A long one belongs behind a button.</li>
-<li><strong>You read the last saved file.</strong> If the schematic you read is in <code>unsaved</code>'s <code>files</code>, ask the user to save it. A cell edited inside its parent's
-tab is listed under its own file, so check the cells under it too. After a long run, ask again.</li>
+<li><strong>A file you open yourself is the last saved one.</strong> <code>schematic</code> gives the drawing as it is now; for any other document, look for it in <code>unsaved</code>'s
+<code>files</code> and ask the user to save it. A cell edited inside its parent's tab is listed under its own file. After a long run, ask again.</li>
+<li><code>schematic</code> with no window open, as in <code>circuitRF plugin run</code>, reads the saved file: <code>live</code> is false and <code>path</code> is required.</li>
 <li>A circuitRF older than a call answers it with an error, and the session carries on.</li>
 <li>Try one without a plugin: <code>circuitRF plugin host call.json</code> answers it from the command line.</li>
 <li>Use them. <code>lineModel</code> and <code>simulate</code> make your plugin agree with what the user gets after placement, instead of
