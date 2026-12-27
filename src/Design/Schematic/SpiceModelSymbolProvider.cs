@@ -69,6 +69,12 @@ public static class SpiceModelSymbolProvider
     public const string SectionParameter = "Section";
 
     /// <summary>
+    /// The instance parameter that gives ngspice circuitRF's translation in place of the file itself. Blank — the default — is
+    /// the file. Every other solver runs the translation either way.
+    /// </summary>
+    public const string TranslateParameter = "Translate";
+
+    /// <summary>
     /// The instance parameter a vendor library part stores its glyph in — <c>C</c>, <c>L</c> or blank
     /// (brief vendorlib-2 R-vl2-3a). Stored on the instance, not looked up, so a schematic whose
     /// library is missing still draws a capacitor where a capacitor was.
@@ -83,7 +89,7 @@ public static class SpiceModelSymbolProvider
     /// hand-maintained lists, which is the shape of bug this repository has already paid for twice.
     /// </summary>
     public static bool IsPanelParameter(string? name)
-        => name is FileParameter or NameParameter or SectionParameter or GlyphParameter or "PinConfig" or "Pitch";
+        => name is FileParameter or NameParameter or SectionParameter or GlyphParameter or TranslateParameter or "PinConfig" or "Pitch";
 
     // ── The reference form ────────────────────────────────────────────────────
 

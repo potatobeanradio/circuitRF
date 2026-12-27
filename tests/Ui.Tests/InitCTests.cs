@@ -77,7 +77,7 @@ public sealed class InitCTests
             return SpiceDeckWriter.Write(new SpiceDeckRequest
             {
                 Netlist = new Elaborator(lib).Elaborate(tb), Analysis = tb.Analyses.OfType<TransientAnalysis>().Single(),
-                BenchName = "b", Version = "test", Bench = tb, Library = lib, Fits = new TransientSpiceFits(),
+                BenchName = "b", Version = "test", Fits = new TransientSpiceFits(),
             }).Text;
         }
         Assert.Contains(".ic v(out)=2", Deck(Rc + "InitC:InitC1 out V=2\n" + Tran), StringComparison.OrdinalIgnoreCase);

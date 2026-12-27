@@ -132,7 +132,6 @@ public sealed class SpiceBehaviouralSourceTests
 
     /// <summary>The transfer forms circuitRF has no analysis for stay refused, and refused BY NAME.</summary>
     [Theory]
-    [InlineData("E1 out 0 TABLE {V(a,b)} = (0,0) (1,1)", "table")]
     [InlineData("E1 out 0 LAPLACE {V(a,b)} = {1/(1+s)}", "Laplace")]
     [InlineData("E1 out 0 FREQ {V(a,b)} = (1,0,0)",      "frequency response")]
     [InlineData("E1 out 0 POLY(1) a b 0 1",              "POLY")]

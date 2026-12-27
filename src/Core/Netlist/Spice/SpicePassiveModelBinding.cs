@@ -50,12 +50,10 @@ public static class SpicePassiveModelBinding
                 // The card's TYPE is what decides, never the element letter — the letter says how
                 // the line is laid out, the type says what the card describes.
                 string type = card.ModelType.Trim();
-                if (!type.Equals("C", StringComparison.OrdinalIgnoreCase) &&
-                    !type.Equals("R", StringComparison.OrdinalIgnoreCase))
-                    continue;
+                if (Family(type) is not { } family) continue;
 
                 char letter = char.ToUpperInvariant(inst.InstanceName[0]);
-                if (letter != char.ToUpperInvariant(type[0]))
+                if (letter != family)
                 {
                     note($"'{inst.InstanceName}' in '{cell.Name}' names model '{card.Name}', which is " +
                          $"a '{type}' card, but the element is a '{letter}'. Left unbound rather than " +
@@ -64,12 +62,65 @@ public static class SpicePassiveModelBinding
                     continue;
                 }
 
-                var rewritten = type.Equals("C", StringComparison.OrdinalIgnoreCase)
-                    ? BindCapacitor(cell.Name, inst, card, note, markIncomplete)
-                    : BindResistor (cell.Name, inst, card, note, markIncomplete);
+                // RES, CAP, IND and L cards state a value rather than a process, so one whose line states none is the
+                // card translation's (SpiceModelCardTranslation), as is one whose two values cannot both be meant.
+                bool process = type.Length == 1 && family != 'L';
+                if (!process && (Stated(inst, family) is null || ValueConflict(card, inst) is not null)) continue;
+
+                var rewritten = family switch
+                {
+                    'C' when process => BindCapacitor(cell.Name, inst, card, note, markIncomplete),
+                    'R'              => BindResistor (cell.Name, inst, card, note, markIncomplete),
+                    _                => BindStated   (cell.Name, inst, card, family, note),
+                };
 
                 if (rewritten is not null) cell.Instances[i] = rewritten;
             }
+    }
+
+    /// <summary>The element letter a passive card's type describes, or null for a card that is not a passive's.</summary>
+    internal static char? Family(string modelType) => modelType.Trim().ToUpperInvariant() switch
+    {
+        "R" or "RES" => 'R',
+        "C" or "CAP" => 'C',
+        "L" or "IND" => 'L',
+        _            => null,
+    };
+
+    private static string? Stated(Instance inst, char family) => inst.Overrides
+        .FirstOrDefault(o => o.Name.Equals(family.ToString(), StringComparison.OrdinalIgnoreCase))?.Expression;
+
+    /// <summary>
+    /// Why an element line's own value and its card's cannot both be read, or null. One dialect multiplies the line's
+    /// value by the RES, CAP or IND card's; another takes the line's and drops the card's. They agree at the 1 nearly
+    /// every card states, and anything else is refused rather than read one way.
+    /// </summary>
+    public static string? ValueConflict(SpiceModelCard card, Instance inst)
+    {
+        if (card.ModelType.Trim().Length < 3 || Family(card.ModelType) is not { } family) return null;
+        if (Stated(inst, family) is not { } line) return null;
+        if (!card.Parameters.TryGetValue(family.ToString(), out var own) || string.IsNullOrWhiteSpace(own) || IsOne(own)) return null;
+        return $"the line states {line} and the {card.ModelType.Trim().ToUpperInvariant()} card states {family}={own}, which one "
+             + "simulator multiplies together and another ignores. State the value in one place.";
+    }
+
+    /// <summary>A capacitor or inductor whose line states the value: circuitRF's own, with whatever else the card states reported.</summary>
+    private static Instance BindStated(string cellName, Instance inst, SpiceModelCard card, char family, Action<string> note)
+    {
+        var over = new List<ParameterAssignment> { new(family.ToString(), Stated(inst, family)!) };
+        NoteUnread(cellName, inst, card, [family.ToString()], note);
+        foreach (var o in inst.Overrides)
+            if (!o.Name.Equals(family.ToString(), StringComparison.OrdinalIgnoreCase)) over.Add(o);
+        return new Instance(inst.InstanceName, family.ToString(), inst.NetBindings, over);
+    }
+
+    private static void NoteUnread(string cellName, Instance inst, SpiceModelCard card, string[] read, Action<string> note)
+    {
+        var left = card.Parameters.Where(p => !read.Contains(p.Key, StringComparer.OrdinalIgnoreCase) && !IsZero(p.Value))
+                                  .Select(p => p.Key).ToList();
+        if (left.Count > 0)
+            note($"'{inst.InstanceName}' in '{cellName}': its card '{card.Name}' also states {string.Join(", ", left)}, "
+                 + "which circuitRF's own part does not take; not carried.");
     }
 
     /// <summary>
@@ -144,7 +195,8 @@ public static class SpicePassiveModelBinding
         string? cjsw   = Card("CJSW");
         // CAP is the card's own name for a fixed capacitance in this dialect, beside C; a kit writing
         // only CAP had every capacitor left unbound (brief-gdf-1).
-        string? fixedC = Inst("c") ?? Card("C") ?? Card("CAP");
+        string? stated = Inst("c");
+        string? fixedC = stated ?? Card("C") ?? Card("CAP");
         string? narrow = Card("NARROW");
         string? scale  = Inst("scale");
 
@@ -152,6 +204,8 @@ public static class SpicePassiveModelBinding
         string? w = Inst("w") ?? Card("DEFW");
         string? l = Inst("l");
 
+        // The line's own capacitance is the whole value, as a resistor's is: the card then gives its temperature coefficients.
+        if (stated is not null) (cj, cjsw) = (null, null);
         bool geometric = cj is not null || cjsw is not null;
         if (geometric && (w is null || l is null))
         {
@@ -195,7 +249,10 @@ public static class SpicePassiveModelBinding
 
         CarryDeviceParameters(inst, over, note, cellName);
 
-        return new Instance(inst.InstanceName, "SemiC", inst.NetBindings, over);
+        // Nothing but a capacitance is an ordinary capacitor, which a schematic can draw and SemiC cannot.
+        bool plain = stated is not null && over.All(o => o.Name is "C" or "Tnom" or "m");
+        if (plain) over.RemoveAll(o => o.Name == "Tnom");
+        return new Instance(inst.InstanceName, plain ? "C" : "SemiC", inst.NetBindings, over);
     }
 
     // ── the resistor ──────────────────────────────────────────────────────────
@@ -226,7 +283,7 @@ public static class SpicePassiveModelBinding
         // `R1 a b card r=…`, and a kit writes exactly this for a fixed contact resistance whose card
         // holds TC1/TC2 and nothing else. Refusing it for want of a sheet resistance refused the
         // one resistor on the line that had a value.
-        string? stated = Inst("r");
+        string? stated = Inst("r") ?? (rsh is null ? Card("R") : null);
 
         if (stated is null && (rsh is null || w is null || l is null))
         {
@@ -249,11 +306,16 @@ public static class SpicePassiveModelBinding
             if (expr is not null) over.Add(new ParameterAssignment(name, expr));
         }
 
-        Add("TC1",  Inst("tc1") ?? Card("TC1"));
+        Add("TC1",  Inst("tc1") ?? Card("TC1") ?? Card("TC"));
         Add("TC2",  Inst("tc2") ?? Card("TC2"));
         Add("Tnom", Card("TNOM"));
 
         CarryDeviceParameters(inst, over, note, cellName);
+        foreach (var p in SpiceModelCardTranslation.ResistorTemperature(card))
+            if (!over.Any(o => o.Name.Equals(p.Name, StringComparison.Ordinal))) Add(p.Name, p.Expression);
+
+        if (card.ModelType.Trim().Length > 1)
+            NoteUnread(cellName, inst, card, ["R", "TC1", "TC", "TC2", "TNOM", "TEMP", "T_ABS", "T_REL_GLOBAL", "T_MEASURED"], note);
 
         return new Instance(inst.InstanceName, "R", inst.NetBindings, over);
     }
@@ -274,11 +336,12 @@ public static class SpicePassiveModelBinding
             if (Consumed.Contains(o.Name)) continue;
 
             if (o.Name.Equals("m", StringComparison.Ordinal) ||
+                o.Name.Equals("Noise", StringComparison.Ordinal) ||
                 o.Name.Equals("Temp",  StringComparison.OrdinalIgnoreCase) ||
                 o.Name.Equals("Dtemp", StringComparison.OrdinalIgnoreCase))
             {
                 // circuitRF spells these exactly, and comparison is ordinal.
-                string name = o.Name.Equals("m", StringComparison.Ordinal) ? "m"
+                string name = o.Name is "m" or "Noise" ? o.Name
                             : o.Name.Equals("Temp", StringComparison.OrdinalIgnoreCase) ? "Temp"
                             : "Dtemp";
                 over.Add(new ParameterAssignment(name, o.Expression));
@@ -288,7 +351,7 @@ public static class SpicePassiveModelBinding
             if (o.Name.Equals("ic", StringComparison.OrdinalIgnoreCase))
             {
                 note($"'{inst.InstanceName}' in '{cellName}' states an initial condition, which " +
-                     "belongs to a transient analysis circuitRF does not have; dropped.");
+                     "circuitRF applies on a plain capacitor or inductor only; dropped.");
                 continue;
             }
 

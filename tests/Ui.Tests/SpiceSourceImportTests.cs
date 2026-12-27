@@ -351,9 +351,9 @@ public class SpiceSourceImportTests
         Assert.Contains("mystery", t.Refusal!, StringComparison.Ordinal);
     }
 
-    /// <summary>A table inside an expression is the same table, and is refused as one.</summary>
+    /// <summary>A table inside an expression is straight lines between its points.</summary>
     [Fact]
-    public void S16_ATableInsideAnExpressionIsRefusedAsATable()
+    public void S16_ATableInsideAnExpressionIsPiecewiseLinear()
     {
         var t = SubcircuitTranslator.TranslateAll(SpiceNetlistReader.Read("""
             .subckt part out a b
@@ -362,8 +362,25 @@ public class SpiceSourceImportTests
             .ends part
             """)).Single();
 
-        Assert.False(t.IsSupported);
-        Assert.Contains("piecewise-linear table", t.Refusal!, StringComparison.Ordinal);
+        Assert.True(t.IsSupported, t.Refusal);
+        Assert.DoesNotContain(t.Elements.SelectMany(e => e.Parameters), p => p.Expression.Contains("TABLE", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The dialect ignores case in net names: a port, an element line and an expression that spell one net three ways meet on it.</summary>
+    [Fact]
+    public void S16b_ANetSpelledInTwoCasesIsOneNet()
+    {
+        var t = Only("""
+            .subckt part VO+ in
+            G1 0 Vo+ VALUE={IF(V(IN)>0,V(IN),0)}
+            R1 vo+ Mid 1k
+            G2 0 vo+ VALUE={IF(V(MID)>0,1,0)}
+            .ends part
+            """);
+
+        Assert.Equal(["0", "VO+", "in", "0"], E(t, "G1").Nets);
+        Assert.Equal(["VO+", "Mid"], E(t, "R1").Nets);
+        Assert.Equal(["0", "VO+", "Mid", "0"], E(t, "G2").Nets);
     }
 
     /// <summary>A function the file DOES define is inlined, so it never reaches that refusal.</summary>
@@ -431,7 +448,7 @@ public class SpiceSourceImportTests
     {
         var all = SubcircuitTranslator.TranslateAll(SpiceNetlistReader.Read("""
             .subckt part out a b
-            E1 out 0 TABLE {V(a,b)} = (0,0) (1,1)
+            E1 out 0 LAPLACE {V(a,b)} = {1/(1+s)}
             R1 a b 1k
             .ends part
             """));

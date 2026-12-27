@@ -31,6 +31,10 @@ public sealed record SubcircuitElement(
     /// <summary>Why circuitRF does not recognise this element, when it is drawn as a placeholder cell instead of
     /// refusing the definition (<see cref="SubcircuitTranslator.TranslateAll"/>'s <c>placeholders</c>). Null otherwise.</summary>
     public string? NotRecognised { get; init; }
+
+    /// <summary>The refusal is the FILE's own fault — it names a model or a subcircuit it does not hold — so no simulator
+    /// could run it either.</summary>
+    public bool Broken { get; init; }
 }
 
 /// <summary>A <c>.subckt</c> definition and what circuitRF makes of it.</summary>
@@ -59,6 +63,11 @@ public sealed record SubcircuitTranslation(
 
     /// <summary>True when a cell can actually be built from it.</summary>
     public bool IsSupported => Refusal is null;
+
+    /// <summary>With a <see cref="Refusal"/>: no simulator could run the definition — it has no ports or no elements, calls
+    /// itself, or names something the file does not hold. A refusal that is not this is circuitRF's own limit, and ngspice
+    /// can still be given the file.</summary>
+    public bool Broken { get; init; }
 }
 
 /// <summary>
@@ -290,13 +299,8 @@ public static class SubcircuitTranslator
                 // elaborates, and throws "unknown function" from inside the solver at simulate time,
                 // in a message that names neither the file nor the line nor the element.
                 if (UnknownCall(text, e.Symbol == SymbolKind.Sdd) is { } unknown)
-                    why ??= unknown.Equals("TABLE", StringComparison.OrdinalIgnoreCase)
-                        ? $"'{e.InstanceName}' states part of its transfer as a piecewise-linear "
-                        + "table. circuitRF has no table-driven source: a table is a chain of "
-                        + "breakpoints, and a breakpoint is a discontinuity in the derivative that "
-                        + "harmonic balance cannot resolve."
-                        : $"'{e.InstanceName}' calls '{unknown}', which is not a function "
-                        + "circuitRF has and which this file does not define.";
+                    why ??= $"'{e.InstanceName}' calls '{unknown}', which is not a function "
+                          + "circuitRF has and which this file does not define.";
 
                 replaced.Add(changed is null || changed == p.Expression
                     ? p
@@ -348,7 +352,9 @@ public static class SubcircuitTranslator
             switch (e)
             {
                 case CallExpr c:
-                    if (!known.Contains(c.Name)) return c.Name;
+                    // a parameter may be a distribution, which the evaluator draws for a yield trial and reads as its nominal otherwise
+                    if (!known.Contains(c.Name) && (ReferenceEquals(known, SpiceExpression.DeviceEquationFunctions) || !Evaluator.StatisticalFunctions.Contains(c.Name)))
+                        return c.Name;
                     foreach (var a in c.Args) if (Walk(a, known) is { } n) return n;
                     return null;
                 case UnaryExpr u:       return Walk(u.Operand, known);
@@ -384,8 +390,13 @@ public static class SubcircuitTranslator
     {
         var elements = new List<SubcircuitElement>(cell.Instances.Count);
 
+        // a behavioural source also binds the nets its expression names, in whatever case it writes them
+        var spelled = SpiceNetCase.Spellings(cell);
         foreach (var inst in cell.Instances)
-            elements.Add(TranslateElement(inst, cards, byName));
+        {
+            var element = TranslateElement(inst, cards, byName);
+            elements.Add(element with { Nets = SpiceNetCase.Align(element.Nets, spelled) });
+        }
 
         string? refusal = null;
 
@@ -403,7 +414,10 @@ public static class SubcircuitTranslator
         else if (elements.FirstOrDefault(e => e.Refusal is not null) is { } bad)
             refusal = $"'{cell.Name}': {bad.Refusal}";
 
-        return new SubcircuitTranslation(cell, elements, [], refusal);
+        return new SubcircuitTranslation(cell, elements, [], refusal)
+        {
+            Broken = cell.Ports.Count == 0 || (cell.Instances.Count == 0 && !incomplete.Contains(cell.Name)) || elements.Any(e => e.Broken),
+        };
     }
 
     private static SubcircuitElement TranslateElement(
@@ -496,7 +510,10 @@ public static class SubcircuitTranslator
         if (!cards.TryGetValue(inst.Reference, out var card))
             return Refuse(
                 $"'{inst.InstanceName}' names the model '{inst.Reference}', which this file does "
-                + "not define and does not include.");
+                + "not define and does not include.") with { Broken = true };
+
+        if (SpicePassiveModelBinding.ValueConflict(card, inst) is { } conflict)
+            return Refuse($"'{inst.InstanceName}' names model '{card.Name}': {conflict}");
 
         var translation = SpiceModelCardTranslation.Translate(card);
         if (translation.Binding is not { } binding)
@@ -607,6 +624,7 @@ public static class SubcircuitTranslator
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var stack   = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string? failure = null;
+            bool broken = false;
 
             void Visit(string name)
             {
@@ -623,12 +641,14 @@ public static class SubcircuitTranslator
                     {
                         failure = $"'{name}' calls '{dep}', which calls back into it. circuitRF "
                                 + "cannot build a cell that contains itself.";
+                        broken = true;
                         stack.Remove(name);
                         return;
                     }
                     if (!index.TryGetValue(dep, out int di))
                     {
                         failure = $"'{name}' calls '{dep}', which this file does not define.";
+                        broken = true;
                         stack.Remove(name);
                         return;
                     }
@@ -637,6 +657,7 @@ public static class SubcircuitTranslator
                     if (translations[di].Refusal is { } why)
                     {
                         failure = $"'{name}' calls '{dep}', which cannot be built: {why}";
+                        broken = translations[di].Broken;
                         stack.Remove(name);
                         return;
                     }
@@ -653,6 +674,7 @@ public static class SubcircuitTranslator
             {
                 Dependencies = order,
                 Refusal      = t.Refusal ?? failure,
+                Broken       = t.Broken || broken,
             };
         }
 

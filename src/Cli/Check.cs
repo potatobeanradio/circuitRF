@@ -2203,6 +2203,10 @@ internal static class Check
                 foreach (string r in deck.Refusals) f.Add(CliDiagnostics.CheckNgspiceUntranslatable(path, a.Name, r));
                 Touchstones(a.Name, deck.Touchstone);
             }
+            // a SPICE part only ngspice can run, under any analysis circuitRF solves itself (VACASK's deck writer says its own)
+            foreach (var a in tb.Analyses.Where(a => a.Enabled && Analysis.SolverOf(a) == Analysis.SolverNative))
+                foreach (var c in nl.SpiceCalls.Where(c => c.Untranslated is not null))
+                    f.Add(CliDiagnostics.CheckNgspiceOnlyPart(path, a.Name, c.NgspiceOnly));
             // how each S-parameter block reaches ngspice, and what ngspice is known to misread in its file (the run's own warning, said first)
             void Touchstones(string analysis, IReadOnlyList<CircuitRF.Core.Netlist.SnpUse> uses)
             {

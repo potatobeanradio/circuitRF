@@ -27,6 +27,29 @@ public sealed class SpicePassiveModelBindingTests
     private static string? Over(Instance i, string name)
         => i.Overrides.FirstOrDefault(o => o.Name.Equals(name, StringComparison.Ordinal))?.Expression;
 
+    // ── the line's own value ──────────────────────────────────────────────────
+
+    /// <summary>The value on the line is the part's, whichever side of the card's name it is on; a card's own R stood in its place.</summary>
+    [Theory]
+    [InlineData("R1 a b rx 1e3")]
+    [InlineData("R1 a b 1e3 rx")]
+    public void TheLinesValue_IsKeptBesideACard(string line)
+    {
+        var r1 = Inst(Cell(Read($".model rx RES (R=1 TC1=0.001)\n.subckt part a b\n{line}\n.ends\n"), "part"), "R1");
+        Assert.Equal("R", r1.Reference);
+        Assert.Equal(1000, double.Parse(Over(r1, "R")!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("0.001", Over(r1, "TC1"));
+    }
+
+    /// <summary>A resistor card fixed at absolute zero is how this dialect writes one with no noise.</summary>
+    [Fact]
+    public void AResistorAtAbsoluteZero_HasNoNoise()
+    {
+        var r1 = Inst(Cell(Read(".model quiet RES (T_ABS=-273.15)\n.subckt part a b\nR1 a b quiet 1e3\n.ends\n"), "part"), "R1");
+        Assert.Equal("no", Over(r1, "Noise"));
+        Assert.Null(Over(r1, "Temp"));
+    }
+
     // ── the capacitor card ────────────────────────────────────────────────────
 
     [Fact]

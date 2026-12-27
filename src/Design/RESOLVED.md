@@ -1,5 +1,13 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Two kinds of refusal for a placed SPICE definition (2026-12-27, `docs/design/spice-models.md` §15.9)
+
+- `SubcircuitTranslation.Refusal` says circuitRF cannot build it; `Broken` says nothing could. Only the second stops extraction. The first is `SpiceModelDefinition.NgspiceOnly`:
+  the part keeps its pins and runs on ngspice.
+- **A blank Name used to fall through to an inner piece** when the file's top-level part could not be translated. The part itself is now chosen, and says it runs on ngspice only.
+- **Two sections of one file shared one cell**: a claimed cell was keyed by the file alone, so the second instance ran the first one's section. The key holds the section now.
+- **A distribution on an element line was refused as an unknown function**, though the evaluator draws it. Only a device equation refuses one.
+
 ## A plugin's own documentation (2026-12-26, `docs/design/plugins.md` §3.3)
 
 - **One page template.** `Docs/DocShell.cs` is what `tools/DocGen` writes the shipped pages with and what Help draws a plugin's Markdown with. Regenerating the whole

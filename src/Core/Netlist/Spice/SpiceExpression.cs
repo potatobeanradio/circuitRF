@@ -140,6 +140,8 @@ public static class SpiceExpression
                                     ICollection<string>? notes, SpiceDistributions distributions)
     {
         string s = Unwrap(value.Trim());
+        s = EncodeNetNames(s);
+        s = RewriteDialectCalls(s);
         s = ReplaceStatistical(s, statistics, distributions);
         s = RewritePowerOperator(s);
         s = RewriteLogicalOperators(s);
@@ -229,6 +231,127 @@ public static class SpiceExpression
             else if (s[i] == '}' && --depth == 0) return i == s.Length - 1;
         }
         return false;
+    }
+
+    // ── net names no expression can spell ─────────────────────────────────────
+
+    /// <summary>What an encoded net name starts with (<see cref="EncodeNetNames"/>).</summary>
+    private const string NetPrefix = "_snet";
+
+    /// <summary>
+    /// Spells a net this dialect allows and circuitRF's expressions cannot (<c>V(VC+,VC-)</c>, <c>V(5VOUT)</c>) as an
+    /// identifier, inside a <c>V(…)</c> or an <c>I(…)</c> only: the argument there is a name, never arithmetic.
+    /// <see cref="DecodeNetName"/> is its inverse. A name holding a hierarchy separator is left as written, so a reference into
+    /// another subcircuit stays the parse error it was rather than becoming a net nothing connects to.
+    /// </summary>
+    public static string EncodeNetNames(string expr)
+    {
+        StringBuilder? sb = null;
+        int copied = 0;
+        for (int i = 0; i < expr.Length; i++)
+        {
+            if (expr[i] is not ('V' or 'v' or 'I' or 'i') || (i > 0 && IsIdentifierPart(expr[i - 1]))) continue;
+            int open = i + 1;
+            while (open < expr.Length && expr[open] == ' ') open++;
+            if (open >= expr.Length || expr[open] != '(') continue;
+            int close = MatchingParen(expr, open);
+            if (close < 0) continue;
+
+            string[] args = expr[(open + 1)..close].Split(',');
+            if (args.Length > 2 || !args.Any(a => NeedsEncoding(a.Trim()))) continue;
+            (sb ??= new StringBuilder()).Append(expr, copied, open + 1 - copied)
+                .AppendJoin(',', args.Select(a => NeedsEncoding(a.Trim()) ? Encoded(a.Trim()) : a));
+            copied = close;
+            i = close;
+        }
+        return sb is null ? expr : sb.Append(expr, copied, expr.Length - copied).ToString();
+
+        static bool NeedsEncoding(string a)
+            => a.Length > 0
+            && a.All(c => char.IsAsciiLetterOrDigit(c) || "_+-#$~!@%/[]<>".Contains(c))
+            && !(IsIdentifierStart(a[0]) && a.All(IsIdentifierPart))
+            && !(a.All(char.IsAsciiDigit) && (a.Length == 1 || a[0] != '0') && a.Length < 16);
+
+        static string Encoded(string a)
+            => NetPrefix + string.Concat(a.Select(c => char.IsAsciiLetterOrDigit(c) ? c.ToString() : $"_{(int)c:X2}"));
+    }
+
+    /// <summary>The net <see cref="EncodeNetNames"/> spelled, or the name as it is.</summary>
+    public static string DecodeNetName(string name)
+    {
+        if (!name.StartsWith(NetPrefix, StringComparison.Ordinal)) return name;
+        var sb = new StringBuilder();
+        for (int i = NetPrefix.Length; i < name.Length; i++)
+        {
+            if (name[i] != '_') { sb.Append(name[i]); continue; }
+            if (i + 2 >= name.Length || !int.TryParse(name.AsSpan(i + 1, 2), System.Globalization.NumberStyles.HexNumber,
+                                                      System.Globalization.CultureInfo.InvariantCulture, out int code)) return name;
+            sb.Append((char)code);
+            i += 2;
+        }
+        return sb.ToString();
+    }
+
+    // ── calls this dialect has and circuitRF does not ─────────────────────────
+
+    /// <summary>
+    /// <c>PWR(x,y)</c> is |x|^y, <c>PWRS(x,y)</c> the same with x's sign, and <c>TABLE(x, x1,y1, x2,y2, …)</c> a
+    /// piecewise-linear lookup. Each is written out in circuitRF's own functions; one that does not read (a wrong argument
+    /// count, points out of order) is left as written and refused by its name.
+    /// </summary>
+    private static string RewriteDialectCalls(string expr)
+    {
+        string s = expr;
+        int from = 0;
+        for (int i = s.IndexOf('('); i >= 0; i = s.IndexOf('(', from))
+        {
+            from = i + 1;
+            int j = i;
+            while (j > 0 && IsIdentifierPart(s[j - 1])) j--;
+            string name = s[j..i].ToUpperInvariant();
+            if (name is not ("PWR" or "PWRS" or "TABLE")) continue;
+            int close = MatchingParen(s, i);
+            if (close < 0) return s;
+            var args = SplitTopLevelArguments(s[(i + 1)..close]).Select(a => a.Trim()).ToList();
+            string? written = name switch
+            {
+                "PWR"  when args.Count == 2 => $"pow(abs({args[0]}),{args[1]})",
+                "PWRS" when args.Count == 2 => $"(sign({args[0]})*pow(abs({args[0]}),{args[1]}))",
+                "TABLE" when args.Count >= 5 => PiecewiseLinear(args[0], args.Skip(1).ToList(), out _),
+                _ => null,
+            };
+            if (written is null) continue;
+            s = s[..j] + written + s[(close + 1)..];
+            from = j;                                  // the arguments may hold another
+        }
+        return s;
+    }
+
+    /// <summary>
+    /// A table as one expression: the first value, plus each segment's slope times the part of it <paramref name="x"/> has
+    /// crossed. Held at the end values outside the table, as this dialect holds it. The corners are kinks in the
+    /// derivative, as <c>IF</c>'s and <c>LIMIT</c>'s are.
+    /// </summary>
+    /// <param name="points">x1, y1, x2, y2, … — numbers, in this dialect's spelling.</param>
+    /// <returns>Null, with the reason, when the points are not numbers in pairs of rising x.</returns>
+    public static string? PiecewiseLinear(string x, IReadOnlyList<string> points, out string? why)
+    {
+        why = null;
+        if (points.Count < 4 || points.Count % 2 != 0) { why = "it needs at least two (x, y) points"; return null; }
+        var v = new double[points.Count];
+        for (int i = 0; i < v.Length; i++)
+            if (!SpiceNumber.TryParse(points[i], out v[i])) { why = $"its point '{points[i]}' is not a number"; return null; }
+
+        static string N(double d) => d.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        var sb = new StringBuilder("(").Append(N(v[1]));
+        for (int i = 2; i < v.Length; i += 2)
+        {
+            if (!(v[i] > v[i - 2])) { why = $"its x values do not rise ({N(v[i - 2])} then {N(v[i])})"; return null; }
+            double slope = (v[i + 1] - v[i - 1]) / (v[i] - v[i - 2]);
+            if (slope == 0) continue;
+            sb.Append($"+({N(slope)})*(min(max(({x}),({N(v[i - 2])})),({N(v[i])}))-({N(v[i - 2])}))");
+        }
+        return sb.Append(')').ToString();
     }
 
     // ── ternary ───────────────────────────────────────────────────────────────

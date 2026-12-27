@@ -184,6 +184,8 @@ public static class SpiceNetlistReader
                 _library.Cells.Add(Deck);
             }
 
+            SettlePassiveWords();
+            foreach (var cell in _library.Cells) SpiceNetCase.Align(cell);
             SpicePassiveModelBinding.Bind(
                 _library, _cards,
                 note:           m => Note(_filesRead.Count > 0 ? _filesRead[0] : "<text>", 0, m),
@@ -198,6 +200,35 @@ public static class SpiceNetlistReader
                 Sections  = [.. _sections.Where(kv => kv.Value.Count > 0)
                                          .Select(kv => new SpiceSectionSet(kv.Key, kv.Value))],
             };
+        }
+
+        /// <summary>
+        /// Passive lines naming a model card AND stating a positional value, in either order (<c>R1 a b card 1k</c>,
+        /// <c>R1 a b 1k card</c>). Which word is a card is only known once every card is read, so the element is added as it
+        /// reads best and settled here: a value beside a word that is no passive card is dropped with its note, as is a word
+        /// after a value that names none.
+        /// </summary>
+        private readonly List<(Cell Cell, Instance Added, string Card, bool CardLast, string Extra, string File, int Line)> _passiveWords = [];
+
+        private void SettlePassiveWords()
+        {
+            foreach (var p in _passiveWords)
+            {
+                int at = p.Cell.Instances.IndexOf(p.Added);
+                if (at < 0) continue;
+                bool isCard = _cards.Any(c => c.Name.Equals(p.Card, StringComparison.OrdinalIgnoreCase)
+                                              && SpicePassiveModelBinding.Family(c.ModelType) is not null);
+                if (isCard == p.CardLast)
+                {
+                    char letter = char.ToUpperInvariant(p.Added.InstanceName[0]);
+                    p.Cell.Instances[at] = isCard
+                        ? new Instance(p.Added.InstanceName, p.Card, p.Added.NetBindings, p.Added.Overrides)
+                        : new Instance(p.Added.InstanceName, p.Added.Reference, p.Added.NetBindings,
+                                       [.. p.Added.Overrides.Where(o => o.Name != letter.ToString())]);
+                }
+                if (!isCard) Note(p.File, p.Line, $"'{p.Added.InstanceName}' has 1 unexpected extra word(s), ignored: {p.Extra}");
+            }
+            _passiveWords.Clear();
         }
 
         // ── the line loop ─────────────────────────────────────────────────────
@@ -1002,6 +1033,18 @@ public static class SpiceNetlistReader
         /// </summary>
         private void ReadSourceElement(List<string> words, string name, char letter, string file, int number)
         {
+            if (letter is 'E' or 'G' && words.Count > 3 && IsTable(words[3]))
+            {
+                if (TableValue(string.Join(' ', words.Skip(3))["TABLE".Length..], out string? why) is { } table)
+                    words = [name, words[1], words[2], "VALUE={" + table + "}"];
+                else
+                {
+                    Note(file, number, $"'{name}' states its transfer as a table circuitRF cannot read: {why}; skipped.");
+                    MarkIncomplete();
+                    return;
+                }
+            }
+
             var (bare, assignments) = SplitBareAndAssignments(SplitCommaSuffix(words.Skip(1)));
             bare.RemoveAll(w => w.Equals("params:", StringComparison.OrdinalIgnoreCase));
 
@@ -1023,10 +1066,6 @@ public static class SpiceNetlistReader
             {
                 string? why = w.ToUpperInvariant() switch
                 {
-                    "TABLE"   => "states its transfer as a piecewise-linear table. circuitRF has no "
-                               + "table-driven source: a table is a chain of breakpoints, and a "
-                               + "breakpoint is a discontinuity in the derivative that harmonic "
-                               + "balance cannot resolve",
                     "LAPLACE" => "states its transfer as a Laplace expression, which circuitRF does "
                                + "not read from this dialect — a frequency-domain block is placed "
                                + "from the palette instead",
@@ -1082,6 +1121,23 @@ public static class SpiceNetlistReader
             // from G and E only in what they sense, and that is now inside the expression.
             string reference = letter switch { 'H' => "E", 'F' => "G", _ => letter.ToString() };
             Current!.Instances.Add(new Instance(name, reference, nets, overrides));
+        }
+
+        private static bool IsTable(string word)
+            => word.StartsWith("TABLE", StringComparison.OrdinalIgnoreCase) && (word.Length == 5 || word[5] is '{' or '=' or '(');
+
+        /// <summary><c>TABLE {expression} = (x1,y1) (x2,y2) …</c> as one expression, the '=' and the points' brackets and commas
+        /// being optional in this dialect.</summary>
+        private static string? TableValue(string text, out string? why)
+        {
+            string s = text.TrimStart(' ', '=');
+            int end = -1, depth = 0;
+            for (int i = 0; i < s.Length && end < 0; i++)
+                if (s[i] is '{' or '(') depth++;
+                else if (s[i] is '}' or ')' && --depth == 0) end = i;
+            if (end < 0) { why = "it names no expression in brackets"; return null; }
+            var points = s[(end + 1)..].Split([' ', '\t', ',', '(', ')', '='], StringSplitOptions.RemoveEmptyEntries);
+            return SpiceExpression.PiecewiseLinear(SpiceExpression.Unwrap(s[..(end + 1)]), points, out why);
         }
 
         /// <summary>
@@ -1410,6 +1466,7 @@ public static class SpiceNetlistReader
             string reference;
             var    overrides = new List<ParameterAssignment>();
             List<string> nets;
+            (string Card, bool CardLast, string Extra)? passiveWord = null;
 
             if (letter is 'R' or 'C' or 'L')
             {
@@ -1431,11 +1488,23 @@ public static class SpiceNetlistReader
                     reference = letter.ToString();
                     overrides.Add(new ParameterAssignment(letter.ToString(), Rewrite(rest[0], file, number)));
                     rest.RemoveAt(0);
+                    if (rest.Count > 0 && !LooksLikeValue(rest[0]))
+                    {
+                        passiveWord = (rest[0], true, rest[0]);
+                        rest.RemoveAt(0);
+                    }
                 }
                 else if (rest.Count > 0)
                 {
                     reference = rest[0];
                     rest.RemoveAt(0);
+                    if (rest.Count > 0 && LooksLikeValue(rest[0]) &&
+                        !assignments.Any(a => a.Name.Equals(letter.ToString(), StringComparison.OrdinalIgnoreCase)))
+                    {
+                        passiveWord = (reference, false, rest[0]);
+                        overrides.Add(new ParameterAssignment(letter.ToString(), Rewrite(rest[0], file, number)));
+                        rest.RemoveAt(0);
+                    }
                 }
                 else
                 {
@@ -1500,7 +1569,7 @@ public static class SpiceNetlistReader
                 }
 
                 // brief S2L-3 R-s2l3-2: the solver's own switch for a resistor's thermal noise is circuitRF's Noise=no
-                if (letter == 'R' && reference == "R" && k.Equals("noisy", StringComparison.OrdinalIgnoreCase))
+                if (letter == 'R' && k.Equals("noisy", StringComparison.OrdinalIgnoreCase))
                 {
                     overrides.Add(new ParameterAssignment("Noise", v.Trim() == "0" ? "no" : "yes"));
                     continue;
@@ -1537,7 +1606,9 @@ public static class SpiceNetlistReader
                 return;
             }
 
-            Current!.Instances.Add(new Instance(name, reference, nets, overrides));
+            var added = new Instance(name, reference, nets, overrides);
+            Current!.Instances.Add(added);
+            if (passiveWord is { } w) _passiveWords.Add((Current, added, w.Card, w.CardLast, w.Extra, file, number));
         }
 
         /// <summary>

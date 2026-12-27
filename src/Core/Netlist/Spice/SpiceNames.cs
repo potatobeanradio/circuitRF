@@ -94,6 +94,9 @@ public sealed class SpiceNameMap(DeckDialect dialect = DeckDialect.Ngspice)
     /// <summary>Every element the deck names, circuitRF instance path to deck name, in the order they were first named.</summary>
     public IReadOnlyList<(string Path, string Deck)> Instances => [.. _order.Where(o => !o.IsNet).Select(o => (o.CircuitRf, o.Deck))];
 
+    /// <summary>Takes a name an included file defines, so nothing of the deck's own is given it.</summary>
+    public void Reserve(string name) => _taken.Add(name);
+
     private string Unique(string name)
     {
         if (dialect == DeckDialect.Vacask && VacaskReserved.Contains(name)) name += "_";

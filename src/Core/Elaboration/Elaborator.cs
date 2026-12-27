@@ -1092,6 +1092,18 @@ public sealed partial class Elaborator
             if (inst.Reference.Equals(EmFieldDataRecord.TypeName, StringComparison.OrdinalIgnoreCase))
                 inst = BindEmFieldData(inst, childPath);
 
+            inst = SpiceCallKeys.Take(inst, out var spice);
+            if (inst.Reference.Equals(SpiceCallKeys.TypeName, StringComparison.OrdinalIgnoreCase))
+            {
+                inst = TakeNoiseSwitch(inst, childPath, out bool quiet, out _);
+                var call = SpiceCallOf(inst, childPath, spice?.File ?? "", spice, false, quiet, ResolveNet, currentScope, netlist)
+                           with { Untranslated = spice?.Why ?? "its file was not translated" };
+                netlist.SpiceCalls.Add(call);
+                netlist.AddComponent(new ElaboratedComponent(SpiceCallKeys.TypeName, childPath, [.. call.Nodes],
+                    call.Parameters.ToDictionary(p => p.Name, p => new Value(p.Value), StringComparer.Ordinal), new SpiceFileModel(call)));
+                continue;
+            }
+
             // brief-paa-4 R-paa4-1 — a Phased Antenna Array in Feed mode is placed as its parts: the beamformer, the array network on internal
             // element nodes and, when it names one, the channel cell once per element (Elaborator.PhasedArray.cs).
             if (inst.Reference.Equals(PhasedArrayModel.TypeName, StringComparison.OrdinalIgnoreCase) && PhasedArrayModel.IsFeed(inst.Overrides))
@@ -1110,6 +1122,10 @@ public sealed partial class Elaborator
                 inst = TakeStepSwitch(inst, childPath, out bool stepOff);
                 inst = TakeOpenEndSwitch(inst, childPath, out bool openEndOff);
                 inst = TakeAcStimulus(inst, childPath, currentScope, out var acStimulus);
+                // a placed model card: ngspice reads the card itself, with none of the parameters circuitRF read from it
+                if (spice?.File is { } cardFile && _spiceDepth == 0)
+                    netlist.SpiceCalls.Add(SpiceCallOf(new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, []), childPath,
+                                                       cardFile, spice, false, noiseOff || _noiseOffDepth > 0, ResolveNet, currentScope, netlist));
                 var resolvedNodes  = inst.NetBindings.Select(n => netlist.Nodes.GetOrAssign(ResolveNet(n))).ToArray();
                 var resolvedParams = ResolveParameters(inst, currentScope);
                 if (RiseAt(childPath) is double rise)
@@ -1495,11 +1511,52 @@ public sealed partial class Elaborator
                 WarnUnreadOverrides(inst, subCell, childPath, netlist);
                 RecordLimits(cornered, childPath, subPortMap, subScope);
 
+                // Only the outermost: a subcircuit the file's own calls is inside it.
+                bool fromSpice = subCell.SpiceSource is not null || spice?.File is not null;
+                if (fromSpice && _spiceDepth == 0)
+                {
+                    var call = SpiceCallOf(inst, childPath, subCell.SpiceSource ?? spice!.File!, spice, subCell.SpiceBlock,
+                                           cellNoiseOff || _noiseOffDepth > 0, ResolveNet, currentScope, netlist);
+                    netlist.SpiceCalls.Add(subCell.SpiceSource is null ? call : call with { Name = subCell.Name, Section = subCell.SpiceSection });
+                }
+
                 if (cellNoiseOff) _noiseOffDepth++;
+                if (fromSpice) _spiceDepth++;
                 try { FlattenCell(cornered, childPath, subPortMap, subScope, globalScope, netlist); }
-                finally { if (cellNoiseOff) _noiseOffDepth--; }
+                finally { if (cellNoiseOff) _noiseOffDepth--; if (fromSpice) _spiceDepth--; }
             }
         }
+    }
+
+    /// <summary>Above zero while a cell translated from a SPICE file is flattened.</summary>
+    private int _spiceDepth;
+
+    /// <summary>What the netlist remembers of a placed SPICE part: its nodes, and its stated parameters as numbers.</summary>
+    private SpiceCall SpiceCallOf(Instance inst, string path, string file, SpiceCallKeys.Stated? stated, bool block, bool noiseOff,
+                                  Func<string, string> net, Scope scope, ElaboratedNetlist netlist)
+    {
+        var values = new List<(string, double)>();
+        string? problem = null;
+        foreach (var o in inst.Overrides)
+        {
+            if (o.Name.StartsWith("__", StringComparison.Ordinal)) continue;
+            double v = double.NaN;
+            string why = "";
+            try
+            {
+                var val = EvalOverride(inst, o, scope);
+                v = val.Kind == ValueKind.Real ? val.AsReal() : val.Kind == ValueKind.Complex ? val.AsComplex().Real : double.NaN;
+            }
+            catch (Exception ex) when (ex is ExpressionException or InvalidOperationException) { why = $" ({ex.Message.TrimEnd('.')})"; }
+            if (double.IsFinite(v)) values.Add((o.Name, v));
+            else problem ??= $"its parameter {o.Name}={o.Expression} does not resolve to a number{why}.";
+        }
+        if (file.Length > 0 && !Path.IsPathRooted(file) && BaseDirectory is { Length: > 0 } dir) file = Path.GetFullPath(Path.Combine(dir, file));
+        int[] nodes = [.. inst.NetBindings.Select(n => netlist.Nodes.GetOrAssign(net(n)))];
+        // circuitRF binds a MESFET gate first; a SPICE line binds every transistor drain (or collector) first
+        if (stated?.Letter == 'Z' && nodes.Length >= 2) (nodes[0], nodes[1]) = (nodes[1], nodes[0]);
+        return new SpiceCall(path, file, stated?.Section, block, stated?.Name ?? "", stated?.Letter, nodes, values, problem,
+                             stated?.Translate ?? false, null, noiseOff);
     }
 
     /// <summary>

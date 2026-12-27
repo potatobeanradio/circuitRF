@@ -160,7 +160,8 @@ public static class CnlWriter
 
         // brief TRN-6 R-trn6-5 — the SPICE file a translated definition came from, always quoted (a path may hold a space).
         if (cell.SpiceSource is { } spice)
-            sb.Append("  spice \"").Append(spice).AppendLine("\"");
+            sb.Append("  spice \"").Append(spice).Append('"').Append(cell.SpiceSection is { } section ? $" section={section}" : "")
+              .AppendLine(cell.SpiceBlock ? " block" : "");
 
         if (cell.Parameters.Count > 0)
             sb.Append("  parameters ")

@@ -405,6 +405,7 @@ public sealed partial class ParameterEditorViewModel
         VendorLibraryName  = library;
         VendorLibraryFile  = rel;
         VendorPartQuery    = name;
+        SpiceModelTranslate = TranslateStated;
         SpiceModelShowNameOnSchematic = _target?.Parameters
             .FirstOrDefault(p => p.Name == SpiceModelSymbolProvider.NameParameter)?.ShowOnSchematic ?? true;
         SpiceModelShowFileOnSchematic = _target?.Parameters

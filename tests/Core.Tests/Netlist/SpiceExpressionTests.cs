@@ -25,6 +25,17 @@ public sealed class SpiceExpressionTests
         return new Evaluator().Eval(rewritten, scope).AsReal();
     }
 
+    // ── the dialect's own functions ───────────────────────────────────────────
+
+    /// <summary>A table is straight lines between its points and flat past both ends; PWR takes the magnitude of its base.</summary>
+    [Fact]
+    public void ATableAndPwr_AreReadAsTheDialectDefinesThem()
+    {
+        foreach (var (x, y) in new[] { ("-5", 1.0), ("0.5", 1.5), ("2", 0.0), ("9", -2.0) })
+            Assert.Equal(y, Value(SpiceExpression.Rewrite($"TABLE({x}, 0,1, 1,2, 3,-2)")), 12);
+        Assert.Equal(8, Value(SpiceExpression.Rewrite("PWR(-a, b)")), 12);
+    }
+
     // ── ternary ───────────────────────────────────────────────────────────────
 
     [Fact]

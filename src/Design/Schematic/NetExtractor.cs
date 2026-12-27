@@ -183,7 +183,7 @@ public static class NetExtractor
         IReadOnlyList<PdkCornerSection>? cornerSections = null)
     {
         var lib        = new Library("netlist");
-        var imports    = new NetlistImports(cornerSections);
+        var imports    = new NetlistImports(cornerSections) { NgspiceOnly = NetlistImports.AllNgspice(model.Analyses) };
         var conflicts  = new List<string>();
         var scope      = new CellScope { RunBase = SchematicCircuit.ReferenceBaseOfDirectory(model.SchematicDirectory, model.HostWorkspaceRoot) };
         var labeled    = new HashSet<string>(StringComparer.Ordinal);
@@ -379,7 +379,7 @@ public static class NetExtractor
         var peeked = VendorLibraries.VendorPartSource.Read(part);
         if (peeked.Error is { } error) { why = error; return null; }
         if (SpiceModelPeek.Select(peeked, e.Part) is not { } definition) { why = "its block defines no such subcircuit"; return null; }
-        var emission = SpiceModelNetlist.Build(definition, peeked.Scan, part.FilePath, lib, imports.SpiceCells);
+        var emission = SpiceModelNetlist.Build(definition, peeked.Scan, part.FilePath, lib, imports.SpiceCells, block: true);
         if (emission.Refusal is { } refusal) { why = refusal; return null; }
         if (emission.CellName is null) { why = "it is not a subcircuit"; return null; }
         if (emission.Ports.Count != placed.Ports) { why = $"it has {emission.Ports.Count} ports"; return null; }
@@ -1068,6 +1068,16 @@ public static class NetExtractor
         /// definition placed twice), while two pointed at DIFFERENT files that happen to define the
         /// same name must be reported rather than silently bound to whichever was read first.</para>
         /// </summary>
+        /// <summary>Every analysis of the bench runs on ngspice, which reads a SPICE file itself: what circuitRF's translation decided
+        /// does not reach a result.</summary>
+        public bool NgspiceOnly { get; set; }
+
+        public static bool AllNgspice(IEnumerable<Analysis> analyses)
+        {
+            var run = analyses.Where(a => a.Enabled && a is not ParametricSweepAnalysis).ToList();
+            return run.Count > 0 && run.All(a => Analysis.SolverOf(a) == Analysis.SolverNgspice);
+        }
+
         public Dictionary<string, string> SpiceCells { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Every vendor library part this extraction emitted, in emission order — what the
@@ -1394,7 +1404,7 @@ public static class NetExtractor
         var translation = SpiceModelCardTranslation.Translate(card);
         string? refusal = translation.Binding is null
             ? translation.Refusal
-            : BuiltInRefusal(inst, translation);
+            : SpicePassiveModelBinding.ValueConflict(card, inst) ?? BuiltInRefusal(inst, translation);
         if (refusal is not null)
         {
             // Once, however many placed parts reach this kit cell: the cell is shared, so the same
@@ -1934,7 +1944,7 @@ public static class NetExtractor
             return null;
         }
 
-        var emission = SpiceModelNetlist.Build(definition, peeked.Scan, path, lib, imports.SpiceCells);
+        var emission = SpiceModelNetlist.Build(definition, peeked.Scan, path, lib, imports.SpiceCells, block: vendorPart is not null);
         if (emission.Refusal is { } refusal)
         {
             conflicts.Add($"Instance '{instanceName}' ({definition.Name}): {refusal}");
@@ -1950,7 +1960,8 @@ public static class NetExtractor
         // subcircuit handed a parameter it never named is an error in the elaborator.
         var declared = emission.CellName is not null && lib.Find(emission.CellName) is { } cellDef
             ? new HashSet<string>(cellDef.Parameters.Select(x => x.Name), StringComparer.OrdinalIgnoreCase)
-            : null;
+            : emission.NgspiceOnlyParameters is { } theirs ? new HashSet<string>(theirs.Select(x => x.Name), StringComparer.OrdinalIgnoreCase) : null;
+        bool changed = false;
 
         foreach (var p in parameters)
         {
@@ -1958,17 +1969,33 @@ public static class NetExtractor
             if (string.IsNullOrWhiteSpace(p.Name))           continue;
             if (string.IsNullOrWhiteSpace(p.Expression))     continue;   // unset — the file's default stands
             if (declared is not null && !declared.Contains(p.Name)) continue;
+            // a row the dialog seeded at the file's own default: the file states it, in words only the file's names give a value to
+            if (emission.NgspiceOnlyParameters?.FirstOrDefault(d => d.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)) is { } def
+                && def.DefaultExpression.Trim() == p.Expression.Trim()) continue;
+            changed = true;
 
             var unit = UnitNormalizer.ToEngineUnit(p.Unit);
             overrides.RemoveAll(o => o.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase));
             overrides.Add(new ParameterAssignment(p.Name, p.Expression, unit.Length > 0 ? unit : null));
         }
 
+        // ngspice reads a card from the file, so a card this instance changes is one only circuitRF's translation states.
+        if (emission.CellName is null && emission.NgspiceOnlyParameters is null && changed)
+        {
+            if (emission.SpiceKeys.Count > 0)
+                conflicts.Add($"Instance '{instanceName}' ({definition.Name}): it changes the card's own parameters, so ngspice is given "
+                              + "circuitRF's translation of it, not the file.");
+        }
+        else overrides.AddRange(emission.SpiceKeys);
+        string translate = (parameters.FirstOrDefault(p => p.Name == SpiceModelSymbolProvider.TranslateParameter)?.Expression ?? "").Trim();
+        if (translate.Length > 0) overrides.Add(new ParameterAssignment(SpiceCallKeys.Translate, SpiceCallKeys.Quoted(translate)));
+
         // Everything the translation decided that a user could want to see. Reported once per
         // DEFINITION rather than once per instance: a card's dropped parameters are a property of
         // the card, and ten instances of one part would otherwise post the same line ten times.
-        foreach (var note in emission.Notes)
-            if (!conflicts.Contains(note)) conflicts.Add(note);
+        if (!imports.NgspiceOnly || translate.Length > 0)
+            foreach (var note in emission.Notes)
+                if (!conflicts.Contains(note)) conflicts.Add(note);
 
         if (vendorPart is not null && emission.CellName is not null)
             imports.PlacedVendorParts.Add(new PlacedVendorPart(model, instanceName, vendorPart,
@@ -2006,7 +2033,7 @@ public static class NetExtractor
         if (!tb.Instances.Any(Placed) && !cells.Any(c => c.Instances.Any(Placed))) return [];
 
         var top     = new SchematicEditModel { SchematicDirectory = directory };
-        var imports = new NetlistImports();
+        var imports = new NetlistImports { NgspiceOnly = NetlistImports.AllNgspice(tb.Analyses) };
         var notes   = new List<string>();
 
         void Resolve(List<Instance> list, SchematicEditModel model)

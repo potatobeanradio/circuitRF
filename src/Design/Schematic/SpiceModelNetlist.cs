@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CircuitRF.Core.Design;
+using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Expressions;
 using CircuitRF.Core.Netlist.Spice;
 
@@ -27,7 +28,15 @@ public sealed record SpiceModelEmission(
     IReadOnlyList<ParameterAssignment>  Overrides,
     IReadOnlyList<string>               Ports,
     IReadOnlyList<string>               Notes,
-    string?                             Refusal);
+    string?                             Refusal)
+{
+    /// <summary>The definition is one only ngspice can run, and this is the instance that says so: <see cref="PrimitiveReference"/>
+    /// is <see cref="SpiceCallKeys.TypeName"/> and the parameters it takes are these.</summary>
+    public IReadOnlyList<ParameterDeclaration>? NgspiceOnlyParameters { get; init; }
+
+    /// <summary>The keys of <see cref="SpiceCallKeys"/> to put on the instance.</summary>
+    public IReadOnlyList<ParameterAssignment> SpiceKeys { get; init; } = [];
+}
 
 /// <summary>
 /// Turns a peeked SPICE definition into the design-layer cells and instance the extractor emits.
@@ -61,7 +70,8 @@ public static class SpiceModelNetlist
         SpiceCellScan        scan,
         string               sourcePath,
         Library              library,
-        Dictionary<string, string> claimedCells)
+        Dictionary<string, string> claimedCells,
+        bool                 block = false)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(scan);
@@ -71,9 +81,30 @@ public static class SpiceModelNetlist
         if (definition.Refusal is { } refusal)
             return Refused(refusal);
 
+        if (definition.NgspiceOnly is { } why)
+            return new SpiceModelEmission(
+                CellName: null, PrimitiveReference: SpiceCallKeys.TypeName, Overrides: [], Ports: definition.PortNames,
+                Notes: [$"'{definition.Name}' runs on ngspice only. circuitRF cannot translate it: {why}"], Refusal: null)
+            {
+                NgspiceOnlyParameters = definition.Candidate.Subcircuit?.Definition.Parameters ?? [],
+                SpiceKeys = [.. CardKeys(definition, scan, sourcePath), new(SpiceCallKeys.Why, SpiceCallKeys.Quoted(why))],
+            };
+
         return definition.Candidate.Subcircuit is { } sub
-            ? BuildSubcircuit(sub, scan, sourcePath, library, claimedCells)
-            : BuildCard(definition, sourcePath, library, claimedCells);
+            ? BuildSubcircuit(sub, scan, sourcePath, library, claimedCells, block)
+            : BuildCard(definition, sourcePath, library, claimedCells) with
+              { SpiceKeys = definition.Letter is null ? [] : CardKeys(definition, scan, sourcePath) };
+    }
+
+    private static List<ParameterAssignment> CardKeys(SpiceModelDefinition definition, SpiceCellScan scan, string sourcePath)
+    {
+        var keys = new List<ParameterAssignment>
+        {
+            new(SpiceCallKeys.File, SpiceCallKeys.Quoted(sourcePath)), new(SpiceCallKeys.Name, SpiceCallKeys.Quoted(definition.Name)),
+        };
+        if (!string.IsNullOrWhiteSpace(scan.Section)) keys.Add(new(SpiceCallKeys.Section, SpiceCallKeys.Quoted(scan.Section.Trim())));
+        if (definition.Letter is { } letter) keys.Add(new(SpiceCallKeys.Letter, SpiceCallKeys.Quoted(letter.ToString())));
+        return keys;
     }
 
     private static SpiceModelEmission Refused(string why)
@@ -88,8 +119,10 @@ public static class SpiceModelNetlist
         SpiceCellScan         scan,
         string                sourcePath,
         Library               library,
-        Dictionary<string, string> claimedCells)
+        Dictionary<string, string> claimedCells,
+        bool                  block)
     {
+        string? section = string.IsNullOrWhiteSpace(scan.Section) ? null : scan.Section.Trim();
         var byName = scan.Subcircuits.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
         var notes  = new List<string>();
 
@@ -99,10 +132,10 @@ public static class SpiceModelNetlist
         {
             if (!byName.TryGetValue(depName, out var dep))
                 return Refused($"'{sub.Name}' calls '{depName}', which this file does not define.");
-            if (AddCell(dep, sourcePath, library, claimedCells, notes) is { } why) return Refused(why);
+            if (AddCell(dep, sourcePath, library, claimedCells, notes, section, block) is { } why) return Refused(why);
         }
 
-        if (AddCell(sub, sourcePath, library, claimedCells, notes) is { } topWhy) return Refused(topWhy);
+        if (AddCell(sub, sourcePath, library, claimedCells, notes, section, block) is { } topWhy) return Refused(topWhy);
 
         return new SpiceModelEmission(
             CellName:           sub.Name,
@@ -116,13 +149,14 @@ public static class SpiceModelNetlist
     /// <summary>Adds one translated definition to the library. Returns a refusal, or null.</summary>
     private static string? AddCell(
         SubcircuitTranslation sub, string sourcePath, Library library,
-        Dictionary<string, string> claimedCells, List<string> notes)
+        Dictionary<string, string> claimedCells, List<string> notes, string? section = null, bool block = false)
     {
+        string from = section is null ? sourcePath : $"{sourcePath}, section {section}";
         if (claimedCells.TryGetValue(sub.Name, out string? owner))
         {
-            if (string.Equals(owner, sourcePath, StringComparison.OrdinalIgnoreCase)) return null;
+            if (string.Equals(owner, from, StringComparison.OrdinalIgnoreCase)) return null;
             return $"'{sub.Name}' is defined by two different SPICE files in this design "
-                 + $"({owner} and {sourcePath}). Binding one instance to the other's circuit would "
+                 + $"({owner} and {from}). Binding one instance to the other's circuit would "
                  + "be a wrong answer that simulates, so neither is used — rename one definition.";
         }
 
@@ -134,7 +168,7 @@ public static class SpiceModelNetlist
                  + "of that name cannot also be used. Rename one of the two.";
         }
 
-        var cell = new Cell(sub.Name) { SpiceSource = sourcePath };
+        var cell = new Cell(sub.Name) { SpiceSource = sourcePath, SpiceSection = section, SpiceBlock = block };
         cell.Ports.AddRange(sub.Definition.Ports);
         foreach (var d in sub.Definition.Parameters) cell.Parameters.Add(d);
         foreach (var v in sub.Definition.Variables)  cell.Variables.Add(v);
@@ -160,7 +194,7 @@ public static class SpiceModelNetlist
         }
 
         library.Cells.Add(cell);
-        claimedCells[sub.Name] = sourcePath;
+        claimedCells[sub.Name] = from;
         return null;
     }
 

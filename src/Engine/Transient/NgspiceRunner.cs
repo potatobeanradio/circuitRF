@@ -104,11 +104,11 @@ public static class NgspiceRunner
         File.WriteAllText(mapPath, MapText(deck), new UTF8Encoding(false));
 
         string tag = $"ngspice {program.Version}";
-        var (exit, stdout, stderr) = Execute(program.Path, ["-b", "-n", "-r", rawPath, deckPath], dir, control, logPath);
+        var (exit, stdout, stderr) = Execute(program.Path, Arguments(deck, rawPath, deckPath), dir, control, logPath);
         var said = stderr.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
         // ngspice's own messages, verbatim, prefixed with its name and version (R-trn7-4)
         foreach (var line in said) nl.AddNoteOnce($"ngspice-msg:{line}", $"{tag}: {line}");
-        string Last() => (said.Count > 0 ? said[^1]
+        string Last() => Why(stdout, stderr) ?? (said.Count > 0 ? said[^1]
                           : stdout.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0)) ?? "it printed nothing";
 
         if (exit != 0)
@@ -159,7 +159,8 @@ public static class NgspiceRunner
             => [.. parts.SelectMany(plot => plot.Find(deckVector) is { } rv ? plot.Complex![rv.Index]
              : throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, tag, $"the vector {deckVector} ({what})", Last()).Render()))];
 
-        var rec = TransientEngine.RecordedNodes(nl);
+        bool Has(string v) => parts.All(p => p.Find(v) is not null);
+        var rec = Reported(nl, deck, Has);
         var byNet = deck.Saved.Where(s => s.Vector.StartsWith("v(", StringComparison.OrdinalIgnoreCase))
                               .GroupBy(s => s.CircuitRf, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Vector, StringComparer.Ordinal);
         int nf = freq.Length, nn = rec.Length;
@@ -170,7 +171,7 @@ public static class NgspiceRunner
                       : throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, "the deck", $"a voltage of net {rec[k].name}", "it saves none").Render());
             for (int f = 0; f < nf; f++) v[f * nn + k] = col[f];
         }
-        var probes = nl.Components.Where(c => c.Model is IProbeModel && c.Nodes.Length >= 2).ToArray();
+        var probes = ReportedProbes(nl, deck, Has);
         var byPath = deck.Saved.Where(s => s.Vector.StartsWith("i(", StringComparison.OrdinalIgnoreCase))
                                .ToDictionary(s => s.CircuitRf, s => s.Vector, StringComparer.Ordinal);
         System.Numerics.Complex[]? iv = null;
@@ -199,6 +200,41 @@ public static class NgspiceRunner
 
     // ── DC, S-parameters ─────────────────────────────────────────────────
 
+    /// <summary>ngspice's command line. <c>-n</c> leaves the user's own start-up file out, so a compatibility mode the deck needs is stated here.</summary>
+    private static string[] Arguments(SpiceDeck deck, string rawPath, string deckPath) =>
+        [.. new[] { "-b", "-n" }, .. deck.Compatibility is { } mode ? ["-D", $"ngbehavior={mode}"] : Array.Empty<string>(), "-r", rawPath, deckPath];
+
+    /// <summary>The recorded nodes the run has a voltage for: every one of the bench's own, and those inside a SPICE part given to ngspice as it
+    /// is that ngspice reported too.</summary>
+    private static (string name, int row)[] Reported(ElaboratedNetlist nl, SpiceDeck deck, Func<string, bool> has)
+    {
+        var vector = deck.Saved.Where(s => deck.Inner.Contains(s.CircuitRf)).GroupBy(s => s.CircuitRf, StringComparer.Ordinal)
+                               .ToDictionary(g => g.Key, g => g.First().Vector, StringComparer.Ordinal);
+        return [.. TransientEngine.RecordedNodes(nl).Where(r => !vector.TryGetValue(r.name, out var v) || has(v))];
+    }
+
+    private static ElaboratedComponent[] ReportedProbes(ElaboratedNetlist nl, SpiceDeck deck, Func<string, bool> has)
+    {
+        var vector = deck.Saved.Where(s => s.Vector.StartsWith("i(", StringComparison.OrdinalIgnoreCase) && deck.Inner.Contains(s.CircuitRf))
+                               .ToDictionary(s => s.CircuitRf, s => s.Vector, StringComparer.Ordinal);
+        return [.. nl.Components.Where(c => c.Model is IProbeModel && c.Nodes.Length >= 2)
+                                .Where(c => !vector.TryGetValue(c.InstancePath, out var v) || has(v))];
+    }
+
+    /// <summary>The first error ngspice printed, with the line after a heading that ends in a colon; null when it printed none.
+    /// Its last line is only "fatal error in ngspice".</summary>
+    internal static string? Why(string stdout, string stderr)
+    {
+        foreach (string text in new[] { stderr, stdout })
+        {
+            var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            int k = lines.FindIndex(l => l.StartsWith("Error", StringComparison.OrdinalIgnoreCase)
+                                         && !l.StartsWith("ERROR: fatal error", StringComparison.Ordinal));
+            if (k >= 0) return lines[k].EndsWith(':') && k + 1 < lines.Count ? $"{lines[k]} {lines[k + 1]}" : lines[k];
+        }
+        return null;
+    }
+
     /// <summary>What one run of ngspice left: its deck, its plots, and what it said.</summary>
     private sealed record DeckRun(SpiceDeck Deck, IReadOnlyList<RawPlot> Plots, string Tag, string Dir, string Last, IReadOnlyList<string> Provenance);
 
@@ -226,10 +262,10 @@ public static class NgspiceRunner
         File.WriteAllText(Path.Combine(dir, "names.txt"), MapText(deck), new UTF8Encoding(false));
 
         string tag = $"ngspice {program.Version}";
-        var (exit, stdout, stderr) = Execute(program.Path, ["-b", "-n", "-r", rawPath, deckPath], dir, control, Path.Combine(dir, "ngspice.log"));
+        var (exit, stdout, stderr) = Execute(program.Path, Arguments(deck, rawPath, deckPath), dir, control, Path.Combine(dir, "ngspice.log"));
         var said = stderr.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
         foreach (var line in said) nl.AddNoteOnce($"ngspice-msg:{line}", $"{tag}: {line}");
-        string last = (said.Count > 0 ? said[^1] : stdout.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0)) ?? "it printed nothing";
+        string last = Why(stdout, stderr) ?? (said.Count > 0 ? said[^1] : stdout.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0)) ?? "it printed nothing";
         if (exit != 0) throw new InvalidOperationException(NgspiceDiagnostics.Exit(who, tag, exit, last, dir).Render());
         if (!File.Exists(rawPath)) throw new InvalidOperationException(NgspiceDiagnostics.Missing(who, tag, "rawfile", last, dir).Render());
         foreach (string w in deck.Warnings) nl.AddWarningOnce($"ngspice-warn:{w}", w);
@@ -279,10 +315,13 @@ public static class NgspiceRunner
                    ?? throw new InvalidOperationException(NgspiceDiagnostics.Missing(who, run.Tag, "operating point", run.Last, run.Dir).Render());
         var nodeV = new double[Math.Max(0, nl.Nodes.Count - 1)];
         for (int i = 0; i < nodeV.Length; i++)
-            if (plot.RealOf($"v({run.Deck.Names.Net(nl.Nodes.NameOf(i + 1))})") is { Length: > 0 } v) nodeV[i] = v[0];
+            // a net inside a SPICE part ngspice read itself may have no counterpart there: no value, never 0 V
+            if (plot.RealOf(run.Deck.InnerNet(nl.Nodes.NameOf(i + 1)) is { } inner ? inner : $"v({run.Deck.Names.Net(nl.Nodes.NameOf(i + 1))})") is { Length: > 0 } v)
+                nodeV[i] = v[0];
+            else if (run.Deck.InnerNet(nl.Nodes.NameOf(i + 1)) is not null) nodeV[i] = double.NaN;
         var probes = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var ec in nl.Components.Where(c => c.Model is IProbeModel))
-            if (plot.RealOf($"i({run.Deck.Names.Instance(ec.InstancePath, 'V')})") is { Length: > 0 } iv) probes[ec.InstancePath] = iv[0];
+            if (plot.RealOf(run.Deck.InnerNet(ec.InstancePath, "i(v.") ?? $"i({run.Deck.Names.Instance(ec.InstancePath, 'V')})") is { Length: > 0 } iv) probes[ec.InstancePath] = iv[0];
         provenance = run.Provenance;
         return new NonlinearDcEngine.DcResult(nodeV, converged: true, iters: 0, residual: 0, new NonlinearDcEngine.ConvergenceTrace(), probes);
     }
@@ -403,13 +442,14 @@ public static class NgspiceRunner
             => plot.RealOf(deckVector) ?? throw new TransientRefusedException(
                 $"{who}: {tag}'s rawfile has no vector {deckVector} ({what}): {last()}");
 
-        var rec = TransientEngine.RecordedNodes(nl);
+        bool Has(string v) => plot.RealOf(v) is not null;
+        var rec = Reported(nl, deck, Has);
         var byNet = deck.Saved.Where(s => s.Vector.StartsWith("v(", StringComparison.OrdinalIgnoreCase))
                               .GroupBy(s => s.CircuitRf, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Vector, StringComparer.Ordinal);
         var nodeVec = rec.Select(r => byNet.TryGetValue(r.name, out var v) ? Vector(v, $"net {r.name}")
                                       : throw new TransientRefusedException($"{who}: the deck saves no voltage of net {r.name}.")).ToArray();
 
-        var probes = nl.Components.Where(c => c.Model is IProbeModel && c.Nodes.Length >= 2).ToArray();
+        var probes = ReportedProbes(nl, deck, Has);
         var byPath = deck.Saved.Where(s => s.Vector.StartsWith("i(", StringComparison.OrdinalIgnoreCase))
                                .ToDictionary(s => s.CircuitRf, s => s.Vector, StringComparer.Ordinal);
         var probeVec = probes.Select(c => byPath.TryGetValue(c.InstancePath, out var v) ? Vector(v, $"IProbe {c.InstancePath}")

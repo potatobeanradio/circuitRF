@@ -1277,6 +1277,11 @@
                                Classes.warn="{Binding VendorPartStatusIsProblem}"
                                FontSize="11"
                                TextWrapping="Wrap"/>
+                    <CheckBox IsChecked="{Binding SpiceModelTranslate}"
+                              IsVisible="{Binding IsVendorSpicePart}"
+                              Content="Always translate to circuitRF"
+                              FontSize="11"
+                              ToolTip.Tip="Off: ngspice solves the file itself. Every other solver uses the translation either way."/>
                 </StackPanel>
 
                 <StackPanel IsVisible="{Binding IsFileSpiceModel}"
@@ -1375,6 +1380,10 @@
                                   FontSize="11"
                                   Padding="4,3"/>
                     </Grid>
+                    <CheckBox IsChecked="{Binding SpiceModelTranslate}"
+                              Content="Always translate to circuitRF"
+                              FontSize="11"
+                              ToolTip.Tip="Off: ngspice solves the file itself. Every other solver uses the translation either way."/>
                 </StackPanel>
 
                 <!-- VerilogA panel: the one setting on a compiled model that is circuitRF's own

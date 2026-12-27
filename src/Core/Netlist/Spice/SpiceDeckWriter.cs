@@ -21,10 +21,6 @@ public sealed record SpiceDeckRequest
     public string BenchName { get; init; } = "";
     /// <summary>circuitRF's version, for the header.</summary>
     public string Version { get; init; } = "";
-    /// <summary>The design the netlist was elaborated from, to find placed SPICE files (<see cref="Cell.SpiceSource"/>);
-    /// null writes every element from the netlist.</summary>
-    public TestBench? Bench { get; init; }
-    public Library? Library { get; init; }
     /// <summary>The transient engine's fits, for <c>SpiceFit=yes</c> and <c>SnpAs=fit</c>.</summary>
     public ISpiceFitSource? Fits { get; init; }
     /// <summary>What converts an S-parameter block's file for <c>SnpAs=snp2le</c> (brief VCK-7).</summary>
@@ -111,6 +107,25 @@ public sealed class SpiceDeck
     public IReadOnlyList<string> Warnings { get; init; } = [];
     /// <summary>Every vector the deck saves, as the dialect names it, and the circuitRF net or probe it is.</summary>
     public IReadOnlyList<(string Vector, string CircuitRf)> Saved { get; init; } = [];
+    /// <summary>The nets and probes among <see cref="Saved"/> that are inside a SPICE part given to ngspice as it is, by their
+    /// circuitRF names: one ngspice does not report is left out of the results.</summary>
+    public IReadOnlySet<string> Inner { get; init; } = new HashSet<string>();
+    /// <summary>ngspice's compatibility mode for the files the deck includes (<c>ngbehavior</c>), or null for none. Its own dialect's
+    /// files read the same in it.</summary>
+    public string? Compatibility { get; init; }
+    /// <summary>The placed SPICE parts the deck includes as their files, by instance path.</summary>
+    public IReadOnlyList<string> PassedThrough { get; init; } = [];
+
+    /// <summary>ngspice's own name for a net (or, with <c>i(v.</c>, a probe) inside a part of <see cref="PassedThrough"/>; null for one of
+    /// the deck's.</summary>
+    public string? InnerNet(string net, string kind = "v(") => InnerNet(Names, PassedThrough, net, kind);
+
+    internal static string? InnerNet(SpiceNameMap names, IReadOnlyList<string> under, string net, string kind)
+    {
+        string? path = under.FirstOrDefault(p => net.StartsWith(p + ".", StringComparison.Ordinal));
+        return path is null ? null : $"{kind}{names.Instance(path, 'X')}.{net[(path.Length + 1)..]})".ToLowerInvariant();
+    }
+
     /// <summary>True when the deck was written.</summary>
     public bool Ok => Text is not null;
 }
@@ -135,6 +150,9 @@ public static class SpiceDeckWriter
 
     /// <summary>The first of <see cref="SpiceDeck.NoiseTags"/>: a 1 Ω resistor at 27 °C, whose known density tells the order of the noise plots.</summary>
     public const string NoiseMark = "mark";
+
+    /// <summary>The mode included SPICE files are read in (<see cref="SpiceDeck.Compatibility"/>).</summary>
+    public const string Compatibility = "ps";
 
     internal static string N(double v) => v.ToString("R", Inv);
 
@@ -326,6 +344,7 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
         {
             foreach (var kv in _nl.ResolvedGlobals) _globals[kv.Key] = kv.Value;
             ResolveAnalysis();
+            _noiseSparam = req.Sp is { Noise: true };
 
             var under = PlacedSpiceFiles();
             _under = under;
@@ -335,7 +354,6 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
                 else _fitSet = req.Fits.Realize(_nl, _fMax);
             }
             if (!req.IsTransient) _fMax = TopHz();     // what a line's loss and delay are judged at
-            _noiseSparam = req.Sp is { Noise: true };
             if (_noiseSparam && req.Sp!.NoiseContrib)
                 Refuse(req.Sp.Name, "sparam", "NoiseContrib=yes asks for each part's share of the noise per port pair, which ngspice does not report; "
                                             + "remove NoiseContrib, or use circuitRF.");
@@ -345,7 +363,8 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
 
             foreach (var ec in _nl.Components)
             {
-                if (under.Any(p => ec.InstancePath.StartsWith(p + ".", StringComparison.Ordinal))) continue;
+                if (under.Any(p => ec.InstancePath.StartsWith(p, StringComparison.Ordinal)
+                                   && (ec.InstancePath.Length == p.Length || ec.InstancePath[p.Length] == '.'))) continue;
                 try { One(ec); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -364,7 +383,9 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             return new SpiceDeck
             {
                 Text = Assemble(out var saved), Names = _names, Lines = _lines, Fits = _fits, Saved = saved,
-                Includes = _snp.Includes, Files = [.. _snp.Files, .. _osdi], Touchstone = _snp.Uses, Warnings = _snp.Warnings,
+                Includes = [.. _snp.Includes, .. _spiceText], Files = [.. _snp.Files, .. _osdi], Touchstone = _snp.Uses,
+                Warnings = [.. _snp.Warnings, .. _spiceWarnings], Inner = _innerNets, PassedThrough = _under,
+                Compatibility = Mode,
                 SweepPieces = _pieces, NoiseTags = [.. _noiseOutputs.Select(o => o.Tag)],
             };
         }
@@ -650,98 +671,79 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             }
         }
 
-        // ── placed SPICE files (R-trn6-5) ────────────────────────────────
+        // ── placed SPICE parts (R-trn6-5) ────────────────────────────────
 
-        /// <summary>The instance paths of every placed SPICE subcircuit; their lines are written here, and the elements the
-        /// elaborator flattened from them are skipped.</summary>
+        private readonly List<DeckInclude> _spiceText = [];
+        private readonly List<string> _spiceWarnings = [];
+        private readonly HashSet<string> _innerNets = new(StringComparer.Ordinal);
+
+        /// <summary>The placed SPICE parts ngspice is given as they are: each file is included, each part is one line here, and
+        /// what circuitRF translated from it is skipped. Returns their paths.</summary>
         private List<string> PlacedSpiceFiles()
         {
             var paths = new List<string>();
-            if (req.Bench is not { } tb || req.Library is not { } lib) return paths;
-            // The scope chain the elaborator builds (globals; each cell's parameter defaults and variables in its own scope; an
-            // instance's overrides evaluated in its parent's), so a placed subcircuit's override reads the parameter bound where
-            // the instance sits: evaluated against the globals alone, `w=W` took a global W of the same name, silently.
-            var ev = new Evaluator();
-            var root = new Scope("spice-deck");
-            foreach (var (k, v) in _globals) { root.Bind(k, v.ToString()!); ev.InjectResolved("spice-deck", k, v); }
-            void Walk(IEnumerable<Instance> instances, string prefix, Func<string, string> net, Scope scope, int depth)
+            var defined = new Dictionary<string, (string Text, string File)>(StringComparer.OrdinalIgnoreCase);
+            var included = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var call in _nl.SpiceCalls)
             {
-                if (depth > 64) return;
-                foreach (var inst in instances)
+                string? why = call.Translate
+                    ? call.Untranslated is { } no ? $"Always translate to circuitRF is on, and circuitRF cannot translate it: {no}" : null
+                    : !File.Exists(call.File) ? $"its file '{call.File}' was not found."
+                    : call.Problem ?? (call.NoiseOff && _noiseSparam ? "Noise=no cannot reach inside a SPICE file; tick Always translate to circuitRF." : null);
+                if (why is null && call.Translate) continue;
+                SpiceFileText? text = null;
+                try { if (why is null) text = SpiceFileText.Read(call.File, call.Block ? call.Name : null); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { why = $"its file could not be read ({ex.Message.TrimEnd('.')})."; }
+                if (text?.Statistical is { } draw)
                 {
-                    if (lib.Find(inst.Reference) is not { } cell) continue;
-                    string path = prefix.Length == 0 ? inst.InstanceName : prefix + "." + inst.InstanceName;
-                    var bound = inst.NetBindings.Select(net).ToList();
-                    if (cell.SpiceSource is { } file)
-                    {
-                        paths.Add(path);
-                        Placed(path, cell, file, bound, inst, ev, scope);
-                        continue;
-                    }
-                    var child = new Scope("spice-deck:" + path, scope) { InstancePath = path };
-                    foreach (var pd in cell.Parameters) child.Bind(pd.Name, pd.DefaultExpression, pd.Unit);
-                    foreach (var v in cell.Variables) child.Bind(v.Name, v.Expression, v.Unit);
-                    foreach (var ov in inst.Overrides)
-                    {
-                        try
-                        {
-                            var value = ev.Eval(ov.Expression, scope, ov.Unit);
-                            child.Bind(ov.Name, "__resolved__");
-                            ev.InjectResolved(child.DebugName, ov.Name, value);
-                        }
-                        // one that cannot be read here (a frequency-dependent one) fails whatever reads it, never falls through
-                        // to a name further up
-                        catch (Exception ex) when (ex is ExpressionException or InvalidOperationException)
-                        { child.Bind(ov.Name, "__unresolvable_override__"); }
-                    }
-                    var ports = cell.Ports;
-                    Walk(cell.Instances, path, n =>
-                    {
-                        int k = ports.IndexOf(n);
-                        if (k >= 0 && k < bound.Count) return bound[k];
-                        return n == "0" ? "0" : path + "." + n;
-                    }, child, depth + 1);
+                    _spiceWarnings.Add($"{call.Path} ({call.Name}): its file calls {draw}, which ngspice draws at random on every run"
+                                       + (call.Untranslated is null ? ", so ngspice was given circuitRF's translation." : "."));
+                    if (call.Untranslated is null) continue;
                 }
+                paths.Add(call.Path);
+                if (why is not null) { Refuse(call.Path, call.Name, why); continue; }
+                if (included.Add($"{call.File}|{call.Section}|{(call.Block ? call.Name : "")}") && !Include(call, text!, defined)) continue;
+
+                string deck = _names.Instance(call.Path, call.Letter ?? 'X');
+                Line($"{deck} {string.Join(' ', call.Nodes.Select(Node))} {call.Name}"
+                     + (call.Parameters.Count == 0 ? "" : (call.Letter is null ? " params: " : " ")
+                        + string.Join(' ', call.Parameters.Select(p => $"{p.Name}={N(p.Value)}"))), call.Path);
             }
-            Walk(tb.Instances, "", n => n, root, 0);
             return paths;
         }
 
-        private void Placed(string path, Cell cell, string file, List<string> nets, Instance inst, Evaluator ev, Scope scope)
+        /// <summary>The first file holding a BSIM3 card, which ngspice reads right only in its own mode.</summary>
+        private string? _ownMode;
+        private string? Mode => _under.Count > 0 && _ownMode is null ? Compatibility : null;
+
+        private bool Include(SpiceCall call, SpiceFileText text, Dictionary<string, (string Text, string File)> defined)
         {
-            if (!File.Exists(file)) { Refuse(path, "SpiceModel", $"its file '{file}' was not found."); return; }
-            if (nets.Count != cell.Ports.Count)
+            if (text.Bsim3) _ownMode ??= call.File;
+            if (call.Section is { } section) { _includes.Add($".lib \"{call.File}\" {section}"); return true; }
+            // ngspice keeps one of two definitions of a name and says so only in its log
+            foreach (var (name, body) in text.Defines)
             {
-                Refuse(path, "SpiceModel", $"it binds {nets.Count} net(s) to '{cell.Name}', which has {cell.Ports.Count} port(s).");
-                return;
+                if (defined.TryGetValue(name, out var other) && other.Text != body)
+                {
+                    Refuse(call.Path, call.Name, $"its file and '{other.File}' define the {name} differently, and one deck can hold only "
+                                                 + "one of them. Tick Always translate to circuitRF on one of the two parts, or rename it.");
+                    return false;
+                }
+                defined.TryAdd(name, (body, call.File));
+                _names.Reserve(name[(name.IndexOf(' ') + 1)..]);
             }
-            var parms = new List<string>();
-            foreach (var o in inst.Overrides)
+            if (text.Rewritten is not { } rewritten) _includes.Add($".include \"{call.File}\"");
+            else
             {
-                try
-                {
-                    // in the instance's own scope, its site unit applied by the evaluator's rule (a variable carrying its own
-                    // unit is not scaled again, which multiplying by the unit's scale afterwards did)
-                    var val = ev.Eval(o.Expression, scope, o.Unit is { Length: > 0 } u ? u : null);
-                    double v = val.Kind == ValueKind.Real ? val.AsReal() : val.Kind == ValueKind.Complex ? val.AsComplex().Real : double.NaN;
-                    if (!double.IsFinite(v))
-                    {
-                        Refuse(path, "SpiceModel", $"its parameter {o.Name}={o.Expression} does not resolve to a finite number.");
-                        return;
-                    }
-                    parms.Add($"{o.Name}={N(v)}");
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    Refuse(path, "SpiceModel", $"its parameter {o.Name}={o.Expression} does not resolve to a number ({ex.Message.TrimEnd('.')}).");
-                    return;
-                }
+                string name = $"spice{_spiceText.Count + 1}_{SpiceNameMap.Sanitize(call.Name, null).ToLowerInvariant()}.lib";
+                _spiceText.Add(new DeckInclude(name, $"* from {call.File}\n{rewritten}"));
+                _includes.Add($".include \"{name}\"");
             }
-            if (!_includes.Contains(file)) _includes.Add(file);
-            string deck = _names.Instance(path, 'X');
-            string nodes = string.Join(' ', nets.Select(n => n is "0" or "" ? "0" : _names.Net(n)));
-            Line($"{deck} {nodes} {cell.Name}" + (parms.Count > 0 ? " params: " + string.Join(' ', parms) : ""), path);
+            return true;
         }
+
+        private string? InnerVector(string net, string kind) => SpiceDeck.InnerNet(_names, _under, net, kind);
 
         // ── one element ──────────────────────────────────────────────────
 
@@ -1704,7 +1706,8 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             foreach (var l in _lines) sb.Append("* ").AppendLine(l.Sentence);
             foreach (var (_, s) in _fits) sb.Append("* ").AppendLine(s);
             sb.AppendLine();
-            foreach (var inc in _includes) sb.Append(".include \"").Append(inc).AppendLine("\"");
+            if (Mode is { } mode) sb.Append("* the included SPICE files are read as: ngspice -D ngbehavior=").AppendLine(mode);
+            foreach (var inc in _includes) sb.AppendLine(inc);
             foreach (var inc in _snp.Includes) sb.Append(".include \"").Append(inc.FileName).AppendLine("\"");
             sb.Append(".temp ").AppendLine(N(_nl.AmbientC));
             if (req.IsTransient)
@@ -1730,7 +1733,7 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             {
                 var ics = _ic.Where(kv => kv.Key != "0").ToList();
                 if (ics.Count > 0)
-                    sb.Append(".ic ").AppendLine(string.Join(' ', ics.Select(kv => $"v({_names.Net(kv.Key)})={N(kv.Value)}")));
+                    sb.Append(".ic ").AppendLine(string.Join(' ', ics.Select(kv => $"{InnerVector(kv.Key, "v(") ?? $"v({_names.Net(kv.Key)})"}={N(kv.Value)}")));
                 sb.Append(".tran ").Append(N(_step)).Append(' ').Append(N(_stop)).Append(' ').Append(N(_start)).Append(' ').Append(N(_maxStep))
                   .AppendLine(_uic ? " uic" : "");
             }
@@ -1741,14 +1744,16 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             // Each net by its OWN name (an alias — a VProbe's — saved as itself named a deck node no element connects to, and
             // the run was refused for the missing vector); nets inside a placed .subckt are the X line's, not the flat deck's.
             foreach (var net in (labeled.Count > 0 ? labeled : all.ToList()).Distinct())
-                if (_nl.Nodes.TryGetIndex(net, out int idx) && idx > 0
-                    && !_under.Any(p => _nl.Nodes.NameOf(idx).StartsWith(p + ".", StringComparison.Ordinal)))
+                if (_nl.Nodes.TryGetIndex(net, out int idx) && idx > 0)
                 {
                     // an alias and its net both map to the one vector; the .save line names it once
-                    string v = $"v({_names.Net(_nl.Nodes.NameOf(idx))})";
+                    string v = InnerVector(_nl.Nodes.NameOf(idx), "v(") is { } inner && _innerNets.Add(net) ? inner
+                             : $"v({_names.Net(_nl.Nodes.NameOf(idx))})";
                     if (!saved.Any(x => x.Vector == v && x.CircuitRf == net)) saved.Add((v, net));
                 }
             foreach (var p in _probePaths) saved.Add(($"i({_vsourceDeck[p]})", p));
+            foreach (var ec in _nl.Components.Where(c => c.Model is IProbeModel))
+                if (InnerVector(ec.InstancePath, "i(v.") is { } inner && _innerNets.Add(ec.InstancePath)) saved.Add((inner, ec.InstancePath));
             // brief TRN-7 R-trn7-6 — each IProbe's first net too, as the native engine records it, so the probe's power v·i is the
             // same product on either solver
             foreach (var ec in _nl.Components)

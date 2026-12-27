@@ -187,7 +187,7 @@ public static class SpiceBehaviouralSource
     {
         switch (e)
         {
-            case RefExpr r:   name = r.Name; return true;
+            case RefExpr r:   name = SpiceExpression.DecodeNetName(r.Name); return true;
             // `pi`, `e` and `j` are reserved constants to the parser and perfectly ordinary net
             // names to a netlist, and `V(a,0)` names ground with a number.
             case ConstExpr c: name = c.Name; return true;

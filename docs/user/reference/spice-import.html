@@ -43,6 +43,7 @@
     <h2>On this page</h2>
     <ol>
       <li><a href="#surfaces">Two ways a SPICE file becomes a circuit</a></li>
+      <li><a href="#ngspice">Running the file on ngspice</a></li>
       <li><a href="#netlist">Importing a whole netlist</a></li>
       <li><a href="#report">Nothing is dropped silently</a></li>
       <li><a href="#why">Why a parameter is not carried</a></li>
@@ -81,6 +82,40 @@ is what they are. If you import the bare card instead, you get the die and no pa
 difference than anything else on this page. Leave <code>Name</code> blank and the highest-level
 definition is chosen, which is the wrapper.</p>
 </div>
+<h2 id="ngspice">Running the file on ngspice</h2>
+<p>A placed SPICE file is solved in one of two ways, and the analysis's <strong>Solver</strong> decides which:</p>
+<table>
+<thead>
+<tr>
+<th>Solver</th>
+<th>What is solved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ngspice</strong></td>
+<td>The file itself, exactly as it was written</td>
+</tr>
+<tr>
+<td>circuitRF, VACASK</td>
+<td>circuitRF's translation of the file</td>
+</tr>
+</tbody>
+</table>
+<p>So a file circuitRF cannot translate still runs, on ngspice only. Its parameter dialog says so and gives the reason,
+and an analysis on another solver is refused with the same words.</p>
+<p><strong>Always translate to circuitRF</strong>, on the part's parameter dialog, gives ngspice the translation too. Use it to compare the
+two, or to run one part of a bench the way the other solvers do.</p>
+<p>A few details:</p>
+<ul>
+<li>A file with sources and analyses of its own contributes its models and subcircuits only.</li>
+<li>A file that calls <code>agauss</code>, <code>gauss</code>, <code>aunif</code> or <code>unif</code> is translated, because ngspice would draw a new random value
+on every run. A warning says so.</li>
+<li>Changing a <code>.model</code> card's parameters on the part also uses the translation: the file states the original values.</li>
+<li>Two files that define the same name differently cannot share one ngspice run. The run is refused and names both.</li>
+<li>circuitRF sets ngspice's compatibility mode for the included files. To run an exported deck yourself, use the command
+in the comment above its <code>.include</code> line: <code>ngspice -D ngbehavior=ps</code>.</li>
+</ul>
 <h2 id="netlist">Importing a whole netlist</h2>
 <p><strong>File ▸ Import ▸ Netlist…</strong> makes a new cell with a drawn schematic from a netlist that is a circuit rather than a part. The
 file's content decides how it is read:</p>
@@ -236,7 +271,8 @@ p-channel component instead.</p>
 </div>
 <h2 id="refused">When the whole card is refused</h2>
 <p>A model type circuitRF has no device for is <strong>refused by name</strong> — in the parameter dialog the moment
-the file is chosen, and again at Run. Nothing is approximated. The temptation is real: a JFET's square
+the file is chosen, and again at Run. (<a href="#ngspice">ngspice</a> can still run a transistor or diode card, from the file.)
+Nothing is approximated. The temptation is real: a JFET's square
 law looks like the Curtice quadratic with the tanh ignored, and a ferrite bead looks like a parallel
 RLC. Every one of those produces a cell that simulates and is quantitatively wrong, with nothing
 anywhere reporting it. Being told costs a minute; a plausible wrong transistor costs the measurement

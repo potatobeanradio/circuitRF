@@ -3801,6 +3801,11 @@ internal static class CliDiagnostics
         "check.ngspice.untranslatable", DiagnosticSeverity.Error,
         "{path}: '{analysis}' cannot run on ngspice: {refusal}", ("path", path), ("analysis", analysis), ("refusal", refusal));
 
+    /// <summary>A placed SPICE part circuitRF cannot translate, under an analysis ngspice does not solve.</summary>
+    public static Diagnostic CheckNgspiceOnlyPart(string path, string analysis, string sentence) => Diagnostic.Create(
+        "check.spice.ngspice-only", DiagnosticSeverity.Error,
+        "{path}: '{analysis}': {sentence}", ("path", path), ("analysis", analysis), ("sentence", sentence));
+
     /// <summary>brief TRN-6 R-trn6-9 — under Solver=ngspice with SpiceLines=rlgc, how far a fitted line drifts.</summary>
     public static Diagnostic CheckTranLineFit(string path, string analysis, string sentence) => Diagnostic.Create(
         "check.tran.line-fit", DiagnosticSeverity.Info,

@@ -263,7 +263,7 @@ run is refused with the way to install one. It never falls back to the native en
 
 **What translates exactly.** Resistors, capacitors and inductors (with `IC`), mutual inductance, the transformer,
 controlled sources, IProbes, ports and terms, every DC, waveform and tone source, `V_Expr`/`I_Expr`, lossless lines, the
-`VSwitch`, SDDs, a placed SPICE subcircuit (its file included as it is), Verilog-A devices (ngspice loads the same
+`VSwitch`, SDDs, a placed SPICE file ([included as it is](spice-import.html#ngspice)), Verilog-A devices (ngspice loads the same
 compiled `.osdi`), and the diode, BJT and MOS level 1 and 3 models where every parameter maps one to one.
 Discontinuities whose model is a fixed lumped network (a gap, a bend, an arm-less tee or cross) translate too.
 

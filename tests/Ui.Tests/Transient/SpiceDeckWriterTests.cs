@@ -43,7 +43,7 @@ public sealed class SpiceDeckWriterTests : IDisposable
         var deck = SpiceDeckWriter.Write(new SpiceDeckRequest
         {
             Netlist = nl, Analysis = c.Tb!.Analyses.OfType<TransientAnalysis>().First(), BenchName = "b", Version = "test",
-            Bench = c.Tb, Library = c.Lib, Fits = new TransientSpiceFits(),
+            Fits = new TransientSpiceFits(),
         });
         return new Written(deck, nl, c, path);
     }

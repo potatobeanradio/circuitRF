@@ -342,7 +342,7 @@ public static class VacaskDeckWriter
 
             foreach (var ec in _nl.Components)
             {
-                if (under.Any(p => ec.InstancePath.StartsWith(p + ".", StringComparison.Ordinal))) continue;
+                if (under.Contains(ec.InstancePath)) continue;
                 try { One(ec); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -504,30 +504,15 @@ public static class VacaskDeckWriter
             _trans.Add(t);
         }
 
-        // ── placed SPICE files: refused ──────────────────────────────────
+        // ── placed SPICE files ──────────────────────────────────
 
+        /// <summary>VACASK reads its own dialect, never a SPICE file, so a placed SPICE part is written from circuitRF's translation; one
+        /// with none is refused.</summary>
         private List<string> PlacedSpice()
         {
-            var paths = new List<string>();
-            if (req.Bench is not { } tb || req.Library is not { } lib) return paths;
-            void Walk(IEnumerable<Instance> instances, string prefix, int depth)
-            {
-                if (depth > 64) return;
-                foreach (var inst in instances)
-                {
-                    if (lib.Find(inst.Reference) is not { } cell) continue;
-                    string path = prefix.Length == 0 ? inst.InstanceName : prefix + "." + inst.InstanceName;
-                    if (cell.SpiceSource is { } file)
-                    {
-                        paths.Add(path);
-                        Refuse(path, "SpiceModel", $"its file '{Path.GetFileName(file)}' is SPICE text, and VACASK reads its own netlist dialect, not a SPICE file.");
-                        continue;
-                    }
-                    Walk(cell.Instances, path, depth + 1);
-                }
-            }
-            Walk(tb.Instances, "", 0);
-            return paths;
+            var none = _nl.SpiceCalls.Where(c => c.Untranslated is not null).ToList();
+            foreach (var c in none) Refuse(c.Path, c.Name, c.NgspiceOnly[(c.Path.Length + c.Name.Length + 4)..]);
+            return [.. none.Select(c => c.Path)];
         }
 
         // ── loads and models ─────────────────────────────────────────────

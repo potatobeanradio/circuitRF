@@ -52,12 +52,12 @@ public static class ExternalDecks
     {
         TransientAnalysis tran => new SpiceDeckRequest
         {
-            Netlist = nl, Analysis = tran, BenchName = bench, Version = version, Bench = tb, Library = lib, Fits = new TransientSpiceFits(),
+            Netlist = nl, Analysis = tran, BenchName = bench, Version = version, Fits = new TransientSpiceFits(),
             SnpModels = SnpModelSource.Current,
         },
-        AcAnalysis ac => SpiceDeckRequest.ForAc(nl, ac, bench, version) with { Bench = tb, Library = lib, Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current },
-        DcAnalysis dc => SpiceDeckRequest.ForDc(nl, dc, bench, version) with { Bench = tb, Library = lib, Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current },
-        SParameterAnalysis sp => SpiceDeckRequest.ForSParam(nl, sp, bench, version) with { Bench = tb, Library = lib, Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current },
+        AcAnalysis ac => SpiceDeckRequest.ForAc(nl, ac, bench, version) with { Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current },
+        DcAnalysis dc => SpiceDeckRequest.ForDc(nl, dc, bench, version) with { Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current },
+        SParameterAnalysis sp => SpiceDeckRequest.ForSParam(nl, sp, bench, version) with { Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current },
         _ => null,
     };
 

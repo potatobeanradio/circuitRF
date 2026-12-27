@@ -426,7 +426,7 @@ per-cell parameter scoping a real import keeps.
 
 **The 12 that remain refused trace to exactly three causes, all deliberate:** a `TABLE(…)` transfer
 (7 subcircuits), two voltage-controlled switches, and one source that reads `V(TIME)` as a delay
-ramp. Each is refused by name.
+ramp. Each was refused by name. `TABLE` has since been read as a piecewise-linear expression (`SpiceExpression.PiecewiseLinear`).
 
 **Two causes worth more than anything §9 anticipated were not in §8 at all**, because §8's own
 measurement stopped at "the element is of a kind this reader does not read" and never reached the
@@ -813,7 +813,7 @@ primitive is needed.
    stamped by an ordinary `Stamp`, exactly as `VdcModel` does. circuitRF has `VCCS` but no `VCVS`.
    52 of the 189 lines (§8.1). Cheap, but on its own it unlocks nothing (§9.0).
 2. **Nonlinear `E`** — the branch-row path above. **This is the milestone the count moves on.**
-3. **`TABLE`, `LAPLACE`, `FREQ`** forms — refused by name. (`POLY(n)` does not occur in any of the
+3. **`LAPLACE`, `FREQ`** forms — refused by name. `TABLE` is read as straight lines between its points. (`POLY(n)` does not occur in any of the
    three files; if implemented at all it expands into an ordinary expression and costs nothing.)
 
 ### 9.3 Element mapping, in full
@@ -1201,7 +1201,7 @@ name beginning with its letter. `SpiceNameMap` maps both ways.
 | TLIN and any lossless non-dispersive line | `T` Z0 TD | |
 | VSwitch | `B` conductance: ln g = ln gOff + (ln gOn − ln gOff)(3u² − 2u³) | Hysteresis refused |
 | SDD | `B` per current; each charge a `B` voltage source driving 1 F; `V[p]` a `B` voltage source | H[w ≥ 2] refused; a control current only of an element written as a `V` |
-| SpiceModel (placed `.subckt`) | `.include` of the file as it is, `X` of the subcircuit | the cell carries the file (`spice "<path>"` in its `define`) |
+| SpiceModel (placed file) | `.include` of the file, `X` of the subcircuit or the card's own letter | §15.9 |
 | VerilogA | `N` on the `.osdi` circuitRF loads (`OsdiBuilds`; a `.va` compiled first), `.model` of its module | |
 | Diode, BJT, MOS 1/3 | `D`, `Q`, `M` and a card | §15.2-15.5 |
 | discontinuities | `L`, `C` | §15.6 |
@@ -1389,3 +1389,26 @@ V − Z0·I = Σ D·u + Σ R·x with u = V + Z0·I and (s − a)x = u, each stat
 rows and scaling); a lossy line as a lossless `T` (driven ideally, terminated in its own impedance) delaying the far wave
 W = V + Zc·I into the causal residual at each end. Each is labelled in the deck and returned (`SpiceDeck.Fits`): "ngspice ran
 circuitRF's fit of <element>, not the element itself". `SpiceLines=rlgc` wins for a line when both are set.
+
+### 15.9 Placed SPICE files
+
+ngspice is given the file; every other solver solves the translation. The elaborator records each outermost placed part in
+`ElaboratedNetlist.SpiceCalls` (`SpiceCall`: file, section, name, nodes, resolved parameters), and the deck writer writes from
+that, so a run, a sweep point and an exported deck are the same. What was translated from the part stays in the netlist, under
+the part's path, and the writer skips it.
+
+- **A definition circuitRF cannot translate** is emitted as the primitive `SpiceFile`, whose keys carry the file and the reason
+  (`SpiceCallKeys`). `SpiceFileModel.Stamp` refuses in the reason's words, so every native engine does. A definition that is
+  broken in itself (no ports, no elements, a cycle, a missing model) is still refused at extraction
+  (`SubcircuitTranslation.Broken`): no simulator could run it.
+- **`Translate=yes`** on the part ("Always translate to circuitRF") gives ngspice the translation too.
+- **Stays translated by itself:** a card whose parameters the instance changes, a file that calls a distribution, and R, C, L,
+  bead and switch cards.
+- **What is included** (`SpiceFileText`): the file, or a copy of its definitions when it also holds sources, analyses or a
+  `.control` block, or when one part is taken from a library of thousands (`block`). Two files that define one name differently
+  are refused, because ngspice keeps one of them and says so only in its log.
+- **Nets inside the part** are saved under ngspice's own names (`v(x1.net)`). One ngspice does not have is left out, and is NaN
+  in a DC result, never 0 V.
+- **The mode.** `ngbehavior=ps` is passed on the command line, because the run uses `-n`. It applies to included files only.
+  Without it `T_ABS` is ignored and `TEMP` is undefined. It also renumbers MOS levels in those files (8 becomes BSIM4), so a
+  file holding a BSIM3 card written `LEVEL=8` is read without it.

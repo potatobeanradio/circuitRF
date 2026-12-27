@@ -30,6 +30,12 @@ public sealed class Cell(string name)
     /// </summary>
     public string? SpiceSource { get; set; }
 
+    /// <summary>The <c>.lib</c> section of <see cref="SpiceSource"/> it was read from (<c>section=</c>), or null for the whole file.</summary>
+    public string? SpiceSection { get; set; }
+
+    /// <summary>Only this definition is taken from <see cref="SpiceSource"/> (<c>block</c>): a library file of thousands of parts.</summary>
+    public bool SpiceBlock { get; set; }
+
     /// <summary>
     /// The cell's device limits — the <c>limits</c> line inside its <c>define</c>, or a <c>.ccell</c>'s <c>Limits</c>:
     /// <c>Vce_max=4 V</c>, <c>Ic_max=60m A</c>, … (<see cref="Elaboration.DeviceLimits"/>). Each value is an expression in
@@ -54,7 +60,7 @@ public sealed class Cell(string name)
     /// <summary>A copy under <paramref name="name"/> holding the same members (the lists are new, their items shared).</summary>
     public Cell CopyShallow(string name)
     {
-        var c = new Cell(name) { Part = Part, SpiceSource = SpiceSource };
+        var c = new Cell(name) { Part = Part, SpiceSource = SpiceSource, SpiceSection = SpiceSection, SpiceBlock = SpiceBlock };
         c.Ports.AddRange(Ports);
         c.Parameters.AddRange(Parameters);
         c.Variables.AddRange(Variables);

@@ -28,6 +28,7 @@ public sealed class ElaboratedNetlist : IDisposable
         foreach (var c in Components) copy.AddComponent(replace?.Invoke(c) ?? c);
         copy.Limited.AddRange(Limited);
         copy.InitialVoltages.AddRange(InitialVoltages);
+        copy.SpiceCalls.AddRange(SpiceCalls);
         foreach (var (k, v) in _resolvedGlobals) copy._resolvedGlobals[k] = v;
         copy._globalsWithExplicitUnit.UnionWith(_globalsWithExplicitUnit);
         var skipped = _keyedWarnings.Where(w => skipKey?.Invoke(w.Key) == true).ToList();
@@ -87,6 +88,9 @@ public sealed class ElaboratedNetlist : IDisposable
 
     /// <summary>The net voltages the design's <c>InitC</c> parts start a transient run at. Read by nothing else.</summary>
     public List<InitialVoltage> InitialVoltages { get; } = [];
+
+    /// <summary>The placed SPICE parts, which ngspice solves from their own files.</summary>
+    public List<SpiceCall> SpiceCalls { get; } = [];
 
     /// <summary>
     /// The starting voltage of every node an <c>InitC</c> states, less the nodes in <paramref name="stated"/>, which the

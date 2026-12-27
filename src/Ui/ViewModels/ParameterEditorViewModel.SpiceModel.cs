@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using CircuitRF.Core.Devices;
 using CircuitRF.Core.Expressions;
 using CircuitRF.Ui.Commands.Schematic;
 using CircuitRF.Ui.Schematic;
@@ -174,6 +175,21 @@ public sealed partial class ParameterEditorViewModel
         ApplySpiceModelParam("Pitch", val);
     }
 
+    /// <summary>"Always translate to circuitRF": ngspice is given circuitRF's translation in place of the file. Off, the part carries no row
+    /// for it at all.</summary>
+    [ObservableProperty] private bool _spiceModelTranslate;
+
+    partial void OnSpiceModelTranslateChanged(bool value)
+    {
+        if (_isRefreshing || _target is null || _schematicVm is null) return;
+        var rows = _target.Parameters.Where(p => p.Name != SpiceModelSymbolProvider.TranslateParameter).Select(p => p.Clone()).ToList();
+        if (value) rows.Add(new EditableParameter { Name = SpiceModelSymbolProvider.TranslateParameter, Expression = "yes", ShowOnSchematic = false });
+        _schematicVm.Execute(new SetParametersCommand(_schematicVm.EditModel, _target, rows));
+    }
+
+    private bool TranslateStated => _target is not null
+        && BooleanParameter.TrueSpellings.Contains(ParamValue(_target, SpiceModelSymbolProvider.TranslateParameter), StringComparer.OrdinalIgnoreCase);
+
     private void ApplySpiceModelParam(string name, string value)
     {
         var newParams = _target!.Parameters.Select(p => p.Clone()).ToList();
@@ -304,7 +320,7 @@ public sealed partial class ParameterEditorViewModel
     private List<EditableParameter> DeclaredParametersOf(string file, string name, string section)
     {
         var def = ResolveDefinition(file, name, section, out _);
-        if (def?.Candidate.Subcircuit is not { IsSupported: true } sub) return [];
+        if (def?.Candidate.Subcircuit is not { Broken: false } sub) return [];
 
         return [.. sub.Definition.Parameters
             .Where(d => !string.IsNullOrWhiteSpace(d.Name)
@@ -361,6 +377,7 @@ public sealed partial class ParameterEditorViewModel
         _isRefreshing = true;
 
         SpiceModelFilePath = file;
+        SpiceModelTranslate = TranslateStated;
         SpiceModelShowNameOnSchematic = _target.Parameters
             .FirstOrDefault(p => p.Name == SpiceModelSymbolProvider.NameParameter)
             ?.ShowOnSchematic ?? true;
@@ -431,6 +448,8 @@ public sealed partial class ParameterEditorViewModel
                     true);
 
         if (def.Refusal is { } refusal) return (refusal, true);
+        if (def.NgspiceOnly is { } only)
+            return ($"{def.TypeLabel} {def.Name} runs on ngspice only. circuitRF cannot translate it: {only}", true);
 
         string ports = def.PortNames.Count == 1 ? "1 pin" : $"{def.PortNames.Count} pins";
         string chosen = name.Length == 0 ? " (chosen automatically)" : "";

@@ -21,7 +21,7 @@ namespace CircuitRF.Design.Schematic;
 /// The palette component a supported card draws as. Null for a subcircuit and for a refusal.
 /// </param>
 /// <param name="Detail">One line describing what would be built — shown in the parameter dialog.</param>
-/// <param name="Refusal">Why this definition cannot be run, or null. Shown verbatim.</param>
+/// <param name="Refusal">Why this definition cannot be run by any solver, or null. Shown verbatim.</param>
 /// <param name="IsTopLevel">
 /// True when nothing else in the file calls this definition — the PART, as opposed to the pieces it
 /// is built from. Always false for a <c>.model</c> card: a card in a file that also defines
@@ -40,6 +40,14 @@ public sealed record SpiceModelDefinition(
     SpiceCellCandidate    Candidate)
 {
     public bool IsSupported => Refusal is null;
+
+    /// <summary>Why circuitRF cannot translate this definition, so that only ngspice can run it, from the file itself; null
+    /// when it can.</summary>
+    public string? NgspiceOnly { get; init; }
+
+    /// <summary>The letter a line placing this card starts with, for a card ngspice reads as it is; null for a subcircuit and
+    /// for a card that always runs on circuitRF's translation.</summary>
+    public char? Letter { get; init; }
 
     /// <summary>What the Name combo shows for this definition — the name, then what it is.</summary>
     public string DisplayLabel => $"{Name}  ({TypeLabel})";
@@ -180,7 +188,9 @@ public static class SpiceModelPeek
                 d => d.Name.Equals(want, StringComparison.OrdinalIgnoreCase));
         }
 
-        return file.Definitions.FirstOrDefault(d => d.IsSupported && d.IsTopLevel)
+        return file.Definitions.FirstOrDefault(d => d.IsSupported && d.NgspiceOnly is null && d.IsTopLevel)
+            ?? file.Definitions.FirstOrDefault(d => d.IsSupported && d.IsTopLevel)
+            ?? file.Definitions.FirstOrDefault(d => d.IsSupported && d.NgspiceOnly is null)
             ?? file.Definitions.FirstOrDefault(d => d.IsSupported)
             ?? file.Definitions.FirstOrDefault();
     }
@@ -217,7 +227,7 @@ public static class SpiceModelPeek
 
         var defs = new List<SpiceModelDefinition>(scan.Candidates.Count);
         foreach (var c in scan.Candidates)
-            defs.Add(Describe(c, called));
+            defs.Add(Describe(c, called, scan));
 
         return new SpiceModelFile(defs, scan, null);
     }
@@ -233,21 +243,29 @@ public static class SpiceModelPeek
               + string.Join(", ", scan.SectionNames) + "."
             : error;
 
-    private static SpiceModelDefinition Describe(SpiceCellCandidate c, HashSet<string> called)
+    private static SpiceModelDefinition Describe(SpiceCellCandidate c, HashSet<string> called, SpiceCellScan scan)
     {
         if (c.Subcircuit is { } sub)
         {
             return new SpiceModelDefinition(
                 c.Name, c.TypeLabel, IsSubcircuit: true,
-                PortNames:    sub.IsSupported ? [.. sub.Definition.Ports] : [],
+                PortNames:    sub.Broken ? [] : [.. sub.Definition.Ports],
                 DeviceSymbol: null,
                 Detail:       c.Detail,
-                Refusal:      sub.Refusal,
+                Refusal:      sub.Broken ? sub.Refusal : null,
                 IsTopLevel:   !called.Contains(sub.Name),
-                Candidate:    c);
+                Candidate:    c) { NgspiceOnly = sub.Broken || sub.Refusal is null ? null : WhyNot(sub, scan) };
         }
 
         var card = c.Card;
+        var family = card is null ? null : DeviceFamily(card.Card);
+        if (card is { Binding: null } && family is { } only)
+            return new SpiceModelDefinition(
+                c.Name, c.TypeLabel, IsSubcircuit: false,
+                PortNames: [.. SymbolPortDefs.For(only.Symbol).Select(t => t.Name)], DeviceSymbol: only.Symbol,
+                Detail: c.Detail, Refusal: null, IsTopLevel: false, Candidate: c)
+                { NgspiceOnly = card.Refusal ?? "this card could not be read.", Letter = only.Letter };
+
         if (card?.Binding is not { } binding)
             return new SpiceModelDefinition(
                 c.Name, c.TypeLabel, IsSubcircuit: false, PortNames: [], DeviceSymbol: null,
@@ -277,6 +295,30 @@ public static class SpiceModelPeek
             // only cards the top-level test would pick out all of them equally — so it decides
             // nothing either way and is left false rather than made to mean two things.
             IsTopLevel:   false,
-            Candidate:    c);
+            Candidate:    c) { Letter = family?.Letter };
     }
+
+    /// <summary>Why circuitRF cannot translate a definition: the line it could not read, when that is why.</summary>
+    private static string WhyNot(SubcircuitTranslation sub, SpiceCellScan scan)
+        => scan.Notes.FirstOrDefault(n => n.LostFrom is { } from && (from.Equals(sub.Name, StringComparison.OrdinalIgnoreCase)
+                                          || sub.Dependencies.Contains(from, StringComparer.OrdinalIgnoreCase))) is { } lost
+            ? (lost.Line > 0 ? $"line {lost.Line}: " : "") + (lost.Message.EndsWith("; skipped.", StringComparison.Ordinal) ? lost.Message[..^10] + "." : lost.Message)
+            : sub.Refusal!;
+
+    /// <summary>The element letter and the symbol of a device card ngspice reads as it is, or null: a resistor, capacitor,
+    /// inductor, bead or switch card is one circuitRF writes itself.</summary>
+    private static (char Letter, SymbolKind Symbol)? DeviceFamily(SpiceModelCard card) => card.ModelType.Trim().ToUpperInvariant() switch
+    {
+        "D"     => ('D', SymbolKind.Diode),
+        "NPN"   => ('Q', SymbolKind.BjtNpn),
+        "PNP"   => ('Q', SymbolKind.BjtPnp),
+        "NJF"   => ('J', SymbolKind.JfetN),
+        "PJF"   => ('J', SymbolKind.JfetP),
+        "NMOS"  => ('M', SymbolKind.Mos1N),
+        "PMOS"  => ('M', SymbolKind.Mos1P),
+        "NMF"   => ('Z', SymbolKind.FetStatz),
+        "PMF"   => ('Z', SymbolKind.PFetStatz),
+        "VDMOS" => ('M', card.HasFlag("pchan") ? SymbolKind.VdmosP : SymbolKind.VdmosN),
+        _ => null,
+    };
 }

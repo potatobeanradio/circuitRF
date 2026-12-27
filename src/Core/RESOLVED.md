@@ -5,6 +5,20 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## A placed SPICE file goes to ngspice as it is (2026-12-27, `docs/design/spice-models.md` §15.9)
+
+- **Runs used the translation, exports the file.** The deck writer found placed files by walking the TestBench, which only the export passed it. It now reads
+  `ElaboratedNetlist.SpiceCalls`, and the request has no TestBench to forget.
+- **The value on an R, C or L line was dropped when the line also named a card** (`R1 a b rmod 1e3`): the card's own `R`, 1 by default, was used, silently. The line
+  wins. Where a capacitor or inductor card states a value too, the two are a refusal, since the dialect multiplies them.
+- **`T_ABS=-273.15` on a resistor card means "no noise"**, and ngspice reads it only under `ngbehavior=ps`. Without it an op-amp's output noise came out 9 times too high.
+- **`ngbehavior=ps` renumbers MOS levels in included files**: 8 becomes BSIM4, 6 and 7 BSIM3v3.2, 5 an error. A BSIM3 card written `LEVEL=8` gave 2.838 V where the
+  right model gives 2.963 V, with a warning about the version only. `SpiceFileText.Bsim3` turns the mode off for such a file.
+- **Net names were case-sensitive in the translation.** A port declared `VO+` and written `Vo+` inside became two nets, so an op-amp's two clamp stages drove nothing. Small
+  signals agreed with ngspice to 1e-6, and a current-limited output read 1.53 V, converged, where ngspice gives 0.674 V. VACASK showed it, by refusing the floating node.
+  `SpiceNetCase` gives each net one spelling, expressions included. With the clamps in place that overload does not converge natively (reported as such); VACASK solves it.
+- Gate: `tests/Ui.Tests/Transient/SpicePassThroughTests.cs`, `SpiceSourceImportTests.S16b`.
+
 ## BUMP and BUMPS state their net counts (2026-12-26)
 
 `InstanceNetContract` had no row for either, so a netlist line with too few or too many nets elaborated without the usual refusal. `BUMP` takes 2; `BUMPS`

@@ -229,9 +229,14 @@ public sealed class CnlReader
         {
             // brief TRN-6 R-trn6-5 — the SPICE file this definition was translated from.
             string file = StripInlineComment(line["spice".Length..]).Trim();
-            if (file.Length < 2 || file[0] != '"' || file[^1] != '"' || file[1..^1].Trim().Length == 0)
+            int close = file.Length > 1 && file[0] == '"' ? file.IndexOf('"', 1) : -1;
+            if (close < 0 || file[1..close].Trim().Length == 0)
                 throw new CnlReadException(_lineNumber, line, "'spice' names the SPICE file a definition came from, quoted — spice \"part.sp\".");
-            _currentCell.SpiceSource = file[1..^1];
+            _currentCell.SpiceSource = file[1..close];
+            foreach (string word in file[(close + 1)..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                if (word.StartsWith("section=", StringComparison.OrdinalIgnoreCase) && word.Length > 8) _currentCell.SpiceSection = word[8..];
+                else if (word.Equals("block", StringComparison.OrdinalIgnoreCase)) _currentCell.SpiceBlock = true;
+                else throw new CnlReadException(_lineNumber, line, $"'{word}' is not read after a 'spice' file: section=<name> or block.");
             return true;
         }
         if (_currentCell is not null && FirstWordIs(line, "part"))

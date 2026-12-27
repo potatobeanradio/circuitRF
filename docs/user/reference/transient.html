@@ -911,7 +911,7 @@ with its version; a bench that already says ngspice, opened where there is none,
 run is refused with the way to install one. It never falls back to the native engine.</p>
 <p><strong>What translates exactly.</strong> Resistors, capacitors and inductors (with <code>IC</code>), mutual inductance, the transformer,
 controlled sources, IProbes, ports and terms, every DC, waveform and tone source, <code>V_Expr</code>/<code>I_Expr</code>, lossless lines, the
-<code>VSwitch</code>, SDDs, a placed SPICE subcircuit (its file included as it is), Verilog-A devices (ngspice loads the same
+<code>VSwitch</code>, SDDs, a placed SPICE file (<a href="spice-import.html#ngspice">included as it is</a>), Verilog-A devices (ngspice loads the same
 compiled <code>.osdi</code>), and the diode, BJT and MOS level 1 and 3 models where every parameter maps one to one.
 Discontinuities whose model is a fixed lumped network (a gap, a bend, an arm-less tee or cross) translate too.</p>
 <p><strong>What is refused, and why.</strong> A device parameter with no counterpart in ngspice's model of the same name, a device away

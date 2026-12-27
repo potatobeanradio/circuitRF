@@ -443,7 +443,7 @@ public static class SpiceModelCardTranslation
         ("TC1",  ["TC1", "TC"]),
         ("TC2",  ["TC2"]),
         ("Temp", ["TEMP"]),
-        ("Tnom", ["TNOM"]),
+        ("Tnom", ["TNOM", "T_MEASURED"]),
     ];
 
     private static readonly (string Target, string[] Sources)[] CapacitorMap =
@@ -1014,9 +1014,36 @@ public static class SpiceModelCardTranslation
         }
 
         var (parameters, unmapped) = Collect(card, ResistorMap);
+        foreach (var p in ResistorTemperature(card))
+        {
+            if (parameters.All(q => q.Name != p.Name)) parameters.Add(p);
+            unmapped.RemoveAll(u => u.Equals(p.Source, StringComparison.OrdinalIgnoreCase));
+        }
         return new ModelCardTranslation(
             card, new ModelCardBinding("R", parameters, unmapped, []), null);
     }
+
+    /// <summary>
+    /// The temperature a resistor card gives its own parts: <c>T_ABS</c> is the part's temperature (°C) and
+    /// <c>T_REL_GLOBAL</c> its rise over the ambient. <b>T_ABS at absolute zero is how this dialect writes a noiseless
+    /// resistor</b>, and is circuitRF's <c>Noise=no</c>: read as an ordinary resistor it would add thermal noise the part
+    /// does not have. The temperature itself is then carried only where a coefficient makes the resistance depend on it.
+    /// </summary>
+    internal static IReadOnlyList<ModelCardParameter> ResistorTemperature(SpiceModelCard card)
+    {
+        if (Find(card, ["T_ABS"]) is { Value: { } abs, Source: { } source })
+        {
+            var temp = new ModelCardParameter("Temp", abs, source);
+            if (!SpiceNumber.TryParse(abs, out double c) || c > AbsoluteZeroC + 1e-9) return [temp];
+            var quiet = new ModelCardParameter("Noise", "no", source);
+            return Find(card, ["TC1", "TC", "TC2"]).Value is null ? [quiet] : [quiet, temp];
+        }
+        return Find(card, ["T_REL_GLOBAL"]) is { Value: { } rise, Source: { } from }
+            ? [new ModelCardParameter("Dtemp", rise, from)]
+            : [];
+    }
+
+    private const double AbsoluteZeroC = -273.15;
 
     /// <summary>
     /// A capacitor or inductor card. <b>Refused when it states no value</b>, for the reason above.
