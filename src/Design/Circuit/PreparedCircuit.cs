@@ -51,6 +51,9 @@ public sealed class PreparedCircuit
     /// (<see cref="NetExtractor.ExtractionResult.PartRangeWarnings"/>). Empty for every other input.</summary>
     public IReadOnlyList<string> PartRangeWarnings { get; private set; } = [];
 
+    /// <summary><see cref="NetExtractor.ExtractionResult.PinTypeWarnings"/>. Empty for a netlist.</summary>
+    public IReadOnlyList<string> PinTypeWarnings { get; private set; } = [];
+
     /// <summary>The placed vendor parts the extraction could not read
     /// (<see cref="NetExtractor.ExtractionResult.PartRefusals"/>). Empty for every other input.</summary>
     public IReadOnlyList<string> PartRefusals { get; private set; } = [];
@@ -164,6 +167,7 @@ public sealed class PreparedCircuit
             ? new PreparedCircuit(null, null, refusal, baseDirectory, [])
             : FromText(cnlText, sourceDirectory, baseDirectory, testBenchName, []);
         prepared.PartRangeWarnings = extracted.PartRangeWarnings;
+        prepared.PinTypeWarnings   = extracted.PinTypeWarnings;
         prepared.PartRefusals      = extracted.PartRefusals;
         prepared.PartTunables      = extracted.PartTunables;
         prepared.ExtractionConflicts = extracted.Conflicts;
@@ -192,6 +196,7 @@ public sealed class PreparedCircuit
             prepared.HostCellChoices = choices;
             prepared.SourcePath = Path.GetFullPath(cschPath);
             prepared.PartRangeWarnings = extracted.PartRangeWarnings;
+            prepared.PinTypeWarnings   = extracted.PinTypeWarnings;
             prepared.PartRefusals      = extracted.PartRefusals;
             prepared.PartTunables      = extracted.PartTunables;
             prepared.ExtractionConflicts = extracted.Conflicts;

@@ -3206,6 +3206,9 @@ On a symbol, a pin off the [connection grid](grid.html) is a warning (`check.sym
 where it is: a schematic connects it at the nearest grid point, not where it is drawn. A symbol imported from a
 schematic with a finer grid is checked against that grid.
 
+On a schematic, pins of different [types](symbol-editor.html#pins) on one net are a warning
+(`check.schematic.pin-types-differ`) naming one pin of each. Every verb that runs a schematic says the same on stderr.
+
 A [model library](model-library-format.html#checking), a model folder, a `part.cpart` or a `library.clib` is checked
 against the model-library format: each model folder gets the cell checks and then its own (`check.model.*`), and a
 library adds one part number in two folders (`check.model.duplicate-part`). A folder holding model folders is walked to

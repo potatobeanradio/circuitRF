@@ -110,6 +110,12 @@
       "b": 129,
       "a": 255
     },
+    "Schematic.OpticalPin": {
+      "r": 7,
+      "g": 131,
+      "b": 68,
+      "a": 255
+    },
     "Schematic.ParameterNameText": {
       "r": 24,
       "g": 8,
@@ -302,6 +308,12 @@
       "r": 214,
       "g": 122,
       "b": 178,
+      "a": 255
+    },
+    "Schematic.OpticalPin": {
+      "r": 65,
+      "g": 220,
+      "b": 135,
       "a": 255
     },
     "Schematic.ParameterNameText": {

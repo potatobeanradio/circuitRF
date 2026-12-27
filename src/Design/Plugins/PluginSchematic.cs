@@ -10,8 +10,8 @@ namespace CircuitRF.Design.Plugins;
 /// </summary>
 /// <param name="Path">The schematic's file; null for one never saved.</param>
 /// <param name="Base">The folder the netlist's relative file names are relative to.</param>
-/// <param name="Pins">One entry a pin: <c>{instance, type, pin, net}</c>. <c>type</c> is a part's netlist name or a cell's name, null for a
-/// drawing-only symbol; <c>pin</c> counts from 1.</param>
+/// <param name="Pins">One entry a pin: <c>{instance, type, pin, net, pinType}</c>. <c>type</c> is a part's netlist name or a cell's name, null for a
+/// drawing-only symbol; <c>pin</c> counts from 1; <c>pinType</c> is the symbol pin's own, null for none.</param>
 /// <param name="Problems">What the extraction could not take as drawn.</param>
 public sealed record PluginSchematic(string? Path, string? Base, string Cnl, JsonArray Pins, IReadOnlyList<string> Problems)
 {
@@ -26,9 +26,9 @@ public sealed record PluginSchematic(string? Path, string? Base, string Cnl, Jso
             SchematicCircuit.CnlTextOf(extracted, name),
             new JsonArray([.. extracted.PinNets.Select(p => (JsonNode)new JsonObject
             {
-                ["instance"] = p.Instance, ["type"] = types.GetValueOrDefault(p.Instance), ["pin"] = p.PortIndex + 1, ["net"] = p.Net,
+                ["instance"] = p.Instance, ["type"] = types.GetValueOrDefault(p.Instance), ["pin"] = p.PortIndex + 1, ["net"] = p.Net, ["pinType"] = p.Type,
             })]),
-            [.. problems, .. extracted.HostCellChoices.Where(c => c.IsWarning).Select(c => c.Text)]);
+            [.. problems, .. extracted.HostCellChoices.Where(c => c.IsWarning).Select(c => c.Text), .. extracted.PinTypeWarnings]);
     }
 
     /// <summary>The schematic as last saved, where no window is asked.</summary>

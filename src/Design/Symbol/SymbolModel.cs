@@ -485,6 +485,10 @@ public sealed class SymbolPin
     /// </summary>
     public SymbolPinNameAlign NameAlign { get; set; } = SymbolPinNameAlign.Left;
 
+    /// <summary>What the pin carries, in the author's own word (<c>optical</c>, <c>electrical</c>), or null. Two types on one net
+    /// are a warning (<c>PinTypes</c>); nothing else reads it.</summary>
+    public string? PinType { get; set; }
+
     public SymbolPin() { }
     public SymbolPin(double localX, double localY, int portIndex, string? name = null)
     {

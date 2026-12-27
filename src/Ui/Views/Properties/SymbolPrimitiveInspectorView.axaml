@@ -458,6 +458,17 @@
                                   FontSize="11" Padding="4,2"/>
                     </Grid>
 
+                    <Grid ColumnDefinitions="56,*">
+                        <TextBlock Grid.Column="0" Text="Type" VerticalAlignment="Center" FontSize="11"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                   ToolTip.Tip="optical, electrical or your own word. Simulate warns when two types meet on a net."/>
+                        <TextBox Grid.Column="1"
+                                 Text="{Binding PinType, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 PlaceholderText="none"
+                                 FontSize="11" Padding="4,2" MinHeight="0"
+                                 VerticalContentAlignment="Center"/>
+                    </Grid>
+
                 </StackPanel>
 
                 <!-- ── Polyline / Polygon coord list (virtualized) ─────────────────── -->

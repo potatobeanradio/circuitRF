@@ -1,5 +1,16 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A symbol pin can have a type (2026-12-27, discussion #151)
+
+- **`PinType` is free text on a `.csym` pin**, left out when there is none, so the format version stands and a symbol without one is written as before.
+- **Built-in parts carry no type.** An optical pin on one is reported anyway, because no built-in part is optical. That rule is for `optical` alone: a typed thermal pin
+  legitimately meets an ordinary R or C, which draw a thermal network. An SDD is left out, since its equations may describe an optical part, and so are VProbe and Pin.
+- **It is not a `Conflicts` entry.** The netlist is exactly as drawn, and a conflict blocks some callers. `ExtractionResult.PinTypeWarnings` holds it, from every level.
+- **The diamond on an optical pin is drawn after the junction dots**, which sit on the same point and would fill it. Its color is the theme role `Schematic.OpticalPin`;
+  unconnected it is `System.Warning`, the rule every pin follows.
+- **`CellInterfaceHash` leaves it out**: adding a type breaks no design that places the cell.
+- Gate: `tests/Ui.Tests/PinTypeTests.cs`.
+
 ## Two kinds of refusal for a placed SPICE definition (2026-12-27, `docs/design/spice-models.md` §15.9)
 
 - `SubcircuitTranslation.Refusal` says circuitRF cannot build it; `Broken` says nothing could. Only the second stops extraction. The first is `SpiceModelDefinition.NgspiceOnly`:

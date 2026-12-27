@@ -711,6 +711,7 @@ internal static class Check
             if (conflict != techError) f.Add(CliDiagnostics.CheckExtractionConflict(path, conflict));
         foreach (var choice in extracted.HostCellChoices)
             f.Add(CliDiagnostics.CheckHostCellChoice(path, choice.Text, choice.IsWarning));
+        foreach (string text in extracted.PinTypeWarnings) f.Add(CliDiagnostics.CheckPinTypesDiffer(path, text));
 
         // Elaboration runs on what the `.cnl` round trip produces, not on the extraction directly —
         // see CircuitSource for why those are not the same TestBench, and for the four shipped

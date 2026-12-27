@@ -972,7 +972,7 @@ Results land in your staging folder, never in the workspace.</p>
 <tr>
 <td><code>schematic</code></td>
 <td><code>path</code> (optional): a <code>.csch</code> or a cell folder, relative to the workspace; without it, the schematic in front</td>
-<td><code>{live, path, cnl, base, pins: [{instance, type, pin, net}], messages}</code>: its connections, with the edits not yet saved when <code>live</code> is true. <code>cnl</code> is the staged netlist, sub-cells included; relative file names in it are relative to <code>base</code>. <code>pins</code> lists the top level's pins, numbered from 1. Read-only</td>
+<td><code>{live, path, cnl, base, pins: [{instance, type, pin, net, pinType}], messages}</code>: its connections, with the edits not yet saved when <code>live</code> is true. <code>cnl</code> is the staged netlist, sub-cells included; relative file names in it are relative to <code>base</code>. <code>pins</code> lists the top level's pins, numbered from 1; <code>pinType</code> is the <a href="symbol-editor.html#pins">type</a> the symbol gives the pin, null for none. Read-only</td>
 </tr>
 <tr>
 <td><code>help</code></td>

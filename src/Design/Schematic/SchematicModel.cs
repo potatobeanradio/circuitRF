@@ -863,9 +863,10 @@ public enum SymbolRotation { R0 = 0, R90 = 90, R180 = 180, R270 = 270 }
 /// per frame. False for every built-in, whose pin labels are text inside its artwork already.</param>
 /// <param name="Optional">A pin that may be left unwired, which is then no connection rather than an open one — a
 /// composed FET's thermal pin. It draws no unconnected marker.</param>
+/// <param name="Optical">An optical pin (<see cref="PinTypes"/>), drawn as a diamond.</param>
 public sealed record SchematicPortDef(
     string Name, float LocalX, float LocalY, PortConnectionState State,
-    SymbolPinNameAlign NameAlign = SymbolPinNameAlign.Left, bool ShowName = false, bool Optional = false);
+    SymbolPinNameAlign NameAlign = SymbolPinNameAlign.Left, bool ShowName = false, bool Optional = false, bool Optical = false);
 
 /// <summary>A placed component instance with pre-computed world bounding boxes.</summary>
 public sealed class SchematicComponent

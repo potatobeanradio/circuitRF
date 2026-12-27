@@ -59,6 +59,15 @@ public static class SchematicRenderer
 
     private const float PortBoxHalf = 8f;   // world units; chosen so zoom=1 → 8px (matches prior clamped appearance)
     private const float ConnDotHalf = 4f;
+    private const float OpticalPinHalf = 13f;
+
+    /// <summary>An optical pin's marker: a square stood on its corner, <paramref name="half"/> from centre to corner.</summary>
+    internal static SKPath Diamond(float x, float y, float half)
+    {
+        var path = new SKPath();
+        path.AddPoly([new(x - half, y), new(x, y - half), new(x + half, y), new(x, y + half)], close: true);
+        return path;
+    }
 
     /// <summary>A picture's scale handle, in screen pixels — the layout editor's handle size, so the
     /// two editors' handles look and grab alike. The view model hit-tests against the same constant.</summary>
@@ -261,6 +270,7 @@ public static class SchematicRenderer
                 liveDotKeys.Add(((long)Math.Round(d.X / gs), (long)Math.Round(d.Y / gs)));
         }
 
+        List<(float X, float Y, bool Connected)> opticalPins = [];
         foreach (int ci in visComps)
         {
             var c = model.Components[ci];
@@ -384,7 +394,7 @@ public static class SchematicRenderer
 
             if (!isSimplified)
             {
-                DrawPortMarkers(canvas, c, cx, cy, panX, panY, zoom, unconnPaint, connPinPaint, liveDotKeys, model.GridSize, livePortConn);
+                DrawPortMarkers(canvas, c, cx, cy, panX, panY, zoom, unconnPaint, connPinPaint, liveDotKeys, model.GridSize, livePortConn, opticalPins);
                 DrawPinNames(canvas, c, cx, cy, panX, panY, zoom, pinNameFont, pinNamePaint, texts);
                 (double DX, double DY)? lblDrag = null;
                 if (overlay?.LabelDragOffsets is { } ldo && ldo.TryGetValue(c.Id, out var ld))
@@ -409,6 +419,20 @@ public static class SchematicRenderer
                     dot.Y < vpMinY - 20 || dot.Y > vpMaxY + 20) continue;
                 var (dx, dy) = ToPixel(dot.X, dot.Y, panX, panY, zoom);
                 canvas.DrawRect(SKRect.Create(dx - dotHalf, dy - dotHalf, dotHalf * 2, dotHalf * 2), dotPaint);
+            }
+        }
+
+        // Optical pins, over the junction dots, which would otherwise fill the diamond.
+        if (opticalPins.Count > 0)
+        {
+            using var hollow = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = theme.Background };
+            using var ring   = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)Math.Max(1.0, zoom * 3) };
+            foreach (var (x, y, connected) in opticalPins)
+            {
+                using var diamond = Diamond(x, y, (float)Math.Max(4.0, zoom * OpticalPinHalf));
+                if (!useTransparentBackground) canvas.DrawPath(diamond, hollow);
+                ring.Color = connected ? theme.OpticalPin : theme.Warning;
+                canvas.DrawPath(diamond, ring);
             }
         }
 
@@ -1064,7 +1088,8 @@ public static class SchematicRenderer
         double panX, double panY, double zoom,
         SKPaint unconnPaint, SKPaint connPaint,
         HashSet<(long, long)>? liveDotKeys = null, double gridSize = 100.0,
-        Func<double, double, bool>? livePortConnected = null)
+        Func<double, double, bool>? livePortConnected = null,
+        List<(float X, float Y, bool Connected)>? opticalPins = null)
     {
         float boxHalf  = (float)Math.Max(3.0, zoom * PortBoxHalf);
         float connHalf = (float)Math.Max(2.0, zoom * ConnDotHalf);
@@ -1100,6 +1125,8 @@ public static class SchematicRenderer
                 isConnected = liveDotKeys.Contains(
                     ((long)Math.Round(wx / gridSize), (long)Math.Round(wy / gridSize)));
             }
+
+            if (port.Optical && opticalPins is not null) { opticalPins.Add((px, py, isConnected)); continue; }
 
             if (!isConnected)
             {
@@ -1602,6 +1629,12 @@ public static class SchematicRenderer
                     foreach (var pin in resolvedPins)
                     {
                         var (px, py) = LocalToPixel(pin.LocalX, pin.LocalY, g.X, g.Y, g.Rotation, g.MirrorX, panX, panY, zoom);
+                        if (PinTypes.IsOptical(pin))
+                        {
+                            using var diamond = Diamond(px, py, (float)Math.Max(4.0, zoom * OpticalPinHalf));
+                            canvas.DrawPath(diamond, ghostPortPaint);
+                            continue;
+                        }
                         canvas.DrawRect(SKRect.Create(px - ghostBoxHalf, py - ghostBoxHalf, ghostBoxHalf * 2, ghostBoxHalf * 2), ghostPortPaint);
                     }
                 }

@@ -120,6 +120,10 @@ public static class NetExtractor
         /// hangs a run's DC operating point on (<c>DcOperatingPoint</c>). Ground is <c>"0"</c>.</summary>
         public IReadOnlyList<PinNet> PinNets { get; init; } = [];
 
+        /// <summary>One sentence a net, at any level, whose pins have different types (<see cref="PinTypes"/>). Kept apart from
+        /// <see cref="Conflicts"/> because the netlist is exactly as drawn: it is said, and refuses nothing.</summary>
+        public IReadOnlyList<string> PinTypeWarnings { get; init; } = [];
+
         /// <summary>Why a run must not go ahead with this extraction, or null. <see cref="DroppedInstances"/>,
         /// then <see cref="UnbuiltDevices"/>.</summary>
         public string? RunRefusal => RefusalFor(DroppedInstances)
@@ -141,8 +145,8 @@ public static class NetExtractor
         public IReadOnlyList<VendorLibraries.VendorPartTunable> PartTunables { get; init; } = [];
     }
 
-    /// <summary>One component pin: its instance, port index, world point and the net it was bound to.</summary>
-    public sealed record PinNet(string Instance, int PortIndex, double X, double Y, string Net);
+    /// <summary>One component pin: its instance, port index, world point, the net it was bound to and the type its symbol gives it.</summary>
+    public sealed record PinNet(string Instance, int PortIndex, double X, double Y, string Net, string? Type = null);
 
     /// <summary>One <see cref="ExtractionResult.HostCellChoices"/> entry. <see cref="IsWarning"/>
     /// for two candidate cells (the stored path's and the host's, or two in the host); an
@@ -259,6 +263,7 @@ public static class NetExtractor
             UnbuiltDevices = ReachedUnbuilt(tb, lib, imports.UnbuiltCards),
             PartTunables = PartTunablesOf(model, tb.Tuning, imports, lib, conflicts),
             PinNets = pinNets,
+            PinTypeWarnings = scope.PinTypeWarnings,
         };
     }
 
@@ -479,7 +484,8 @@ public static class NetExtractor
         CellScope           scope,
         List<string>        conflicts,
         HashSet<string>?    labeledNetsOut = null,
-        List<PinNet>?       pinNetsOut = null)
+        List<PinNet>?       pinNetsOut = null,
+        string?             cellName = null)
     {
         double gs = model.GridSize;
         (long, long) QK(double x, double y) =>
@@ -615,14 +621,18 @@ public static class NetExtractor
 
         var netNames = AssignNetNames(uf, QK, gs, model, labelNetKeys, conflicts, detachedKeys.Values, pinNetNameMap, cellRefResolutions, labeledNetsOut);
 
+        bool typed = PinTypes.AnyIn(cellRefResolutions);
+        if (typed) pinNetsOut ??= [];
         if (pinNetsOut is not null)
             foreach (var comp in model.Components)
                 foreach (var def in GetEffectivePortDefs(model, comp, cellRefResolutions))
                 {
                     var (px, py) = model.PortWorldOf(comp, def);
                     pinNetsOut.Add(new PinNet(comp.InstanceName, def.PortIndex, px, py,
-                        NetForPort(comp, def.PortIndex, px, py, uf, QK, netNames, detachedKeys)));
+                        NetForPort(comp, def.PortIndex, px, py, uf, QK, netNames, detachedKeys),
+                        typed ? PinTypes.Settle(PinTypes.PinAt(comp, def.PortIndex, cellRefResolutions)?.PinType) : null));
                 }
+        if (typed) scope.PinTypeWarnings.AddRange(PinTypes.Mismatches(model, pinNetsOut!, cellRefResolutions, cellName));
 
         // ── Compute CellPorts + conformance warnings ─────────────────────────
         var cellPorts = BuildCellPorts(pinInfos, conflicts);
@@ -2585,6 +2595,9 @@ public static class NetExtractor
         /// <summary><see cref="ExtractionResult.HostCellChoices"/>, gathered across every level.</summary>
         public readonly List<HostCellChoice> HostCellChoices = [];
 
+        /// <summary><see cref="ExtractionResult.PinTypeWarnings"/>, gathered across every level.</summary>
+        public readonly List<string> PinTypeWarnings = [];
+
         private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
 
@@ -2921,7 +2934,7 @@ public static class NetExtractor
                                             Library lib, NetlistImports imports, CellScope scope, List<string> conflicts)
     {
         scope.InProgress.Add(cellKey);
-        var (subInstances, subPorts, subVars, subMeas) = ExtractModel(res.Schematic, cells, lib, imports, scope, conflicts);
+        var (subInstances, subPorts, subVars, subMeas) = ExtractModel(res.Schematic, cells, lib, imports, scope, conflicts, cellName: cellName);
         // brief-pcd-5: a cell its generator draws (a designed cell, imported with no layout or EM setup) takes its Ports as
         // its pins too: the generator's pins are numbered by them.
         if (subPorts.Count == 0 && (EmCellOf(res) is not null || CellFolder.LayoutGeneratorOf(res.CellKey) is not null))

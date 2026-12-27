@@ -43,6 +43,7 @@ magenta for both wire and node-label). Initial schematic roles (extensible — m
 | `Schematic.ParameterNameText` (Text2) | 24 8 122 | 120 104 230 |
 | `Schematic.ComponentNameText` (Text3) | 106 142 246 | 140 174 255 |
 | `Schematic.ConnectedPin` | 94 105 216 | 130 145 240 |
+| `Schematic.OpticalPin` | 7 131 68 | 65 220 135 |
 | `Schematic.WireJunctionDot` | 59 28 243 | 138 120 255 |
 | `Schematic.SymbolLine` | 45 20 195 | 150 132 250 |
 | `Schematic.SymbolPlus` | 210 99 40 | 245 140 75 |
@@ -57,7 +58,8 @@ unconnected-pin to differ from unconnected-endpoint, split them into their own r
 
 **Pin vs wire-junction color distinction (per owner):** where a wire connects to a **component pin**, use
 `Schematic.ConnectedPin`; a **wire-to-wire** junction uses `Schematic.WireJunctionDot`. Two distinct roles,
-already separated above.
+already separated above. A pin whose symbol gives it the type `optical` is a diamond in `Schematic.OpticalPin`; unconnected, it is
+`System.Warning` like any other.
 
 ### The `.ccolor` file
 - **Extension `.ccolor`** (circuitRF color), text/JSON (System.Text.Json, the project convention), human-

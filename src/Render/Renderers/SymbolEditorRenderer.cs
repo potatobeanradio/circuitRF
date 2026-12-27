@@ -252,8 +252,12 @@ internal static class SymbolEditorRenderer
                 canvas.DrawCircle(sx, sy, r + 6f, ringStroke);
             }
 
-            canvas.DrawCircle(sx, sy, r, sel ? fillSelected : fillNormal);
-            canvas.DrawCircle(sx, sy, r, sel ? strokeSel    : strokeNormal);
+            if (PinTypes.IsOptical(pin)) DrawOpticalPin(canvas, sx, sy, r, sel ? theme.SelectionBox : theme.OpticalPin, strokeW, theme);
+            else
+            {
+                canvas.DrawCircle(sx, sy, r, sel ? fillSelected : fillNormal);
+                canvas.DrawCircle(sx, sy, r, sel ? strokeSel    : strokeNormal);
+            }
 
             // Port label: pin name if set, else "P<portIndex+1>".
             string lbl = pin.Name is { Length: > 0 } n ? n : $"P{pin.PortIndex + 1}";
@@ -278,6 +282,16 @@ internal static class SymbolEditorRenderer
                 canvas.DrawCircleDashSafe(gx, gy, r, ghostPaint);
             }
         }
+    }
+
+    /// <summary>The diamond a schematic draws on an optical pin.</summary>
+    private static void DrawOpticalPin(SKCanvas canvas, float x, float y, float r, SKColor color, float strokeW, SchematicRenderTheme theme)
+    {
+        using var diamond = SchematicRenderer.Diamond(x, y, r * 1.4f);
+        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = theme.Background };
+        canvas.DrawPath(diamond, paint);
+        paint.Style = SKPaintStyle.Stroke; paint.StrokeWidth = strokeW * 1.5f; paint.Color = color;
+        canvas.DrawPath(diamond, paint);
     }
 
     /// <summary>
@@ -307,8 +321,12 @@ internal static class SymbolEditorRenderer
         {
             float sx = (float)((pin.LocalX - panX) * zoom);
             float sy = (float)((pin.LocalY - panY) * zoom);
-            canvas.DrawCircle(sx, sy, r, fill);
-            canvas.DrawCircle(sx, sy, r, stroke);
+            if (PinTypes.IsOptical(pin)) DrawOpticalPin(canvas, sx, sy, r, theme.OpticalPin, strokeW, theme);
+            else
+            {
+                canvas.DrawCircle(sx, sy, r, fill);
+                canvas.DrawCircle(sx, sy, r, stroke);
+            }
             string lbl = pin.Name is { Length: > 0 } n ? n : $"P{pin.PortIndex + 1}";
             DrawPinLabel(canvas, lbl, pin.NameAlign, sx, sy, r, fontSize, labelFont, textPaint);
         }

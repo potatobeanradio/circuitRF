@@ -313,6 +313,10 @@ internal static class CliDiagnostics
     public static Diagnostic HostCellAmbiguous(string text) => Diagnostic.Create(
         "schematic.host-cell.ambiguous", DiagnosticSeverity.Warning, "{text}", ("text", text));
 
+    /// <summary>Pins of different types on one net; the sentence is <c>PinTypes</c>'.</summary>
+    public static Diagnostic PinTypesDiffer(string text) => Diagnostic.Create(
+        "schematic.pin-types-differ", DiagnosticSeverity.Warning, "{text}", ("text", text));
+
     /// <summary>The <c>--workspace</c>'s one cell was used. See <see cref="HostCellChoice"/>.</summary>
     public static Diagnostic HostCellUsed(string text) => Diagnostic.Create(
         "schematic.host-cell.used", DiagnosticSeverity.Info, "{text}", ("text", text));
@@ -1951,6 +1955,10 @@ internal static class CliDiagnostics
                                 "{path}: {text}", ("path", path), ("text", text))
             : Diagnostic.Create("check.schematic.host-cell.used", DiagnosticSeverity.Info,
                                 "{path}: {text}", ("path", path), ("text", text));
+
+    /// <summary><see cref="PinTypesDiffer"/>, as a <c>check</c> finding on the schematic.</summary>
+    public static Diagnostic CheckPinTypesDiffer(string path, string text) => Diagnostic.Create(
+        "check.schematic.pin-types-differ", DiagnosticSeverity.Warning, "{path}: {text}", ("path", path), ("text", text));
 
     /// <summary>Elaboration threw. This is the one that answers "does it resolve?" for parameters,
     /// expressions and cycles — all three arrive here as the expression engine's own message.</summary>

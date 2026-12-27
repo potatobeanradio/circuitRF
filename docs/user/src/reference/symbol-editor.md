@@ -88,6 +88,17 @@ as the set you can map; you place a pin and assign it a port.
 A pin's *position* is body geometry; its *identity* is the port mapping. The lead you draw from
 the body to the pin is ordinary art, but the pin tip itself always lands on the connection grid.
 
+A pin can also have a **Type**: a word such as `optical` or `electrical`, set in the inspector beside its name.
+Simulate and [`check`](cli.html#check) warn when pins of two types meet on a net, across net labels too, and name one pin
+of each. The run goes ahead.
+
+- A pin with no type is not compared, so most symbols need none.
+- An `optical` pin also warns when it meets a built-in part, such as a resistor, a source or a ground. An SDD, a
+  VProbe and a cell's own Pin are left out.
+- An `optical` pin is drawn as a hollow diamond, green when connected and in the warning color when not. The green is
+  `Schematic.OpticalPin` in [Settings ▸ Color Theme](settings.html).
+- Any other word works too. Upper and lower case are the same.
+
 <div class="callout warn">
     <span class="label">Moving a pin can disconnect wires (for now)</span>
     <p>In this release, connectivity is positional, so moving a pin relocates it on every instance and wires at

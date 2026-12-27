@@ -1662,7 +1662,8 @@ public sealed class EditableComponent
                         // written inside it (BuiltInSymbols.PrimitivesForNamedPortBox), so naming the
                         // pin again outside put every port name on the sheet twice.
                         ShowPinNames ?? (Symbol != SymbolKind.SpiceModel && SymbolPinNames.IsStated(pin.Name)),
-                        Optional: Symbol == SymbolKind.ComposedFET && pin.PortIndex == 3);
+                        Optional: Symbol == SymbolKind.ComposedFET && pin.PortIndex == 3,
+                        Optical: PinTypes.IsOptical(pin));
                 }).ToList();
             }
             else

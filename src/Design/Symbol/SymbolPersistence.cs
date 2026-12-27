@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using CircuitRF.Design.Cells;
+using CircuitRF.Design.Schematic;
 namespace CircuitRF.Design.Symbol;
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -55,6 +56,10 @@ public sealed class CsymPin
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public SymbolPinNameAlign NameAlign { get; set; } = SymbolPinNameAlign.Left;
+
+    /// <summary>See <see cref="SymbolPin.PinType"/>. Omitted when the pin has none, so no version bump, as <see cref="NameAlign"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PinType { get; set; }
 }
 
 // ── Serializer ────────────────────────────────────────────────────────────────
@@ -197,6 +202,7 @@ public static class SymbolPersistence
                 PortIndex = pin.PortIndex,
                 Name      = pin.Name,
                 NameAlign = pin.NameAlign,
+                PinType   = PinTypes.Settle(pin.PinType),
             });
 
         return file;
@@ -205,7 +211,7 @@ public static class SymbolPersistence
     private static Symbol FromFileModel(CsymFile file)
     {
         var pins = file.Pins
-            .Select(p => new SymbolPin(p.LocalX, p.LocalY, p.PortIndex, p.Name) { NameAlign = p.NameAlign })
+            .Select(p => new SymbolPin(p.LocalX, p.LocalY, p.PortIndex, p.Name) { NameAlign = p.NameAlign, PinType = p.PinType })
             .ToList();
         return new Symbol(file.Primitives, pins, file.PortCount) { GridSize = file.GridSize > 0 ? file.GridSize : 100.0 };
     }

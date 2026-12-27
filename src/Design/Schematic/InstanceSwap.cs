@@ -28,7 +28,7 @@ public static class InstanceSwap
     {
         if (comp.DrawnSymbol() is not { } drawn || drawn.Pins.Count != portNames.Count) return null;
         var pins = drawn.Pins.OrderBy(p => p.PortIndex)
-            .Select(p => new SymbolPin(p.LocalX, p.LocalY, p.PortIndex, portNames[Math.Clamp(p.PortIndex, 0, portNames.Count - 1)]) { NameAlign = p.NameAlign })
+            .Select(p => new SymbolPin(p.LocalX, p.LocalY, p.PortIndex, portNames[Math.Clamp(p.PortIndex, 0, portNames.Count - 1)]) { NameAlign = p.NameAlign, PinType = p.PinType })
             .ToList();
         return new Symbol(drawn.Primitives, pins, pins.Count);
     }

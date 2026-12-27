@@ -95,6 +95,7 @@ internal static class CircuitSource
         WorkspaceKits.EnsureLoadedFor(cschPath);
         var result = SchematicCircuit.ExtractFile(cschPath, CliEntry.HostWorkspace);
         ReportHostCellChoices(result.Extracted);
+        ReportPinTypes(result.Extracted.PinTypeWarnings);
         return result;
     }
 
@@ -105,6 +106,7 @@ internal static class CircuitSource
         WorkspaceKits.EnsureLoadedFor(cschPath);
         var circuit = PreparedCircuit.FromSchematic(cschPath, CliEntry.HostWorkspace);
         ReportHostCellChoices(circuit.HostCellChoices);
+        ReportPinTypes(circuit.PinTypeWarnings);
         ReportConflicts(circuit.ExtractionConflicts, circuit.PartRefusals);
         ReportVendorParts(circuit.PartRefusals, circuit.PartRangeWarnings);
         return circuit;
@@ -185,6 +187,17 @@ internal static class CircuitSource
         {
             var d = CliDiagnostics.HostCellChoice(choice.Text, choice.IsWarning);
             Console.Error.WriteLine((choice.IsWarning ? "warning: " : "note: ") + d.Render());
+            JsonRun.Note(d);
+        }
+    }
+
+    /// <summary>Says each net whose pins have different types on stderr, in Simulate's own sentence.</summary>
+    private static void ReportPinTypes(IReadOnlyList<string> warnings)
+    {
+        foreach (string text in warnings)
+        {
+            var d = CliDiagnostics.PinTypesDiffer(text);
+            Console.Error.WriteLine("warning: " + d.Render());
             JsonRun.Note(d);
         }
     }

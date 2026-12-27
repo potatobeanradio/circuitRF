@@ -37,6 +37,7 @@ using CircuitRF.Design.Layout;
 // UiSnapshot --optimizer <file.csch> -o <out.png> [--optimize | --optimize-for <seconds>] [--size WxH] [steps]
 // UiSnapshot --yield <file.csch> -o <out.png> [--mode sensitivity|montecarlo|yield|corners|centering|doe] [--run]
 //            [--by entry|port|instance] [--select <key>] [--expand <label>] [--exclude <instance>]... [--snp-off] [--sens-display] [--size WxH] [steps]
+// UiSnapshot --symbol-pin <file.csym>#<pin> -o <out.png> [--size WxH]   (the symbol editor's inspector on that pin)
 // UiSnapshot --pcell-designer <cell folder> -o <out.png> [--size WxH]
 // UiSnapshot --clay <file.clay> -o <out.png> [--hide <layer>] [--lock <layer>] [--size WxH] [steps]
 //            [--rclick x,y] [--menu <header>] [--type <text>] [--button <label>]
@@ -293,6 +294,7 @@ bool standalone = false;
 var signal = new List<string>();
 string? snp = null;
 string? filterForm = null;
+string? symbolPin = null;
 string? filterSpec = null;
 bool filterSearch = false;
 int plotIndex = 1, previewTab = 0;
@@ -317,6 +319,7 @@ for (int i = 0; i < args.Length; i++)
         case "--chain-scroll" when i + 1 < args.Length: chainScroll = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--snp" when i + 1 < args.Length: snp = Path.GetFullPath(args[++i]); break;
         case "--filter" when i + 1 < args.Length: filterForm = args[++i]; break;
+        case "--symbol-pin" when i + 1 < args.Length: symbolPin = args[++i]; break;
         case "--filter-spec" when i + 1 < args.Length: filterSpec = args[++i]; break;
         case "--filter-search": filterSearch = true; break;
         case "--tab" when i + 1 < args.Length: previewTab = int.Parse(args[++i]); break;
@@ -1033,7 +1036,7 @@ if (netsPanel is not null && output is not null)
     return ShowSeededNetsPanel(netsPanel, output, sizeGiven ? width : 320, sizeGiven ? height : 460);
 }
 bool vendorMode = placeInstance3d is not null || projectTree is not null || palette is not null || schematic is not null || archive is not null || manageLibraries is not null || addVendorLibrary is not null || exportToLibrary is not null || importSchematic is not null || gdsfactory is not null || csym is not null || repointQuestion is not null;
-if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && (lineCalc ?? lineCalcInstance) is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector" or "axes-limits" or "axes-labels"))
+if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && symbolPin is null && (lineCalc ?? lineCalcInstance) is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector" or "axes-limits" or "axes-labels"))
 {
     Console.Error.WriteLine("usage: UiSnapshot <file.cdd> -o <out.png> [--view canvas|inspector|display|display-properties] [--plot n] [--size WxH] "
                           + "[--results <dir>] [--click x,y] [--drag x0,y0:x1,y1] [--key <Key>] [--shot <png>] ...\n"
@@ -1895,6 +1898,22 @@ else if (standalone)
     Await(designer.PreviewAsync());
     designer.PreviewTab = previewTab;
     Console.WriteLine(designer.Status);
+}
+else if (symbolPin?.Split('#') is [var symbolFile, var pinNumber])
+{
+    var drawn = CircuitRF.Design.Symbol.SymbolPersistence.LoadFromFile(symbolFile);
+    var editable = new CircuitRF.Ui.Schematic.EditableSymbol { UserEditable = true };
+    editable.Primitives.AddRange(drawn.Primitives);
+    editable.Pins.AddRange(drawn.Pins);
+    var editor = new SymbolEditorViewModel(editable);
+    var pin = drawn.Pins.First(p => p.PortIndex == int.Parse(pinNumber) - 1);
+    editor.OnPointerPressed(pin.LocalX, pin.LocalY, Avalonia.Input.KeyModifiers.None, clickCount: 1);
+    var pinInspector = new SymbolPrimitiveInspectorViewModel();
+    pinInspector.SetContext(editor);
+    host = new Window { Width = sizeGiven ? width : 300, Height = sizeGiven ? height : 260,
+                        Content = new CircuitRF.Ui.Views.Properties.SymbolPrimitiveInspectorView { DataContext = pinInspector } };
+    host.Show();
+    Pump();
 }
 else if (filterForm is not null)
 {

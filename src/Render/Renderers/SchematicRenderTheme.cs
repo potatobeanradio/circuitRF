@@ -23,6 +23,7 @@ public sealed class SchematicRenderTheme
     public SKColor UnconnectedPort   { get; init; }   // unconnected pin marker (= System.Warning)
     public SKColor Warning           { get; init; }   // unconnected wire endpoint (= System.Warning)
     public SKColor ConnectedPin      { get; init; }   // filled dot on a connected port
+    public SKColor OpticalPin        { get; init; }   // diamond on a connected optical pin
     public SKColor NetLabelText      { get; init; }   // wire node-name label
 
     // ── Not yet themed (overlay, interaction, LOD) ────────────────────────────
@@ -70,6 +71,7 @@ public sealed class SchematicRenderTheme
             UnconnectedPort   = SK(ColorRole.SystemWarning),
             Warning           = SK(ColorRole.SystemWarning),
             ConnectedPin      = SK(ColorRole.SchematicConnectedPin),
+            OpticalPin        = SK(ColorRole.SchematicOpticalPin),
             NetLabelText      = SK(ColorRole.SchematicNodeLabelText),
 
             // ── Not yet themed — vary by variant ──────────────────────────────
@@ -110,6 +112,7 @@ public sealed class SchematicRenderTheme
         UnconnectedPort   = UnconnectedPort,
         Warning           = Warning,
         ConnectedPin      = ConnectedPin,
+        OpticalPin        = OpticalPin,
         NetLabelText      = NetLabelText,
         LodRect           = LodRect,
         SelectionBox      = SelectionBox,
@@ -140,6 +143,7 @@ public sealed class SchematicRenderTheme
             UnconnectedPort   = UnconnectedPort,
             Warning           = Warning,
             ConnectedPin      = grey,
+            OpticalPin        = grey,
             NetLabelText      = NetLabelText,
             LodRect           = LodRect,
             SelectionBox      = SelectionBox,

@@ -4118,6 +4118,8 @@ the library that could not be read are a warning (<code>check.workspace.vendor-l
 <p>On a symbol, a pin off the <a href="grid.html">connection grid</a> is a warning (<code>check.symbol.pin-off-grid</code>) naming the pin and
 where it is: a schematic connects it at the nearest grid point, not where it is drawn. A symbol imported from a
 schematic with a finer grid is checked against that grid.</p>
+<p>On a schematic, pins of different <a href="symbol-editor.html#pins">types</a> on one net are a warning
+(<code>check.schematic.pin-types-differ</code>) naming one pin of each. Every verb that runs a schematic says the same on stderr.</p>
 <p>A <a href="model-library-format.html#checking">model library</a>, a model folder, a <code>part.cpart</code> or a <code>library.clib</code> is checked
 against the model-library format: each model folder gets the cell checks and then its own (<code>check.model.*</code>), and a
 library adds one part number in two folders (<code>check.model.duplicate-part</code>). A folder holding model folders is walked to

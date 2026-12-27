@@ -492,6 +492,21 @@ public sealed partial class SymbolPrimitiveInspectorViewModel : ObservableObject
             _vm.EditableSymbol, "Rename Pin", before, settled, v => pin.Name = v));
     }
 
+    /// <summary><see cref="SymbolPin.PinType"/>, bound on lost focus as <see cref="PinName"/> is.</summary>
+    [ObservableProperty] private string _pinType = "";
+
+    partial void OnPinTypeChanged(string? oldValue, string newValue)
+    {
+        if (_isRefreshing || _vm is null) return;
+        int pi = _vm.Overlay.SelectedPinIndex;
+        if (pi < 0 || pi >= _vm.EditableSymbol.Pins.Count) return;
+        var pin = _vm.EditableSymbol.Pins[pi];
+        string? before = pin.PinType, settled = PinTypes.Settle(newValue);
+        if (settled == before) return;
+        _vm.Execute(new SetSymbolPrimitiveFieldCommand<string?>(
+            _vm.EditableSymbol, "Pin Type", before, settled, v => pin.PinType = v));
+    }
+
     partial void OnPinXChanged(double oldValue, double newValue)
     {
         if (_isRefreshing || _vm is null) return;
@@ -665,6 +680,7 @@ public sealed partial class SymbolPrimitiveInspectorViewModel : ObservableObject
         PinY          = pin.LocalY + offsetY;
         PinPortIndex  = pin.PortIndex + 1;
         PinName       = pin.Name ?? "";
+        PinType       = pin.PinType ?? "";
         PinNameAlign  = pin.NameAlign;
         PolylineCoords.Clear();
         _isRefreshing = false;

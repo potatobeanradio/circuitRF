@@ -15,6 +15,8 @@ public static class ColorRole
     public const string SchematicParameterNameText = "Schematic.ParameterNameText";
     public const string SchematicComponentNameText = "Schematic.ComponentNameText";
     public const string SchematicConnectedPin      = "Schematic.ConnectedPin";
+    /// <summary>The diamond on a connected optical pin. Unconnected, it is <see cref="SystemWarning"/>, as every pin is.</summary>
+    public const string SchematicOpticalPin        = "Schematic.OpticalPin";
     public const string SchematicWireJunctionDot   = "Schematic.WireJunctionDot";
     public const string SchematicSymbolLine        = "Schematic.SymbolLine";
     public const string SchematicSymbolPlus        = "Schematic.SymbolPlus";
@@ -405,7 +407,7 @@ public static class ColorRole
         SchematicBackground, SchematicGrid, SchematicWire, SchematicWireRouting,
         SchematicNodeLabelText, SchematicInstanceNameText,
         SchematicParameterNameText, SchematicComponentNameText,
-        SchematicConnectedPin, SchematicWireJunctionDot,
+        SchematicConnectedPin, SchematicOpticalPin, SchematicWireJunctionDot,
         SchematicSymbolLine, SchematicSymbolPlus,
         SystemWarning,
         LayoutBackground, LayoutGridMinor, LayoutGridMajor,
