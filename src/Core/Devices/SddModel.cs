@@ -263,8 +263,12 @@ public sealed class SddModel : ComponentModel
         ["g", "d", "s", "t"],
     ];
 
+    /// <summary>The names the ports had before more were added after them, or null.</summary>
+    private string[]? _ownNames;
+
     public override string[] TerminalNames
-        => _portCount < _termNames.Length ? _termNames[_portCount] :
+        => _ownNames is not null ? _ownNames :
+           _portCount < _termNames.Length ? _termNames[_portCount] :
            Enumerable.Range(1, _portCount).Select(i => i.ToString()).ToArray();
 
     /// <summary>
@@ -292,8 +296,28 @@ public sealed class SddModel : ComponentModel
             reads[p] = _currentAst[p] is not null || _chargeAst[p] is not null || _higherAst[p].Count > 0 || named.Contains($"_v{p + 1}");
 
         return new SddModel(_name, n + held, current, Grown(_chargeAst), _params,
-            [.. _higherAst, .. Enumerable.Range(0, held).Select(_ => (IReadOnlyList<(int, Expr)>)[])], _weightAst, ControlRefs);
+            [.. _higherAst, .. Enumerable.Range(0, held).Select(_ => (IReadOnlyList<(int, Expr)>)[])], _weightAst, ControlRefs)
+            { _ownNames = NamesWith(held) };
     }
+
+    /// <summary>
+    /// This device with every control current read as a port voltage instead (<see cref="HeldVoltages.ControlsAsVoltages"/>): one port
+    /// more for each reference, in their order, whose voltage in volts is the current in amperes.
+    /// </summary>
+    internal SddModel WithControlsAsPorts()
+    {
+        int n = _portCount, added = ControlRefs.Length;
+        var renamed = new Dictionary<string, Expr>(StringComparer.Ordinal);
+        for (int k = 0; k < added; k++) renamed[$"_c{ControlRefs[k].N}"] = new RefExpr($"_v{n + k + 1}");
+        Expr?[] Grown(Expr?[] a) => [.. a.Select(e => e is null ? null : UserFunctionInliner.Substitute(e, renamed)), .. new Expr?[added]];
+        return new SddModel(_name, n + added, Grown(_currentAst), Grown(_chargeAst), _params,
+            [.. _higherAst.Select(h => (IReadOnlyList<(int, Expr)>)[.. h.Select(x => (x.W, UserFunctionInliner.Substitute(x.Ast, renamed)))]),
+             .. Enumerable.Range(0, added).Select(_ => (IReadOnlyList<(int, Expr)>)[])], _weightAst, null, Grown(_voltageAst))
+            { _ownNames = NamesWith(added) };
+    }
+
+    private string[] NamesWith(int added)
+        => [.. Enumerable.Range(0, _portCount).Select(PortCurrentName), .. Enumerable.Range(_portCount, added).Select(p => (p + 1).ToString())];
 
     /// <summary>Whether port <paramref name="p"/> (from 0) states no current, charge or held voltage, so that its nets are only read.</summary>
     internal bool OnlySenses(int p) => _currentAst[p] is null && _chargeAst[p] is null && _voltageAst[p] is null && _higherAst[p].Count == 0;

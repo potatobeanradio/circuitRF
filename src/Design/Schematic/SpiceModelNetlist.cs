@@ -87,16 +87,16 @@ public static class SpiceModelNetlist
                 Notes: [$"'{definition.Name}' runs on ngspice only. circuitRF cannot translate it: {why}"], Refusal: null)
             {
                 NgspiceOnlyParameters = definition.Candidate.Subcircuit?.Definition.Parameters ?? [],
-                SpiceKeys = [.. CardKeys(definition, scan, sourcePath), new(SpiceCallKeys.Why, SpiceCallKeys.Quoted(why))],
+                SpiceKeys = [.. CardKeys(definition, scan, sourcePath, block), new(SpiceCallKeys.Why, SpiceCallKeys.Quoted(why))],
             };
 
         return definition.Candidate.Subcircuit is { } sub
             ? BuildSubcircuit(sub, scan, sourcePath, library, claimedCells, block)
             : BuildCard(definition, sourcePath, library, claimedCells) with
-              { SpiceKeys = definition.Letter is null ? [] : CardKeys(definition, scan, sourcePath) };
+              { SpiceKeys = definition.Letter is null ? [] : CardKeys(definition, scan, sourcePath, block) };
     }
 
-    private static List<ParameterAssignment> CardKeys(SpiceModelDefinition definition, SpiceCellScan scan, string sourcePath)
+    private static List<ParameterAssignment> CardKeys(SpiceModelDefinition definition, SpiceCellScan scan, string sourcePath, bool block)
     {
         var keys = new List<ParameterAssignment>
         {
@@ -104,6 +104,7 @@ public static class SpiceModelNetlist
         };
         if (!string.IsNullOrWhiteSpace(scan.Section)) keys.Add(new(SpiceCallKeys.Section, SpiceCallKeys.Quoted(scan.Section.Trim())));
         if (definition.Letter is { } letter) keys.Add(new(SpiceCallKeys.Letter, SpiceCallKeys.Quoted(letter.ToString())));
+        if (block) keys.Add(new(SpiceCallKeys.Block, SpiceCallKeys.Quoted("yes")));
         return keys;
     }
 

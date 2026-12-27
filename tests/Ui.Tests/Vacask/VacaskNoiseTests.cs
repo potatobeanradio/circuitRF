@@ -80,6 +80,14 @@ public sealed class VacaskNoiseTests(ITestOutputHelper output)
         Assert.True(worstVswr < 1.01, $"Gopt VSWR {worstVswr:F6}");
     }
 
+    /// <summary>Series and parallel RLCs and an impedance block, noise included.</summary>
+    [VacaskFact]
+    public void RlcPartsAndAnImpedanceBlock_AgreeWithCircuitRf()
+    {
+        var (_, nl, sp) = Read(CircuitRF.Ui.Tests.Transient.SpicePassThroughTests.RlcAndZPort + "vacask\n");
+        CircuitRF.Ui.Tests.Transient.SpicePassThroughTests.Agree(VacaskRunner.RunSParam(sp, nl, null), nl, sp);
+    }
+
     /// <summary>A common-emitter stage biased by a resistor: NFmin, Rn and Γopt, native against VACASK. The two programs' junction
     /// models and their noise sources are written differently (the native shot noise, ngspice's own forms in VACASK's), so this is a
     /// check of the whole route on a real device, not of an identity.</summary>

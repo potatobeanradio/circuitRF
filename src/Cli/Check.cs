@@ -2205,7 +2205,9 @@ internal static class Check
                 Touchstones(a.Name, deck.Touchstone);
             }
             // a SPICE part only ngspice can run, under any analysis circuitRF solves itself (VACASK's deck writer says its own)
-            foreach (var a in tb.Analyses.Where(a => a.Enabled && Analysis.SolverOf(a) == Analysis.SolverNative))
+            // a sweep has no solver of its own: it is the analysis inside it that runs, enabled itself or not
+            var sweptInner = tb.Analyses.OfType<ParametricSweepAnalysis>().Where(s => s.Enabled).Select(s => s.InnerAnalysisName).ToHashSet(StringComparer.Ordinal);
+            foreach (var a in tb.Analyses.Where(a => (a.Enabled || sweptInner.Contains(a.Name)) && a is not ParametricSweepAnalysis && Analysis.SolverOf(a) == Analysis.SolverNative))
                 foreach (var c in nl.SpiceCalls.Where(c => c.Untranslated is not null))
                     f.Add(CliDiagnostics.CheckNgspiceOnlyPart(path, a.Name, c.NgspiceOnly));
             // how each S-parameter block reaches ngspice, and what ngspice is known to misread in its file (the run's own warning, said first)

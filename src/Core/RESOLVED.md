@@ -17,6 +17,15 @@ rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 - **Net names were case-sensitive in the translation.** A port declared `VO+` and written `Vo+` inside became two nets, so an op-amp's two clamp stages drove nothing. Small
   signals agreed with ngspice to 1e-6, and a current-limited output read 1.53 V, converged, where ngspice gives 0.674 V. VACASK showed it, by refusing the floating node.
   `SpiceNetCase` gives each net one spelling, expressions included. With the clamps in place that overload does not converge natively (reported as such); VACASK solves it.
+- **A comment between a line and its `+` took the continuation with it.** In a copied definition a diode card lost its `RS`, and the run converged on 0.72 V for 1.35 V.
+- **ngspice 47 reads no `LAPLACE`, `FREQ` or `CHEBYSHEV` source in an included file**, in any compatibility mode; `POLY(n)` it does.
+- **Both deck writers left out a device equation spelled `I[p]` or `Q[p]`**, silently: they matched `I[p,w]` alone, so ngspice and VACASK gave 1 V where circuitRF gave
+  0.5 V. The spellings are one regex beside the factory that reads them now, `ComponentModelFactory.RxSddEquation`.
+- **ngspice and VACASK read the current of a voltage source and of nothing else** in an equation. `DeckNetlist.For` gives the deck writers a copy of the
+  netlist in which a sensed SnP or Z_Port port, inductor, VCVS or delayed tone source has a 0 V source in series; the run's own netlist is left alone.
+- **The same copy holds the RLC parts and Z_Port as elements both dialects have**, so neither writer has a case for them. A parallel RLC's sensed current is its inductor's
+  alone, as in DC. A Z_Port that is `A + jωB` at every frequency used is exact, noise included; the frequencies are a grid plus those the analyses state.
+- **A multiplier on a device that holds a voltage was dropped** by `HeldVoltages.AsCurrents`, where DC refuses it. Both refuse it now.
 - Gate: `tests/Ui.Tests/Transient/SpicePassThroughTests.cs`, `SpiceSourceImportTests.S16b`.
 
 ## BUMP and BUMPS state their net counts (2026-12-26)

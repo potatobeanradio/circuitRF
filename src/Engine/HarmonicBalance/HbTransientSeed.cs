@@ -274,7 +274,7 @@ public static class HbTransientSeed
                 PlayModulation = false, KeepWhatWasDone = false,   // brief MTR-1 R-mtr1-5: the steady state, a MOD_Source's CW tone
                 StopWhen = monitor.Push,
             };
-            r = new TransientEngine(nl, settings).Run(tp, control);
+            r = new TransientEngine(nl, settings, seed: true).Run(tp, control);
         }
         finally { Restore(nl, swapped); }
 

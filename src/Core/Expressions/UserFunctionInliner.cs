@@ -133,6 +133,9 @@ public static class UserFunctionInliner
         }
     }
 
+    /// <summary><paramref name="body"/> with each name of <paramref name="bound"/> replaced.</summary>
+    internal static Expr Substitute(Expr body, IReadOnlyDictionary<string, Expr> bound) => Substitute(body, bound, null, "");
+
     /// <summary>
     /// A function body with its parameter names replaced by the argument expressions.
     ///
@@ -140,9 +143,9 @@ public static class UserFunctionInliner
     /// for — the substitution is by name and the body's own scope is the function's.</para>
     /// </summary>
     private static Expr Substitute(Expr body, IReadOnlyDictionary<string, Expr> bound,
-                                   State state, string function)
+                                   State? state, string function)
     {
-        state.Spend(function);
+        state?.Spend(function);
 
         switch (body)
         {

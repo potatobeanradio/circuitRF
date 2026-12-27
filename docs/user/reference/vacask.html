@@ -462,6 +462,7 @@ Saved analyses do not change. It is greyed until the snp2le plugin is installed.
 <p>Every part is translated exactly, or refused by name before anything runs. <code>circuitrf check</code> lists the same refusals. On VACASK these are refused:</p>
 <ul>
 <li>FET laws, system blocks, tuners, and a port with a complex or frequency-dependent impedance;</li>
+<li>a <code>Z_Port</code> whose impedance is not a resistance plus an inductance, unless <code>SnpAs=fit</code> asks for circuitRF's fit of it, which makes no noise;</li>
 <li>a lossy line, filter or bend, unless <code>SpiceFit=yes</code> asks for circuitRF's fit of it (transient only);</li>
 <li>a placed SPICE file, a coupled line, and <code>SpiceLines=rlgc</code>;</li>
 <li>a pulse with a zero rise or fall, and <code>IC</code> on an inductor.</li>

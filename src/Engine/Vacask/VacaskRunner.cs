@@ -31,7 +31,10 @@ namespace CircuitRF.Engine.Vacask;
 public sealed record VacaskProgram(string Path, string Version, string? CompilerPath);
 
 /// <summary>A run VACASK could not do: refused, with VACASK's own last message when it had one, and never run natively instead.</summary>
-public sealed class VacaskRefusedException(string message) : InvalidOperationException(message);
+public class VacaskRefusedException(string message) : InvalidOperationException(message);
+
+/// <summary>VACASK reported success on a solution no circuit has.</summary>
+public sealed class VacaskRunawayException(string message) : VacaskRefusedException(message);
 
 /// <summary>Runs DC, S-parameter and transient analyses on VACASK (brief VCK-3). The program comes from <see cref="Locate"/>; with
 /// none, the run is refused with <see cref="NotFound"/> and never runs native (<c>transient.md</c> D2).</summary>
@@ -317,6 +320,9 @@ public static partial class VacaskRunner
         }
     }
 
+    private static string RestartNote(string who, string tag)
+        => $"{who}: {tag} did not converge from 0 V, so it was run again from circuitRF's DC operating point.";
+
     private static Run Execute(Analysis a, string who, ElaboratedNetlist nl, string? outputDirectory, RunControl? control,
                                string benchName, string version, Func<string, Exception> refuse,
                                IReadOnlyDictionary<string, double>? kickDc = null,
@@ -360,7 +366,7 @@ public static partial class VacaskRunner
         var failed = said.LastOrDefault(l => Failure.IsMatch(l));
         if (failed is not null && restartFrom?.Invoke() is { } from)
         {
-            nl.AddNoteOnce($"vacask-restart:{a.Name}", $"{who}: {tag} did not converge from 0 V, so it was run again from circuitRF's DC operating point.");
+            nl.AddNoteOnce($"vacask-restart:{a.Name}", RestartNote(who, tag));
             return Execute(a, who, nl, outputDirectory, control, benchName, version, refuse, kickDc, null, from);
         }
         if (failed is not null) throw refuse($"{who}: {tag}: {failed.Trim()} (its deck and log: {dir})");

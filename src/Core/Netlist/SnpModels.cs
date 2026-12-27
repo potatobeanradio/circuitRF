@@ -129,6 +129,14 @@ internal sealed partial class SnpRoute
     /// circuit, so they make no noise.</summary>
     public static string FitSentence(string solver, string instance) => $"{solver} ran circuitRF's noiseless fit of {instance}, not the element itself";
 
+    /// <summary>What a run that counts noise is told of such a fit.</summary>
+    public static string NoiselessFit(string instance) => $"{instance} is written as circuitRF's noiseless fit, so it contributes no noise.";
+
+    /// <summary>Why a <c>Z_Port</c> no exact elements state is not in the deck.</summary>
+    public static string NoZPort(string snpAs, SpiceFitSet? fits, string instance)
+        => snpAs == Analysis.SnpAsFit ? NoFit(fits, instance)
+         : "its impedance is not a resistance plus an inductance at every frequency used; set Touchstone to fit (SnpAs=fit) to write circuitRF's rational fit of it.";
+
     /// <summary>Why <c>SnpAs=fit</c> has no fit of a block.</summary>
     public static string NoFit(SpiceFitSet? fits, string instance) =>
         fits is null ? "no fit was supplied for it." : $"circuitRF's fit could not realize it: {fits.Refusals.GetValueOrDefault(instance, "it was not fitted.")}";

@@ -138,6 +138,7 @@ A result from VACASK is not always exactly your schematic, so it says where they
 Every part is translated exactly, or refused by name before anything runs. `circuitrf check` lists the same refusals. On VACASK these are refused:
 
 - FET laws, system blocks, tuners, and a port with a complex or frequency-dependent impedance;
+- a `Z_Port` whose impedance is not a resistance plus an inductance, unless `SnpAs=fit` asks for circuitRF's fit of it, which makes no noise;
 - a lossy line, filter or bend, unless `SpiceFit=yes` asks for circuitRF's fit of it (transient only);
 - a placed SPICE file, a coupled line, and `SpiceLines=rlgc`;
 - a pulse with a zero rise or fall, and `IC` on an inductor.

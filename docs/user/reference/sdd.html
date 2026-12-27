@@ -162,6 +162,7 @@ missing index.</p>
       <tr><td>DC voltage source (<code>Vdc</code>)</td><td>no</td><td>source branch current</td></tr>
       <tr><td>Tone source (<code>VTone</code>)</td><td>no</td><td>source branch current</td></tr>
       <tr><td>Current probe (<code>IProbe</code>)</td><td>no</td><td>the probed series current</td></tr>
+      <tr><td>Voltage-controlled voltage source (<code>VCVS</code>)</td><td>no</td><td>the current through its output</td></tr>
       <tr><td>Inductor (<code>L</code>)</td><td>no</td><td>inductor branch current</td></tr>
       <tr><td>Series RLC (<code>SRLC</code>)</td><td>no</td><td>the branch current</td></tr>
       <tr><td>Parallel RLC (<code>PRLC</code>)</td><td>no</td><td>the current in its inductor only, not the whole part</td></tr>
@@ -170,6 +171,7 @@ missing index.</p>
     </tbody>
     <caption>Referencing any other device kind (R, C, a node) is a setup error listing the allowed kinds.</caption>
   </table>
+<p>All of these can be sensed with <strong>Solver</strong> set to ngspice or VACASK too.</p>
 <h3 id="sign-convention">Sign convention</h3>
 <p><code>_cn</code> carries the branch-current sign of the referenced device: current flows from the device's
 <strong>first net to its second</strong>. For an <code>IProbe:IP1 a b</code>, <code>_cn &gt; 0</code> means conventional current flows

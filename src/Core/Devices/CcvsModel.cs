@@ -30,6 +30,15 @@ public sealed class CcvsModel : ComponentModel
     public IProbeModel? Probe { get; private set; }
     public string? ProbePath { get; private set; }
 
+    /// <summary>The control's branch, looked up at each stamp, when it is no probe's (<see cref="HeldVoltages.ControlsAsVoltages"/>).</summary>
+    private Func<int>? _control;
+
+    /// <summary>One for a deck, which names its control and is never stamped.</summary>
+    internal static CcvsModel Of(string controlPath) => new() { ProbePath = controlPath };
+
+    /// <summary>One that reads the branch <paramref name="control"/> gives, whatever component it belongs to.</summary>
+    internal static CcvsModel Reading(Func<int> control) => new() { _control = control };
+
     public void Resolve(ElaboratedNetlist netlist, ElaboratedComponent self)
         => (Probe, ProbePath) = ProbeLookup.Find(netlist, self, "CCVS");
 
@@ -51,7 +60,7 @@ public sealed class CcvsModel : ComponentModel
     {
         if (c.Nodes.Length < 2)
             throw new InvalidOperationException($"CCVS '{c.InstancePath}': expected 2 nets (out+, out−); got {c.Nodes.Length}.");
-        if (Probe is null)
+        if (Probe is null && _control is null)
             throw new InvalidOperationException($"CCVS '{c.InstancePath}': Resolve() was not called");
 
         double h = ControlledSourceTransfer.Gain(c, 1.0, "H");
@@ -62,7 +71,8 @@ public sealed class CcvsModel : ComponentModel
         mna.AddBranchCurrent(br, op, om);
         mna.AddConstraint(br, op, new Complex(+1, 0));
         mna.AddConstraint(br, om, new Complex(-1, 0));
-        if (Probe.LastBranchIndex >= 0 && h != 0.0) mna.AddBranchConstraint(br, Probe.LastBranchIndex, new Complex(-h, 0));
+        int control = _control?.Invoke() ?? Probe!.LastBranchIndex;
+        if (control >= 0 && h != 0.0) mna.AddBranchConstraint(br, control, new Complex(-h, 0));
         mna.AddSourceValue(br, Complex.Zero);
     }
 }

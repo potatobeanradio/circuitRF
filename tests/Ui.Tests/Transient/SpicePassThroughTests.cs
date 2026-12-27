@@ -32,8 +32,8 @@ public sealed class SpicePassThroughTests : IDisposable
         E1 mid 0 VALUE={g*V(a)}
         R1 mid b quiet 1e3
         .ends
-        .subckt laplace a b
-        E1 b 0 LAPLACE {V(a)} = {1/(1+s*1e-9)}
+        .subckt poly a b
+        E1 b 0 POLY(1) a 0 0 2
         .ends
         """;
 
@@ -87,20 +87,167 @@ public sealed class SpicePassThroughTests : IDisposable
     [Fact]
     public void APartCircuitRfCannotTranslate_RunsOnNgspiceOnly_AndEveryOtherSolverSaysWhy()
     {
-        const string cnl = "VDC:V1 in 0 Vdc=1 V\nSpiceModel:X1 in out File=\"parts.lib\" Name=\"laplace\"\nR:R1 out 0 R=50 Ohm";
+        const string cnl = "VDC:V1 in 0 Vdc=1 V\nSpiceModel:X1 in out File=\"parts.lib\" Name=\"poly\"\nR:R1 out 0 R=50 Ohm";
         var deck = Deck(cnl);
         Assert.True(deck.Ok, string.Join("\n", deck.Refusals));
-        Assert.Contains("X1 in out laplace", Elements(deck));
+        Assert.Contains("X1 in out poly", Elements(deck));
 
         var (nl, tb, _) = Bench(cnl + "\nanalysis DC1 type=dc Solver=vacask\n");
         string native = Assert.Throws<InvalidOperationException>(() => NonlinearDcEngine.Run(nl)).Message;
-        Assert.Contains("X1 (laplace) runs on ngspice only", native);
-        Assert.Contains("Laplace expression", native);
-        Assert.Contains("X1 (laplace) runs on ngspice only", Assert.Single(TransientElements.Problems(nl)));
+        Assert.Contains("X1 (poly) runs on ngspice only", native);
+        Assert.Contains("polynomial", native);
+        Assert.Contains("X1 (poly) runs on ngspice only", Assert.Single(TransientElements.Problems(nl)));
         var vacask = VacaskDeckWriter.Write(new VacaskDeckRequest { Netlist = nl, Analyses = tb.Analyses });
         Assert.Contains("runs on ngspice only", Assert.Single(vacask.Refusals).Message);
 
         Assert.Contains("cannot translate it", Assert.Single(Deck(cnl.Replace("Name=", "Translate=yes Name=")).Refusals).Message);
+    }
+
+    /// <summary>ngspice does not read a Laplace transfer on an element line either, so there is no solver to leave the part to.</summary>
+    [Fact]
+    public void ALaplaceSource_RunsNowhere_SoItIsRefusedWhenPlaced()
+    {
+        File.WriteAllText(Path.Combine(_dir, "parts.lib"), ".subckt lap a b\nE1 b 0 LAPLACE {V(a)} = {1/(1+s*1e-9)}\n.ends\n");
+        var def = Assert.Single(SpiceModelPeek.Read(Path.Combine(_dir, "parts.lib")).Definitions);
+        Assert.Null(def.NgspiceOnly);
+        Assert.Contains("neither circuitRF nor ngspice", def.Refusal);
+    }
+
+    /// <summary>A comment between a line and its continuation stays in its own definition, with the continuation after it.</summary>
+    [Fact]
+    public void ACommentBeforeAContinuation_LosesNothing()
+    {
+        const string part = ".subckt dd a b\nD1 a b dx\n.model dx D (IS=1e-14\n* series resistance\n+ RS=100)\n.ends\n";
+        var deck = Deck("VDC:V1 a 0 Vdc=1 V\nSpiceModel:X1 a 0 File=\"parts.lib\" Name=\"dd\"", part + "V9 q 0 5\n");
+        Assert.Contains(part.TrimEnd(), Assert.Single(deck.Includes).Text);
+    }
+
+    /// <summary>One BSIM3 file takes the compatibility mode from every file, so a part that needs it is named.</summary>
+    [Fact]
+    public void ABsim3FileBesideOneThatNeedsTheMode_IsSaid()
+    {
+        File.WriteAllText(Path.Combine(_dir, "mos.lib"), ".model m NMOS (LEVEL=8 VERSION=3.3.0 TOX=1e-8)");
+        var deck = Deck("VDC:V1 d 0 Vdc=1 V\nSpiceModel:M1 d d 0 0 File=\"mos.lib\" Name=\"m\"\nSpiceModel:X1 d out File=\"parts.lib\" Name=\"good\"");
+        Assert.Contains(deck.Warnings, w => w.Contains("mos.lib") && w.Contains("parts.lib"));
+    }
+
+    /// <summary>A part taken by its block, as a vendor library's is, stays taken by it when only ngspice runs it.</summary>
+    [Fact]
+    public void APartTakenByItsBlock_LeavesTheRestOfTheFileOut_OnNgspiceOnlyToo()
+    {
+        string path = Path.Combine(_dir, "parts.lib");
+        File.WriteAllText(path, Parts);
+        var file = SpiceModelPeek.Read(path);
+        var keys = SpiceModelNetlist.Build(file.Definitions.Single(d => d.Name == "poly"), file.Scan, path, new Library("l"), [], block: true).SpiceKeys;
+        Assert.Contains(keys, k => k.Name == SpiceCallKeys.Block);
+
+        var deck = Deck("VDC:V1 in 0 Vdc=1 V\nSpiceFile:X1 in out SpiceFile=\"parts.lib\" SpiceName=\"poly\" SpiceWhy=\"w\" SpiceBlock=\"yes\"");
+        Assert.DoesNotContain("good", Assert.Single(deck.Includes).Text);
+    }
+
+    /// <summary>A card only ngspice reads takes no parameter from the instance; the change is reported, not lost.</summary>
+    [Fact]
+    public void AChangedParameterOnANgspiceOnlyCard_IsReported()
+    {
+        File.WriteAllText(Path.Combine(_dir, "parts.lib"), ".model q NPN (LEVEL=8 BF=120)");
+        var model = new SchematicEditModel { SchematicDirectory = _dir };
+        var comp = new EditableComponent { InstanceName = "Q1", Symbol = SymbolKind.SpiceModel };
+        foreach (var (name, value) in new[] { ("File", "parts.lib"), ("Name", "q"), ("Bf", "50") })
+            comp.Parameters.Add(new EditableParameter { Name = name, Expression = value });
+        model.Components.Add(comp);
+        Assert.Contains(NetExtractor.Extract(model).Conflicts, c => c.Contains("Bf not applied"));
+    }
+
+    /// <summary>A sweep of an ngspice analysis is ngspice's; <c>check</c> read it as circuitRF's own.</summary>
+    [Fact]
+    public void Check_ReadsASweepAsTheAnalysisInsideIt()
+    {
+        File.WriteAllText(Path.Combine(_dir, "parts.lib"), Parts);
+        string Checked(string solver)
+        {
+            string path = Path.Combine(_dir, "s.cnl");
+            File.WriteAllText(path, "vv = 1\nVdc:V1 in 0 Vdc=vv V\nSpiceModel:X1 in out File=\"parts.lib\" Name=\"poly\"\nR:R1 out 0 R=50 Ohm\n"
+                + $"analysis DC1 type=dc{solver}\nanalysis SW1 type=parametric_sweep Var=vv Start=1 Stop=2 Step=1 Inner=DC1\n");
+            var (_, stdout, stderr) = CircuitRF.Ui.Tests.Em3d.CliProcess.Run(_dir, [], "check", path);
+            return stdout + stderr;
+        }
+        Assert.DoesNotContain("ngspice only", Checked(" Solver=ngspice"));
+        Assert.Contains("ngspice only", Checked(""));
+    }
+
+    /// <summary><c>I[p]</c> and <c>Q[p]</c> are <c>I[p,0]</c> and <c>I[p,1]</c>; both decks left the short spelling's current out, silently.</summary>
+    [Fact]
+    public void TheShortSpellingOfADevicesEquation_IsTheLongOne_InBothDecks()
+    {
+        string[] Decks(string eq)
+        {
+            var (nl, tb, _) = Bench($"VDC:V1 a 0 Vdc=1 V\nSDD:E1 a 0 {eq}\nanalysis T type=tran Stop=1u Step=10n\n");
+            var vacask = VacaskDeckWriter.Write(new VacaskDeckRequest { Netlist = nl, Analyses = tb.Analyses });
+            var spice = SpiceDeckWriter.Write(new SpiceDeckRequest { Netlist = nl, Analysis = tb.Analyses.OfType<TransientAnalysis>().Single() });
+            Assert.True(vacask.Ok && spice.Ok);
+            return [vacask.Text!, spice.Text!];
+        }
+        Assert.Equal(Decks("I[1,0]=0.01*_v1 I[1,1]=1e-9*_v1"), Decks("I[1]=0.01*_v1 Q[1]=1e-9*_v1"));
+    }
+
+    /// <summary>A simulator that reads only a voltage source's current is given one in series with the part a device senses, once however many devices
+    /// read it, and the run's own netlist is left as it was.</summary>
+    [Fact]
+    public void ASensedPartsCurrent_GoesThroughASourceOfItsOwn_InBothDecks()
+    {
+        var (nl, tb, _) = Bench("VDC:V1 a 0 Vdc=1 V\nL:L1 a b L=1 nH\nVCVS:E9 b 0 c 0 E=2\nR:RC c 0 R=1\nSDD:E1 o 0 V[1]=_c1+_c2 C[1]=L1 C[2]=E9\n"
+                              + "SDD:E2 o2 0 V[1]=_c1 C[1]=L1\nR:R1 o 0 R=1\nR:R2 o2 0 R=1\nanalysis T type=tran Stop=1u Step=10n\n");
+        int before = nl.Components.Count;
+        var spice = SpiceDeckWriter.Write(new SpiceDeckRequest { Netlist = nl, Analysis = tb.Analyses.OfType<TransientAnalysis>().Single() });
+        var vacask = VacaskDeckWriter.Write(new VacaskDeckRequest { Netlist = nl, Analyses = tb.Analyses });
+        Assert.True(spice.Ok, string.Join("\n", spice.Refusals));
+        Assert.True(vacask.Ok, string.Join("\n", vacask.Refusals));
+        foreach (string text in new[] { spice.Text!, vacask.Text! })
+            Assert.Equal(2, text.Split('\n').Count(l => l.EndsWith("L1.I[1]", StringComparison.Ordinal) && !l.StartsWith('*') && !l.StartsWith("//")
+                                                      || l.EndsWith("E9.I[1]", StringComparison.Ordinal) && !l.StartsWith('*') && !l.StartsWith("//")));
+        Assert.Equal(before, nl.Components.Count);
+    }
+
+    /// <summary>A parallel RLC's sensed current is its inductor's; an impedance that is no resistance and inductance is refused, naming the way to run it.</summary>
+    [Fact]
+    public void AParallelRlcIsReadAtItsInductor_AndAnImpedanceThatNeedsAFitSaysSo()
+    {
+        string[] Lines(string cnl, bool ok)
+        {
+            var (nl, tb, _) = Bench($"VDC:V1 a 0 Vdc=1 V\n{cnl}\nanalysis T type=tran Stop=1u Step=10n\n");
+            var spice = SpiceDeckWriter.Write(new SpiceDeckRequest { Netlist = nl, Analysis = tb.Analyses.OfType<TransientAnalysis>().Single() });
+            var vacask = VacaskDeckWriter.Write(new VacaskDeckRequest { Netlist = nl, Analyses = tb.Analyses });
+            Assert.Equal((ok, ok), (spice.Ok, vacask.Ok));
+            return ok ? [spice.Text!, vacask.Text!] : [Assert.Single(spice.Refusals).Message, Assert.Single(vacask.Refusals).Message];
+        }
+        Assert.All(Lines("PRLC:X1 a 0 R=100 L=10n C=1p\nSDD:E1 o 0 V[1]=_c1 C[1]=X1\nR:R1 o 0 R=1", ok: true), t => Assert.Contains("X1.L.I[1]", t));
+        Assert.All(Lines("Z_Port:B1 a 0 Z[1,1]=60+40/(1+j*freq*1e-9)", ok: false), t => Assert.Contains("SnpAs=fit", t));
+    }
+
+    internal const string RlcAndZPort = "Port:P1 a 0 Num=1 Z=50 Ohm\nPort:P2 b 0 Num=2 Z=50 Ohm\nSRLC:X1 a b R=70 L=5n C=10p\nPRLC:X2 b 0 R=200 L=5n C=2p\nR:RM m 0 R=10\n"
+        + "Z_Port:B1 a m b m Z[1,1]=60+j*2*pi*freq*2e-9 Z[1,2]=20+j*2*pi*freq*3e-10 Z[2,1]=20+j*2*pi*freq*3e-10 Z[2,2]=40\n"
+        + "analysis SP1 type=sparam start=1 GHz stop=2 GHz step=1 GHz Noise=yes Solver=";
+
+    /// <summary>Series and parallel RLCs and an impedance block, noise included, in one S-parameter run.</summary>
+    [NgspiceFact]
+    public void RlcPartsAndAnImpedanceBlock_OnNgspice_AgreeWithCircuitRf()
+    {
+        var (nl, tb, _) = Bench(RlcAndZPort + "ngspice\n");
+        var sp = tb.Analyses.OfType<SParameterAnalysis>().Single();
+        Agree(NgspiceRunner.RunSParam(sp, nl, _dir), nl, sp);
+    }
+
+    internal static void Agree(RfCore.Data.DataSet theirs, ElaboratedNetlist nl, SParameterAnalysis sp)
+    {
+        var ours = SParameterEngine.Run(nl, sp.Expand(nl.ResolvedGlobals), AnalysisSettings.Default.WithNoiseOf(sp));
+        foreach (string cube in new[] { "S", "Cs" })
+        {
+            var (a, b) = (theirs[cube], ours[cube]);
+            Assert.Equal(b.ComplexValues.Length, a.ComplexValues.Length);
+            double scale = Enumerable.Range(0, b.ComplexValues.Length).Max(k => b.ComplexValues[k].Magnitude);
+            for (int k = 0; k < b.ComplexValues.Length; k++)
+                Assert.True((a.ComplexValues[k] - b.ComplexValues[k]).Magnitude <= 1e-4 * scale, $"{cube}[{k}]: {a.ComplexValues[k]} against {b.ComplexValues[k]}");
+        }
     }
 
     /// <summary>In an included file the compatibility mode takes LEVEL=8 for BSIM4, silently, so a BSIM3 card is read in ngspice's own.</summary>
@@ -144,16 +291,7 @@ public sealed class SpicePassThroughTests : IDisposable
         var (nl, tb, _) = Bench("Port:P1 in 0 Num=1 Z=50 Ohm\nPort:P2 out 0 Num=2 Z=50 Ohm\nSpiceModel:X1 in out File=\"parts.lib\" Name=\"good\"\n"
                                 + "analysis SP1 type=sparam start=1 GHz stop=2 GHz step=1 GHz Noise=yes Solver=ngspice\n");
         var sp = tb.Analyses.OfType<SParameterAnalysis>().Single();
-        var file = NgspiceRunner.RunSParam(sp, nl, _dir);
-        var ours = SParameterEngine.Run(nl, sp.Expand(nl.ResolvedGlobals), AnalysisSettings.Default.WithNoiseOf(sp));
-        foreach (string cube in new[] { "S", "Cs" })
-        {
-            var (a, b) = (file[cube], ours[cube]);
-            Assert.Equal(b.ComplexValues.Length, a.ComplexValues.Length);
-            double scale = Enumerable.Range(0, b.ComplexValues.Length).Max(k => b.ComplexValues[k].Magnitude);
-            for (int k = 0; k < b.ComplexValues.Length; k++)
-                Assert.True((a.ComplexValues[k] - b.ComplexValues[k]).Magnitude <= 1e-4 * scale, $"{cube}[{k}]: {a.ComplexValues[k]} against {b.ComplexValues[k]}");
-        }
+        Agree(NgspiceRunner.RunSParam(sp, nl, _dir), nl, sp);
     }
 
     [Fact]
@@ -174,7 +312,7 @@ public sealed class SpicePassThroughTests : IDisposable
         var model = new SchematicEditModel { SchematicDirectory = _dir };
         var comp = new EditableComponent { InstanceName = "X1", Symbol = SymbolKind.SpiceModel };
         comp.Parameters.Add(new EditableParameter { Name = "File", Expression = "parts.lib" });
-        comp.Parameters.Add(new EditableParameter { Name = "Name", Expression = "laplace" });
+        comp.Parameters.Add(new EditableParameter { Name = "Name", Expression = "poly" });
         model.Components.Add(comp);
         var editor = new ParameterEditorViewModel();
         editor.SetTargetDirect(new SchematicViewModel(model), comp, showClose: false);

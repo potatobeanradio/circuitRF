@@ -313,6 +313,130 @@ public class SddBranchEquationTests(ITestOutputHelper output)
         Assert.All(r.V, v => Assert.Equal(0.7 + v[vin] * v[vin], v[vout], 5));
     }
 
+    /// <summary>The current of a port that holds a voltage is what its load takes, under the port's own name, and no port is added to the result.</summary>
+    [Fact]
+    public void T9b_TheHeldPortsCurrentIsTheLoads_AndAMultiplierIsRefused()
+    {
+        const string hb = "analysis HB1 type=hb Tone=1 MHz MaxHarm=5";
+        var i = Hb(SquareLaw + hb)["I"];
+        var names = i.Axes[0].Labels!;
+        Assert.DoesNotContain("E1:2", names);
+        int row = Array.IndexOf(names, "E1:0");
+        Assert.Equal(-0.825 / 50, ((Complex)i[row, 0]).Real, 9);
+        Assert.Equal(-0.125 / 50, ((Complex)i[row, 2]).Real, 9);
+        Assert.Equal(-0.3 / 50, ((Complex)i[Array.IndexOf(names, "E2:0"), 0]).Real, 9);
+        Assert.Contains("multiplier", Assert.ThrowsAny<InvalidOperationException>(() => Hb(SquareLaw.Replace("_v2^2", "_v2^2 m=2") + hb)).Message);
+    }
+
+    /// <summary>A part that reads its own source's current, inside a cell: 1000 I² with I = 0.5 cos / 50, in harmonic balance and in a transient.</summary>
+    [Fact]
+    public void T9c_AControlCurrentInsideACell_IsReadByHarmonicBalanceAndTransient()
+    {
+        const string cell = """
+            define amp (in out)
+              Vdc:VS in x Vdc=0
+              R:R1 x 0 R=50 Ohm
+              SDD:E1 out 0 V[1]=1000*_c1*_c1 C[1]=VS
+            end amp
+            V_1Tone:V1 in 0 V=0.5 Freq=1 MHz
+            amp:X1 in out
+            R:RL out 0 R=50 Ohm
+
+            """;
+        var ds = Hb(cell + "analysis HB1 type=hb Tone=1 MHz MaxHarm=5");
+        int n = NodeIndex(ds, "out");
+        Assert.Equal(0.05, ((Complex)ds["V"][n, 0]).Real, 9);
+        Assert.Equal(0.05, ((Complex)ds["V"][n, 2]).Real, 9);
+
+        var (lib, tb) = new CnlReader().Read(cell + "analysis TR1 type=tran Stop=1u Step=10n");
+        var nl = new Elaborator(lib).Elaborate(tb);
+        var r = new TransientEngine(nl).Run(TransientRunner.Resolve(tb.Analyses.OfType<TransientAnalysis>().Single(), nl.ResolvedGlobals));
+        int vin = Array.IndexOf(r.NodeNames, "in"), vout = Array.IndexOf(r.NodeNames, "out");
+        Assert.All(r.V, v => Assert.Equal(1000 * Math.Pow(v[vin] / 50, 2), v[vout], 6));
+    }
+
+    /// <summary>A transient reads a port's current of a block it runs a fit of, and of one it stamps as it is: the closed form of Z = 60, 20, 20, 60 Ω
+    /// between 50 Ω and 30 Ω, I2 = −20·I1/90. S below is that Z in 50 Ω.</summary>
+    [Theory]
+    [InlineData("SnP:B1 a b NumPorts=2 File=\"{0}\"")]
+    [InlineData("Z_Port:B1 a 0 b 0 Z[1,1]=60 Z[1,2]=20 Z[2,1]=20 Z[2,2]=60")]
+    public void T9d_ATransientReadsAPortCurrentOfAMultiPortBlock(string block)
+    {
+        string file = Path.Combine(Path.GetTempPath(), $"crf-port-current-{Guid.NewGuid():N}.s2p");
+        const double s11 = (10.0 * 110 - 400) / (110 * 110 - 400), s21 = 2.0 * 20 * 50 / (110 * 110 - 400);
+        string row = FormattableString.Invariant($" {s11:R} 0 {s21:R} 0 {s21:R} 0 {s11:R} 0\n");
+        File.WriteAllText(file, "# GHz S RI R 50\n0" + row + "1" + row + "10" + row);
+        try
+        {
+            var (lib, tb) = new CnlReader().Read("V_1Tone:V1 s 0 V=1 Freq=100 MHz\nR:RS s a R=50\nR:RL b 0 R=30\n" + string.Format(block, file) + """
+
+                SDD:E1 o1 0 V[1]=100*_c1 C[1]=B1 Cport[1]=1
+                SDD:E2 o2 0 V[1]=100*_c1 C[1]=B1 Cport[1]=2
+                R:R1 o1 0 R=50
+                R:R2 o2 0 R=50
+                analysis TR1 type=tran Stop=10n Step=0.1n
+                """);
+            var nl = new Elaborator(lib).Elaborate(tb);
+            var r = new TransientEngine(nl).Run(TransientRunner.Resolve(tb.Analyses.OfType<TransientAnalysis>().Single(), nl.ResolvedGlobals));
+            int N(string name) => Array.IndexOf(r.NodeNames, name);
+            double perVolt = 100 / (50 + 60 - 20.0 * 20 / 90);
+            Assert.All(r.V, v =>
+            {
+                Assert.Equal(perVolt * v[N("s")], v[N("o1")], 5);
+                Assert.Equal(-perVolt * 20 / 90 * v[N("s")], v[N("o2")], 5);
+            });
+        }
+        finally { File.Delete(file); }
+    }
+
+    /// <summary>A series RLC runs as a fit in a transient, so its current is read beside it; the probe in series says what it is.</summary>
+    [Fact]
+    public void T9e_ATransientReadsTheCurrentOfASeriesRlc()
+    {
+        var (lib, tb) = new CnlReader().Read("""
+            V_1Tone:V1 s 0 V=1 Freq=100 MHz
+            R:RS s a R=50
+            IProbe:IP a b
+            SRLC:X1 b 0 R=10 L=10n C=100p
+            SDD:E1 o1 0 V[1]=100*_c1 C[1]=X1
+            SDD:E2 o2 0 V[1]=100*_c1 C[1]=IP
+            R:R1 o1 0 R=50
+            R:R2 o2 0 R=50
+            analysis TR1 type=tran Stop=10n Step=0.1n
+            """);
+        var nl = new Elaborator(lib).Elaborate(tb);
+        var r = new TransientEngine(nl).Run(TransientRunner.Resolve(tb.Analyses.OfType<TransientAnalysis>().Single(), nl.ResolvedGlobals));
+        int o1 = Array.IndexOf(r.NodeNames, "o1"), o2 = Array.IndexOf(r.NodeNames, "o2");
+        Assert.True(r.V.Max(v => Math.Abs(v[o2])) > 0.5);
+        Assert.All(r.V, v => Assert.Equal(v[o2], v[o1], 7));
+    }
+
+    /// <summary>A Mutual on a series RLC in a transient couples its inductor, as when the part is drawn as three.</summary>
+    [Fact]
+    public void T9f_ATransientCouplesASeriesRlc()
+    {
+        double[] Coupled(string part)
+        {
+            var (lib, tb) = new CnlReader().Read($"""
+                V_1Tone:V1 s 0 V=1 Freq=100 MHz
+                R:RS s a R=50
+                {part}
+                L:X2 b 0 L=30n
+                R:R2 b 0 R=100
+                Mutual:K1 Inductor1="X1" Inductor2="X2" M=8n
+                analysis TR1 type=tran Stop=10n Step=0.1n
+                """);
+            var nl = new Elaborator(lib).Elaborate(tb);
+            var r = new TransientEngine(nl).Run(TransientRunner.Resolve(tb.Analyses.OfType<TransientAnalysis>().Single(), nl.ResolvedGlobals));
+            int b = Array.IndexOf(r.NodeNames, "b");
+            return [.. r.V.Select(v => v[b])];
+        }
+        double[] one = Coupled("SRLC:X1 a 0 R=1 L=20n C=1n"), three = Coupled("R:R9 a p R=1\nL:X1 p q L=20n\nC:C9 q 0 C=1n");
+        Assert.True(three.Max(Math.Abs) > 0.05);
+        Assert.Equal(three.Length, one.Length);
+        for (int k = 0; k < one.Length; k++) Assert.Equal(three[k], one[k], 6);
+    }
+
     // ── T11 — nets held rigidly by controlled sources ─────────────────────────
 
     /// <summary>

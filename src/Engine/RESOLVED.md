@@ -5,6 +5,21 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## A device's sensed current in the engines that solve for no branch current (2026-12-27)
+
+- **Harmonic balance looked a control reference up by its full path only**, so `C[1]=VS` inside a cell found nothing while DC found the sibling. One lookup now:
+  `HeldVoltages.ControlTarget`.
+- **Transient and envelope refused every device that reads a current.** `HeldVoltages.ControlsAsVoltages` puts the current on a net of its own through a 1 Ω
+  current-controlled source, and the device reads that net. The controlled source finds its target by path at each stamp, because a transient swaps models before it
+  stamps. A transient that seeds a harmonic balance does not restate (`seed: true`): the harmonic balance already holds the netlist, whose nets must stay.
+- **A multi-port block's port current is read off a 0 V source put in series with the port** (SnP, Z_Port), and a series
+  RLC's likewise. The transient and the envelope run a fit in the part's place, whose unknowns need not be its own.
+- **A held port's current is not the device's.** Restated, the device drives the voltage's value into an added port, so the `I` cube showed 0 A there and volts as amperes on
+  the added one. `HbEngine.HeldPortCurrents` reads the source that holds the port.
+- **A Mutual on an SRLC or SLC gave a wrong transient, silently.** The part is stepped as a fit, which has no inductor branch, so the coupling landed on a row the part no
+  longer had: 5.2 V where the parts drawn separately, and harmonic balance, give 0.1 V. `DeckNetlist.SplitCoupled` steps a coupled one as its elements.
+- Gate: `SddBranchEquationTests.T9b` to `T9f`, `EnvelopeHeldVoltageTests`.
+
 ## Two strips in one dielectric have equal speeds, not equal impedances (2026-12-25)
 
 `CrossSectionBemSolver`'s quick summary told a pair's modes apart by their speeds. In one dielectric the speeds are equal and the eigenvectors arbitrary, so odd

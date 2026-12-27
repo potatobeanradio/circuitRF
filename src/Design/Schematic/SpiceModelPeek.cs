@@ -247,14 +247,17 @@ public static class SpiceModelPeek
     {
         if (c.Subcircuit is { } sub)
         {
+            var lost = Lost(sub, scan);
+            string? why = sub.Refusal is null ? null : sub.Broken || lost is null ? sub.Refusal : Sentence(lost);
+            bool noSolver = sub.Broken || (why is not null && lost is { NoSolver: true });
             return new SpiceModelDefinition(
                 c.Name, c.TypeLabel, IsSubcircuit: true,
-                PortNames:    sub.Broken ? [] : [.. sub.Definition.Ports],
+                PortNames:    noSolver ? [] : [.. sub.Definition.Ports],
                 DeviceSymbol: null,
                 Detail:       c.Detail,
-                Refusal:      sub.Broken ? sub.Refusal : null,
+                Refusal:      noSolver ? why : null,
                 IsTopLevel:   !called.Contains(sub.Name),
-                Candidate:    c) { NgspiceOnly = sub.Broken || sub.Refusal is null ? null : WhyNot(sub, scan) };
+                Candidate:    c) { NgspiceOnly = noSolver ? null : why };
         }
 
         var card = c.Card;
@@ -298,12 +301,14 @@ public static class SpiceModelPeek
             Candidate:    c) { Letter = family?.Letter };
     }
 
-    /// <summary>Why circuitRF cannot translate a definition: the line it could not read, when that is why.</summary>
-    private static string WhyNot(SubcircuitTranslation sub, SpiceCellScan scan)
-        => scan.Notes.FirstOrDefault(n => n.LostFrom is { } from && (from.Equals(sub.Name, StringComparison.OrdinalIgnoreCase)
-                                          || sub.Dependencies.Contains(from, StringComparer.OrdinalIgnoreCase))) is { } lost
-            ? (lost.Line > 0 ? $"line {lost.Line}: " : "") + (lost.Message.EndsWith("; skipped.", StringComparison.Ordinal) ? lost.Message[..^10] + "." : lost.Message)
-            : sub.Refusal!;
+    /// <summary>The line circuitRF could not read that keeps a definition, or one it calls, from being translated; one no solver reads first.</summary>
+    private static SpiceNetlistNote? Lost(SubcircuitTranslation sub, SpiceCellScan scan)
+        => scan.Notes.Where(n => n.LostFrom is { } from && (from.Equals(sub.Name, StringComparison.OrdinalIgnoreCase)
+                                 || sub.Dependencies.Contains(from, StringComparer.OrdinalIgnoreCase)))
+                     .OrderByDescending(n => n.NoSolver).FirstOrDefault();
+
+    private static string Sentence(SpiceNetlistNote lost)
+        => (lost.Line > 0 ? $"line {lost.Line}: " : "") + (lost.Message.EndsWith("; skipped.", StringComparison.Ordinal) ? lost.Message[..^10] + "." : lost.Message);
 
     /// <summary>The element letter and the symbol of a device card ngspice reads as it is, or null: a resistor, capacitor,
     /// inductor, bead or switch card is one circuitRF writes itself.</summary>

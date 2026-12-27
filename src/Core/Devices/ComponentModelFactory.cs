@@ -3647,6 +3647,11 @@ public static class ComponentModelFactory
     // V[p] — the BRANCH equation: port p's voltage is held at this expression. The equation-defined
     // device's Group-2 half, and the only shape in which a behavioural VOLTAGE source can be stated.
     private static readonly Regex RxVoltageEq  = new(@"^V\[(\d+)\]$", RegexOptions.Compiled);
+    // Every shape above a netlist writer has to spell, in one match: I[p,w] and I[p] (groups 1-3), V[p] (4-5), C[n] (6-7),
+    // Cport[n] (8-9), H[w] (10-11), Q[p] (12-13). Here so a writer cannot know fewer of them than this factory does: an equation it does
+    // not match is left out of its deck, and the run answers for a device without it.
+    internal static readonly Regex RxSddEquation = new(
+        @"^(I)\[(\d+)(?:,(\d+))?\]$|^(V)\[(\d+)\]$|^(C)\[(\d+)\]$|^((?i:Cport))\[(\d+)\]$|^(H)\[(\d+)\]$|^(Q)\[(\d+)\]$", RegexOptions.Compiled);
     // Noise entries (In, Nc) — silently skip.
     private static readonly Regex RxNoise = new(@"^(In|Nc)\[", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 

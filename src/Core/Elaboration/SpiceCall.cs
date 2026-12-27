@@ -43,21 +43,22 @@ public static class SpiceCallKeys
     public const string TypeName = "SpiceFile";
 
     public const string File = "SpiceFile", Name = "SpiceName", Section = "SpiceSection", Letter = "SpiceLetter",
-                        Why = "SpiceWhy", Translate = "SpiceTranslate";
+                        Why = "SpiceWhy", Translate = "SpiceTranslate", Block = "SpiceBlock";
 
-    private static readonly HashSet<string> All = new(StringComparer.Ordinal) { File, Name, Section, Letter, Why, Translate };
+    private static readonly HashSet<string> All = new(StringComparer.Ordinal) { File, Name, Section, Letter, Why, Translate, Block };
 
     /// <summary>What an instance's keys said.</summary>
-    internal sealed record Stated(string? File, string? Name, string? Section, char? Letter, string? Why, bool Translate);
+    internal sealed record Stated(string? File, string? Name, string? Section, char? Letter, string? Why, bool Translate, bool Block);
 
     /// <summary><paramref name="inst"/> without its SPICE keys, and what they said; the same instance and null when it has none.</summary>
     internal static Instance Take(Instance inst, out Stated? stated)
     {
         stated = null;
         if (!inst.Overrides.Any(o => All.Contains(o.Name))) return inst;
+        bool True(string key) => Of(key) is { } t && BooleanParameter.TrueSpellings.Contains(t, StringComparer.OrdinalIgnoreCase);
         string? Of(string key) => inst.Overrides.LastOrDefault(o => o.Name == key)?.Expression.Trim().Trim('"') is { Length: > 0 } v ? v : null;
         stated = new Stated(Of(File), Of(Name), Of(Section), Of(Letter)?[0], Of(Why),
-                            Of(Translate) is { } t && BooleanParameter.TrueSpellings.Contains(t, StringComparer.OrdinalIgnoreCase));
+                            True(Translate), True(Block));
         return new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, inst.Overrides.Where(o => !All.Contains(o.Name)))
             { RefNetBinding = inst.RefNetBinding };
     }

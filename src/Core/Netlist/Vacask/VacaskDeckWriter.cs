@@ -181,7 +181,12 @@ public static class VacaskDeckWriter
     public static string SsId(string analysisName, int port) => AnalysisId(analysisName) + "__ss" + port.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Writes the deck, or refuses every element that cannot be written.</summary>
-    public static VacaskDeck Write(VacaskDeckRequest request) => new Writer(request).Run();
+    public static VacaskDeck Write(VacaskDeckRequest request)
+    {
+        var writer = new Writer(request);
+        try { return writer.Run(); }
+        finally { writer.Repeat(); }
+    }
 
     private sealed class TranPlan
     {
@@ -196,7 +201,7 @@ public static class VacaskDeckWriter
 
     private sealed class Writer(VacaskDeckRequest req)
     {
-        private readonly ElaboratedNetlist _nl = req.Netlist;
+        private ElaboratedNetlist _nl = req.Netlist;
         private readonly SpiceNameMap _names = new(DeckDialect.Vacask);
         private readonly StringBuilder _el = new();
         private readonly List<SpiceRefusal> _refusals = [];
@@ -307,6 +312,9 @@ public static class VacaskDeckWriter
         private static double Real(ElaboratedComponent ec, string key, double def) => SpiceDeckWriter.Real(ec, key, def);
         private static bool Has(ElaboratedComponent ec, string key) => SpiceDeckWriter.Has(ec, key);
 
+        /// <summary>What a fit said of the netlist the deck is written from, said of the request's.</summary>
+        public void Repeat() { if (!ReferenceEquals(_nl, req.Netlist)) _nl.Repeat(req.Netlist); }
+
         public VacaskDeck Run()
         {
             foreach (var kv in _nl.ResolvedGlobals) _globalValues[kv.Key] = kv.Value;
@@ -335,6 +343,7 @@ public static class VacaskDeckWriter
                                        + "remove NoiseContrib, or run it native.");
             _portsQuiet = _noiseSparam && !_trans.Any(t => t.Noise);
 
+            _nl = DeckNetlist.For(_nl, WrittenAsV, UsedHz(), _noiseSparam || _trans.Any(t => t.Noise));
             var under = PlacedSpice();
             if (_trans.Any(t => t.Fit) && _refusals.Count == 0)
             {
@@ -342,7 +351,7 @@ public static class VacaskDeckWriter
                 else _fitSet = req.Fits.Realize(_nl, _fMax);
             }
             _snp = new SnpRoute(_nl, DeckDialect.Vacask, req.Analyses, req.SnpModels, _noiseSparam || _trans.Any(t => t.Noise), req.Cancel) { LookOnly = req.LookOnly };
-            if (_snp.As == Analysis.SnpAsFit && _refusals.Count == 0 && _nl.Components.Any(c => c.Model is SnpModel))
+            if (_snp.As == Analysis.SnpAsFit && _refusals.Count == 0 && _nl.Components.Any(c => c.Model is SnpModel or ZPortModel))
                 _snpFits = _fitSet ?? req.Fits?.Realize(_nl, TopHz());
 
             foreach (var ec in _nl.Components)
@@ -583,7 +592,31 @@ public static class VacaskDeckWriter
             }
             if (SpiceDeviceTable.For(t) is { } device) { Device(ec, device); return; }
             if (_fitSet is not null && _fitSet.Blocks.TryGetValue(ec.InstancePath, out var block)) { FitBlock(ec, block); return; }
+            if (ec.Model is ZPortModel && _snpFits?.Blocks.TryGetValue(ec.InstancePath, out var fitted) == true)
+            {
+                FitBlock(ec, fitted);
+                if (_noiseSparam || _trans.Any(x => x.Noise)) _snp.Warnings.Add(SnpRoute.NoiselessFit(ec.InstancePath));
+                return;
+            }
             Refuse(ec, WhyNot(ec));
+        }
+
+        /// <summary>The frequencies a <c>Z_Port</c>'s impedance is used at.</summary>
+        private double[] UsedHz()
+        {
+            if (req.Analyses.Count > 0 && req.Analyses.All(a => a is DcAnalysis)) return [0];
+            var stated = new List<double>();
+            foreach (var a in req.Analyses)
+                try
+                {
+                    if (a is SParameterAnalysis s) stated.AddRange(s.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit));
+                    else if (a is AcAnalysis c) stated.AddRange(c.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit));
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { /* refused where its line is written */ }
+            foreach (var p in _periodic.Values)
+                foreach (double tone in p.ToneHz.Append(p.FundamentalHz))
+                    stated.AddRange(Enumerable.Range(1, Math.Max(1, p.MaxHarm)).Select(k => k * tone));
+            return DeckNetlist.Frequencies(TopHz(), stated);
         }
 
         /// <summary>The highest frequency the deck's analyses reach; with none (an operating point), the S-parameter files' own.</summary>
@@ -635,6 +668,7 @@ public static class VacaskDeckWriter
             string t = ec.ComponentType;
             if (_fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why))
                 return $"SpiceFit=yes could not realize it: {why}";
+            if (ec.Model is ZPortModel) return SnpRoute.NoZPort(_snp.As, _snpFits, ec.InstancePath);
             string? fitHint = t is "Filter" or "Duplexer"
                 ? FitHint(" SpiceFit=yes writes circuitRF's rational fit of it as behavioural sources.") : null;
             if (t.StartsWith("FET_", StringComparison.OrdinalIgnoreCase) || t.StartsWith("PFET_", StringComparison.OrdinalIgnoreCase) ||
@@ -1099,10 +1133,6 @@ public static class VacaskDeckWriter
             Line($"{_names.Instance(ec.InstancePath, 'B')} ({p} {n}) i=v({p},{n})*{g}", ec.InstancePath);
         }
 
-        private static readonly System.Text.RegularExpressions.Regex RxEq =
-            new(@"^(I)\[(\d+),(\d+)\]$|^(V)\[(\d+)\]$|^(C)\[(\d+)\]$|^(Cport)\[(\d+)\]$|^(H)\[(\d+)\]$",
-                System.Text.RegularExpressions.RegexOptions.Compiled);
-
         /// <summary>Whether <paramref name="src"/> is written as a voltage source of its own name, whose current <c>i()</c> can read.</summary>
         private bool WrittenAsV(ElaboratedComponent src) => src.Model switch
         {
@@ -1123,7 +1153,7 @@ public static class VacaskDeckWriter
             var numeric = new Dictionary<string, double>(StringComparer.Ordinal);
             foreach (var (key, v) in ec.Parameters)
             {
-                var m = RxEq.Match(key);
+                var m = ComponentModelFactory.RxSddEquation.Match(key);
                 string Text() => v.Kind == ValueKind.String ? v.AsString().Trim().Trim('"') : v.ToString()!;
                 if (!m.Success)
                 {
@@ -1132,11 +1162,12 @@ public static class VacaskDeckWriter
                 }
                 if (m.Groups[1].Success)
                 {
-                    int p = int.Parse(m.Groups[2].Value, Inv), w = int.Parse(m.Groups[3].Value, Inv);
+                    int p = int.Parse(m.Groups[2].Value, Inv), w = m.Groups[3].Success ? int.Parse(m.Groups[3].Value, Inv) : 0;
                     if (w == 0) current[p] = Text();
                     else if (w == 1) charge[p] = Text();
                     else { Refuse(ec, $"its {key} is a frequency-weighted term (H[{w}]), which has no time-domain spelling."); return; }
                 }
+                else if (m.Groups[12].Success) charge[int.Parse(m.Groups[13].Value, Inv)] = Text();
                 else if (m.Groups[4].Success) voltage[int.Parse(m.Groups[5].Value, Inv)] = Text();
                 else if (m.Groups[6].Success) controls[int.Parse(m.Groups[7].Value, Inv)] = Text();
                 else if (m.Groups[8].Success)
@@ -1144,6 +1175,12 @@ public static class VacaskDeckWriter
                     if (Text() != "1") { Refuse(ec, $"its {key} names a port of a multi-port control reference, which VACASK's i() cannot read."); return; }
                 }
             }
+            foreach (var (n, target) in controls)
+                if (Sibling(ec.InstancePath, target) is { } src && !WrittenAsV(src))
+                {
+                    Refuse(ec, $"it reads the current of '{target}' ({src.ComponentType}), which VACASK cannot (C[{n}]).");
+                    return;
+                }
             string Pin(int p, int k) => Node(ec.Nodes[2 * (p - 1) + k]);
             string? Ref(string name)
             {

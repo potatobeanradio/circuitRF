@@ -779,20 +779,7 @@ public sealed class NonlinearDcEngine
 /// </summary>
     internal static ElaboratedComponent? FindControlTarget(
         ElaboratedNetlist nl, ElaboratedComponent owner, string refInst)
-    {
-        int cut = owner.InstancePath.LastIndexOf('.');
-        if (cut > 0)
-        {
-            string sibling = string.Concat(owner.InstancePath.AsSpan(0, cut + 1), refInst);
-            foreach (var ec in nl.Components)
-                if (string.Equals(ec.InstancePath, sibling, StringComparison.Ordinal)) return ec;
-        }
-
-        foreach (var ec in nl.Components)
-            if (string.Equals(ec.InstancePath, refInst, StringComparison.Ordinal)) return ec;
-
-        return null;
-    }
+        => HeldVoltages.ControlTarget(nl, owner.InstancePath, refInst);
 
     private static int GetControlBranchIndex(string sddName, int n, int port, ElaboratedComponent target)
     {

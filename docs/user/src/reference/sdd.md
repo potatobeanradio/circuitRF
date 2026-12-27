@@ -160,6 +160,7 @@ Cport[n] = <port>         ; (multi-port referenced devices only) which port's cu
       <tr><td>DC voltage source (<code>Vdc</code>)</td><td>no</td><td>source branch current</td></tr>
       <tr><td>Tone source (<code>VTone</code>)</td><td>no</td><td>source branch current</td></tr>
       <tr><td>Current probe (<code>IProbe</code>)</td><td>no</td><td>the probed series current</td></tr>
+      <tr><td>Voltage-controlled voltage source (<code>VCVS</code>)</td><td>no</td><td>the current through its output</td></tr>
       <tr><td>Inductor (<code>L</code>)</td><td>no</td><td>inductor branch current</td></tr>
       <tr><td>Series RLC (<code>SRLC</code>)</td><td>no</td><td>the branch current</td></tr>
       <tr><td>Parallel RLC (<code>PRLC</code>)</td><td>no</td><td>the current in its inductor only, not the whole part</td></tr>
@@ -168,6 +169,8 @@ Cport[n] = <port>         ; (multi-port referenced devices only) which port's cu
     </tbody>
     <caption>Referencing any other device kind (R, C, a node) is a setup error listing the allowed kinds.</caption>
   </table>
+
+All of these can be sensed with **Solver** set to ngspice or VACASK too.
 
 ### Sign convention
 

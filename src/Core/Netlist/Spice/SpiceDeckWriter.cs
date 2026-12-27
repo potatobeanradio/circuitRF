@@ -303,11 +303,16 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
         };
 
     /// <summary>Writes the deck, or refuses every element that cannot be written.</summary>
-    public static SpiceDeck Write(SpiceDeckRequest request) => new Writer(request).Run();
+    public static SpiceDeck Write(SpiceDeckRequest request)
+    {
+        var writer = new Writer(request);
+        try { return writer.Run(); }
+        finally { writer.Repeat(); }
+    }
 
     private sealed class Writer(SpiceDeckRequest req)
     {
-        private readonly ElaboratedNetlist _nl = req.Netlist;
+        private ElaboratedNetlist _nl = req.Netlist;
         private readonly SpiceNameMap _names = new();
         private readonly StringBuilder _el = new();
         private readonly List<SpiceRefusal> _refusals = [];
@@ -340,12 +345,16 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
 
         private void Line(string text, string path) => _el.Append(text).Append(" ; ").AppendLine(path);
 
+        /// <summary>What a fit said of the netlist the deck is written from, said of the request's.</summary>
+        public void Repeat() { if (!ReferenceEquals(_nl, req.Netlist)) _nl.Repeat(req.Netlist); }
+
         public SpiceDeck Run()
         {
             foreach (var kv in _nl.ResolvedGlobals) _globals[kv.Key] = kv.Value;
             ResolveAnalysis();
             _noiseSparam = req.Sp is { Noise: true };
 
+            _nl = DeckNetlist.For(_nl, c => WrittenAsV(c, req.IsTransient), UsedHz(), _noiseSparam);
             var under = PlacedSpiceFiles();
             _under = under;
             if (_fitOn && _refusals.Count == 0)
@@ -358,7 +367,7 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
                 Refuse(req.Sp.Name, "sparam", "NoiseContrib=yes asks for each part's share of the noise per port pair, which ngspice does not report; "
                                             + "remove NoiseContrib, or use circuitRF.");
             _snp = new SnpRoute(_nl, DeckDialect.Ngspice, [req.Target], req.SnpModels, _noiseSparam, req.Cancel) { LookOnly = req.LookOnly };
-            if (_snp.As == Analysis.SnpAsFit && _refusals.Count == 0 && _nl.Components.Any(c => c.Model is SnpModel))
+            if (_snp.As == Analysis.SnpAsFit && _refusals.Count == 0 && _nl.Components.Any(c => c.Model is SnpModel or ZPortModel))
                 _snpFits = _fitSet ?? req.Fits?.Realize(_nl, TopHz());
 
             foreach (var ec in _nl.Components)
@@ -710,16 +719,23 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
                      + (call.Parameters.Count == 0 ? "" : (call.Letter is null ? " params: " : " ")
                         + string.Join(' ', call.Parameters.Select(p => $"{p.Name}={N(p.Value)}"))), call.Path);
             }
+            if (_ownMode is { } bsim3 && _needsMode is { } temperature)
+                _spiceWarnings.Add($"'{Path.GetFileName(bsim3)}' holds a BSIM3 card, so ngspice reads every included SPICE file in its own mode, "
+                                   + $"which ignores T_ABS and does not know TEMP, and '{Path.GetFileName(temperature)}' uses them. "
+                                   + "Tick Always translate to circuitRF on the part from one of the two.");
             return paths;
         }
 
         /// <summary>The first file holding a BSIM3 card, which ngspice reads right only in its own mode.</summary>
         private string? _ownMode;
+        /// <summary>The first file with a temperature word only the compatibility mode reads.</summary>
+        private string? _needsMode;
         private string? Mode => _under.Count > 0 && _ownMode is null ? Compatibility : null;
 
         private bool Include(SpiceCall call, SpiceFileText text, Dictionary<string, (string Text, string File)> defined)
         {
             if (text.Bsim3) _ownMode ??= call.File;
+            if (text.NeedsMode) _needsMode ??= call.File;
             if (call.Section is { } section) { _includes.Add($".lib \"{call.File}\" {section}"); return true; }
             // ngspice keeps one of two definitions of a name and says so only in its log
             foreach (var (name, body) in text.Defines)
@@ -787,7 +803,27 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             }
             if (SpiceDeviceTable.For(t) is { } device) { Device(ec, device); return; }
             if (_fitSet is not null && _fitSet.Blocks.TryGetValue(ec.InstancePath, out var block)) { FitBlock(ec, block); return; }
+            if (ec.Model is ZPortModel && _snpFits?.Blocks.TryGetValue(ec.InstancePath, out var fitted) == true)
+            {
+                FitBlock(ec, fitted);
+                if (_noiseSparam) _snp.Warnings.Add(SnpRoute.NoiselessFit(ec.InstancePath));
+                return;
+            }
             Refuse(ec, WhyNot(ec));
+        }
+
+        /// <summary>The frequencies a <c>Z_Port</c>'s impedance is used at.</summary>
+        private double[] UsedHz()
+        {
+            if (req.Dc is not null) return [0];
+            double[] stated = [];
+            try
+            {
+                stated = req.Ac is { } ac ? ac.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit)
+                       : req.Sp is { } sp ? sp.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit) : [];
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }     // refused where its line is written
+            return DeckNetlist.Frequencies(TopHz(), stated);
         }
 
         private double TopHz()
@@ -861,6 +897,7 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             string t = ec.ComponentType;
             if (_fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why))
                 return $"SpiceFit=yes could not realize it: {why}";
+            if (ec.Model is ZPortModel) return SnpRoute.NoZPort(_snp.As, _snpFits, ec.InstancePath);
             string? fitHint = t is "Filter" or "Duplexer"
                 ? Hint(" SpiceFit=yes writes circuitRF's rational fit of it as a subcircuit.") : null;
             if (t.StartsWith("FET_", StringComparison.OrdinalIgnoreCase) || t.StartsWith("PFET_", StringComparison.OrdinalIgnoreCase) ||
@@ -1273,10 +1310,6 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             Line($"{_names.Instance(ec.InstancePath, 'B')} {p} {n} I=V({p},{n})*{g}", ec.InstancePath);
         }
 
-        private static readonly System.Text.RegularExpressions.Regex RxEq =
-            new(@"^(I)\[(\d+),(\d+)\]$|^(V)\[(\d+)\]$|^(C)\[(\d+)\]$|^(Cport)\[(\d+)\]$|^(H)\[(\d+)\]$",
-                System.Text.RegularExpressions.RegexOptions.Compiled);
-
         private void Sdd(ElaboratedComponent ec)
         {
             int ports = (int)Real(ec, "SddPortCount", 0);
@@ -1288,7 +1321,7 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             var numeric = new Dictionary<string, double>(StringComparer.Ordinal);
             foreach (var (key, v) in ec.Parameters)
             {
-                var m = RxEq.Match(key);
+                var m = ComponentModelFactory.RxSddEquation.Match(key);
                 string Text() => v.Kind == ValueKind.String ? v.AsString().Trim().Trim('"') : v.ToString()!;
                 if (!m.Success)
                 {
@@ -1297,11 +1330,12 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
                 }
                 if (m.Groups[1].Success)
                 {
-                    int p = int.Parse(m.Groups[2].Value, Inv), w = int.Parse(m.Groups[3].Value, Inv);
+                    int p = int.Parse(m.Groups[2].Value, Inv), w = m.Groups[3].Success ? int.Parse(m.Groups[3].Value, Inv) : 0;
                     if (w == 0) current[p] = Text();
                     else if (w == 1) charge[p] = Text();
                     else { Refuse(ec, $"its {key} is a frequency-weighted term (H[{w}]), which has no time-domain spelling."); return; }
                 }
+                else if (m.Groups[12].Success) charge[int.Parse(m.Groups[13].Value, Inv)] = Text();
                 else if (m.Groups[4].Success) voltage[int.Parse(m.Groups[5].Value, Inv)] = Text();
                 else if (m.Groups[6].Success) controls[int.Parse(m.Groups[7].Value, Inv)] = Text();
                 else if (m.Groups[8].Success)
@@ -1309,6 +1343,12 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
                     if (Text() != "1") { Refuse(ec, $"its {key} names a port of a multi-port control reference, which the SPICE dialect's i() cannot read."); return; }
                 }
             }
+            foreach (var (n, target) in controls)
+                if (Sibling(ec.InstancePath, target) is { } src && !WrittenAsV(src, req.IsTransient))
+                {
+                    Refuse(ec, $"it reads the current of '{target}' ({src.ComponentType}), which ngspice cannot (C[{n}]).");
+                    return;
+                }
             string Pin(int p, int k) => Node(ec.Nodes[2 * (p - 1) + k]);
             string? Ref(string name)
             {

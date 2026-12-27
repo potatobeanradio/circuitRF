@@ -146,7 +146,7 @@ public sealed class TransientRealization : IDisposable
         if (TransientElements.RefusalByKind(ec) is { } byKind) { Problems.Add(byKind); return; }
         if (ec.IsNonlinear)
         {
-            if (ec.Model is SddModel sdd && sdd.ControlRefs.Length > 0)
+            if (ec.Model is SddModel sdd && sdd.ControlRefs.Length > 0 && !HeldVoltages.ControlsReadable(_nl, ec))
                 Problems.Add(TransientElements.NotYetSupported(ec, "its equations read a control current"));
             return;
         }

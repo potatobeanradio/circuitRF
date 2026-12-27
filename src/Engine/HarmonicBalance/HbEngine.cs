@@ -959,6 +959,8 @@ public sealed partial class HbEngine
         var probeVoltages = ProbeFirstNodeVoltages(K + 1,
             (c, k) => ifNodeToIdx.TryGetValue(c, out int i) ? V[i, k] : backSolver.GetNodeVoltage(c, k, 0));
 
+        HeldPortCurrents(portCurrentsByBranch, pointPortCurrents, K + 1, k => backSolver.GetSolution(k, 0));
+
         // brief-em3d-79 R-em3d79-2a — the pin currents of a LINEAR instance a caller asked for, appended to the I cube
         // after the device ports. Opt-in (AnalysisSettings.HbPinCurrents, empty by default), so every other run's I
         // cube is unchanged. An S-parameter block stamps one branch per pin (SnpModel), carrying the current INTO the
@@ -1394,6 +1396,8 @@ public sealed partial class HbEngine
         var probeVoltages = ProbeFirstNodeVoltages(M, (c, m) => ifNodeToIdx.TryGetValue(c, out int i) ? V[i, m]
                                                                : c - 1 < xMix[m].Length ? xMix[m][c - 1] : Complex.Zero);
 
+        HeldPortCurrents(portCurrentsByBranch, pointPortCurrents, M, m => xMix[m]);
+
         var opVars2 = HbOpVars.CollectTwoTone(V, grid, N, N1, N2, _netlist, ifNodes);
 
         var ds2 = BuildTwoToneDataSet(
@@ -1708,6 +1712,8 @@ public sealed partial class HbEngine
         }
         var probeVoltages = ProbeFirstNodeVoltages(M, (c, m) => ifNodeToIdx.TryGetValue(c, out int i) ? V[i, m]
                                                                : c - 1 < xMix[m].Length ? xMix[m][c - 1] : Complex.Zero);
+
+        HeldPortCurrents(portCurrentsByBranch, pointPortCurrents, M, m => xMix[m]);
 
         var opVarsNd = HbOpVars.CollectMultiTone(V, apft, N, _netlist, ifNodes);
 
@@ -3226,6 +3232,27 @@ public sealed partial class HbEngine
         ds.Add("Pprobe_fund_W", new DataCube([branchAxis], pf));
     }
 
+    /// <summary>
+    /// The current of every port that holds a voltage (<see cref="HeldVoltages.AsCurrents"/>), into the port as every device current is:
+    /// that of the source now holding it. The port the device drives the voltage's value into is left out; it is none of the part's.
+    /// </summary>
+    private void HeldPortCurrents(Dictionary<string, List<Complex[]>> byBranch, Dictionary<string, Complex[]> point, int count, Func<int, Complex[]> solution)
+    {
+        foreach (var h in _netlist.HeldPorts)
+        {
+            foreach (string extra in new[] { $"{h.Device}:{h.Extra}", $"{h.Device}:{h.Extra + 1}" }) { byBranch.Remove(extra); point.Remove(extra); }
+        }
+        foreach (var h in _netlist.HeldPorts)
+        {
+            int row = _netlist.Components.FirstOrDefault(c => c.InstancePath == h.Source)?.Model switch
+            { VcvsModel m => m.LastBranchIndex, VdcModel m => m.LastBranchIndex, _ => -1 };
+            if (row < 0) continue;
+            var spec = new Complex[count];
+            for (int k = 0; k < count; k++) { var x = solution(k); spec[k] = row < x.Length ? x[row] : Complex.Zero; }
+            foreach (string key in new[] { $"{h.Device}:{h.Name}", $"{h.Device}:{h.Port}" }) { byBranch[key] = [spec]; point[key] = spec; }
+        }
+    }
+
     // ── Control-current branch resolution (HB) — brief #2 ───────────────────
 
     /// <summary>
@@ -3243,10 +3270,7 @@ public sealed partial class HbEngine
             for (int i = 0; i < sdd.ControlRefs.Length; i++)
             {
                 var (n, refInst, port) = sdd.ControlRefs[i];
-                ElaboratedComponent? target = null;
-                foreach (var tec in netlist.Components)
-                    if (string.Equals(tec.InstancePath, refInst, StringComparison.Ordinal))
-                    { target = tec; break; }
+                var target = HeldVoltages.ControlTarget(netlist, ec.InstancePath, refInst);
                 if (target is null)
                     throw new InvalidOperationException(
                         $"HB: SDD '{sdd.Name}': C[{n}]={refInst} — no component named '{refInst}'.");
@@ -3263,10 +3287,11 @@ public sealed partial class HbEngine
     private static int GetControlBranchIndexHb(
         string sddName, int n, int port, ElaboratedComponent target)
     {
-        const string Allowed = "Vdc, V_1Tone/V_nTone, IProbe, WSProbe, L (Inductor), SRLC, PRLC, SRL, SLC, PRL, PLC, SnP, Z_Port";
+        const string Allowed = "Vdc, VCVS, V_1Tone/V_nTone, IProbe, WSProbe, L (Inductor), SRLC, PRLC, SRL, SLC, PRL, PLC, SnP, Z_Port";
         return target.Model switch
         {
             VdcModel        vdc  => ValidateSinglePortBranchHb(sddName, n, port, vdc.LastBranchIndex,  "Vdc"),
+            VcvsModel       vcvs => ValidateSinglePortBranchHb(sddName, n, port, vcvs.LastBranchIndex, "VCVS"),
             ToneSourceModel tone => ValidateSinglePortBranchHb(sddName, n, port, tone.LastBranchIndex, "V_1Tone/V_nTone"),
             // An ideal current source's current is an INPUT, not a solved unknown — it allocates no
             // branch to point at. Named explicitly because "the other tone source works" is exactly

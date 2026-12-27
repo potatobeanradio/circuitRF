@@ -40,6 +40,9 @@ public sealed class CccsModel : ComponentModel
     /// <summary>The probe's instance path, as <see cref="Resolve"/> found it, for the writers and for messages.</summary>
     public string? ProbePath { get; private set; }
 
+    /// <summary>One for a deck, which names its control and is never stamped.</summary>
+    internal static CccsModel Of(string controlPath) => new() { ProbePath = controlPath };
+
     public void Resolve(ElaboratedNetlist netlist, ElaboratedComponent self)
         => (Probe, ProbePath) = ProbeLookup.Find(netlist, self, "CCCS");
 

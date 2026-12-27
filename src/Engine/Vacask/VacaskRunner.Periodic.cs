@@ -31,10 +31,22 @@ public static partial class VacaskRunner
     {
         string who = $"HB '{a.Name}'";
         var setup = Resolve(() => VacaskPeriodic.Resolve(a, nl));
-        var run = Execute(a, who, nl, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "",
-                          msg => new VacaskRefusedException(msg), restartFrom: setup.Shooting ? null : () => StartDc(nl, settings));
-        var plot = run.Plot(setup.Shooting ? "periodic steady state" : "harmonic balance", who, msg => new VacaskRefusedException(msg));
-        var ds = PackPeriodic(nl, run, plot, setup, who, oscillator: false, out _);
+        Dictionary<string, double>? start = null;
+        Run Solve(bool again) => Execute(a, who, nl, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "",
+                                         msg => new VacaskRefusedException(msg), restartFrom: setup.Shooting || again ? null : () => start = StartDc(nl, settings),
+                                         startDc: again ? start : null);
+        DataSet Pack(Run r) => PackPeriodic(nl, r, r.Plot(setup.Shooting ? "periodic steady state" : "harmonic balance", who,
+                                            msg => new VacaskRefusedException(msg)), setup, who, oscillator: false, out _);
+        var run = Solve(again: false);
+        DataSet ds;
+        try { ds = Pack(run); }
+        // a solution that ran away is a failure from 0 V that VACASK did not notice, so it gets the same second run
+        catch (VacaskRunawayException) when (!setup.Shooting && start is null && (start = StartDc(nl, settings)) is not null)
+        {
+            nl.AddNoteOnce($"vacask-restart:{a.Name}", RestartNote(who, run.Tag));
+            run = Solve(again: true);
+            ds = Pack(run);
+        }
         if (setup.SsHz.Length > 0) AddPortS(a, nl, run, ds, setup, who);
         AddProvenance(ds, run);
         nl.AddNoteOnce($"vacask-method:{a.Name}", setup.Shooting
@@ -208,7 +220,7 @@ public static partial class VacaskRunner
             // VACASK's test is on the change relative to the solution, so a Newton that ran away passes it (measured on 0.3.4: 1e197 V, exit 0)
             for (int i = 0; i < nodeVec.Length; i++)
                 if (nodeVec[i].Select(z => z.Magnitude).FirstOrDefault(v => !(v < RunawayVolts)) is var bad && bad != 0)
-                    throw new VacaskRefusedException(PeriodicDiagnostics.Runaway(who, nodeNames[i], bad.ToString("G3"), tag).Render());
+                    throw new VacaskRunawayException(PeriodicDiagnostics.Runaway(who, nodeNames[i], bad.ToString("G3"), tag).Render());
             if (s.ToneHz.Length > 1)
                 return PackLattice(nl, run, s, who, nodeNames.ToArray(), probes, probeNames, freq, nodeVec, branchVec);
             // a single tone: the harmonics 0..K of the one fundamental, each at its own frequency on VACASK's grid

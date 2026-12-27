@@ -1066,12 +1066,14 @@ public static class SpiceNetlistReader
             {
                 string? why = w.ToUpperInvariant() switch
                 {
-                    "LAPLACE" => "states its transfer as a Laplace expression, which circuitRF does "
-                               + "not read from this dialect — a frequency-domain block is placed "
-                               + "from the palette instead",
+                    "LAPLACE" => "states its transfer as a Laplace expression, which neither circuitRF "
+                               + "nor ngspice reads on an element line — a frequency-domain block is "
+                               + "placed from the palette instead",
+                    "CHEBYSHEV" => "states its transfer as a Chebyshev filter, which neither circuitRF nor ngspice "
+                               + "reads on an element line — a Filter is placed from the palette instead",
                     "FREQ"    => "states its transfer as a tabulated frequency response, which "
-                               + "circuitRF reads from a Touchstone file rather than from a netlist "
-                               + "line",
+                               + "neither circuitRF nor ngspice reads on an element line — circuitRF "
+                               + "reads one from a Touchstone file",
                     _         => w.StartsWith("POLY(", StringComparison.OrdinalIgnoreCase)
                                ? "states its transfer as a polynomial in its controlling quantities "
                                  + "(POLY), which this reader does not expand"
@@ -1080,6 +1082,7 @@ public static class SpiceNetlistReader
                 if (why is null) continue;
                 Note(file, number, $"'{name}' {why}; skipped.");
                 MarkIncomplete();
+                if (w.ToUpperInvariant() is "LAPLACE" or "FREQ" or "CHEBYSHEV") _notes[^1] = _notes[^1] with { NoSolver = true };
                 return;
             }
 

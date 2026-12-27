@@ -98,6 +98,9 @@ public sealed class ZPortModel : ComponentModel
     public override void StampPassive(IMnaContext mna, ElaboratedComponent c, double omega)
         => StampZ(mna, c, omega, passive: true);
 
+    /// <summary>The impedance matrix at <paramref name="hz"/>.</summary>
+    internal Complex[,] ImpedanceAt(double hz) => EvaluateZ(hz);
+
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
         => StampZ(mna, c, omega, passive: false);
 

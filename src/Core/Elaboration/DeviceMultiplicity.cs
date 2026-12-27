@@ -51,8 +51,11 @@ public sealed class MultipliedMnaContext(IMnaContext inner, double multiplier, s
     public void AddBranchConstraint(int b, int other, Complex coeff)         => throw Refuse();
     public void AddSourceValue(int b, Complex value)                         => throw Refuse();
 
-    private InvalidOperationException Refuse()
-        => new($"'{_instancePath}' states a device multiplier (m={_m:G6}), but this kind of " +
+    private InvalidOperationException Refuse() => Refusal(_instancePath, _m);
+
+    /// <summary>The refusal of a multiplier on a component that holds a voltage.</summary>
+    internal static InvalidOperationException Refusal(string instancePath, double m)
+        => new($"'{instancePath}' states a device multiplier (m={m:G6}), but this kind of " +
                 "component contributes a branch-current unknown rather than an admittance — and " +
                 "several of those in parallel is not a circuit, it is the same constraint written " +
                 "more than once. Remove the multiplier, or place the copies explicitly.");

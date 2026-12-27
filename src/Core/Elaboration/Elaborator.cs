@@ -1096,7 +1096,7 @@ public sealed partial class Elaborator
             if (inst.Reference.Equals(SpiceCallKeys.TypeName, StringComparison.OrdinalIgnoreCase))
             {
                 inst = TakeNoiseSwitch(inst, childPath, out bool quiet, out _);
-                var call = SpiceCallOf(inst, childPath, spice?.File ?? "", spice, false, quiet, ResolveNet, currentScope, netlist)
+                var call = SpiceCallOf(inst, childPath, spice?.File ?? "", spice, spice?.Block ?? false, quiet, ResolveNet, currentScope, netlist)
                            with { Untranslated = spice?.Why ?? "its file was not translated" };
                 netlist.SpiceCalls.Add(call);
                 netlist.AddComponent(new ElaboratedComponent(SpiceCallKeys.TypeName, childPath, [.. call.Nodes],
@@ -1125,7 +1125,7 @@ public sealed partial class Elaborator
                 // a placed model card: ngspice reads the card itself, with none of the parameters circuitRF read from it
                 if (spice?.File is { } cardFile && _spiceDepth == 0)
                     netlist.SpiceCalls.Add(SpiceCallOf(new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, []), childPath,
-                                                       cardFile, spice, false, noiseOff || _noiseOffDepth > 0, ResolveNet, currentScope, netlist));
+                                                       cardFile, spice, spice.Block, noiseOff || _noiseOffDepth > 0, ResolveNet, currentScope, netlist));
                 var resolvedNodes  = inst.NetBindings.Select(n => netlist.Nodes.GetOrAssign(ResolveNet(n))).ToArray();
                 var resolvedParams = ResolveParameters(inst, currentScope);
                 if (RiseAt(childPath) is double rise)

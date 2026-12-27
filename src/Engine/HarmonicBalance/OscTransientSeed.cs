@@ -113,7 +113,7 @@ public static class OscTransientSeed
                 StopWhen = (t, v) => cycles.Push(t, shunt ? (iA >= 0 ? v[iA] : 0) - (iB >= 0 ? v[iB] : 0) : iBr >= 0 ? v[iBr] : 0),
             };
             cycles.Level = shunt ? Dc(a) - Dc(b) : double.NaN;
-            r = new TransientEngine(nl, settings).Run(tp, control);
+            r = new TransientEngine(nl, settings, seed: true).Run(tp, control);
         }
         finally { HbTransientSeed.Restore(nl, swapped); }
 

@@ -1192,6 +1192,8 @@ name beginning with its letter. `SpiceNameMap` maps both ways.
 | R, C, L | `R`, `C`, `L` | A resistor's TC1/TC2 resolved at its temperature. R = 0 refused (circuitRF stamps 1e12 S). An inductor's series R and C on an internal node. |
 | IC= on C, L | the device's `IC=` under `uic`; under op a capacitor to ground becomes an `.ic` hold | the dialect's own held-through-the-operating-point rule; IC across two nets, or on an inductor, under op is refused |
 | Mutual | `K`, k = M/√(L1·L2) | \|k\| > 1 refused |
+| SRLC, PRLC and their two-element kinds | their `R`, `L`, `C`, the L named by a Mutual or a control current | `DeckNetlist`, for both dialects |
+| Z_Port | Z = A + jωB: a zero-volt `V` per port, `H` for A, and `F` into 1 H with `E` for B; its thermal noise from 1 Ω resistors through a Cholesky factor of Re Z | any other Z: `SnpAs=fit`, noiseless; else refused |
 | Transformer | `E` across the primary through a zero-volt `V`, `F` into the secondary | V1 = N·V2, i_s = −N·i_p |
 | VCCS, VCVS | `G`, `E` | a delay T refused |
 | IProbe | zero-volt `V` | its current saved |
@@ -1202,7 +1204,7 @@ name beginning with its letter. `SpiceNameMap` maps both ways.
 | tone sources | one `SIN` per tone (in series for V, in parallel for I), phase φ + 90°; `B` with a Ramp | a P1Tone as `SIN` of amplitude √(8·P·R) behind `R`; Z[k] refused |
 | TLIN and any lossless non-dispersive line | `T` Z0 TD | |
 | VSwitch | `B` conductance: ln g = ln gOff + (ln gOn − ln gOff)(3u² − 2u³) | Hysteresis refused |
-| SDD | `B` per current; each charge a `B` voltage source driving 1 F; `V[p]` a `B` voltage source | H[w ≥ 2] refused; a control current only of an element written as a `V` |
+| SDD | `B` per current; each charge a `B` voltage source driving 1 F; `V[p]` a `B` voltage source | H[w ≥ 2] refused; a control current of an element not written as a `V` goes through a zero-volt `V` in series |
 | SpiceModel (placed file) | `.include` of the file, `X` of the subcircuit or the card's own letter | §15.9 |
 | VerilogA | `N` on the `.osdi` circuitRF loads (`OsdiBuilds`; a `.va` compiled first), `.model` of its module | |
 | Diode, BJT, MOS 1/3 | `D`, `Q`, `M` and a card | §15.2-15.5 |
@@ -1402,7 +1404,8 @@ the part's path, and the writer skips it.
 - **A definition circuitRF cannot translate** is emitted as the primitive `SpiceFile`, whose keys carry the file and the reason
   (`SpiceCallKeys`). `SpiceFileModel.Stamp` refuses in the reason's words, so every native engine does. A definition that is
   broken in itself (no ports, no elements, a cycle, a missing model) is still refused at extraction
-  (`SubcircuitTranslation.Broken`): no simulator could run it.
+  (`SubcircuitTranslation.Broken`): no simulator could run it. So is one holding a line ngspice does not read either, a `LAPLACE`
+  or `FREQ` source (`SpiceNetlistNote.NoSolver`).
 - **`Translate=yes`** on the part ("Always translate to circuitRF") gives ngspice the translation too.
 - **Stays translated by itself:** a card whose parameters the instance changes, a file that calls a distribution, and R, C, L,
   bead and switch cards.
@@ -1413,4 +1416,5 @@ the part's path, and the writer skips it.
   in a DC result, never 0 V.
 - **The mode.** `ngbehavior=ps` is passed on the command line, because the run uses `-n`. It applies to included files only.
   Without it `T_ABS` is ignored and `TEMP` is undefined. It also renumbers MOS levels in those files (8 becomes BSIM4), so a
-  file holding a BSIM3 card written `LEVEL=8` is read without it.
+  file holding a BSIM3 card written `LEVEL=8` is read without it. The mode is one for the run, so another file that uses `T_ABS` or
+  `TEMP` loses it too, and the deck warns.

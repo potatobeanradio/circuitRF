@@ -2281,3 +2281,5 @@ src/Core/Devices/CcvsModel.cs|CCVS '{c.InstancePath}': expected 2 nets (out+, ou
 
 # A line with FieldSolve=yes in a program that does not load src/Design, which fills the seam: every shipped program loads it.
 src/Core/Devices/FieldSolvedLines.cs|{Parameter}=yes needs circuitRF's field solver, which this program does not include.
+# A device reads the current of a component that has a branch wherever it is stamped; only an engine that skipped the stamp could reach it.
+src/Core/Elaboration/HeldVoltages.cs|'{ec.InstancePath}' reads the current of '{target}', which has none in this analysis.

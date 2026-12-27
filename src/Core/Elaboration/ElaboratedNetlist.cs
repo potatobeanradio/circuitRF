@@ -29,6 +29,7 @@ public sealed class ElaboratedNetlist : IDisposable
         copy.Limited.AddRange(Limited);
         copy.InitialVoltages.AddRange(InitialVoltages);
         copy.SpiceCalls.AddRange(SpiceCalls);
+        copy.HeldPorts.AddRange(HeldPorts);
         foreach (var (k, v) in _resolvedGlobals) copy._resolvedGlobals[k] = v;
         copy._globalsWithExplicitUnit.UnionWith(_globalsWithExplicitUnit);
         var skipped = _keyedWarnings.Where(w => skipKey?.Invoke(w.Key) == true).ToList();
@@ -39,6 +40,13 @@ public sealed class ElaboratedNetlist : IDisposable
         copy._keyedWarnings.AddRange(_keyedWarnings.Where(w => skipKey?.Invoke(w.Key) != true));
         copy._keyedNotes.AddRange(_keyedNotes);
         return copy;
+    }
+
+    /// <summary>Says on <paramref name="to"/> what was said once on this copy of it.</summary>
+    internal void Repeat(ElaboratedNetlist to)
+    {
+        foreach (var (key, message) in _keyedWarnings) to.AddWarningOnce(key, message);
+        foreach (var (key, message) in _keyedNotes) to.AddNoteOnce(key, message);
     }
 
     /// <summary>brief-paa-8b — the resolved globals replaced: what a re-weigh resolved from the tuned values.</summary>
@@ -88,6 +96,9 @@ public sealed class ElaboratedNetlist : IDisposable
 
     /// <summary>The net voltages the design's <c>InitC</c> parts start a transient run at. Read by nothing else.</summary>
     public List<InitialVoltage> InitialVoltages { get; } = [];
+
+    /// <summary>The device ports <see cref="HeldVoltages.AsCurrents"/> restated, by which a result names the current of each.</summary>
+    public List<HeldPort> HeldPorts { get; } = [];
 
     /// <summary>The placed SPICE parts, which ngspice solves from their own files.</summary>
     public List<SpiceCall> SpiceCalls { get; } = [];

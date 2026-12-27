@@ -18,6 +18,9 @@ public sealed record SpiceNetlistNote(string File, int Line, string Message)
     /// it (<see cref="SpiceNetlistResult.IncompleteCells"/>). Null for a note that loses nothing.</summary>
     public string? LostFrom { get; init; }
 
+    /// <summary>The line is one ngspice cannot run either, so a definition that holds it is refused rather than left to ngspice.</summary>
+    public bool NoSolver { get; init; }
+
     /// <summary>The simulator directive this note passed over (<c>.tran</c>), or null.</summary>
     public string? Directive { get; init; }
 

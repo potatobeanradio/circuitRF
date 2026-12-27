@@ -261,11 +261,12 @@ Details per platform are on the [Settings](settings.html#em3d) page.
 with its version; a bench that already says ngspice, opened where there is none, shows the choice greyed with a note. Its
 run is refused with the way to install one. It never falls back to the native engine.
 
-**What translates exactly.** Resistors, capacitors and inductors (with `IC`), mutual inductance, the transformer,
+**What translates exactly.** Resistors, capacitors and inductors (with `IC`), series and parallel RLCs, mutual inductance, the transformer,
 controlled sources, IProbes, ports and terms, every DC, waveform and tone source, `V_Expr`/`I_Expr`, lossless lines, the
 `VSwitch`, SDDs, a placed SPICE file ([included as it is](spice-import.html#ngspice)), Verilog-A devices (ngspice loads the same
 compiled `.osdi`), and the diode, BJT and MOS level 1 and 3 models where every parameter maps one to one.
-Discontinuities whose model is a fixed lumped network (a gap, a bend, an arm-less tee or cross) translate too.
+Discontinuities whose model is a fixed lumped network (a gap, a bend, an arm-less tee or cross) translate too, and so does a `Z_Port` whose impedance is a resistance plus an
+inductance. Any other `Z_Port` needs `SnpAs=fit`.
 
 **What is refused, and why.** A device parameter with no counterpart in ngspice's model of the same name, a device away
 from its nominal temperature (the two temperature models differ), a MOS with `Tox` (its gate charge model differs), a

@@ -97,10 +97,17 @@ public sealed class TransientEngine
     private readonly ElaboratedNetlist _nl;
     private readonly AnalysisSettings _settings;
 
-    public TransientEngine(ElaboratedNetlist netlist, AnalysisSettings? settings = null)
+    /// <param name="seed">The run seeds a harmonic balance that already holds <paramref name="netlist"/>, whose nets must stay as they are:
+    /// a device that reads a control current is refused, as is a Mutual on a part stepped as a fit, and the harmonic balance starts from DC.</param>
+    public TransientEngine(ElaboratedNetlist netlist, AnalysisSettings? settings = null, bool seed = false)
     {
         _nl = netlist;
         HeldVoltages.AsCurrents(netlist);
+        if (!seed)
+        {
+            HeldVoltages.ControlsAsVoltages(netlist);
+            DeckNetlist.SplitCoupled(netlist);
+        }
         _settings = settings ?? new AnalysisSettings();
     }
 
@@ -535,6 +542,11 @@ public sealed class TransientEngine
         _real?.Dispose();
         _real = TransientRealization.Apply(_nl, 1 / (2 * StepBound(p).MaxStep));
         if (_real.Problems.Count > 0) return [.. _real.Problems];
+        if (_nl.Components.FirstOrDefault(c => c.Model is SddModel { ControlRefs.Length: > 0 }) is { } reads)
+            return [TransientElements.NotYetSupported(reads, "its equations read a control current")];
+        if (_nl.Components.FirstOrDefault(c => c.Model is MutualInductanceModel m && !(Stepped(m.Coupled.First) && Stepped(m.Coupled.Second))) is { } couples)
+            return [TransientElements.NotYetSupported(couples, "it couples a part that is stepped as a fit")];
+        bool Stepped(IInductiveBranch? branch) => _nl.Components.Any(c => ReferenceEquals(c.Model, branch));
         var problems = new List<string>();
 
         // ── linear partition, real ───────────────────────────────────────

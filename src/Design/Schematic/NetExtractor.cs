@@ -1972,13 +1972,18 @@ public static class NetExtractor
             ? new HashSet<string>(cellDef.Parameters.Select(x => x.Name), StringComparer.OrdinalIgnoreCase)
             : emission.NgspiceOnlyParameters is { } theirs ? new HashSet<string>(theirs.Select(x => x.Name), StringComparer.OrdinalIgnoreCase) : null;
         bool changed = false;
+        var notApplied = new List<string>();     // a card ngspice reads from the file, with no translation to change instead
 
         foreach (var p in parameters)
         {
             if (SpiceModelSymbolProvider.IsPanelParameter(p.Name)) continue;
             if (string.IsNullOrWhiteSpace(p.Name))           continue;
             if (string.IsNullOrWhiteSpace(p.Expression))     continue;   // unset — the file's default stands
-            if (declared is not null && !declared.Contains(p.Name)) continue;
+            if (declared is not null && !declared.Contains(p.Name))
+            {
+                if (emission.NgspiceOnlyParameters is not null && !definition.IsSubcircuit) notApplied.Add(p.Name);
+                continue;
+            }
             // a row the dialog seeded at the file's own default: the file states it, in words only the file's names give a value to
             if (emission.NgspiceOnlyParameters?.FirstOrDefault(d => d.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)) is { } def
                 && def.DefaultExpression.Trim() == p.Expression.Trim()) continue;
@@ -1988,6 +1993,10 @@ public static class NetExtractor
             overrides.RemoveAll(o => o.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase));
             overrides.Add(new ParameterAssignment(p.Name, p.Expression, unit.Length > 0 ? unit : null));
         }
+
+        if (notApplied.Count > 0)
+            conflicts.Add($"Instance '{instanceName}' ({definition.Name}): {string.Join(", ", notApplied)} not applied. This card runs on ngspice "
+                          + "only, which reads it from the file; change it there.");
 
         // ngspice reads a card from the file, so a card this instance changes is one only circuitRF's translation states.
         if (emission.CellName is null && emission.NgspiceOnlyParameters is null && changed)
