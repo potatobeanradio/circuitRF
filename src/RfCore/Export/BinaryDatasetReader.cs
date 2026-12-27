@@ -10,7 +10,8 @@
 //               "DCBA". The u32 at 0x24 is the container version (3 and 4 are read), at 0x30 the page size, at
 //               0x50 the page count. Page n starts at 512 + n × page size.
 //    Pages      An object's LINK page is page <object id>: "LINK", its link id (i32 at 4), and from 0x2C the i64
-//               start pages of its storage, ended by −1. Page 0 is the LINK page of the directory.
+//               start pages of its storage, ended by −1. A full list can continue via the i64 at 0x1C. The i64s at
+//               0x0C and 0x14 are the list ordinal and previous LINK page. Page 0 lists the directory.
 //    Directory  "DIR*" pages, each holding from 0x14 the triples (i64 object id, i64 byte size, i64 pages per
 //               start page) — version 3 stores one page per start page, version 4 a run of eight.
 //    Keys       The object with link id 1 holds NUL-separated key strings. Key n (from 1) names the object whose
@@ -285,23 +286,38 @@ public static class BinaryDatasetReader
     {
         private ReadOnlySpan<byte> Page(long n)
         {
-            long at = HeaderSize + n * pageSize;
-            if (n < 0 || at + pageSize > file.Length) throw Bad(fileName, $"refers to page {n}, past its end");
-            return file.AsSpan((int)at, pageSize);
+            if (n < 0 || n >= (file.Length - HeaderSize) / pageSize) throw Bad(fileName, $"refers to page {n}, past its end");
+            return file.AsSpan(HeaderSize + (int)n * pageSize, pageSize);
         }
 
         private List<long> Starts(long linkPage)
         {
-            var p = Page(linkPage);
-            if (!p[..4].SequenceEqual("LINK"u8)) throw Bad(fileName, $"has no page list at page {linkPage}");
             var starts = new List<long>();
-            for (int o = 0x2C; o + 8 <= p.Length; o += 8)
+            int id = LinkId(linkPage);
+            long previous = -1;
+            for (long sequence = 0; ; sequence++)
             {
-                long v = BinaryPrimitives.ReadInt64LittleEndian(p[o..]);
-                if (v == -1) break;
-                starts.Add(v);
+                var p = Page(linkPage);
+                if (!p[..4].SequenceEqual("LINK"u8)) throw Bad(fileName, $"has no page list at page {linkPage}");
+                // A continuation belongs to this same object. Strictly increasing ordinals also rule out cycles.
+                if (sequence != 0 && (BinaryPrimitives.ReadInt32LittleEndian(p[4..]) != id
+                    || BinaryPrimitives.ReadInt64LittleEndian(p[0x0C..]) != sequence
+                    || BinaryPrimitives.ReadInt64LittleEndian(p[0x14..]) != previous))
+                    throw Bad(fileName, $"has an inconsistent page list at page {linkPage}");
+
+                for (int o = 0x2C; o + 8 <= p.Length; o += 8)
+                {
+                    long v = BinaryPrimitives.ReadInt64LittleEndian(p[o..]);
+                    if (v == -1) return starts;
+                    starts.Add(v);
+                }
+
+                // A full list may continue on another LINK page. Single-page writers can leave this field zero.
+                long next = BinaryPrimitives.ReadInt64LittleEndian(p[0x1C..]);
+                if (next <= 0) return starts;
+                previous = linkPage;
+                linkPage = next;
             }
-            return starts;
         }
 
         public int LinkId(long objectId) => BinaryPrimitives.ReadInt32LittleEndian(Page(objectId)[4..]);
