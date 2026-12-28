@@ -1,4 +1,5 @@
 using System.Numerics;
+using CircuitRF.Core.Elaboration;
 
 namespace CircuitRF.Core.Devices;
 
@@ -90,4 +91,14 @@ public interface ILumpedNetwork
 {
     /// <summary>The network, or null when the component is not a fixed lumped network.</summary>
     LumpedNetwork? Lumped { get; }
+}
+
+/// <summary>A fixed lumped network stamped as a component: what an engine steps in the place of a part it has reduced to one.</summary>
+public sealed class LumpedNetworkModel(LumpedNetwork network) : ComponentModel, ILumpedNetwork
+{
+    public LumpedNetwork Lumped { get; } = network;
+    LumpedNetwork? ILumpedNetwork.Lumped => Lumped;
+    public override int PortCount => Lumped.Ports;
+    public override ModelKind Kind => ModelKind.Linear;
+    public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega) => Lumped.Stamp(mna, c.Nodes, omega);
 }

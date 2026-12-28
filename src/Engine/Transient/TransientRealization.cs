@@ -180,13 +180,52 @@ public sealed class TransientRealization : IDisposable
             case SnpModel snp:
                 RealizeFile(i, ec, snp);
                 return;
+            case MicrostripMiterBendModel miter when ec.Multiplicity == 1 && ec.Nodes.Length == 2 && RealizeMiter(i, ec, miter):
+                return;
             case FilterModel or DuplexerModel:
                 RealizeBlock(i, ec, BlockTolerance, ec.Model is FilterModel ? "System Filter" : "Duplexer", null);
                 return;
             case PortModel or TermModel or VdcModel or IdcModel or WaveformSourceModel or ToneSourceModelBase or P1ToneModel or PnToneModel:
                 return;   // constant or affine by construction (a Port or Term is its termination; a source its drive)
         }
-        if (TransientElements.AffineError(ec) is { } why) RealizeBlock(i, ec, Tolerance, null, why);
+        // Steppable as written, but a negative L or C on its own drives a growing solution in time (a cross's formula always has one). A fit
+        // of the whole part is passive or refused.
+        string? negative = ec.Model is ILumpedNetwork { Lumped: { } net } && net.Elements.Any(x => x.Kind is 'L' or 'C' && x.Value < 0)
+            ? "its model has a negative inductance or capacitance" : null;
+        if ((negative ?? TransientElements.AffineError(ec)) is { } why) RealizeBlock(i, ec, Tolerance, null, why);
+    }
+
+    /// <summary>The most a miter's L-C-L may differ from its model in |ΔS| up to f_max.</summary>
+    internal const double MiterTolerance = 0.03;
+
+    /// <summary>
+    /// A mitered bend as the L-C-L it is: its own piece of line with the corner's excess, which is usually negative, taken in. The part is a
+    /// few degrees long, and the sums are positive, so it is passive. A rational fit of it is not: nearly lossless and nearly through, it goes
+    /// over 1 by 1e-4, and making it passive changed S by a quarter. False when a sum is negative or the part is too long at f_max.
+    /// </summary>
+    private bool RealizeMiter(int i, ElaboratedComponent ec, MicrostripMiterBendModel miter)
+    {
+        const double low = 1e8;
+        var t = miter.Abcd(low);
+        double w = 2 * Math.PI * low, cap = t.C.Imaginary / w, l = ((t.A - 1) / t.C).Imaginary / w;
+        if (!(l > 0 && cap > 0)) return false;
+        var model = new LumpedNetworkModel(new LumpedNetwork(2, 1, [new('L', 0, 2, l), new('L', 2, 1, l), new('C', 2, LumpedNetwork.Ground, cap)]));
+        var own = new ElaboratedComponent(ec.ComponentType, ec.InstancePath, ec.Nodes, ec.Parameters, model);
+        int[] at = [1, 2];
+        ElaboratedComponent Alone(ComponentModel m) => new(ec.ComponentType, ec.InstancePath, at, ec.Parameters, m);
+        double worst = 0;
+        for (int k = 1; k <= 20; k++)
+        {
+            var a = EnvelopeTangentCheck.NodeS(Alone(ec.Model), 2 * Math.PI * FMaxHz * k / 20, at);
+            var b = EnvelopeTangentCheck.NodeS(Alone(model), 2 * Math.PI * FMaxHz * k / 20, at);
+            for (int m = 0; m < 4; m++) worst = Math.Max(worst, (a[m / 2, m % 2] - b[m / 2, m % 2]).Magnitude);
+        }
+        if (!(worst <= MiterTolerance)) return false;
+        Swap(i, own);
+        _nl.AddNoteOnce("tran-miter:" + ec.InstancePath, string.Format(CultureInfo.InvariantCulture,
+            "{0} '{1}': stepped as L-C-L, {2:0.#} pH and {3:0.#} fF; |ΔS| {4:G2} from its model up to {5}",
+            ec.ComponentType, ec.InstancePath, 2 * l * 1e12, cap * 1e15, worst, Hz(FMaxHz)));
+        return true;
     }
 
     // ── lines ────────────────────────────────────────────────────────────

@@ -25,6 +25,13 @@ public sealed class TransientLinesAndFitsTests(ITestOutputHelper output)
         return (new TransientEngine(nl).Run(p), nl);
     }
 
+    private static Complex[] SParameters(string cnl, double[] hz)
+    {
+        var (lib, tb) = new CnlReader().Read(cnl);
+        var s = SParameterEngine.Run(new Elaborator(lib).Elaborate(tb), hz)["S"];
+        return [.. Enumerable.Range(0, hz.Length).Select(k => (Complex)s[k, 1, 0])];
+    }
+
     private static double[] Node(TransientRunResult r, string name)
     {
         int i = Array.IndexOf(r.NodeNames, name);
@@ -182,6 +189,35 @@ public sealed class TransientLinesAndFitsTests(ITestOutputHelper output)
         }
         return b / a;
     }
+
+    /// <summary>A width step, a square bend and a miter in a microstrip run: what a pulse sees is the S21 of the S-parameter analysis. A cross, whose
+    /// formula has a negative inductance, is refused rather than stepped into a growing solution.</summary>
+    [Theory]
+    [InlineData("MLIN:M b c W=2 mm L=18 mm")]
+    [InlineData("MBEND:M b c W=1.12 mm")]
+    [InlineData("MMITER:M b c W=1.12 mm Angle=90 deg M=0.5")]
+    public void AMicrostripJunction_StepsAsItsSParameters(string part)
+    {
+        const string sub = " H=0.508 mm T=35 um Er=3.66 TanD=0 Sigma=1e30";
+        string run = $"MLIN:A in b W=1.12 mm L=15 mm{sub}\n{part}{sub}\nMLIN:C c out W=1.12 mm L=15 mm{sub}\n";
+        var (r, _) = Run("V_Pulse:VS s 0 V1=0 V2=1 Delay=0.1n Rise=0.1n Fall=0.1n Width=0\nR:RS s in R=50\n" + run +
+                         "R:RL out 0 R=50\nanalysis TR1 type=tran Stop=6n Step=5p MaxStep=50p RelTol=1e-6\n");
+        double[] hz = [1e9, 2e9, 4e9];
+        var s = SParameters("Port:P1 in 0 Num=1 Z=50 Ohm\n" + run + "Port:P2 out 0 Num=2 Z=50 Ohm\n", hz);
+        for (int k = 0; k < hz.Length; k++)
+            Assert.True((Transfer(r, hz[k]) - s[k]).Magnitude < 0.01, $"{hz[k] / 1e9} GHz: {Transfer(r, hz[k])} against {s[k]}");
+    }
+
+    [Fact]
+    public void ACross_IsRefused() => Assert.Contains("negative inductance", Assert.Throws<TransientRefusedException>(() => Run("""
+        V_Pulse:VS s 0 V1=0 V2=1 Delay=0.1n Rise=0.1n Fall=0.1n Width=0
+        R:RS s in R=50
+        MCROSS:X in out d e W1=1 mm W2=1 mm W3=1 mm W4=1 mm H=0.508 mm T=35 um Er=3.66 TanD=0 Sigma=1e30
+        R:RD d 0 R=50
+        R:RE e 0 R=50
+        R:RL out 0 R=50
+        analysis TR1 type=tran Stop=2n Step=5p MaxStep=50p
+        """)).Message);
 
     /// <summary>
     /// Gate 4 — a committed band-pass .s2p (1 GHz, 20 %, testdata/transient/bandpass_1ghz.py) driven by a 0.4 ns pulse: across the

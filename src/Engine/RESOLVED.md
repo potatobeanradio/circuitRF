@@ -5,6 +5,16 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## Transient refused every microstrip width step (2026-12-27)
+
+- **It takes its baseband from the same stamps as the envelope, but checks each part first**, so 1/(jωL) was seen and sent to a rational fit instead of growing. The fit of a
+  nearly lossless, nearly through part cannot be made passive, so a run with a width step, a square bend or a cross was refused, and one with a miter ran with its S changed by a
+  quarter, under a warning. With the inductor's current an unknown, steps and bends are stepped as they are.
+- **A miter is stepped as L-C-L** with its own piece of line and the corner's negative excess in one sum: |ΔS| 0.003 to 10 GHz.
+- **A part with a negative L or C goes to the fit even though its stamp could be stepped**: alone it drives a growing solution, and the run ended at a time step of 1e-22 s. A
+  cross always has one (L3), so it is refused as before.
+- Trying more fit orders is no help for such parts: the change that makes one passive only grew.
+
 ## A long envelope or DPD run says early that it will fail (2026-12-27)
 
 - **One failed segment did not stop the others.** Nine kept running to the end, and the error came 80 minutes after it was known. The first failure cancels the rest.
