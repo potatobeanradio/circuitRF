@@ -35,8 +35,10 @@ public sealed class WindowPluginStartAndExitTests
 
             var failure = await ended.Task.WaitAsync(TimeSpan.FromSeconds(30));
             log.Dispose();
+            await session.ByeAsync();   // as PluginWindows does at once on Ended: the process object is disposed
             var (level, text, file) = WorkspaceViewModel.WindowPluginEnded(entry.Manifest, failure, session.ExitCode);
 
+            Assert.Equal(3, session.ExitCode);
             Assert.Equal(MessageLevel.Warning, level);
             Assert.Contains("exit code 3", failure.Sentence);
             Assert.StartsWith($"{entry.Manifest.Name}: {failure.Sentence}", text);

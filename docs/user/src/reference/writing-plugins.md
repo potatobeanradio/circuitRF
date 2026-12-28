@@ -650,10 +650,13 @@ send, with an `id` of your own (count up from 1):
 | `progress {id, text?, fraction?}` while you start, before `hello` and after it | nothing: Messages shows it on the "Starting" row (below) |
 
 **`open` on a document that is already open** brings its tab forward and does not read the file again. For a live preview,
-write the staged file again and send `open` with `"reload": true`: circuitRF reads it again in the same tab, in its place
-in the tab strip, and answers `reloaded: true`. A document that is not open yet is simply opened. One with changes not
-yet saved in circuitRF is left as it is, answered `error: "<file> has unsaved changes in circuitRF, so it was not read
-again."`; stage a fresh name if you still want it shown. Write the file beside its name and rename it over (`os.replace`),
+write the staged file again and send `open` with `"reload": true`: circuitRF reads it again, its tab keeps its place in
+the main tab strip, and it answers `reloaded: true`. A tab the user moved to a floating window or a side pane comes back
+in the main strip. A document that is not open yet is simply opened. circuitRF answers an `open` once the document is
+open, and takes them one at a time. One with changes not yet saved in circuitRF is left as it is, answered `error: "<file>
+has unsaved changes in circuitRF, so it was not read again."`; stage a fresh name if you still want it shown. A kind it
+does not reopen (a Smith chart, a harmonicaRF or a wBond document) is answered `error: "circuitRF cannot read <file> again
+while it is open."`. Write the file beside its name and rename it over (`os.replace`),
 so circuitRF never reads half of it. `"focus": false` brings no circuitRF window forward, so the keyboard stays in yours:
 the tab is selected in its strip, and a reloaded one stays selected or not as it was. An older circuitRF ignores
 both fields and never answers `reloaded`, which is how you tell. The `window` example's `reload` mode does this.
@@ -664,10 +667,10 @@ name a layout view (a window has no reply for it to come from): stage a `.clay`.
 a value the user typed with a unit, ask `evaluate` with `unit` (`{"expr": "2.4G", "unit": "Hz"}` → 2.4e9).
 
 **While you start.** If you have not answered `hello` within a moment, Messages shows a "Starting *name*" row, and its
-Cancel closes your program. The row goes when you answer `hello`. If you send `progress` with a `text` before `hello`
-(an interpreter and a GUI toolkit can take seconds to load), the row shows your text, and your `fraction` when you give
-one, and stays after `hello` until you send `progress` with `fraction: 1`, your first `placed` or `open`, or you exit.
-So send `fraction: 1` once your window shows. Once the row has gone, `progress` is not shown, and neither is
+Cancel closes your program. The row goes when you answer `hello`. If you send `progress` with a `text`, a `fraction` or
+both before `hello` (an interpreter and a GUI toolkit can take seconds to load), the row shows them, and stays after
+`hello` until you send `progress` with `fraction: 1`, your first `placed` or `open`, or you exit. A `progress` with
+neither changes nothing here. So send `fraction: 1` once your window shows. Once the row has gone, `progress` is not shown, and neither is
 circuitRF's own "Simulating" for a `simulate` you ask for.
 
 There is one instance per plugin: choosing it again while it runs says it is already running (circuitRF cannot raise

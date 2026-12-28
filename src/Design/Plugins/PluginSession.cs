@@ -1031,11 +1031,21 @@ public sealed class PluginSession : IPluginPanelSession
         await WriteAsync(reply);
     }
 
-    /// <summary>The process's exit code once it has exited, else null.</summary>
+    /// <summary>The process's exit code once it has exited, else null. Kept once read, and <see cref="ByeAsync"/> reads it
+    /// before it disposes the process, so it is still there for a caller that asks after the session has closed.</summary>
     public int? ExitCode
     {
-        get { try { return _process.HasExited ? _process.ExitCode : null; } catch (InvalidOperationException) { return null; } }
+        get
+        {
+            lock (_exitGate)
+            {
+                try { if (_exitCode is null && _process.HasExited) _exitCode = _process.ExitCode; } catch (InvalidOperationException) { }
+                return _exitCode;
+            }
+        }
     }
+    private int? _exitCode;
+    private readonly object _exitGate = new();   // not _gate: Fail holds that while it waits for the process to die
 
     // ── Ending ──────────────────────────────────────────────────────────────────
 
@@ -1124,6 +1134,7 @@ public sealed class PluginSession : IPluginPanelSession
         await Task.Run(KillTree);
         lock (Live) Live.Remove(this);
         if (!_options.KeepStaging) PluginStaging.Delete(StagingDirectory);
+        _ = ExitCode;   // kept before the process object goes
         _process.Dispose();
     }
 

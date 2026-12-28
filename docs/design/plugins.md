@@ -769,8 +769,13 @@ draws nothing and only listens, until the process exits:
 - `host` calls are answered as §7 (with no request deadline);
 - `open {id, path, reload?, focus?}` opens a staged or workspace document in circuitRF, answered `openReply`.
   A document already open is brought forward and not read again, unless `reload` is true: then it is read again
-  through `ReloadDocumentsAt`, as a restore reads it, in its own tab and place, and answered `reloaded: true`. One with
-  unsaved changes (`WorkspaceViewModel.UnsavedFiles`) is left alone and answered with an error: work is never dropped.
+  through `ReloadDocumentsAt`, as a restore reads it, keeping its place in the main tab strip, and answered
+  `reloaded: true`. A tab in a floating window or a side pane comes back in the main strip (`ReloadDocumentsAt`'s own
+  behaviour). One with unsaved changes (`WorkspaceViewModel.UnsavedFiles`) is left alone and answered with an error:
+  work is never dropped. So is one whose tab is still the same object after the reload: a kind `ReloadDocumentsAt` does
+  not reopen (`DocumentPathAndKind` has no kind for it: a Smith chart, harmonicaRF, wBond) or a close that failed.
+  `open`s run one at a time, and a `.clay` not open yet is answered once its tab exists, so a plugin's next `open`
+  finds it.
   `focus: false` brings no window forward, so the keyboard stays in the plugin's: an open tab is selected in its strip,
   and a reloaded one keeps whether it was selected. A live preview sends both on every edit (`WorkspaceViewModel.OpenForPluginAsync`).
 
@@ -787,7 +792,7 @@ open's does). Its Cancel ends the process, and it settles at `hello`. A plugin t
 keeps the row up past `hello`, showing its text and fraction, until a `progress` with `fraction` 1, its first `placed`
 or `open`, or the end of the session (`WorkspaceViewModel.WindowPluginStart`). Once the row has settled, a window
 plugin's `progress` is dropped, and so is circuitRF's own "Simulating" for a `simulate` it asks for; a clear (neither
-text nor fraction) never settles the row. No new `apiVersion`: an older circuitRF accepts a window plugin's `progress`
+text nor fraction) is not counted, so it neither keeps the row up nor settles it. No new `apiVersion`: an older circuitRF accepts a window plugin's `progress`
 and drops it (§12).
 
 It has no headless form unless it also declares `params` and answers `commit` without a window when `hello`'s `mode`

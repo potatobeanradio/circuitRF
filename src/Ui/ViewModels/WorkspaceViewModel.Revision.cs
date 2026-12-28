@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using CircuitRF.Design.Revision;
 using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.Revision;
+using CircuitRF.Ui.ViewModels.Dock;
 using CircuitRF.Ui.Views.Dialogs;
 
 namespace CircuitRF.Ui.ViewModels;
@@ -924,8 +925,11 @@ public partial class WorkspaceViewModel
         }
 
         // Each reopen above selected its tab, so a document read again in the background took the front from the one the
-        // designer was in. That one goes back, unless it was itself read again (RestoreTabPosition has it then).
-        if (active is not null && !reopen.Any(r => r.WasActive) && !ReferenceEquals(_factory.DocumentDock?.ActiveDockable, active))
+        // designer was in. When that one was not read again and is still open (the loop awaits layout reads, during which it
+        // can be closed), it goes back to the front. When it was read again, RestoreTabPosition selected its new tab as it
+        // reopened, and a later reopen in this loop can still have taken the front from it.
+        if (active is not null && !reopen.Any(r => r.WasActive) && CircuitRfDockFactory.IsStillOpen(active)
+            && !ReferenceEquals(_factory.DocumentDock?.ActiveDockable, active))
             _factory.SetActiveDockable(active);
 
         // Cheap, and the only two surfaces that genuinely have to be told: the tree because files came

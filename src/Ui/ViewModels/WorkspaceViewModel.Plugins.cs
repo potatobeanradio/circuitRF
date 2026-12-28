@@ -116,25 +116,41 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     /// read again with <c>reload</c>, through <see cref="ReloadDocumentsAt"/> as a restore is, unless it has unsaved changes,
     /// which are never dropped. With <c>focus: false</c> its tab is selected, or a reloaded one keeps whether it was, and no
     /// window comes forward: a plugin that refreshes a preview on every edit must not take its own window's keyboard away.
+    /// One at a time, and answered once the document is open: a layout is read off the UI thread, and a plugin's next
+    /// <c>open</c> of it, sent as soon as this one is answered, must find its tab.
     /// </summary>
     internal async Task<(string? Error, bool Reloaded)> OpenForPluginAsync(PluginOpen open)
     {
-        string path = Path.GetFullPath(open.Path), name = Path.GetFileName(path);
-        if (FindOpenDocument(path) is not { } tab)
-            return (OpenDocumentByPath(path) ? null : $"circuitRF could not open {name}.", false);
-        if (open.Reload)
+        await _pluginOpens.WaitAsync();
+        try
         {
-            if (UnsavedFiles().Contains(path, StringComparer.OrdinalIgnoreCase))
-                return ($"{name} has unsaved changes in circuitRF, so it was not read again.", false);
-            await ReloadDocumentsAt([path]);
-            if (FindOpenDocument(path) is not { } again) return ($"circuitRF could not read {name} again.", false);
-            if (open.Focus) ActivateOpenDocument(again);
-            return (null, true);
+            string path = Path.GetFullPath(open.Path), name = Path.GetFileName(path);
+            if (FindOpenDocument(path) is not { } tab)
+            {
+                if (!path.EndsWith(".clay", StringComparison.OrdinalIgnoreCase))
+                    return (OpenDocumentByPath(path) ? null : $"circuitRF could not open {name}.", false);
+                await OpenOrActivateLayoutAsync(path);
+                return (null, false);
+            }
+            if (open.Reload)
+            {
+                if (UnsavedFiles().Contains(path, StringComparer.OrdinalIgnoreCase))
+                    return ($"{name} has unsaved changes in circuitRF, so it was not read again.", false);
+                await ReloadDocumentsAt([path]);
+                if (FindOpenDocument(path) is not { } again) return ($"circuitRF could not read {name} again.", false);
+                // the same tab: a kind ReloadDocumentsAt does not reopen (a Smith chart, harmonicaRF, wBond), or a close that failed
+                if (ReferenceEquals(again, tab)) return ($"circuitRF cannot read {name} again while it is open.", false);
+                if (open.Focus) ActivateOpenDocument(again);
+                return (null, true);
+            }
+            if (open.Focus) ActivateOpenDocument(tab);
+            else _factory.SetActiveDockable(tab);
+            return (null, false);
         }
-        if (open.Focus) ActivateOpenDocument(tab);
-        else _factory.SetActiveDockable(tab);
-        return (null, false);
+        finally { _pluginOpens.Release(); }
     }
+
+    private readonly SemaphoreSlim _pluginOpens = new(1, 1);
 
     /// <summary>
     /// The schematic at <paramref name="path"/>, or the one in front for null, extracted as Simulate extracts it: from the open session where
@@ -335,7 +351,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     private async Task OpenWindowPluginAsync(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
-        var log = PluginLog.Open(manifest.Id);
+        // Not opened for a plugin already running, which Start refuses: opening empties the file that session is writing.
+        var log = PluginWindows.IsRunning(manifest.Id) ? null : PluginLog.Open(manifest.Id);
         string title = $"Starting {manifest.Name}", running = $"{manifest.Name} {manifest.Version} is running in its own window.";
         var stop = new CancellationTokenSource();
         var cancellation = new RunCancellation($"starting {manifest.Name}", stop.Cancel);
@@ -349,7 +366,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         void Started() { if (start.Settle()) Settle(MessageLevel.Info, running); }
         var started = PluginWindows.Start(entry, new PluginStartOptions
         {
-            Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
+            Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log is null ? null : log.Write,
             Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
@@ -369,7 +386,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         });
         if (started.Failure is { } refused)
         {
-            log.Dispose();
+            log?.Dispose();
             start.Settle();
             if (refused.Kind == PluginFailureKind.AlreadyRunning) Settle(MessageLevel.Info, refused.Sentence);
             else Settle(MessageLevel.Warning, $"{manifest.Name}: {refused.Sentence}");
@@ -390,7 +407,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         session.Ended += f =>
         {
             Dispatcher.UIThread.Post(() => Closed(f));
-            _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => log.Dispose(), TaskScheduler.Default);
+            _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => log?.Dispose(), TaskScheduler.Default);
         };
         // Counted here, on the session's reader, so a progress sent before hello is counted before hello's answer is,
         // whatever order the UI thread then runs the two in.
@@ -409,7 +426,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         stop.Token.Register(() =>
         {
             if (start.Settle()) Settle(MessageLevel.Info, $"{manifest.Name} was stopped while it was starting.");
-            _ = session.ByeAsync().ContinueWith(_ => log.Dispose(), TaskScheduler.Default);
+            _ = session.ByeAsync().ContinueWith(_ => log?.Dispose(), TaskScheduler.Default);
         });
         var hello = await session.HelloAsync(stop.Token);
         if (hello.Failure is { } hf)

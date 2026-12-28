@@ -1297,7 +1297,7 @@ public partial class CircuitRfDockFactory : Factory
             next();
     }
 
-    private static bool IsStillOpen(IDockable dockable) =>
+    internal static bool IsStillOpen(IDockable dockable) =>
         dockable.Owner is IDock { VisibleDockables: { } tabs } && tabs.Contains(dockable);
 
     /// <summary>
