@@ -1,0 +1,279 @@
+// A design review as slides: 16:9 pages of text, tables, key figures and pictures, in one vector PDF. The deck is a JSON
+// document (a plugin's Report button writes one, and so can a person); the pictures arrive drawn, by whoever drew them.
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SkiaSharp;
+using static CircuitRF.Render.ReportFurniture;
+
+namespace CircuitRF.Render;
+
+public sealed record SlideDeck
+{
+    public string Title { get; init; } = "";
+    public string Subtitle { get; init; } = "";
+    public string Footer { get; init; } = "";
+    /// <summary>What has to be read with any slide on its own, such as the unit of its dimensions: at the foot of each.</summary>
+    public string Note { get; init; } = "";
+    public IReadOnlyList<Slide> Slides { get; init; } = [];
+
+    /// <summary>Reads a deck. A field it does not know is an error naming it, so a misspelled one is not lost.</summary>
+    public static SlideDeck Read(string json) => JsonSerializer.Deserialize<SlideDeck>(json, Options) ?? throw new JsonException("it holds no deck.");
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNameCaseInsensitive = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true,
+    };
+}
+
+/// <summary>One slide: a title, the one sentence it is there to say, and its items in columns.</summary>
+/// <param name="Columns">Each column's share of the width; one full-width column when absent.</param>
+public sealed record Slide(string Title, string? Takeaway = null, IReadOnlyList<double>? Columns = null, IReadOnlyList<SlideItem>? Items = null);
+
+/// <summary>One thing on a slide; exactly one of its kinds.</summary>
+public sealed record SlideItem
+{
+    /// <summary>The column it stands in, from 0; a column's items stand under each other.</summary>
+    public int Column { get; init; }
+    /// <summary>A picture's share of the height its column has left after the text and tables.</summary>
+    public double Height { get; init; } = 1;
+    public string? Heading { get; init; }
+    public string? Text { get; init; }
+    public IReadOnlyList<string>? Bullets { get; init; }
+    public SlideTable? Table { get; init; }
+    public IReadOnlyList<SlideFigure>? Figures { get; init; }
+    /// <summary>A <c>plot</c> or <c>render</c> command without its <c>-o</c>.</summary>
+    public IReadOnlyList<string>? Picture { get; init; }
+    public string? Caption { get; init; }
+}
+
+public sealed record SlideTable(IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<string>> Rows);
+
+/// <summary>A key figure: a large value over what it is. <paramref name="Met"/> marks it against its goal.</summary>
+public sealed record SlideFigure(string Value, string Label, string? Goal = null, bool? Met = null);
+
+/// <summary>A finished drawing of a stated size, which a slide scales to fit.</summary>
+public sealed record SlidePicture(float Width, float Height, Action<SKCanvas> Draw);
+
+public static class SlideDeckDocument
+{
+    /// <summary>16:9, points.</summary>
+    public const float W = 960, H = 540;
+    private const float Side = 36, Top = 78, End = H - 34, Gutter = 18, Between = 10;
+
+    /// <summary>The item with what its picture leaves out added to its caption: a part drawn without its mould compound always says so.</summary>
+    private static SlideItem Said(SlideItem i)
+    {
+        if (i.Picture is not { } argv) return i;
+        var off = argv.Select((a, n) => (a, n)).Where(q => q.a is "--hide" or "--hide-layers" && q.n + 1 < argv.Count).Select(q => argv[q.n + 1].Replace(",", ", ")).ToList();
+        return off.Count == 0 ? i : i with { Caption = (i.Caption is { Length: > 0 } c ? c.TrimEnd('.') + ". " : "") + "Not shown: " + string.Join(", ", off) + "." };
+    }
+
+    /// <summary>The deck as a PDF. <paramref name="picture"/> draws an item's command at the size of its place.</summary>
+    public static byte[] Pdf(SlideDeck deck, Func<SlideItem, float, float, SlidePicture> picture)
+    {
+        ArgumentNullException.ThrowIfNull(deck);
+        var metadata = new SKDocumentPdfMetadata { Creator = "circuitRF", Title = deck.Title };
+        using var stream = new SKDynamicMemoryWStream();
+        using (var doc = SKDocument.CreatePdf(stream, metadata))
+        {
+            Cover(doc.BeginPage(W, H), deck);
+            doc.EndPage();
+            for (int i = 0; i < deck.Slides.Count; i++)
+            {
+                Draw(doc.BeginPage(W, H), deck, deck.Slides[i], i + 2, picture);
+                doc.EndPage();
+            }
+            doc.Close();
+        }
+        return stream.DetachAsData().ToArray();
+    }
+
+    private static void Cover(SKCanvas c, SlideDeck deck)
+    {
+        using var white = Fill(SKColors.White);
+        using var accent = Fill(Accent);
+        using var ink = Fill(Ink);
+        c.DrawRect(0, 0, W, H, white);
+        c.DrawRect(0, 0, 14, H, accent);
+        using var big = Font(SkiaFonts.PlexSemiBold, 38);
+        using var mid = Font(SkiaFonts.PlexRegular, 17);
+        float y = 200;
+        foreach (string line in Wrap(deck.Title, big, W - 160)) { c.DrawText(line, 72, y, SKTextAlign.Left, big, ink); y += 46; }
+        Paragraph(c, deck.Subtitle, 72, y - 18, W - 200, mid, Muted);
+        using var small = Font(SkiaFonts.PlexRegular, 10);
+        using var muted = Fill(Muted);
+        c.DrawText(deck.Footer, 72, H - 40, SKTextAlign.Left, small, muted);
+    }
+
+    private static void Draw(SKCanvas c, SlideDeck deck, Slide s, int page, Func<SlideItem, float, float, SlidePicture> picture)
+    {
+        using var white = Fill(SKColors.White);
+        using var accent = Fill(Accent);
+        using var ink = Fill(Ink);
+        using var muted = Fill(Muted);
+        using var rule = Stroke(Rule, 0.7f);
+        using var title = Font(SkiaFonts.PlexSemiBold, 22);
+        using var say = Font(SkiaFonts.PlexRegular, 12.5f);
+        using var small = Font(SkiaFonts.PlexRegular, 8.5f);
+        c.DrawRect(0, 0, W, H, white);
+        c.DrawRect(0, 0, 7, H, accent);
+        c.DrawText(Clip(s.Title, title, W - 2 * Side), Side, 38, SKTextAlign.Left, title, ink);
+        if (s.Takeaway is { } t) Paragraph(c, t, Side, 40, W - 2 * Side, say, Accent, maxY: Top - 4);
+        c.DrawLine(Side, H - 24, W - Side, H - 24, rule);
+        c.DrawText(deck.Title + (deck.Footer.Length > 0 ? "  ·  " + deck.Footer : ""), Side, H - 12, SKTextAlign.Left, small, muted);
+        if (deck.Note.Length > 0)
+        {
+            using var strong = Font(SkiaFonts.PlexSemiBold, 8.5f);
+            c.DrawText(deck.Note, W / 2, H - 12, SKTextAlign.Center, strong, ink);
+        }
+        c.DrawText(page.ToString(System.Globalization.CultureInfo.InvariantCulture), W - Side, H - 12, SKTextAlign.Right, small, muted);
+
+        double[] shares = s.Columns is { Count: > 0 } given ? [.. given.Select(v => Math.Max(v, 0.01))] : [1];
+        float x = Side, room = W - 2 * Side - Gutter * (shares.Length - 1);
+        for (int k = 0; k < shares.Length; k++)
+        {
+            float w = (float)(room * shares[k] / shares.Sum());
+            Column(c, [.. (s.Items ?? []).Where(i => Math.Clamp(i.Column, 0, shares.Length - 1) == k).Select(Said)], x, w, picture);
+            x += w + Gutter;
+        }
+    }
+
+    private static void Column(SKCanvas c, IReadOnlyList<SlideItem> items, float x, float w, Func<SlideItem, float, float, SlidePicture> picture)
+    {
+        // the pictures share what the text and tables leave
+        float left = End - Top - Between * Math.Max(0, items.Count - 1) - items.Sum(i => Fixed(null, i, x, 0, w));
+        double shares = items.Where(i => i.Picture is not null).Sum(i => Math.Max(i.Height, 0.01));
+        float y = Top;
+        foreach (var i in items)
+        {
+            y += Fixed(c, i, x, y, w);
+            if (i.Picture is not null)
+            {
+                float h = Math.Max(40, (float)(left * Math.Max(i.Height, 0.01) / shares));
+                Picture(c, picture(i, w, h), new SKRect(x, y, x + w, y + h));
+                y += h;
+            }
+            if (i.Caption is { } note && i.Picture is not null) y += Caption(c, note, x, y, w);
+            y += Between;
+        }
+    }
+
+    private static void Picture(SKCanvas c, SlidePicture p, SKRect at)
+    {
+        float k = Math.Min(at.Width / p.Width, at.Height / p.Height), w = p.Width * k, h = p.Height * k;
+        c.Save();
+        c.Translate(at.MidX - w / 2, at.MidY - h / 2);
+        c.Scale(k);
+        c.ClipRect(new SKRect(0, 0, p.Width, p.Height));
+        p.Draw(c);
+        c.Restore();
+    }
+
+    private static float Caption(SKCanvas? c, string text, float x, float y, float w)
+    {
+        using var f = Font(SkiaFonts.PlexRegular, 9);
+        if (c is not null) Paragraph(c, text, x, y, w, f, Muted, 1.3f);
+        return Wrap(text, f, w).Count * 9 * 1.3f + 3;
+    }
+
+    /// <summary>Draws what an item has besides its picture, or with no canvas only measures it. Returns the height.</summary>
+    private static float Fixed(SKCanvas? c, SlideItem i, float x, float y0, float w)
+    {
+        float y = y0;
+        using var ink = Fill(Ink);
+        using var muted = Fill(Muted);
+        if (i.Heading is { } head)
+        {
+            using var f = Font(SkiaFonts.PlexSemiBold, 11.5f);
+            c?.DrawText(Clip(head, f, w), x, y + 11, SKTextAlign.Left, f, ink);
+            y += 18;
+        }
+        using var body = Font(SkiaFonts.PlexRegular, 11);
+        if (i.Text is { } text)
+        {
+            if (c is not null) Paragraph(c, text, x, y - 3, w, body, Ink);
+            y += Wrap(text, body, w).Count * 11 * 1.4f + 3;
+        }
+        using var accent = Fill(Accent);
+        foreach (string b in i.Bullets ?? [])
+        {
+            c?.DrawCircle(x + 4, y + 9, 2, accent);
+            if (c is not null) Paragraph(c, b, x + 14, y - 3, w - 14, body, Ink);
+            y += Wrap(b, body, w - 14).Count * 11 * 1.4f + 4;
+        }
+        if (i.Figures is { Count: > 0 } figures)
+        {
+            using var value = Font(SkiaFonts.PlexSemiBold, 21);
+            using var label = Font(SkiaFonts.PlexRegular, 9);
+            using var band = Fill(Band);
+            int across = Math.Max(1, Math.Min(figures.Count, (int)((w + 8) / 128)));
+            float cell = (w - 8 * (across - 1)) / across;
+            for (int n = 0; n < figures.Count; n++)
+            {
+                var g = figures[n];
+                float cx = x + n % across * (cell + 8), cy = y + n / across * 66;
+                if (c is null) continue;
+                c.DrawRoundRect(new SKRect(cx, cy, cx + cell, cy + 58), 3, 3, band);
+                using var tone = Fill(g.Met switch { true => PassInk, false => FailInk, _ => Ink });
+                c.DrawRect(cx, cy, 3, 58, tone);
+                c.DrawText(Clip(g.Value, value, cell - 16), cx + 11, cy + 25, SKTextAlign.Left, value, tone);
+                c.DrawText(Clip(g.Label, label, cell - 16), cx + 11, cy + 39, SKTextAlign.Left, label, ink);
+                if (g.Goal is { } goal) c.DrawText(Clip(goal, label, cell - 16), cx + 11, cy + 51, SKTextAlign.Left, label, muted);
+            }
+            y += (figures.Count + across - 1) / across * 66;
+        }
+        if (i.Table is { } table) y += Table(c, table, x, y, w);
+        if (i.Caption is { } note) y += i.Picture is null ? Caption(c, note, x, y, w) : c is null ? Caption(null, note, x, y, w) : 0;
+        return y - y0;
+    }
+
+    /// <summary>The width at which no cell of a table is cut.</summary>
+    internal static float TableWidth(SlideTable t)
+    {
+        using var f = Font(SkiaFonts.PlexRegular, 9.5f);
+        using var hf = Font(SkiaFonts.PlexSemiBold, 9);
+        return Enumerable.Range(0, t.Columns.Count).Sum(k => Math.Max(hf.MeasureText(t.Columns[k]), t.Rows.Select(r => k < r.Count ? f.MeasureText(r[k] ?? "") : 0).DefaultIfEmpty(0).Max()) + 10);
+    }
+
+    internal static float Table(SKCanvas? c, SlideTable t, float x, float y, float w)
+    {
+        const float Row = 16.5f, Pad = 5;
+        if (c is not null)
+        {
+            using var f = Font(SkiaFonts.PlexRegular, 9.5f);
+            using var hf = Font(SkiaFonts.PlexSemiBold, 9);
+            using var ink = Fill(Ink);
+            using var muted = Fill(Muted);
+            using var band = Fill(Band);
+            using var rule = Stroke(Rule, 0.5f);
+            // a column as wide as its widest cell, the rest shared out
+            int n = Math.Max(t.Columns.Count, 1);
+            string Cell(IReadOnlyList<string> r, int k) => k < r.Count ? r[k] ?? "" : "";
+            float[] want = [.. Enumerable.Range(0, n).Select(k => Math.Max(hf.MeasureText(Cell(t.Columns, k)), t.Rows.Select(r => f.MeasureText(Cell(r, k))).DefaultIfEmpty(0).Max()) + 2 * Pad)];
+            // too wide, the widest give way and the rest keep their room
+            if (want.Sum() > w)
+            {
+                float left = w, cap = 0;
+                int more = n;
+                foreach (float v in want.Order()) { cap = left / more; if (v > cap) break; left -= v; more--; }
+                want = [.. want.Select(v => Math.Min(v, cap))];
+            }
+            float extra = Math.Max(0, (w - want.Sum()) / n);
+            c.DrawRect(x, y, w, Row, band);
+            float cx = x;
+            for (int k = 0; k < n; k++)
+            {
+                float cw = want[k] + extra;
+                bool number = k > 0 && t.Rows.Count > 0 && t.Rows.All(r => Cell(r, k).Length == 0 || char.IsAsciiDigit(Cell(r, k)[0]) || Cell(r, k)[0] is '-' or '−' or '+' or '<' or '>' or '–');
+                float tx = number ? cx + cw - Pad : cx + Pad;
+                var align = number ? SKTextAlign.Right : SKTextAlign.Left;
+                c.DrawText(Clip(Cell(t.Columns, k), hf, cw - Pad), tx, y + 11.5f, align, hf, muted);
+                for (int r = 0; r < t.Rows.Count; r++) c.DrawText(Clip(Cell(t.Rows[r], k), f, cw - Pad), tx, y + Row * (r + 1) + 11.5f, align, f, ink);
+                cx += cw;
+            }
+            for (int r = 1; r <= t.Rows.Count; r++) c.DrawLine(x, y + Row * (r + 1), x + w, y + Row * (r + 1), rule);
+        }
+        return Row * (t.Rows.Count + 1) + 4;
+    }
+}

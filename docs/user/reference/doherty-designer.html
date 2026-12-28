@@ -381,6 +381,20 @@ writes an optimizer setup whose goals are the scoreboard's.</p>
 <p><strong>Update Schematic</strong> changes the placed values the Designer has changed since. A value someone changed in the schematic
 is listed as a conflict with both values and kept: <strong>Keep schematic's</strong> or <strong>Use tool's</strong> decides. <strong>Read back</strong> lists the
 schematic's values. <strong>Keep in step</strong> pushes changes as you go when no conflict is open (off by default).</p>
+<p><strong>Design board</strong>, for a packaged design, cuts the board around the package: the lines under the leads, the splitter, the combiner, and the bias feeds. It then trims their
+lengths in harmonic balance with your transistor model. Run it again after a change to the package, the wires or the gate feed. Once it has run,
+the Scoreboard and the efficiency ledger show what the model gives on the board in place of the evaluator's estimate.</p>
+<p><strong>Gate feed.</strong> On the board each gate is biased through a quarter-wave line with a capacitor at its far end that is a short in band. <strong>Gate feed R</strong> follows it and steadies the gates below
+1 GHz. Each ohm costs a little peak power (about 0.2 dB on a 24 + 50 mm design), because the gates draw current at full drive. 2 to 5 Ω is usual.</p>
+<p><strong>Report</strong>, on the Scoreboard step, simulates the placed design and writes a design review as a PDF in the workspace: the result against the goals, the package and board in 2D and 3D, each
+device's S, Z, μ and μ′ at the package leads, efficiency and gain over drive, stability, wire and trace temperatures, and the spectra if DPD has been run. Every picture is vector, and
+each says what it leaves out. It gives efficiency twice: on one tone at the average power, and averaged over the signal, which is lower.</p>
+<p>It also holds the drawings the part is built from. <strong>Die attach</strong> shows the package with every die and capacitor numbered, sized and placed from the package's centre, and no wires.
+<strong>Wire bonding</strong> shows the same package with only the wires dimensioned, and a side view of each loop. Lists of the dies, the wire groups and every wire follow, then the board's
+dimensions, lines and parts. <strong>Drawing units</strong> sets mils, µm or mm; <em>technology</em> takes the board technology's own, and every page says which.</p>
+<p>The wire groups are named by device, then wire: <strong>M</strong> main, <strong>P</strong> peaking. <strong>G1</strong> runs from the gate lead to the first part it lands on, <strong>G2</strong> from the input capacitor to the die.
+<strong>D1</strong> runs from the drain to its lead, <strong>D2</strong> is the shunt L, and <strong>D3</strong> the second wires of a T match. <strong>B1</strong> and <strong>B2</strong> are the baseband capacitor's wires and the bias lead's. So MG2 is
+the main device's G2. With several dies in a device, <code>_1</code>, <code>_2</code> follow.</p>
 <h2 id="linearized">Linearized</h2>
 <p>The efficiency an amplifier is bought on, at four levels:</p>
 <table>
@@ -410,7 +424,8 @@ schematic's values. <strong>Keep in step</strong> pushes changes as you go when 
 </tbody>
 </table>
 <p>L1 and L2 are given at the specified average and at the highest average that meets the limits. L3 and L4 run at the
-centre frequency and the specified average, and take minutes.</p>
+centre frequency and the specified average, and take minutes. With a board, <strong>Run DPD</strong> runs on it at the low, middle and high
+frequencies, and can take an hour or more.</p>
 <h2 id="explain">Explain: the working behind each number</h2>
 <p>The <strong>Explain</strong> tab lists each number with its formula, the values in it, what it assumes and the device level. Every
 row can be reproduced by hand from these definitions.</p>
@@ -559,7 +574,9 @@ close to, not exactly, the same power.</li>
 <pre><code>circuitrf plugin run circuitrf.doherty-designer --set package=CER-780S-4-2 --save-as amp.cdoherty
 circuitrf plugin run amp.cdoherty --action physical --workspace .
 circuitrf plugin run amp.cdoherty --action designInput --workspace .
+circuitrf plugin run amp.cdoherty --action board --workspace .
 circuitrf plugin run amp.cdoherty --place .
+circuitrf plugin run amp.cdoherty --action report --workspace .
 circuitrf hb Doherty_pkg_driveup/schematic/Doherty_pkg_driveup.csch
 </code></pre>
 <p>A table cell is <code>--set &quot;wires[1].count=24&quot;</code> (rows count from 1).</p>

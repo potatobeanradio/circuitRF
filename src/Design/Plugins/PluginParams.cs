@@ -441,6 +441,7 @@ public static class PluginParams
             ["ref"]          = t,
             ["path"]         = full,
             ["dbuPerMicron"] = LayoutUnits.DefaultDbuPerMicron,
+            ["displayUnit"]  = tech.DefaultDisplayUnit.ToString().ToLowerInvariant(),
             ["layers"]       = new JsonArray([.. tech.Layers.Select(l => (JsonNode)new JsonObject
                                    { ["name"] = l.Name, ["layer"] = l.Key.Layer, ["datatype"] = l.Key.Datatype, ["purpose"] = l.Purpose })]),
             ["stackup"]      = Stackup(tech),
@@ -494,7 +495,7 @@ public static class PluginParams
                 o["layers"] = new JsonArray([.. l.DrawingLayers
                     .Select(k => tech.Layers.FirstOrDefault(d => d.Key == k)?.Name)
                     .Where(n => n is not null).Select(n => (JsonNode)JsonValue.Create(n)!)]);
-            if (l.Kind == StackupKind.Dielectric) { o["er"] = l.Epsr; o["tanD"] = l.TanD; o["mur"] = l.Mur; if (l.OpenWithLayer is { Length: > 0 } open) o["openWith"] = open; }
+            if (l.Kind == StackupKind.Dielectric) { o["er"] = l.Epsr; o["tanD"] = l.TanD; o["mur"] = l.Mur; if (l.Material is { Length: > 0 } material) o["material"] = material; if (l.OpenWithLayer is { Length: > 0 } open) o["openWith"] = open; }
             if (l.Kind == StackupKind.Conductor)
             {
                 o["sigma"] = l.SigmaSm; o["isGround"] = l.IsGroundReference;

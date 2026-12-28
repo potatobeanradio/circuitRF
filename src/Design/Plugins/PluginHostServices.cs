@@ -42,7 +42,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EnvelopeRefused = "Envelope runs are started from a button.";
     public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "unsaved", "schematic", "help", "requirements"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "unsaved", "schematic", "help", "requirements", "report"];
 
     public const string RequirementsRefused = "A plugin's packages are checked and upgraded from a button.";
 
@@ -90,6 +90,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "schematic" => Schematic(call, ct),
                 "help"      => Help(call, fromButton || ownWindow),
                 "requirements" => Requirements(call, ct, fromButton),
+                "report"    => Report(call, ct, fromButton),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
             };
@@ -184,6 +185,29 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         if (ShowHelp is not { } show) return Error("There is no window here to open help from.");
         if (!asked) return Error("Help is opened from a button.");
         return show(Text(call, "page")).GetAwaiter().GetResult() is { } why ? Error(why) : new JsonObject { ["opened"] = true };
+    }
+
+    // ── report ──────────────────────────────────────────────────────────────────
+
+    /// <summary>A deck of slides made into a vector PDF by the <c>report</c> verb and put in the workspace (the staging folder where there is
+    /// none): <c>deck</c> as <c>circuitRF report</c> reads it, <c>name</c> the file's name without its extension.</summary>
+    private JsonObject Report(JsonObject call, CancellationToken ct, bool fromButton)
+    {
+        if (!fromButton) return Error("A report is written from a button.");
+        if (verbs is null) return Error("This circuitRF cannot write a report for a plugin here.");
+        if (call["deck"] is not JsonObject deck) return Error("report gives its slides as deck.");
+        string name = Text(call, "name") ?? "report";
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains('/') || name.Contains('\\') || name.StartsWith('.')) return Error($"'{name}' is not a file name.");
+        string json = Path.Combine(stagingDir, name + ".deck.json");
+        string pdf = Path.Combine(workspaceDir is not null && Directory.Exists(workspaceDir) ? workspaceDir : stagingDir, name + ".pdf");
+        File.WriteAllText(json, deck.ToJsonString());
+        var run = verbs.Run(["report", json, "-o", pdf], null, ct);
+        var messages = Diagnostics(run.Document);
+        if (run.ExitCode == 130) return Error("The report was stopped.", messages);
+        if (run.ExitCode != 0)
+            return Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+                         ?? $"circuitRF report failed (exit code {run.ExitCode}).", messages);
+        return new JsonObject { ["report"] = pdf, ["messages"] = messages };
     }
 
     // ── requirements ────────────────────────────────────────────────────────────

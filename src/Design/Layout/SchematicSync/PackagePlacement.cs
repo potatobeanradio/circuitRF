@@ -97,7 +97,7 @@ public static class PackagePlacement
     /// Places each requested part of <paramref name="model"/> in <paramref name="layout"/> (read from <paramref name="clayPath"/>),
     /// in the frame of the package the schematic draws it inside. A part the layout already holds is moved; a new one is linked to
     /// its schematic part by id and designator, so Update Layout keeps it up to date afterwards and LVS pairs the two. Refused,
-    /// part by part and said so: a part the schematic does not have, one that is not inside a package, a package the layout does
+    /// part by part and said so: a part the schematic does not have, one that is neither inside a package nor on the board of a layout with one package, a package the layout does
     /// not place, a part with no cell to place.
     /// </summary>
     public static Outcome Place(SchematicEditModel model, string schematicDir, LayoutView layout, string clayPath, Technology? technology,
@@ -118,7 +118,15 @@ public static class PackagePlacement
             if (model.Components.FirstOrDefault(c => c.InstanceName == r.Part) is not { } comp) { No(r.Part, "the schematic has no such part"); continue; }
             if (!interior.Parts.TryGetValue(r.Part, out string? packageId))
             {
-                No(r.Part, "it is not inside a package in the schematic, so Update Layout places it");
+                // a part Update Layout has put on the board, moved in the frame of the board's one package: a line run under its lead, say
+                if (packages.Count == 1 && layout.Instances.FirstOrDefault(i => i.SchematicId == r.Part) is { } onBoard)
+                {
+                    (onBoard.X, onBoard.Y, onBoard.RotationDegrees, onBoard.MirrorX) = ToLayout(packages[0], r.XMm, r.YMm, r.RotationDeg, layout.DbuPerMicron);
+                    moved++;
+                    lines.Add(new ReportLine(r.Part, string.Create(CultureInfo.InvariantCulture,
+                        $"{r.Part} — moved to ({r.XMm:0.####}, {r.YMm:0.####}) mm, {r.RotationDeg:0.##}° in {packages[0].Placement.SchematicId}'s frame"), ReportSeverity.Info));
+                }
+                else No(r.Part, "it is not inside a package in the schematic, so Update Layout places it");
                 continue;
             }
             if (packages.FirstOrDefault(p => p.Placement.SchematicId == packageId) is not { } package)

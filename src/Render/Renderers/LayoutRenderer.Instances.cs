@@ -467,7 +467,7 @@ public static partial class LayoutRenderer
         // both are documented gaps in the L3a completion note, not silent omissions.
         foreach (var shape in subView.Shapes.Concat(BumpLands.Of(subView.Instances, subBaseDir, tech)))
         {
-            if (shape is BitmapShape or LabelShape) continue;
+            if (shape is BitmapShape or LabelShape || shape.Generated == CircuitRF.Design.Layout.BoardShape.ModuleEdgeTag) continue;
             var bb = LayoutGeometry.BboxOf(shape);
             if (bb.IsEmpty) continue;
             var rect = NormalizedRect(localPs.X(bb.MinX), localPs.Y(bb.MinY), localPs.X(bb.MaxX), localPs.Y(bb.MaxY));

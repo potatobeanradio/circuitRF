@@ -182,31 +182,8 @@ public class JunctionArmTests
         var mna = new CapturingMnaContext();
         foreach (var part in parts) Component(part).Stamp(mna, 2 * Math.PI * freqHz);
 
-        // The only branch these parts allocate is an exact tie (JunctionArms.StampTie): fold its far node
-        // into its near one, which is what the tie's constraint row says.
-        var tiedTo = mna.BranchCurrents.ToDictionary(b => b.NodeTo, b => b.NodeFrom);
-        Assert.Equal(mna.BranchCount, tiedTo.Count);
-        int Node(int k) => tiedTo.TryGetValue(k, out var to) ? to : k;
-
-        var nodes = Netlist.Value.Nodes;
-        var portIdx = ports.Select(nodes.IndexOf).ToList();
-        var internalIdx = mna.Entries.Keys.SelectMany(k => new[] { Node(k.Row), Node(k.Col) })
-            .Where(n => n > 0 && !portIdx.Contains(n)).Distinct().ToList();
-        var order = portIdx.Concat(internalIdx).ToList();
-        int n = order.Count, p = portIdx.Count;
-        var y = new Complex[n, n];
-        foreach (var ((row, col), v) in mna.Entries)
-        {
-            int r = order.IndexOf(Node(row)), c = order.IndexOf(Node(col));
-            if (r >= 0 && c >= 0) y[r, c] += v;
-        }
-
-        for (int k = n - 1; k >= p; k--)
-            for (int i = 0; i < k; i++)
-            {
-                var factor = y[i, k] / y[k, k];
-                for (int j = 0; j < k; j++) y[i, j] -= factor * y[k, j];
-            }
+        var y = mna.Reduce(ports.Select(Netlist.Value.Nodes.IndexOf).ToList());
+        int p = ports.Length;
 
         // S = (I + Z0·Y)⁻¹ (I − Z0·Y), by Gauss-Jordan on [I + Z0·Y | I − Z0·Y].
         var aug = new Complex[p, 2 * p];

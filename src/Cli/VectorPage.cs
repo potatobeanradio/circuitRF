@@ -24,6 +24,10 @@ namespace CircuitRF.Cli;
 /// </remarks>
 internal static class VectorPage
 {
+    /// <summary>Set, an SVG page is handed here as its drawing and nothing is encoded: how <c>report</c> puts another verb's picture on a slide. On this
+    /// thread alone, which is the one the verb runs on.</summary>
+    [ThreadStatic] internal static Action<int, int, Action<SKCanvas>>? Capture;
+
     /// <summary>A PDF page. <paramref name="w"/> and <paramref name="h"/> are points.</summary>
     internal static byte[] Pdf(int w, int h, Action<SKCanvas> draw)
     {
@@ -50,6 +54,7 @@ internal static class VectorPage
     /// </remarks>
     internal static byte[] Svg(int w, int h, Action<SKCanvas> draw)
     {
+        if (Capture is { } take) { take(w, h, draw); return "<svg/>"u8.ToArray(); }
         using var stream = new SKDynamicMemoryWStream();
         using (var canvas = SKSvgCanvas.Create(new SKRect(0, 0, w, h), stream))
             draw(canvas);

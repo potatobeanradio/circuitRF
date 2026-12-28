@@ -1,5 +1,40 @@
 # `src/Doherty` — findings
 
+## Packaged design with the nonlinear model (2026-12-27)
+
+- **The first 2.54 mm of each output line was counted twice**, once on the product's board and once in the output network: about 130 W where the bare amplifier made 700 W.
+  `PackagedPaths.OnProduct` shortens the network's first line by what the product holds, and that length is drawn as wide as the line is.
+- **The series and shunt wires of one device couple**, about 0.1 nH, and the output network took them as separate. `OutputPath.WireM` carries the measured mutual.
+- **The packaged dies are the composed model when one is chosen**, held at a stated temperature in the benches: self-heating in a CW drive-up at full drive halves the peak
+  power, which a modulated signal's short peaks do not do.
+- **Level 1 does not find the input of a real device.** Its phase was tens of degrees from the harmonic-balance optimum and it asked for a 7:1 split. Tune on model sizes the
+  capacitors in the package for the input resonance, matches both gates and picks the peaking phase and bias in harmonic balance, for a stated split.
+- **An input resonance can be damped away.** Added gate resistance that steadies the device flattens the peak of Re Zin at the package. Tune says which resonances it reached.
+- **A tuning is keyed on the design**, and on the model's file name, not its path: with the path, the same document in another folder was placed with the level-1 input.
+  Place warns when a tuning is out of date.
+
+- **A choke in the gate feed oscillates with the shunt capacitor.** 22 nH against the input match gave |S11| above 1 at 100 to 200 MHz. The feed is a quarter-wave line with a
+  capacitor that is resonant in band, then a series resistor. 2 Ω is enough; each ohm costs about 0.2 dB of peak power through the gate current, so 10 Ω is far too much.
+- **The feed is part of the input match.** Changing it moved the response by about 60 MHz and cost 2 dB until Design board was run again. The board's trim is keyed on it.
+- **The scoreboard graded the evaluator's estimate** after the model had been run on the board: 41 % against 60 %. It takes the board's result now while the design is the one the
+  board was trimmed for. That result is simulated once more in fine drive steps: the trials' coarse ones miss the efficiency's peak and read 5 points low.
+- **Efficiency at the average power and efficiency over the signal are two numbers**, about 5 points apart here. The report gives both.
+
+- **Board pieces rounded each for itself did not meet.** Runs and miters left 50 nm slivers (four DRC errors) and one open crack. Everything stands on whole micrometres now and
+  widths are an even number of them, each corner rounded once (`Board.cs`, `Grid`, `Even`).
+- **The gate short capacitor overlapped the damping resistor** by 25 µm. It stands 0.9 mm past the end of the line.
+
+- **The report's wire lengths were the planned ones** (191 mil against 134 mil drawn). The lengths come from the placed layout only, on the wire bond table.
+- **Wire groups are named by `PackagedPlacement.WireGroup`** (MG1, PD2). A design placed before has the old names until it is placed again.
+
+Open:
+
+- A bias lead always gets two wires, whatever its current.
+- Tune simulates the wires' planned shapes. The drawn ones differ a little: a tall shunt loop is 0.80 nH drawn and 0.92 nH planned.
+- The product's 3D view has no ground under the board lines.
+- With the board's gate feed, μ at the connectors is 0.97 to 1 from 2.58 to 3.10 GHz.
+- Gain at peak power is about half, in dB, of the gain at the average.
+
 ## Leads, bond pads and the input match in the package (2026-12-22)
 
 - **The peaking bias wires crossed the die** in a package with three drain leads: the peaking device took D2, the middle one, and its baseband part always stood toward the package's
@@ -349,3 +384,5 @@ friendly report says so rather than giving 0 %.
   so the 3D view and the thermal solve have them. Stack, pinout and outline are typical values.
 - **The lumped splitter is the Wilkinson at its centre only.** C-L-C sections in place of the lines and one matching section per output; a lag near 0 or 180 degrees needs values out of
   range, so the sections' shares are chosen away from there.
+- LVS reports opens on the placed board that are not there: a package lead soldered over the 2 mil gap to its line is not counted as joining them, and a part tapped partway along a
+  line stands at the line's end in the schematic.

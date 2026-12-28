@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace CircuitRF.Core.Devices;
 
 /// <summary>
@@ -15,6 +17,67 @@ public sealed record LumpedNetwork(int Ports, int Internal, IReadOnlyList<Lumped
 {
     /// <summary>The node index that stands for ground.</summary>
     public const int Ground = -1;
+
+    /// <summary>
+    /// Stamps the network's R, L and C at <paramref name="omega"/> between <paramref name="ports"/> (circuit nodes, 0 = ground).
+    /// Each inductor's current and each internal node's voltage is an unknown of its own, at every ω, DC included: every entry
+    /// is then constant or proportional to ω. An inductor folded into the nodes as 1/(jωL) grows without limit toward DC, and
+    /// the envelope, which steps a stamp by its value and slope there, reads a picohenry as a capacitor of 10^8 F.
+    /// </summary>
+    internal void Stamp(IMnaContext mna, ReadOnlySpan<int> ports, double omega)
+    {
+        double w = Math.Max(0.0, omega);
+        Span<int> inside = stackalloc int[Internal];
+        for (int i = 0; i < Internal; i++) inside[i] = mna.AddBranch();
+        foreach (var e in Elements)
+        {
+            if (e.Kind == 'K') throw new NotSupportedException("a coupled inductor is stamped by its own model");
+            if (e.Kind == 'L')
+            {
+                int br = mna.AddBranch();
+                Current(mna, ports, inside, e.A, br, 1.0);
+                Current(mna, ports, inside, e.B, br, -1.0);
+                Voltage(mna, ports, inside, br, e.A, 1.0);
+                Voltage(mna, ports, inside, br, e.B, -1.0);
+                mna.AddBranchConstraint(br, br, new Complex(-ShortOhms, -w * e.Value));
+                continue;
+            }
+            var y = e.Kind == 'C' ? new Complex(0.0, w * e.Value) : new Complex(1.0 / e.Value, 0.0);
+            Admittance(mna, ports, inside, e.A, e.A, y);
+            Admittance(mna, ports, inside, e.B, e.B, y);
+            Admittance(mna, ports, inside, e.A, e.B, -y);
+            Admittance(mna, ports, inside, e.B, e.A, -y);
+        }
+    }
+
+    /// <summary>An inductor's resistance at DC: what two pins tied together have always been given.</summary>
+    private const double ShortOhms = 1.0e-9;
+
+    // A node is a port (a circuit node), an internal node (an unknown whose own row is its current balance) or ground.
+    private bool IsInside(int node) => node >= Ports;
+
+    private void Current(IMnaContext mna, ReadOnlySpan<int> ports, ReadOnlySpan<int> inside, int node, int branch, double sign)
+    {
+        if (node == Ground) return;
+        if (IsInside(node)) mna.AddBranchConstraint(inside[node - Ports], branch, sign);
+        else if (ports[node] > 0) mna.AddNodeBranchCoupling(ports[node], branch, sign);
+    }
+
+    private void Voltage(IMnaContext mna, ReadOnlySpan<int> ports, ReadOnlySpan<int> inside, int row, int node, Complex sign)
+    {
+        if (node == Ground) return;
+        if (IsInside(node)) mna.AddBranchConstraint(row, inside[node - Ports], sign);
+        else if (ports[node] > 0) mna.AddConstraint(row, ports[node], sign);
+    }
+
+    private void Admittance(IMnaContext mna, ReadOnlySpan<int> ports, ReadOnlySpan<int> inside, int row, int col, Complex y)
+    {
+        if (row == Ground || col == Ground) return;
+        if (IsInside(row)) Voltage(mna, ports, inside, inside[row - Ports], col, y);
+        else if (ports[row] == 0) return;
+        else if (IsInside(col)) mna.AddNodeBranchCoupling(ports[row], inside[col - Ports], y);
+        else if (ports[col] > 0) mna.AddBlockAdmittance(ports[row], ports[col], y);
+    }
 }
 
 /// <summary>

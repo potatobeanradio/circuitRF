@@ -337,6 +337,8 @@ public readonly struct LayoutRenderOptions
 
     /// <summary>The layout's own bond wires, for a host with no overlay that draws them. Those of the cells it places are always drawn.</summary>
     public CircuitRF.WBond.WBondDesign? BondWires { get; init; }
+    /// <summary>The host draws the layout's own wires over this frame, so the packages they land on show their leads.</summary>
+    public bool OwnWiresOverlaid { get; init; }
 
     /// <summary>
     /// railRF's board map — the drop map, the |Z| map or the classification — to paint over the

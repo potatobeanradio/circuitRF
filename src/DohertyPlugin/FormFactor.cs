@@ -40,7 +40,7 @@ internal static class FormFactor
         new("inPkg", "Input match in package", "none", ["T match", null, null, null]),
         new("mainDies", "Main dies", 2.0, [null, 1.0, 1.0, 1.0]),
         new("peakDies", "Peaking dies", 2.0, [null, 1.0, 1.0, 1.0]),
-        new("wires", "Wire counts", Wires(12, 6, 16, 8), [null, Wires(4, 2, 4, 2), Wires(4, 2, 4, 2), null]),
+        new("wires", "Wire counts", Wires(12, 8, 16, 8), [null, Wires(4, 2, 4, 2), Wires(4, 2, 4, 2), null]),
         new("arrangement", "Output wires", "shunt L", [null, "series wires", "series wires", null]),
         new("bbMain", "Main baseband net", "by package", ["on", "off", "off", "off"]),
         new("bbPeak", "Peaking baseband net", "by package", ["on", "off", "off", "off"]),

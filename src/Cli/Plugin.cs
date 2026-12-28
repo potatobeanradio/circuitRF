@@ -448,7 +448,7 @@ internal static class Plugin
                         JsonRun.Report(CliDiagnostics.PluginCellExists(result.CellName, placeInto!));
                         break;
                     default:
-                        foreach (string why in result.Refusals) JsonRun.Report(CliDiagnostics.PluginPlacementRefused(why));
+                        foreach (string why in result.Refusals) JsonRun.Report(CliDiagnostics.PluginPlacementRefused(why, placed.Count));
                         break;
                 }
             }

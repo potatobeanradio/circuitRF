@@ -80,6 +80,7 @@ public sealed class DpdAnalysis(string name) : Analysis(name)
         new("Pout", "", "Drive=pout: target average output power (dBm), reached from the PA's AM-AM (DriveBy)."),
         new("Cfr", "8", "Crest-factor reduction of the reference before the DPD: target PAPR (dB, the Signal Designer's peak-cancellation clip), or off."),
         new("RefBandLimit", "yes", "yes gives the reference a smooth raised-cosine band limit just outside the occupied band (no spectral-shaping shelf, no step at the native band edge)."),
+        new("PeakLimit", "auto", "The most input power (dBm) the DPD may ask for at a peak: what is above is clipped, as a transmitter does; auto (1 dB over the input at which the power sweep reaches the signal's peak output; without a sweep, 8 dB over the signal's own peak), or off."),
         new("Rate", "auto", "DPD sample rate (Hz), or auto: the smallest 1.92 MHz x 2^k rate of at least 12 x the signal bandwidth (245.76 MHz for a 20 MHz carrier); on the lattice plant, the smallest such rate holding the IM3 bands."),
         new("CorrectionBW", "full", "Correction bandwidth: full (the whole DPD rate, the smooth default), or a bandwidth (Hz) - fully corrected inside, tapered beyond, the distortion outside left as the PA makes it."),
         new("Rolloff", "0.5", "CorrectionBW: the raised-cosine taper beyond the band, as a fraction of the half-width."),

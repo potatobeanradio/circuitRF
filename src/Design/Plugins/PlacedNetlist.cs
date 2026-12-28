@@ -136,6 +136,15 @@ public static class PlacedNetlist
         return new(model, BoxSymbol(tb.Name, ports, arrange?.Sides), own.Parameters, []);
     }
 
+    /// <summary>A netlist's text with each quoted whole path of a file in the workspace named from <paramref name="cellDir"/> instead, so a
+    /// workspace that is moved keeps its files.</summary>
+    internal static string FromCell(string text, string workspaceDir, string cellDir)
+    {
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(workspaceDir)).Replace('\\', '/');
+        return System.Text.RegularExpressions.Regex.Replace(text, "\"(" + System.Text.RegularExpressions.Regex.Escape(root) + "/[^\"\r\n]+)\"",
+            m => "\"" + Path.GetRelativePath(Path.GetFullPath(cellDir), m.Groups[1].Value).Replace('\\', '/') + "\"");
+    }
+
     /// <summary>A box symbol whose pins are named as the ports, so a layout pin named as the Pin matches its symbol pin by name.</summary>
     /// <param name="sides">The ports on the left, right, top and bottom, or null for the default box. A port no side names goes left.</param>
     internal static CircuitRF.Design.Symbol.Symbol BoxSymbol(string name, IReadOnlyList<string> ports, IReadOnlyList<IReadOnlyList<string>>? sides = null)

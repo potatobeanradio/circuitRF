@@ -109,6 +109,69 @@ public sealed record Em3dWireSource(WBondDesign Design, WireBondWorkspace Worksp
             return null;
         }
     }
+
+    /// <summary><paramref name="own"/> with the wires of every cell <paramref name="view"/> places, at any depth: an array is named for the placements
+    /// down to it, <c>U1.CM</c>. Without them a packaged part on a board is a model of its leads with nothing between them and its dies.</summary>
+    /// <param name="apart">True for the path of a placement that is built on its own, with its own wires.</param>
+    public static Em3dWireSource? WithPlaced(Em3dWireSource? own, LayoutView view, string clayPath, Technology tech, Func<string, bool> apart, List<string> notes)
+    {
+        var arrays = new List<WireArray>();
+        var materials = new List<WireMaterial>(own?.Design.Materials ?? []);
+        string? first = null;
+        var above = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Walk(view, System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(clayPath))!, "", (xy, z) => (xy, z));
+        if (arrays.Count == 0) return own;
+        var made = new WBondDesign { OperatingTempC = own?.Design.OperatingTempC ?? CircuitRF.WBond.WireMaterials.DefaultOperatingTempC, Materials = materials };
+        made.Arrays.AddRange([.. own?.Design.Arrays ?? [], .. arrays]);
+        return new Em3dWireSource(made, own?.Workspace ?? WireBondWorkspace.ForFile(first!), own?.Path ?? first);
+
+        void Walk(LayoutView cell, string baseDir, string prefix, Func<double[], double, (double[] Xy, double Z)> up)
+        {
+            for (int n = 0; n < cell.Instances.Count; n++)
+            {
+                var inst = cell.Instances[n];
+                string path = prefix + LayoutDesignFlatten.PathOf(inst, n);
+                if (apart(path)) continue;
+                var step = CellHierarchy.ResolveForWalk(inst, baseDir, above, above.Count, tech);
+                if (step.State != InstanceResolutionState.Resolved || step.ResolvedCellDir is not { } dir || !above.Add(dir)) continue;
+                var file = CircuitRF.Design.Cells.CellFolder.ResolvePrimary(dir, CircuitRF.Design.Cells.ViewType.Layout).ResolvedName is { } name ? System.IO.Path.Combine(CircuitRF.Design.Cells.CellFolder.SubFolderPath(dir, CircuitRF.Design.Cells.ViewType.Layout), name) : null;
+                var design = PlacedWires.Read(file is null ? null : WBondCell.FindFor(file));
+                for (int row = 0; row < Math.Max(1, inst.Rows); row++)
+                    for (int col = 0; col < Math.Max(1, inst.Cols); col++)
+                    {
+                        string at = inst.Rows > 1 || inst.Cols > 1 ? $"{path}[{row},{col}]" : path;
+                        int r = row, c = col;
+                        (double[], double) Out(double[] xy, double z) => up(PlacedWires.Through(xy, inst, r, c, cell.DbuPerMicron), z);
+                        if (design is { WireCount: > 0 })
+                        {
+                            if (inst.Side == PlacementSide.Bottom) { notes.Add($"The wires of {at} are not built: it is placed on the bottom side."); continue; }
+                            first ??= WBondCell.FindFor(file!);
+                            foreach (var m in design.Materials) if (!materials.Any(k => string.Equals(k.Name, m.Name, StringComparison.OrdinalIgnoreCase))) materials.Add(m);
+                            foreach (var a in design.Arrays) arrays.Add(Placed(a, at.Replace('/', '.'), Out));
+                        }
+                        Walk(step.SourceView!, CellHierarchy.LayoutBaseDirOf(dir), at + "/", Out);
+                    }
+                above.Remove(dir);
+            }
+        }
+
+        static WireArray Placed(WireArray a, string at, Func<double[], double, (double[] Xy, double Z)> to)
+        {
+            var array = new WireArray { Name = $"{at}.{a.Name}", FootLengthNm = a.FootLengthNm };
+            foreach (var w in a.Wires)
+            {
+                var copy = new Wire { DiameterNm = w.DiameterNm, Material = w.Material };
+                copy.Copy3DFieldsFrom(w);
+                foreach (var p in w.Points)
+                {
+                    var (xy, z) = to([p.X, p.Y], p.Z);
+                    copy.Points.Add(new CircuitRF.WBond.Point3((long)Math.Round(xy[0]), (long)Math.Round(xy[1]), (long)Math.Round(z)));
+                }
+                array.Wires.Add(copy);
+            }
+            return array;
+        }
+    }
 }
 
 /// <summary>A conductor piece a wire can land on: its name, its outline (metres) and its top.</summary>

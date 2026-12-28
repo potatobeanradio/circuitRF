@@ -1053,6 +1053,11 @@ public static class C3dHierarchy
 
     private static bool WiresLandOnAPackage(LayoutView view, string clay, Technology? tech)
     {
+        // a cell of its own with both, placed here: its wires land on its package
+        string dir = Path.GetDirectoryName(clay)!;
+        if (CircuitRF.Design.Layout.Footprints.PlacedPackages.Of(view, clay, tech).Where(p => p.Path.Contains('/')).Select(p => p.RootIndex).Distinct()
+            .Any(i => CellHierarchy.ResolveForWalk(view.Instances[i], dir, new HashSet<string>(StringComparer.OrdinalIgnoreCase), 0, tech)
+                          is { State: InstanceResolutionState.Resolved } at && PlacedWires.Of(at.SourceView!, at.ResolvedCellDir!).Wires.Count > 0)) return true;
         if (WBondCell.Resolve(clay).Path is not { } path) return false;
         try
         {

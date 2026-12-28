@@ -43,7 +43,10 @@ public static class ConductorTemperatureCall
             DiagnosticSeverity.Error, "{name}: '{metal}' is not a shipped wire metal.", ("name", name), ("metal", metal)));
         double start = Req(w, "startC", name), end = Req(w, "endC", name);
         var (freqs, peaks, _) = Rf(w, name);
-        var specs = Enumerable.Repeat(new ThermalWireSpec(len, d, material), count).ToList();
+        // in moulding compound: its conductivity, and where the wires stand in it
+        double mould = Num(w, "mouldK") ?? 0;
+        double[] side = mould > 0 ? WireMould.Row(mould, count, Req(w, "pitch", name), Req(w, "height", name), d / 2) : new double[count];
+        var specs = side.Select(g => new ThermalWireSpec(len, d, material) { SideWPerMK = g, SideC = Math.Min(start, end) }).ToList();
         // the array's RF current divides equally among its wires; its DC current is divided by the solve
         var perWire = Enumerable.Range(0, count).Select(_ => peaks.Select(p => p / count).ToArray()).ToList();
         var outcome = WireConductiveBalance.Advance(specs, start, end, new WireArrayDrive(Num(w, "dc") ?? 0.0, freqs, perWire));

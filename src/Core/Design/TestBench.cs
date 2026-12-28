@@ -85,6 +85,17 @@ public sealed class TestBench(string name)
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Expressions.IStatisticalDraws? StatisticalDraws { get; set; }
+
+    /// <summary>The same bench with a variable list of its own, so that one point of a sweep can hold its value while another runs. Everything else in
+    /// it is the same objects, which a run reads and never writes.</summary>
+    public TestBench WithOwnVariables()
+    {
+        var b = new TestBench(Name) { Technology = Technology, Tuning = Tuning, StatisticalDraws = StatisticalDraws };
+        b.Instances.AddRange(Instances); b.GlobalVariables.AddRange(GlobalVariables); b.InstanceLimits.AddRange(InstanceLimits); b.Functions.AddRange(Functions);
+        b.Analyses.AddRange(Analyses); b.Measurements.AddRange(Measurements); b.RawDirectives.AddRange(RawDirectives);
+        b.ReadWarnings.AddRange(ReadWarnings); b.ReadNotes.AddRange(ReadNotes); b.LabeledNets.UnionWith(LabeledNets);
+        return b;
+    }
 }
 
 /// <summary>One top-level <c>limits</c> line: the instance it names and its bindings.</summary>

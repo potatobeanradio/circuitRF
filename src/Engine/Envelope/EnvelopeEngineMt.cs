@@ -162,6 +162,12 @@ public sealed class EnvelopeEngineMt
         public Complex[] Xm1 = null!, Xm2 = null!;       // canonical (|W|) state history
     }
 
+    /// <summary>Called every 16 steps with the steps taken since the last call; what it throws ends the run.</summary>
+    internal Action<int>? Stepped { get; set; }
+
+    /// <summary>Called when a step did not converge whole and is retaken in parts.</summary>
+    internal Action? StepRetaken { get; set; }
+
     public EnvelopeRunResult Run(EnvelopeParams p, int maxMixOrder, RunControl? control = null)
     {
         var sw = Stopwatch.StartNew();
@@ -471,6 +477,7 @@ public sealed class EnvelopeEngineMt
         // A failed step retaken as split backward-Euler sub-steps, exactly as EnvelopeEngine.Run's own Split.
         Complex[][] Split(int step, Complex[,] V, out Complex[,] qNow)
         {
+            StepRetaken?.Invoke();
             for (int sub = 2; sub <= EnvelopeEngine.MaxStepSplit; sub *= 2)
             {
                 double aSub = sub / h;
@@ -513,7 +520,7 @@ public sealed class EnvelopeEngineMt
 
         for (int step = 1; step < total; step++)
         {
-            if ((step & 1023) == 0) control?.ThrowIfCancellationRequested();
+            if ((step & 15) == 0) { control?.ThrowIfCancellationRequested(); Stepped?.Invoke(16); }
             bool be = step == 1;
             double alpha = be ? aBe : aG2, b1 = be ? -aBe : b1G2, b2 = be ? 0.0 : b2G2;
             if (step <= 2) newton.Invalidate();

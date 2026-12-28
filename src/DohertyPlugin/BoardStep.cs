@@ -1,0 +1,303 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using System.Text.Json.Nodes;
+using CircuitRF.Doherty;
+
+namespace CircuitRF.Doherty.Plugin;
+
+/// <summary>
+/// The amplifier's board in microstrip, trimmed until it presents the product with what the design's lines do. The design's lines are ideal ones; the
+/// board's have steps, corners, a tee and chip parts between them, and each moves the loads. The widths and lengths are fitted to the design's own
+/// S-parameters at the product's leads over the band, both sides simulated by circuitRF, before the first harmonic-balance run is made.
+/// </summary>
+internal static class BoardStep
+{
+    private static string F(double v, string fmt) => v.ToString(fmt, CultureInfo.InvariantCulture);
+
+    private static readonly string[] Seen = ["main gate", "peaking gate", "main drain", "peaking drain"];
+
+    /// <summary>What a stored board was trimmed for: every number it starts from.</summary>
+    private static string Key(BoardSpec b, SplitterDesign s) => string.Join("|", new[] { b.Main, b.Peaking, b.Common, b.Runs, b.Gates, b.Arms, b.Outs, [b.GateFeed] }
+        .Select(l => string.Join(",", l.Select(q => $"{F(q.Width, "R")}x{F(q.Length, "R")}"))).Append(string.Join(",", b.GateWidths.Append(b.GateShort).Append(b.GateDamp).Append(b.LagDeg).Append(s.PowerRatio).Select(v => F(v, "R")))));
+
+    /// <summary>The board as it was trimmed, or as it is where it never was or the design has changed since.</summary>
+    public static BoardSpec Trimmed(BoardSpec b, SplitterDesign s, JsonNode? state)
+    {
+        if (state?["board"] is not JsonObject o || (string?)o["key"] != Key(b, s)) return b;
+        return With(b, [.. ((JsonArray)o["x"]!).Select(v => (double)v!)]);
+    }
+
+    public static bool Stale(BoardSpec? b, SplitterDesign? s, JsonNode? state) => b is not null && s is not null && state?["board"] is JsonObject o && (string?)o["key"] != Key(b, s);
+
+    // the output's ten: width and length of the main's last line, the peaking's first and last, and the two after the node
+    private const int Out = 10, In = 7;
+
+    private static BoardSpec With(BoardSpec b, double[] x)
+    {
+        static Strip By(Strip s, double w, double l) => new(s.Width * w, s.Length * l);
+        List<Strip> main = [.. b.Main], peak = [.. b.Peaking], common = [.. b.Common];
+        main[^1] = By(main[^1], x[0], x[1]);
+        if (peak.Count > 1) peak[0] = By(peak[0], x[2], x[3]);
+        peak[^1] = By(peak[^1], x[4], x[5]);
+        common[0] = By(common[0], x[6], x[7]);
+        if (common.Count > 1) common[^1] = By(common[^1], x[8], x[9]);
+        return b with
+        {
+            Main = main, Peaking = peak, Common = common, Gates = [By(b.Gates[0], x[Out], x[Out + 1]), By(b.Gates[1], x[Out + 2], x[Out + 3])],
+            Runs = [By(b.Runs[0], 1, x[Out + 4]), By(b.Runs[1], 1, x[Out + 5])], LagDeg = b.LagDeg + 90 * (x[Out + 6] - 1),
+        };
+    }
+
+    public static JsonObject? Act(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonArray messages)
+    {
+        void Error(string s) => messages.Add(Designer.Msg("error", s));
+        if (Designer.Host is null || Designer.Staging is null) { Error("Designing the board runs inside circuitRF."); return null; }
+        if (Networks.PackagedPlan(inp, h, id) is not { } plan) { Error("The board needs a package."); return null; }
+        var p4 = Networks.Compute(inp, h, state);
+        var q = InputStep.Compute(inp, p4, state);
+        var spec = CircuitStep.Spec(inp, p4, q);
+        var bare = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
+        bare.Remove("board");
+        var s = Networks.Packaged(inp, p4, bare, plan, spec);
+        if (s.Board is not { } start || spec.PackagedSplitter is not { } split)
+        {
+            Error("The board needs a PCB technology, a designed input and a Wilkinson splitter.");
+            return null;
+        }
+        double lo = p4.Spec.Low, hi = p4.Spec.High;
+        const int Points = 3;
+        Complex[][,]? Run(string cnl, string stem)
+        {
+            if (TuneStep.Run(inp, id, cnl, stem, messages, "Design board") is not { } npy) return null;
+            var sm = npy.SMatrix("S", 6).S;
+            return sm.Count == Points ? [.. sm] : null;
+        }
+        if (PackagedPlacement.BoardBench(s, false, lo, hi, Points) is not { } wantCnl || Run(wantCnl, "doherty-board-design") is not { } want)
+        {
+            if (messages.Count == 0) Error("The board could not be drawn from this design.");
+            return null;
+        }
+        int runs = 0;
+        Complex[][,]? Got(double[] x) { runs++; return PackagedPlacement.BoardBench(s with { Board = With(start, x) }, true, lo, hi, Points) is { } cnl ? Run(cnl, "doherty-board") : null; }
+
+        double[] at = [.. Enumerable.Repeat(1.0, Out + In)];
+        if (Got(at) is not { } first) { if (messages.Count == 0) Error("The board could not be drawn from this design."); return null; }
+
+        // ports: 1 in, 2 out, 3 and 4 the gates' leads, 5 and 6 the drains'. A delay common to both paths is no matter, so what reaches the two is compared as a ratio
+        static double[] Parts(Complex c, double weight) => [weight * c.Real, weight * c.Imaginary];
+        double[] Residual(Complex[][,] g, int a, int b, int far, double[] x, int from, int n) =>
+        [
+            .. Enumerable.Range(0, Points).SelectMany(i => (double[])
+            [
+                .. Parts(g[i][a, a] - want[i][a, a], 1), .. Parts(g[i][b, b] - want[i][b, b], 1), .. Parts(g[i][a, b] - want[i][a, b], 1),
+                .. Parts(g[i][a, far] / g[i][b, far] - want[i][a, far] / want[i][b, far], 0.5),
+            ]),
+            .. Enumerable.Range(from, n).Select(k => 0.01 * (x[k] - 1)),
+        ];
+        double widest = Networks.WidestAtLead(inp);
+        bool failed = false;
+        void Fit(int a, int b, int far, int from, int n, double[] low, double[] high)
+        {
+            var x = at.Skip(from).Take(n).ToArray();
+            TwoWayFit.Solve(v =>
+            {
+                double[] full = [.. at];
+                v.CopyTo(full, from);
+                if (failed || Got(full) is not { } g) { failed = true; return [.. Enumerable.Repeat(double.NaN, Points * 8 + n)]; }
+                return Residual(g, a, b, far, full, from, n);
+            }, x, low, high);
+            x.CopyTo(at, from);
+        }
+        double Wide(Strip l) => Math.Max(1, Math.Min(1.6, widest / l.Width));
+        Designer.Say("Trimming the board's output lines", 0.1);
+        Fit(4, 5, 1, 0, Out, [0.6, 0.6, 0.6, 0.4, 0.5, 0.7, 0.5, 0.6, 0.5, 0.4], [Wide(start.Main[^1]), 1.4, Wide(start.Peaking[0]), 1.6, 1.8, 1.4, 1.5, 1.4, 2, 1.8]);
+        Designer.Say("Trimming the board's input lines", 0.6);
+        Fit(2, 3, 0, Out, In, [0.5, 0.6, 0.5, 0.6, 0.6, 0.6, 0.5], [2, 1.4, 2, 1.4, 1.6, 1.6, 1.6]);
+        if (failed || Got(at) is not { } last) { if (messages.Count == 0) Error("The board could not be simulated."); return null; }
+
+        double needed = inp.AveragePower * Math.Pow(10, inp.Distribution.PaprDb / 10);     // the signal's own peak, W
+        // what the transistor makes of it: from here the lines go where the model gives the peak power and the efficiency, not where the ideal network does
+        var (before, after) = (Array.Empty<OnModel>(), Array.Empty<OnModel>());
+        if (spec.Models is not null)
+        {
+            double[] low = [0.6, 0.6, 0.6, 0.4, 0.5, 0.7, 0.5, 0.6, 0.5, 0.4], high = [Wide(start.Main[^1]), 1.4, Wide(start.Peaking[0]), 1.6, 1.8, 1.4, 1.5, 1.4, 2, 1.8];
+            if (Polish(inp, id, v => s with { Board = With(start, v) }, at, low, high, needed, [lo, (lo + hi) / 2, hi], messages) is not { } polished) return null;
+            (before, after) = polished;
+        }
+
+        // the worst mismatch over the band between what the design and the board show each lead
+        double Apart(Complex[][,] g, int p) => Enumerable.Range(0, Points).Max(i =>
+        {
+            var (u, v) = (g[i][p, p], want[i][p, p]);
+            double r = ((u - v) / (1 - u * Complex.Conjugate(v))).Magnitude;
+            return r < 1 ? (1 + r) / (1 - r) : double.PositiveInfinity;
+        });
+        var rows = Seen.Select((name, k) => new[] { name, F(Apart(first, k + 2), "0.00"), F(Apart(last, k + 2), "0.00") }).ToArray();
+        if (after.Length > 0)
+            rows = [.. rows, .. after.Select((m, i) => new[] { $"{F(m.F / 1e6, "0")} MHz, η avg / peak", $"{F(before[i].Eff, "0.0")} % / {F(Dbm(before[i].Peak), "0.0")} dBm", $"{F(m.Eff, "0.0")} % / {F(Dbm(m.Peak), "0.0")} dBm" })];
+        var b = With(start, at);
+        var cut = new List<string[]>();
+        void Line(string name, Strip l) => cut.Add([name, F(l.Width * 1e3, "0.00"), F(l.Length * 1e3, "0.0")]);
+        foreach (var (name, lines) in new[] { ("main", b.Main), ("peaking", b.Peaking), ("after the node", b.Common) })
+            for (int i = 0; i < lines.Count; i++) Line($"{name} {i + 1}", lines[i]);
+        for (int k = 0; k < 2; k++) { Line($"{(k == 0 ? "main" : "peaking")} gate 1", b.Runs[k]); Line($"{(k == 0 ? "main" : "peaking")} gate 2", b.Gates[k]); }
+        bare["board"] = new JsonObject
+        {
+            ["key"] = Key(start, split), ["x"] = new JsonArray([.. at.Select(v => (JsonNode)v)]),
+            ["match"] = Designer.Table(["Seen at the", "VSWR as drawn", "trimmed"], ["", "", ""], rows), ["cut"] = Designer.Table(["Board line", "Wide mm", "Long mm"], ["", "", ""], [.. cut]),
+        };
+        if (after.Length > 0)
+            bare["board"]!["model"] = new JsonObject { ["eta"] = Math.Round(after.Min(m => m.Eff), 2), ["tone"] = Math.Round(after.Min(m => m.Tone), 2), ["peakDbm"] = Math.Round(Dbm(after.Min(m => m.Peak)), 2) };
+        double worst = Enumerable.Range(2, 4).Max(p => Apart(last, p));
+        messages.Add(Designer.Msg(worst > 1.5 ? "warning" : "info", $"Board trimmed in {runs} runs: worst VSWR {F(worst, "0.00")} against the design, {F(Enumerable.Range(2, 4).Max(p => Apart(first, p)), "0.00")} before. Place writes it."));
+        if (after.Length > 0)
+        {
+            double short_ = Dbm(needed) - Dbm(after.Min(m => m.Peak));
+            messages.Add(Designer.Msg(short_ > 0.05 ? "warning" : "info", $"On the model: η {F(after.Min(m => m.Eff), "0.0")} % with the signal, peak {F(Dbm(after.Min(m => m.Peak)), "0.0")} dBm, worst in band"
+                + (short_ > 0.05 ? $"; {F(short_, "0.0")} dB short of the peak." : ".")));
+        }
+        return bare;
+    }
+
+    private static double Dbm(double w) => 10 * Math.Log10(w * 1000);
+
+    /// <summary>The board's amplifier on the model at one frequency: efficiency with the signal at average power and on one tone at it, %, and the most power it gives, W.</summary>
+    private readonly record struct OnModel(double F, double Eff, double Tone, double Peak);
+
+    /// <summary>The combiner's lines and the input's lag moved for the worst of the band on the transistor model: the peak power first, then the efficiency with
+    /// the signal. Each round simulates all its trial boards in one run, side by side. Null when stopped or failed, with its message.</summary>
+    private static (OnModel[] Before, OnModel[] After)? Polish(Inputs inp, JsonNode? id, Func<double[], PackagedSpec> board, double[] at, double[] low, double[] high, double peak,
+        double[] fs, JsonArray messages)
+    {
+        int[] moved = [.. Enumerable.Range(0, Out), Out + In - 1];
+        double Lo(int k) => k < Out ? low[k] : 0.5;
+        double Hi(int k) => k < Out ? high[k] : 1.6;
+        OnModel[][]? Run(IReadOnlyList<double[]> boards, double step = 0.225)
+        {
+            var texts = new List<string>();
+            foreach (var x in boards)
+            {
+                if (PackagedPlacement.Cells(board(x)).FirstOrDefault(c => c.Name.EndsWith("_board_driveup", StringComparison.Ordinal)) is not { } bench) return null;
+                texts.Add(bench.Cnl);
+            }
+            if (Together(texts, fs, step) is not { } cnl)
+            {
+                // a longer or shorter way round has other corners, so these boards are not one netlist: each on its own
+                if (boards.Count == 1) { messages.Add(Designer.Msg("error", "Design board: the board's bench could not be read.")); return null; }
+                var each = new List<OnModel[]>();
+                foreach (var x in boards) if (Run([x], step) is { } one) each.Add(one[0]); else return null;
+                return [.. each];
+            }
+            if (TuneStep.Run(inp, id, cnl, "doherty-board-model", messages, "Design board") is not { } npy) return null;
+            var (p, shape) = npy.Reals("Pout_W");
+            var (dc, _) = npy.Reals("Pdc_W");
+            int nd = shape[^1];
+            return [.. Enumerable.Range(0, boards.Count).Select(c => fs.Select((f, i) =>
+            {
+                var (pw, pd) = (p[((c * fs.Length + i) * nd)..((c * fs.Length + i + 1) * nd)], dc[((c * fs.Length + i) * nd)..((c * fs.Length + i + 1) * nd)]);
+                return new OnModel(f, 100 * TuneStep.Averaged(pw, pd, inp.AveragePower, inp.Distribution),
+                    100 * TuneStep.AtPower(pw, [.. pw.Zip(pd, (a, b) => b > 0 ? a / b : 0)], inp.AveragePower), pw.Max());
+            }).ToArray())];
+        }
+        double[] now = [.. at], at0 = [.. at];
+        // a tenth of a dB of peak power is worth about a point of efficiency until there is enough of it
+        double goal = Dbm(peak) + 0.15;
+        double[] Miss(OnModel[] m, double[] x) => [.. m.Select(q => (66 - q.Eff) / 10), .. m.Select(q => Math.Max(0, goal - Dbm(q.Peak)) * 2.5), .. moved.Select(k => 0.1 * (x[k] - at0[k]))];
+        double Cost(double[] r) => r.Sum(v => v * v);
+
+        Designer.Say("The board on the model", 0.75);
+        if (Run([now]) is not { } first) return null;
+        var (best, miss) = (first[0], Miss(first[0], now));
+        const double Step = 0.03;
+        const int Rounds = 4;
+        double damping = 0.3;
+        for (int round = 0; round < Rounds; round++)
+        {
+            Designer.Say($"The board's lines on the model, round {round + 1} of {Rounds}: η {F(best.Min(m => m.Eff), "0.0")} %, peak {F(Dbm(best.Min(m => m.Peak)), "0.0")} dBm", 0.78 + 0.05 * round);
+            var steps = moved.Select(k => now[k] + Step <= Hi(k) ? Step : -Step).ToArray();
+            if (Run([.. moved.Select((k, j) => { double[] v = [.. now]; v[k] += steps[j]; return v; })]) is not { } around) return null;
+            var slope = moved.Select((k, j) => { double[] v = [.. now]; v[k] += steps[j]; var m = Miss(around[j], v); return m.Select((q, i) => (q - miss[i]) / steps[j]).ToArray(); }).ToArray();
+            double[] dampings = [damping / 9, damping / 3, damping, damping * 3, damping * 9, damping * 40];
+            var trials = dampings.Select(d => TwoWayFit.Step(slope, miss, d) is { } dx
+                ? now.Select((v, k) => Array.IndexOf(moved, k) is >= 0 and int j ? Math.Clamp(v + Math.Clamp(dx[j], -0.15, 0.15), Lo(k), Hi(k)) : v).ToArray() : [.. now]).ToList();
+            if (Run(trials) is not { } tried) return null;
+            int pick = Enumerable.Range(0, trials.Count).MinBy(i => Cost(Miss(tried[i], trials[i])));
+            var got = Miss(tried[pick], trials[pick]);
+            double gain = Cost(miss) - Cost(got);
+            if (gain <= 0) { damping *= 40; if (damping > 1e3) break; continue; }
+            (now, best, miss, damping) = (trials[pick], tried[pick], got, dampings[pick]);
+            if (gain < 0.01) break;
+        }
+        now.CopyTo(at, 0);
+        // the trials' coarse drives miss the efficiency's peak near the average power: what is told is simulated once more in fine ones
+        Designer.Say("The board on the model, before and after", 0.97);
+        return Run([at0, now], 0.05) is { } told ? (told[0], told[1]) : null;
+    }
+
+    /// <summary>Netlists that differ only in numbers as one, its variable <c>cand</c> picking whose numbers it takes, swept around the band and the drive.</summary>
+    private static string? Together(IReadOnlyList<string> texts, double[] fs, double step)
+    {
+        var lines = texts.Select(t => t.Split('\n')).ToArray();
+        if (lines.Any(l => l.Length != lines[0].Length)) return null;
+        var made = new StringBuilder();
+        for (int i = 0; i < lines[0].Length; i++)
+        {
+            string line = lines[0][i];
+            if (line.StartsWith("analysis SWF", StringComparison.Ordinal))
+                line = $"analysis SWC type=parametric_sweep Var=cand Start=0 Stop={lines.Length - 1} Step=1 Inner=SWF\n"
+                     + $"analysis SWF type=parametric_sweep Var=RFfreq Start={F(fs[0], "R")} Stop={F(fs[^1], "R")} Step={F((fs[^1] - fs[0]) / (fs.Length - 1), "R")} Inner=SWD";
+            else if (line.StartsWith("analysis SWD", StringComparison.Ordinal)) line = $"analysis SWD type=parametric_sweep Var=vn Start={(step < 0.1 ? "0.05" : "0.15")} Stop=1.5 Step={F(step, "R")} Inner=HB1";
+            else if (line.StartsWith("analysis HB1", StringComparison.Ordinal)) line = "analysis HB1 type=hb Tone=RFfreq MaxHarm=4 FFTOverSample=4 Tol=1e-6 DriveStepping=IfNecessary";
+            else if (line.StartsWith("RFfreq", StringComparison.Ordinal)) line += "\ncand=0";
+            else if (!line.StartsWith(';') && lines.Any(l => l[i] != line))
+            {
+                var words = lines.Select(l => l[i].Split(' ')).ToArray();
+                if (words.Any(w => w.Length != words[0].Length)) return null;
+                line = string.Join(' ', Enumerable.Range(0, words[0].Length).Select(w =>
+                {
+                    if (words.All(q => q[w] == words[0][w])) return words[0][w];
+                    var parts = words.Select(q => q[w].Split('=', 2)).ToArray();
+                    if (parts.Any(q => q.Length != 2 || q[0] != parts[0][0] || !double.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out _))) return null;
+                    string pick = parts[^1][1];
+                    for (int c = parts.Length - 2; c >= 0; c--) pick = $"if(cand<{c}.5,{parts[c][1]},{pick})";
+                    return $"{parts[0][0]}={pick}";
+                }).TakeWhile(q => q is not null));
+                if (line.Split(' ').Length != words[0].Length) return null;
+            }
+            made.Append(line).Append('\n');
+        }
+        return made.ToString();
+    }
+
+    /// <summary>The scoreboard and the ledger take what the transistor model gave on the board, where Design board has run on this design: the evaluator's
+    /// answers are an estimate of it.</summary>
+    public static void Judge(Inputs inp, Heavy h, Phase4 p4, Phase4In q, JsonNode? id, JsonNode? state, JsonObject ro, JsonObject steps)
+    {
+        if (state?["board"]?["model"] is not JsonObject m || Networks.PackagedPlan(inp, h, id) is null) return;
+        var spec = CircuitStep.Spec(inp, p4, q);
+        if (Networks.Board(inp, p4, spec) is not { } b || spec.PackagedSplitter is not { } s || Stale(b, s, state)) return;
+        const string From = "Circuit, Design board";
+        double eta = (double)m["eta"]!, tone = (double)m["tone"]!, peak = (double)m["peakDbm"]!, need = Dbm(inp.AveragePower) + inp.Distribution.PaprDb;
+        if (ro["score"]?["rows"] is JsonArray rows)
+        {
+            rows[0] = new JsonArray("Peak power", Designer.Judged($"{F(peak, "0.0")} dBm", Designer.Grade(Math.Round(need - peak, 1), 0.5, 1.5)), $"{F(need, "0.0")} dBm", From);
+            rows[1] = new JsonArray("η, one tone at average power", Designer.Judged($"{F(tone, "0")} %", Designer.Grade(Math.Round(inp.Floor - tone, 1), 3, 8)), $"{F(inp.Floor, "0")} %", From);
+            rows[2] = new JsonArray("Average η, with the signal", $"{F(eta, "0")} %", "—", From);
+            steps["score"] = Designer.Worst(rows);
+        }
+        if (ro["effLedger"]?["rows"] is JsonArray led)
+        {
+            foreach (var r in led.Where(r => r![1] is null && (string?)r[0] is "harmonics" or "nonlinear models").ToArray()) led.Remove(r);
+            int at = led.ToList().FindIndex(r => ((string?)r![0])?.StartsWith("L3 ", StringComparison.Ordinal) == true);
+            led.Insert(at < 0 ? led.Count : at, new JsonArray("board on the transistor model, with the signal", Designer.Round(eta, 1), null, From));
+        }
+    }
+
+    /// <summary>The step's two tables; empty until the board is designed.</summary>
+    public static void Show(JsonObject readouts, JsonNode? state)
+    {
+        foreach (var (name, part) in new[] { ("boardMatch", "match"), ("boardLines", "cut") })
+            readouts[name] = state?["board"]?[part]?.DeepClone() ?? Designer.Table([""], [""], []);
+    }
+}

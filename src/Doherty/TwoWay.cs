@@ -240,7 +240,7 @@ public static class TwoWay
     }
 
     /// <summary>A bounded, damped least-squares solve with a forward-difference Jacobian; returns ½·|r|².</summary>
-    internal static double DampedLeastSquares(Func<double[], double[]> f, double[] x, double[] lo, double[] hi, int iterations = 200)
+    internal static double DampedLeastSquares(Func<double[], double[]> f, double[] x, double[] lo, double[] hi, int iterations = 200, double step1 = 1e-7, int tries1 = 20)
     {
         int n = x.Length;
         var r = f(x);
@@ -251,7 +251,7 @@ public static class TwoWay
             var j = new double[m, n];
             for (int k = 0; k < n; k++)
             {
-                double h = 1e-7 * Math.Max(1, Math.Abs(x[k]));
+                double h = step1 * Math.Max(1, Math.Abs(x[k]));
                 var xp = (double[])x.Clone();
                 xp[k] += h;
                 var rp = f(xp);
@@ -266,7 +266,7 @@ public static class TwoWay
                     for (int i = 0; i < m; i++) jtj[a, b] += j[i, a] * j[i, b];
             }
             bool improved = false;
-            for (int tries = 0; tries < 20 && !improved; tries++)
+            for (int tries = 0; tries < tries1 && !improved; tries++)
             {
                 var a2 = (double[,])jtj.Clone();
                 for (int k = 0; k < n; k++) a2[k, k] += lambda * (jtj[k, k] + 1e-12);

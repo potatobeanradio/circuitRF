@@ -277,6 +277,9 @@ public static class ParametricSweepEngine
         if (inner is EnvelopeAnalysis env)
             RunEnvelopePoints(env, sweep, lib, tb, settings, baseDirectory, sweepValues, effUnit, baseUnit, outerDrive,
                               control, countsLeaves, diagnosticsInto, datasets, failedPoints);
+        else if (SideBySide(inner, sweepValues.Length, lib, tb, baseDirectory) is > 1 and int width)
+            RunNestedPoints((ParametricSweepAnalysis)inner, sweep, lib, tb, settings, baseDirectory, writeState, sweepValues, effUnit, baseUnit, outerDrive,
+                            control, diagnosticsInto, runOtherInner, width, datasets, failedPoints, ref refusedPoints);
         else for (int si = 0; si < sweepValues.Length; si++)
         {
             control?.ThrowIfCancellationRequested();
@@ -320,7 +323,9 @@ public static class ParametricSweepEngine
                     //
                     // Safe because what RunInner returns is a DataSet of numbers: nothing downstream
                     // holds a model, and the warm-start seed is a plain complex array.
-                    using var netlist = new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(tb);
+                    ElaboratedNetlist own;
+                    lock (ElaborateGate) own = new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(tb);
+                    using var netlist = own;
                     thermal.Drive = DriveText(sweep.SweepVarName, val, effUnit, baseUnit, outerDrive);
                     netlist.WireThermal = thermal;
                     datasets.Add(RunInner(inner, lib, tb, netlist, settings, baseDirectory, writeState,
@@ -427,6 +432,96 @@ public static class ParametricSweepEngine
         }
         // Tag with base SI unit so marker readouts show "freq=2 GHz". SweepValues are already base SI.
         return DataSet.StackSweepAxis(new Axis(sweep.SweepVarName, sweepValues, baseUnit), datasets);
+    }
+
+    /// <summary>The cores a nested harmonic-balance sweep may still take, so that a sweep of sweeps of sweeps does not multiply them; null at the top.</summary>
+    private static readonly AsyncLocal<int?> _cores = new();
+    /// <summary>One elaboration at a time across points: it reads the library, whose cells keep what they have worked out.</summary>
+    private static readonly object ElaborateGate = new();
+    /// <summary>How many outer points the last nested sweep on this thread ran at once; 1 when it took them in turn.</summary>
+    [ThreadStatic] internal static int LastNestedConcurrency;
+
+    /// <summary>How many points of a sweep around <paramref name="inner"/> run at once. More than one only where the inner is itself a sweep of a harmonic
+    /// balance solved here: each such point starts cold (§11), so none needs another's answer. In turn where a point has something the
+    /// points share: a device in a worker process, an EM cell, a Monte Carlo trial's draws.</summary>
+    private static int SideBySide(Analysis inner, int points, Library lib, TestBench tb, string? baseDirectory)
+    {
+        LastNestedConcurrency = 1;
+        int width = Math.Min(points, _cores.Value ?? Math.Max(1, Environment.ProcessorCount));
+        if (width < 2 || inner is not ParametricSweepAnalysis || Environment.GetEnvironmentVariable("CRF_SWEEP_SERIAL") is not null) return 1;
+        Analysis? last = inner;
+        for (int i = 0; i < 16 && last is ParametricSweepAnalysis s; i++) last = AnalysisChain.ResolveEffectiveInner(s.InnerAnalysisName, tb);
+        if (last is not HarmonicBalanceAnalysis hb || Analysis.SolverOf(hb) == Analysis.SolverVacask) return 1;
+        if (tb.StatisticalDraws is not null || tb.Analyses.Any(a => a.Model == AnalysisModel.Em)) return 1;
+        try
+        {
+            using var nl = new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(tb);
+            if (nl.Components.Any(i => i.Model is CircuitRF.Core.Devices.External.ExternalDeviceModel)) return 1;
+        }
+        catch (Exception ex) when (!IsCancellation(ex)) { return 1; }      // the point itself says what is wrong
+        return LastNestedConcurrency = width;
+    }
+
+    /// <summary>The points of a sweep whose inner is a harmonic-balance sweep, side by side: each on a bench of its own that holds its value, its warnings
+    /// merged afterwards in sweep order. What each gives is what it gives run in turn.</summary>
+    private static void RunNestedPoints(ParametricSweepAnalysis inner, ParametricSweepAnalysis sweep, Library lib, TestBench tb, AnalysisSettings? settings,
+        string? baseDirectory, OutputWriteState writeState, double[] sweepValues, string effUnit, string baseUnit, string? outerDrive, RunControl? control,
+        ElaboratedNetlist? diagnosticsInto, Func<Analysis, ElaboratedNetlist, RunControl?, DataSet>? runOtherInner, int width,
+        List<DataSet> datasets, List<string> failedPoints, ref int refusedPoints)
+    {
+        int n = sweepValues.Length, cores = _cores.Value ?? Math.Max(1, Environment.ProcessorCount);
+        var points = new DataSet?[n];
+        var failures = new Exception?[n];
+        var nets = new ElaboratedNetlist?[n];
+        try
+        {
+            try
+            {
+                Parallel.For(0, n, new ParallelOptions { MaxDegreeOfParallelism = width, CancellationToken = control?.Token ?? default }, (si, loop) =>
+                {
+                    int? before = _cores.Value;
+                    _cores.Value = Math.Max(1, cores / width);
+                    try
+                    {
+                        var own = tb.WithOwnVariables();
+                        var point = PointVariable(sweep, sweepValues[si], baseUnit);
+                        int at = own.GlobalVariables.FindIndex(v => v.Name == sweep.SweepVarName);
+                        if (at >= 0) own.GlobalVariables[at] = point; else own.GlobalVariables.Add(point);
+                        ElaboratedNetlist netlist;
+                        lock (ElaborateGate) netlist = new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(own);
+                        nets[si] = netlist;
+                        netlist.WireThermal = new CircuitRF.WBond.Thermal.WireThermalSession { Drive = DriveText(sweep.SweepVarName, sweepValues[si], effUnit, baseUnit, outerDrive) };
+                        points[si] = RunInner(inner, lib, own, netlist, settings, baseDirectory, writeState, null, out _, control, null, runOtherInner);
+                    }
+                    catch (Exception ex) when (!IsCancellation(ex))
+                    {
+                        failures[si] = ex;
+                        if (ex is not CircuitRF.Core.Devices.ParameterRefusalException && runOtherInner is null) loop.Stop();
+                    }
+                    finally { _cores.Value = before; }
+                });
+            }
+            catch (AggregateException ex) when (ex.InnerExceptions.FirstOrDefault(IsCancellation) is { } stopped) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(stopped); }
+
+            for (int si = 0; si < n; si++)
+            {
+                if (failures[si] is { } ex)
+                {
+                    // the rule the points taken in turn have: a value the design refuses is NaN there, anything else stops the run
+                    bool refused = ex is CircuitRF.Core.Devices.ParameterRefusalException;
+                    if (!refused && runOtherInner is null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(ex);
+                    if (refused) refusedPoints++;
+                    string why = $"{DriveText(sweep.SweepVarName, sweepValues[si], effUnit, baseUnit, outerDrive)}: {ex.Message}";
+                    failedPoints.Add(why);
+                    diagnosticsInto?.AddWarningOnce($"sweep-point-failed:{why}", $"'{inner.Name}' at {why} — that point is NaN; the other points are kept.");
+                    datasets.Add(null!);
+                    continue;
+                }
+                datasets.Add(points[si]!);
+                if (nets[si] is { } nl) diagnosticsInto?.MergeDiagnosticsFrom(nl);
+            }
+        }
+        finally { foreach (var nl in nets) nl?.Dispose(); }
     }
 
     /// <summary>

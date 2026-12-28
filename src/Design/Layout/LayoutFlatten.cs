@@ -490,7 +490,7 @@ public static class LayoutFlatten
             return;
         }
 
-        shapes.AddRange(oneLevel.Shapes);
+        shapes.AddRange(oneLevel.Shapes.Where(s => s.Generated != BoardShape.ModuleEdgeTag));
         if (oneLevel.Notes is { } levelNotes) notes.AddRange(levelNotes);
         if (!isArray) lands.AddRange(Footprints.BumpLands.Of(oneLevel.Instances, baseDir, tech));
         for (int i = 0; i < oneLevel.Instances.Count; i++)

@@ -64,6 +64,7 @@ internal static class WBondGraphicExport
 
         var layoutOpts = new LayoutRenderOptions
         {
+            OwnWiresOverlaid = true,
             Theme = layoutTheme,
             ShowGrid = false,             // an export is artwork, not an editing surface
             Overlay = null,               // no selection, no handles, no ghosts

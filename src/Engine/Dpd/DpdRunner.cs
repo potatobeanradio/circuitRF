@@ -90,6 +90,7 @@ public static class DpdRunner
                               Action<string>? note = null)
     {
         var inv = CultureInfo.InvariantCulture;
+        if (note is { } later) note = m => { control?.Notes?.Invoke(new RunNote(false, m)); later(m); };      // said as it is known, and kept for the end
         double Num(string key) => double.Parse(a.Get(key), NumberStyles.Float, inv);
         int Int(string key) => (int)Math.Round(Num(key));
         bool Yes(string key) => a.Get(key).Equals("yes", StringComparison.OrdinalIgnoreCase);
@@ -216,6 +217,34 @@ public static class DpdRunner
 
         string nodeA = a.Get("NodeA").Trim();
         DpdPathCompensator? comp = null;
+        Complex[]? tried = null;                                           // a drive whose peaks a harder trial already covered
+        bool Tried(Complex[] u) => tried is not null && u.AsSpan().SequenceEqual(tried);
+        // u played by the source as one envelope
+        Func<ElaboratedNetlist> Played(Complex[] u, double pu)
+        {
+            var native = u.Select(v => v / Math.Sqrt(pu)).ToArray();
+            var sg = new ModulatedSignal(spec0 with { Carriers = [carrier], ClipPaprDb = null, ShapingFloorDbc = null },
+                [new CarrierRecord { Spec = carrier, Native = native, NativeRateHz = rate, OccupiedBwHz = span, OffsetHz = 0 }], rec);
+            return () => { var nl = fresh(); FindSource(nl, srcName, a.Name).UseSignal(sg, 10 * Math.Log10(pu) + 30); return nl; };
+        }
+        // a drive's highest peaks first, a fraction of a microsecond each: what would stop a run of many minutes stops here
+        void Trial(Complex[] u, string what)
+        {
+            const double Warm = 0.5e-6, Half = 0.2e-6;
+            if (lattice || rec < 1e-4) return;
+            var at = new List<int>();
+            foreach (int i in Enumerable.Range(0, u.Length).OrderByDescending(i => u[i].Magnitude))
+            {
+                if (at.All(j => Math.Abs(i - j) > 1e-6 * rate)) at.Add(i);
+                if (at.Count >= Math.Clamp(Environment.ProcessorCount, 1, 8)) break;
+            }
+            control?.SetStageLabel($"{a.Name}: trial at the peaks of {what}");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            double peak = 20 * Math.Log10(u[at[0]].Magnitude) + 30;
+            if (EnvelopeRunner.Trial(plan, Played(u, DpdMetrics.MeanPower(u)), [.. at.Select(i => i / rate)], Warm, Half, Half, AnalysisSettings.Default, control) is { } bad)
+                throw new DpdRefusalException(DpdDiagnostics.TrialFailed(a.Name, what, peak, bad.At, bad.Why));
+            note?.Invoke($"DPD '{a.Name}': trial at the {at.Count} highest peaks of {what}, up to {peak:0.0} dBm in: converged ({sw.Elapsed.TotalSeconds:0} s)");
+        }
         PlantCall Plant(Complex[] u0)
         {
             control?.Token.ThrowIfCancellationRequested();
@@ -225,12 +254,10 @@ public static class DpdRunner
             var u = DpdImpairments.ApplyTx(u0, rate, tx, ic);
             var lo = loShared ? DpdImpairments.LoRotation(u.Length, rate, tx, ic) : null;
             double pu = DpdMetrics.MeanPower(u);
-            ModulatedSignal sig;
+            ModulatedSignal? sig;
             if (!lattice)
             {
-                var native = u.Select(v => v / Math.Sqrt(pu)).ToArray();
-                sig = new ModulatedSignal(spec0 with { Carriers = [carrier], ClipPaprDb = null, ShapingFloorDbc = null },
-                    [new CarrierRecord { Spec = carrier, Native = native, NativeRateHz = rate, OccupiedBwHz = span, OffsetHz = 0 }], rec);
+                sig = null;
             }
             else
             {
@@ -257,16 +284,20 @@ public static class DpdRunner
                 sig = new ModulatedSignal(spec0 with { Carriers = [.. specs], ClipPaprDb = null, ShapingFloorDbc = null }, recs, rec);
             }
             double pavgDbm = 10 * Math.Log10(pu) + 30;
+            string which = calls == 0 ? "the signal" : $"drive {calls + 1}";
+            if (!Tried(u0)) { Trial(u, which); }
+            control?.SetStageLabel($"{a.Name}: envelope run {calls + 1}, {pavgDbm:0.0} dBm in");
             ElaboratedNetlist Elab()
             {
                 var nl = fresh();
-                FindSource(nl, srcName, a.Name).UseSignal(sig, pavgDbm);
+                FindSource(nl, srcName, a.Name).UseSignal(sig!, pavgDbm);
                 return nl;
             }
+            var elab = sig is null ? Played(u, pu) : Elab;
             var p = plan;
             for (int attempt = 0; attempt < 2; attempt++)
             {
-                var (r, skip, _) = EnvelopeRunner.Record(p, Elab, AnalysisSettings.Default, control, note);
+                var (r, skip, _) = EnvelopeRunner.Record(p, elab, AnalysisSettings.Default, control, note);
                 calls++;
                 int per = (int)Math.Round(rec / r.StepS);
                 int i0 = 0;
@@ -366,7 +397,7 @@ public static class DpdRunner
                 if (forPout) return p[^1] + g[^1] >= top || g[^1] <= g.Max() - 6;          // the target's peaks covered, or saturated
                 return g[^1] <= (peak ? g.Max() : g.Take(5).Average()) - compDb - 1;
             }
-            var c = DpdCwSweep.Run(nl, FindSource(nl, srcName, a.Name), output, plan.Params.MaxHarm, rfPoints, src.PavgDbm - 25, Enough, control);
+            var c = DpdCwSweep.Run(nl, FindSource(nl, srcName, a.Name), output, plan.Params.MaxHarm, rfPoints, src.PavgDbm - 25, Enough, control?.Child());
             note?.Invoke(c is null
                 ? $"DPD '{a.Name}': the CW sweep did not reach the drive ({sw.Elapsed.TotalSeconds:0.0} s); one run with the signal finds it instead"
                 : $"DPD '{a.Name}': CW sweep {c.PinDbm[0]:0.0} .. {c.PinDbm[^1]:0.0} dBm, {c.PinDbm.Length} points in {sw.Elapsed.TotalSeconds:0.0} s: gain {c.GainDb[0]:0.00} dB small-signal, {c.GainDb.Max():0.00} dB peak, up to {c.PinDbm[^1] + c.GainDb[^1]:0.0} dBm out");
@@ -395,6 +426,7 @@ public static class DpdRunner
         string drive = a.Get("Drive").ToLowerInvariant();
         double pinDbm;
         object? driveInfo = null;
+        DpdCwCurve? sweep = null;
         double targetDbm = double.NaN, pCompDbm = double.NaN;
         bool checkPout = false;                                          // the no-DPD run checks (and corrects once) the drive
         if (drive == "pin")
@@ -427,7 +459,13 @@ public static class DpdRunner
                 var al = DpdAlign.Align(xp, pc.Y, 64, true);
                 ya = DpdAlign.Undo(pc.Y, al, true, divideGain: false);
             }
-            if (drive == "pout") targetDbm = Num("Pout");
+            if (drive == "pout")
+            {
+                targetDbm = Num("Pout");
+                if (curve is not null && Int("Iterations") > 0
+                    && curve.PinDbm.Zip(curve.GainDb, (pi, gi) => pi + gi).Max() is var top && targetDbm + paprCfr > top)
+                    throw new DpdRefusalException(DpdDiagnostics.PeaksAboveSaturation(a.Name, targetDbm + paprCfr, targetDbm, paprCfr, top));
+            }
             else
             {
                 DpdCompressionPoint cp;
@@ -442,8 +480,27 @@ public static class DpdRunner
             var est = DpdDrive.ScaleForPout(xUnit, xp, ya, Math.Pow(10, (targetDbm - 30) / 10));
             pinDbm = 20 * Math.Log10(est.Scale) + 30;
             driveInfo = new { probeDbm, predictedDbm = 10 * Math.Log10(est.PredictedMeanPower) + 30 };
+            sweep = curve;
         }
         var x0 = Scale(xUnit, pinDbm);
+        // the DPD's peaks held to what the PA can follow: a polynomial fitted below saturation asks for any drive above it
+        double mostIn = a.Get("PeakLimit").ToLowerInvariant() switch
+        {
+            "off" => double.PositiveInfinity,
+            "auto" => sweep is not null ? Math.Min(sweep.PinDbm[^1], sweep.PinFor(targetDbm + paprCfr) + 1) : pinDbm + paprCfr + 8,
+            _ => Num("PeakLimit"),
+        };
+        double most = Math.Pow(10, (mostIn - 30) / 20);
+        // the predistorter the static curve asks for, and a trial at the peaks it plays, before the first long run
+        if (sweep is not null && nn is null && !lattice && !Yes("MultiBand") && Int("Iterations") > 0)
+        {
+            var u = DpdIla.Run(sweep.Apply, x0, new DpdIlaOptions
+            {
+                Model = spec, Iterations = 1, Periodic = true, MaxLag = 64, SampleRateHz = rate, Solver = solver, MaxAmplitude = most,
+            }).U;
+            Trial(u, "the signal with the DPD the power sweep predicts");
+            tried = x0;
+        }
         // the no-DPD run is needed anyway: run it now as the check of an estimated drive, and reuse it when it is close enough
         PlantCall? noDpd = null;
         if (checkPout && !Yes("IqCorrector"))
@@ -487,6 +544,8 @@ public static class DpdRunner
         Complex[] PlantY(Complex[] u)
         {
             PlantCall pc;
+            if (u.Count(v => v.Magnitude > 0.999999 * most) is > 0 and var held)
+                note?.Invoke($"DPD '{a.Name}': {held} of {u.Length} samples of the drive are held at {mostIn:0.0} dBm in (PeakLimit)");
             if (noDpd is not null && iqc is null && u.AsSpan().SequenceEqual(x0)) { pc = noDpd; noDpd = null; }
             else pc = Plant(iqc is null ? u : iqc.Apply(u));
             calls_.Add(pc);
@@ -511,7 +570,7 @@ public static class DpdRunner
         {
             Model = s, Iterations = Int("Iterations"), Step = Num("Step"), StopDeltaNmseDb = Num("StopNmse"), RollbackDb = Num("Rollback"),
             TrainFraction = Num("Train"), Periodic = true, MaxLag = 64, GainMode = gain, SampleRateHz = rate, CorrectionBandwidthHz = cbw,
-            CorrectionRolloff = Num("Rolloff"), Solver = solver, Prune = prune, PruneTerms = Int("PruneTerms"),
+            CorrectionRolloff = Num("Rolloff"), Solver = solver, Prune = prune, PruneTerms = Int("PruneTerms"), MaxAmplitude = most,
         };
         DpdNeuralNet? net = null;
         bool multi = Yes("MultiBand");

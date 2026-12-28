@@ -152,7 +152,11 @@ public enum Em3dObjectKind { Dielectric, Air, Body, Conductor, Via, Wire }
 /// <param name="SheetReason">Why the generator made it a sheet rather than a volume; null for a
 /// solid.</param>
 public sealed record Em3dObjectOrigin(Em3dObjectKind Kind, string? StackupEntry, LayerKey? DrawingLayer,
-                                      string? SheetReason);
+                                      string? SheetReason)
+{
+    /// <summary>A lead of a package's body: drawn in a colour of its own, since it lies on the board's copper beside the package's pad.</summary>
+    public bool Lead { get; init; }
+}
 
 /// <summary>
 /// Designer round 33 — the padding a face takes when the setup states none (<see cref="Em3dGenerator.DefaultFacePadding"/>):

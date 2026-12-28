@@ -14,9 +14,12 @@ internal sealed partial class Npy
     private readonly Dictionary<string, (string Dtype, int[] Shape, int Offset)> _fields = [];
     private readonly JsonObject _meta;
 
+    public string File { get; }
+
     public Npy(string path)
     {
-        _data = File.ReadAllBytes(path);
+        File = path;
+        _data = System.IO.File.ReadAllBytes(path);
         if (_data.Length < 10 || _data[0] != 0x93) throw new FormatException($"{Path.GetFileName(path)} is not a NumPy file.");
         int major = _data[6], hl, start;
         if (major == 1) { hl = BitConverter.ToUInt16(_data, 8); start = 10; }
@@ -98,6 +101,29 @@ internal sealed partial class Npy
         }
         double[] f = _meta[cube]?["axes"]?[0]?["values"] is JsonArray fa ? [.. fa.Select(x => (double)x!)] : [];
         return (f, list);
+    }
+
+    /// <summary>The values along a cube's last axis.</summary>
+    public double[] Last(string cube) => [.. _meta[cube]!["axes"]!.AsArray()[^1]!["values"]!.AsArray().Select(v => (double)v!)];
+
+    /// <summary>The names along a cube's last axis.</summary>
+    public string[] Labels(string cube) => [.. _meta[cube]!["axes"]!.AsArray()[^1]!["labels"]!.AsArray().Select(l => (string)l!)];
+
+    /// <summary>Curves over one axis as a result circuitRF plots: a real cube each, all on <paramref name="axis"/>.</summary>
+    public static void Write(string path, string axis, string unit, double[] x, params (string Name, double[] Y)[] curves)
+    {
+        var meta = new JsonObject { ["format_version"] = 2 };
+        foreach (var (name, _) in curves)
+            meta[name] = new JsonObject { ["group"] = "", ["cube"] = name, ["kind"] = "Real", ["axes"] = new JsonArray(new JsonObject { ["name"] = axis, ["unit"] = unit, ["values"] = new JsonArray([.. x.Select(v => (JsonNode)v)]) }) };
+        byte[] text = Encoding.UTF8.GetBytes(meta.ToJsonString());
+        string header = "{'descr': [" + string.Concat(curves.Select(c => $"('{c.Name}', '<f8', ({x.Length},)), ")) + $"('__meta__', '|S{text.Length}')], 'fortran_order': False, 'shape': (1,), }}";
+        header = header.PadRight((header.Length + 11 + 63) / 64 * 64 - 11) + "\n";
+        using var o = new BinaryWriter(System.IO.File.Create(path));
+        o.Write([0x93, (byte)'N', (byte)'U', (byte)'M', (byte)'P', (byte)'Y', 1, 0]);
+        o.Write((ushort)header.Length);
+        o.Write(Encoding.ASCII.GetBytes(header));
+        foreach (var (_, y) in curves) foreach (double v in y) o.Write(v);
+        o.Write(text);
     }
 
     /// <summary>The cube names.</summary>

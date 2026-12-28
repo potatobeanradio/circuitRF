@@ -23,6 +23,8 @@ internal static class Designer
     public static Func<string, string?>? Open;
     /// <summary>The staging folder circuitRF gave in hello: benches and the model copy are written there.</summary>
     public static string? Staging;
+    /// <summary>The open workspace's folder, or null: where the placed cells are.</summary>
+    public static string? Workspace;
     /// <summary>Whether circuitRF has given up on the request being answered; <see cref="Stage"/> stops there.</summary>
     public static Func<bool> Cancelled = () => false;
     private static void Stage() { if (Cancelled()) throw new OperationCanceledException(); }
@@ -89,13 +91,17 @@ internal static class Designer
         var kept = action switch
         {
             "extract" => ModelStep.Extract(inp, h, msg["id"], messages),
+            "useModel" => ModelStep.Use(inp, h, laws, set, messages),
             "readlp"  => ModelStep.ReadLoadPull(inp, msg["id"], messages),
-            "optimize" or "compareArr" => Networks.Act(action, inp, h, messages),
-            "physical" => Networks.Physical(inp, h, msg["id"], state, messages),
-            "designInput" => InputStep.Act(action, inp, h, msg["id"], Networks.Compute(inp, h, state), state, messages),
+            "optimize" or "compareArr" => Networks.Act(action, inp, h, msg["id"], state, set, messages),
+            "physical" => Networks.Physical(inp, h, msg["id"], state, set, messages),
+            "board" => BoardStep.Act(inp, h, msg["id"], state, messages),
+            "tune" => TuneStep.Act(inp, h, msg["id"], state, set, messages),
+            "designInput" => DesignInput(inp, h, msg["id"], state, set, messages),
             "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" or "runDpd" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
         };
+        if (action == "report") ReportStep.Act(inp, h, msg["id"], state, messages);
         if (kept is not null)
         {
             // Each button replaces its own part of the state and keeps the rest.
@@ -122,8 +128,10 @@ internal static class Designer
         var ro = (JsonObject)reply["readouts"]!;
         ModelStep.Readouts(inp, h, state, ro);
         Networks.Readouts(inp, p4, state, ro);
-        ro["heatTable"] = Networks.Heat(inp, p4, msg["id"], worstHeat);
+        ro["heatTable"] = Networks.Heat(inp, p4, msg["id"], worstHeat, state);
         ro["harmTable"] = Networks.Harmonics(p4);
+        ro["lineTable"] = Networks.LineTable(inp, p4);
+        BoardStep.Show(ro, state);
         ro["physTable"] = Networks.PhysTable(state, p4);
         ro["formInfo"] = FormFactor.About(p) + (Networks.RolesSaid() is { Length: > 0 } pads ? $"\n{pads}." : "");
         if (Networks.RoleProblem is { } padWhy) messages.Add(Msg("error", padWhy, "pads"));
@@ -178,6 +186,7 @@ internal static class Designer
         }
         CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
         LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
+        BoardStep.Judge(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!);
         if (inp.Architecture.Family == ArchitectureFamily.ThreeWayTapped)
         {
             // DOH-14: Devices to Circuit are the two-way twin's until they take three devices
@@ -188,6 +197,22 @@ internal static class Designer
         if (set.Count > 0) reply["set"] = set;
         reply["enabled"] = enabled;
         return (reply, payload);
+    }
+
+    /// <summary>Design input: the gate wires drawn again first when the match in the package wants others, then the matches and the splitter.</summary>
+    private static JsonObject? DesignInput(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonObject set, JsonArray messages)
+    {
+        JsonObject? drawn = null;
+        if (Networks.GatesStale(inp, Networks.Compute(inp, h, state), state) && Networks.Physical(inp, h, id, state, set, messages, design: true, gatesOnly: true) is { } wires)
+        {
+            drawn = wires;
+            var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
+            foreach (var (k, v) in wires) merged[k] = v?.DeepClone();
+            state = merged;
+        }
+        var kept = InputStep.Act("designInput", inp, h, id, Networks.Compute(inp, h, state), state, messages);
+        if (kept is not null && drawn is not null) foreach (var (k, v) in drawn) kept[k] = v?.DeepClone();
+        return kept ?? drawn;
     }
 
     private static void Presets(Inputs inp, JsonObject set, JsonObject enabled, JsonArray messages)
@@ -217,6 +242,12 @@ internal static class Designer
         bool classic = !three && Architecture.IsClassic(inp.Architecture);
         enabled["thetaPm"] = !classic;
         enabled["branch"] = !classic;
+        if (inp.SizesTyped)
+        {
+            enabled["ratio"] = false;
+            set["ratio"] = Inputs.RatioOf(inp.PeakMm / inp.MainMm);
+        }
+        else if (inp.MainMm > 0 || inp.PeakMm > 0) messages.Add(Msg("warning", "Give both die sizes.", inp.MainMm > 0 ? "peakMm" : "mainMm"));
         enabled["f0"] = inp.CentreMode == "typed";
         enabled["rolloff"] = inp.RollOffFrom == "estimate";
         enabled["sections"] = classic && inp.Slope == 0;
@@ -255,7 +286,8 @@ internal static class Designer
         double alpha = Architecture.AlphaOf(spec), bb = arch.Design.BreakDrive;
         double rolloff = inp.RollOffFrom == "from architecture" ? archIdeal.RollOffDb : inp.RollOffDb;
         var spread = new LedgerSpread(inp.SdDensity / 100, inp.SdLoss, inp.SdRollOff);
-        var plan = PowerPlan.Compute(inp.PeakPower, proc, inp.LossDb, rolloff, alpha, spec.PeakingLaw == ConductionLaw.ClassC ? bb : 0,
+        // what the power asks for, whatever the typed sizes can make
+        var plan = PowerPlan.Compute(inp.AveragePower * TwoWay.Lambda(inp.AskedOboDb), proc, inp.LossDb, rolloff, alpha, spec.PeakingLaw == ConductionLaw.ClassC ? bb : 0,
             inp.Compression == "both at 3 dB", inp.DieRow, spread, inp.Confidence / 100,
             inp.RollOffFrom == "from architecture" ? LedgerSource.Calculated : LedgerSource.Estimate, inp.SupplyRatio);
 

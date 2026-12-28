@@ -24,11 +24,13 @@ public sealed record PackageInput(bool Ipd, int Pads, double CGate, double Lser,
 
     /// <summary>The match that raises the gate of a device to <paramref name="target"/> Ω at <paramref name="f"/>. A capacitor or the L given
     /// (not zero) is kept; the rest follow from it.</summary>
+    /// <param name="at">Where the match resonates when that is not <paramref name="f"/>, Hz: above it, the gate is still inductive and below its
+    /// peak at <paramref name="f"/>. The impedances are the ones at <paramref name="f"/>.</param>
     /// <param name="wireL">The gate wires' inductance where it is known, H; null takes the one the match wants.</param>
-    public static PackageInput Size(double rin, double cgs, double target, bool ipd, int pads, double f, double? wireL = null, double cGate = 0, double lser = 0, double cLead = 0)
+    public static PackageInput Size(double rin, double cgs, double target, bool ipd, int pads, double f, double? wireL = null, double cGate = 0, double lser = 0, double cLead = 0, double at = 0)
     {
         bool series = ipd && pads == 2;
-        double w = 2 * Math.PI * f, xc = 1 / (w * cgs);
+        double w = 2 * Math.PI * (at > 0 ? at : f), xc = 1 / (w * cgs);
         // L up and C across, from r to t: the reactance the L must leave
         static double Up(double r, double t) => t > r ? Math.Sqrt(r * (t - r)) : 0;
         static double Across(Complex z, double w) => z.Imaginary > 0 ? z.Imaginary / (w * (z.Real * z.Real + z.Imaginary * z.Imaginary)) : 0;
@@ -45,6 +47,12 @@ public sealed record PackageInput(bool Ipd, int Pads, double CGate, double Lser,
             z += new Complex(rs, w * ls);
             c2 = cLead > 0 ? cLead : Across(z, w);
             z = Shunt(z, c2, w);
+        }
+        if (at > 0 && at != f)
+        {
+            w = 2 * Math.PI * f; xc = 1 / (w * cgs);
+            z = Shunt(new Complex(rin, w * l - xc), c1, w);
+            if (series) z = Shunt(z + new Complex(rs, w * ls), c2, w);
         }
         return new PackageInput(ipd, pads, c1, ls, rs, c2, l, wanted, new Complex(rin, -xc), z);
     }

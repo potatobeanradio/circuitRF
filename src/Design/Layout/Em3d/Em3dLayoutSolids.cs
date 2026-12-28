@@ -853,6 +853,8 @@ public static class Em3dLayoutSolids
                 if (wbRefusal is not null) return wbRefusal;
                 if (wbNote is not null) Notes.Add(wbNote);
             }
+            if (options.Instance && source.AbsolutePath is { } placedIn)
+                wireSource = Em3dWireSource.WithPlaced(wireSource, source.View, placedIn, tech, path => options.Inside.Any(i => i.Part.Path == path), Notes);
             if (wireSource is { Design.WireCount: > 0 })
             {
                 // The wire model's z = 0 is the top of the lowest ground-reference conductor

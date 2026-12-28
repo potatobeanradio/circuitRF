@@ -8,6 +8,13 @@ public sealed record PathTemplate
     public Arrangement Arrangement { get; init; } = Arrangement.SeriesWires;
     /// <summary>Series wires, H·mm (divided by the path's periphery). 3 nH·mm: 0.12 nH on 25 mm.</summary>
     public double SeriesLmm { get; init; } = 3e-9;
+    /// <summary>The series and shunt wires at a known inductance, H (bond wires already drawn); NaN leaves them to the rule and the search.</summary>
+    public double SeriesHeld { get; init; } = double.NaN;
+    public double ShuntHeld { get; init; } = double.NaN;
+    /// <summary>The mutual inductance of those wires, H.</summary>
+    public double MutualHeld { get; init; }
+    /// <summary>Where Cds may resonate with the shunt wires, Hz: the search keeps them between the two. NaN uses <see cref="ShuntRatio"/>.</summary>
+    public (double Low, double High) Resonance { get; init; } = (double.NaN, double.NaN);
     public double LeadL { get; init; } = 0.05e-9;
     public double LeadC { get; init; }
     public double Cshunt { get; init; } = 100e-12;
@@ -57,6 +64,20 @@ public sealed record OutputSpec
     public double CommonCMax { get; init; } = 8e-12;
     public double Zmin { get; init; } = 5;
     public double Zmax { get; init; } = 90;
+    /// <summary>The lowest line impedance beside the leads: two devices' lines stand side by side there. NaN for <see cref="Zmin"/>.</summary>
+    public double ZminAtLead { get; init; } = double.NaN;
+    /// <summary>The highest line impedance from a lead to the node, which carry a device's whole power. NaN for <see cref="Zmax"/>.</summary>
+    public double ZmaxAtLead { get; init; } = double.NaN;
+    /// <summary>With the drain leads this far apart on a board, m, the peaking device's second line is as long as its way to the node: across to the
+    /// main device's axis, and up or down to where the main's line ends. 0 leaves its length free.</summary>
+    public double LeadPitch { get; init; }
+    /// <summary>On a routed board, the least length of each device's first line, m (the lead is soldered on it and the bias lines leave from it), and its
+    /// highest impedance, Ω: it is at least as wide as the lead.</summary>
+    public double LandLength { get; init; }
+    public double LandZmax { get; init; } = 45;
+    /// <summary>A board line's electrical length, degrees at the centre per metre, by its impedance.</summary>
+    public Func<double, double>? DegreesPerMetre { get; init; }
+    internal bool Routed => LeadPitch > 0 && DegreesPerMetre is not null && Main.Lines == 1 && Peaking.Lines == 2;
     public double LineQ { get; init; } = 150;
     public double InductorQ { get; init; } = 100;
     /// <summary>Peak power more than this far below the target is penalised, dB.</summary>
@@ -116,12 +137,12 @@ public static class OutputOptimizer
         var v = new List<string>();
         foreach (var (name, t) in new[] { ("main", s.Main), ("peaking", s.Peaking) })
         {
-            if (t.Arrangement != Arrangement.SeriesWires && double.IsNaN(t.ShuntRatio)) v.Add($"{name} shunt wires");
+            if (t.Arrangement != Arrangement.SeriesWires && double.IsNaN(t.ShuntRatio) && double.IsNaN(t.ShuntHeld)) v.Add($"{name} shunt wires");
             if (t.Arrangement != Arrangement.SeriesWires && t.CshuntFree) v.Add($"{name} Cshunt");
             if (t.LeadShuntCMaxOfCds > 0) v.Add($"{name} C at lead");
             if (t.Arrangement == Arrangement.ShuntWiresAndCmatch) { v.Add($"{name} Cmatch wires"); v.Add($"{name} Cmatch"); }
             if (t.Bias.On && t.BiasFree) v.Add($"{name} bias line");
-            for (int i = 0; i < t.Lines; i++) { v.Add($"{name} line {i + 1} Z"); v.Add($"{name} line {i + 1} length"); }
+            for (int i = 0; i < t.Lines; i++) { v.Add($"{name} line {i + 1} Z"); if (!(s.Routed && name == "peaking" && i == 1)) v.Add($"{name} line {i + 1} length"); }
         }
         int line = 0;
         foreach (char c in s.Common)
@@ -136,29 +157,52 @@ public static class OutputOptimizer
         int i = 0;
         double Next() => x[i++];
         double fc = s.Centre, wc = 2 * Math.PI * fc;
-        double Z(double c) => s.Zmin * Math.Pow(s.Zmax / s.Zmin, c);
-        Element Ln() { double z = Z(Next()); return Element.Line(z, 108 * Next() + 2, fc, s.LineQ); }
+        double atLead = double.IsNaN(s.ZminAtLead) ? s.Zmin : s.ZminAtLead;
+        double topAtLead = double.IsNaN(s.ZmaxAtLead) ? s.Zmax : s.ZmaxAtLead;
+        Element Ln(double low, double top) { double z = low * Math.Pow(top / low, Next()); return Element.Line(z, 108 * Next() + 2, fc, s.LineQ); }
 
+        var reach = new Dictionary<string, double>();   // how far up the board each device's first line goes, m
         OutputPath PathOf(string name, PathTemplate t, double mm)
         {
             var p = new OutputPath
             {
-                Name = name, Mm = mm, CdsPerMm = s.CdsPerMm * cdsScale, Arrangement = t.Arrangement, SeriesL = t.SeriesLmm / mm,
+                Name = name, Mm = mm, CdsPerMm = s.CdsPerMm * cdsScale, Arrangement = t.Arrangement, SeriesL = double.IsNaN(t.SeriesHeld) ? t.SeriesLmm / mm : t.SeriesHeld, WireM = t.MutualHeld,
                 LeadL = t.LeadL, LeadC = t.LeadC, Cshunt = t.Cshunt, Decoupling = t.Decoupling, Bias = t.Bias, QL = s.InductorQ,
             };
             if (t.Arrangement != Arrangement.SeriesWires)
             {
-                double ratio = double.IsNaN(t.ShuntRatio) ? Math.Pow(10, Next() * 1.3 - 0.15) : t.ShuntRatio;
+                double at = double.IsNaN(t.ShuntRatio) && double.IsNaN(t.ShuntHeld) ? Next() : double.NaN;
                 if (t.CshuntFree) p = p with { Cshunt = 50e-12 + 150e-12 * Next() };
                 var nominal = p with { CdsPerMm = s.CdsPerMm };
                 double reference = t.ShuntReferenceWithBlock ? nominal.ResonantShuntL(fc) : 1 / (wc * wc * nominal.Cds);
-                p = p with { ShuntL = ratio * reference };
+                double ratio = double.IsNaN(at) ? t.ShuntRatio : Math.Pow(10, at * 1.3 - 0.15);
+                p = p with
+                {
+                    ShuntL = !double.IsNaN(t.ShuntHeld) ? t.ShuntHeld
+                        : !double.IsNaN(at) && !double.IsNaN(t.Resonance.Low) ? Math.Max(1e-12, nominal.ResonantShuntL(t.Resonance.Low + at * (t.Resonance.High - t.Resonance.Low)))
+                        : ratio * reference,
+                };
             }
             if (t.LeadShuntCMaxOfCds > 0) p = p with { LeadShuntC = Next() * t.LeadShuntCMaxOfCds * s.CdsPerMm * mm };
             if (t.Arrangement == Arrangement.ShuntWiresAndCmatch) p = p with { CmatchL = (1e-9 + 5e-9 * Next()) / mm, Cmatch = 5e-12 * Next() };
             if (t.Bias.On && t.BiasFree) p = p with { Bias = t.Bias with { Degrees = 15 + 75 * Next() } };
             var lines = new List<Element>();
-            for (int k = 0; k < t.Lines; k++) lines.Add(Ln());
+            for (int k = 0; k < t.Lines; k++)
+            {
+                if (s.Routed && name == "peaking" && k == 1)
+                {
+                    double z = atLead * Math.Pow(topAtLead / atLead, Next());
+                    double up = Math.Abs(reach["main"] - reach["peaking"]);
+                    lines.Add(Element.Line(z, (s.LeadPitch + up) * s.DegreesPerMetre!(z), fc, s.LineQ));
+                }
+                else
+                {
+                    var line = Ln(atLead, s.Routed ? s.LandZmax : topAtLead);
+                    if (s.Routed && s.LandLength * s.DegreesPerMetre!(line.Z0) is var least) line = line with { Degrees = least + (line.Degrees - 2) / 108 * (110 - least) };
+                    lines.Add(line);
+                    if (s.Routed) reach[name] = line.Degrees / s.DegreesPerMetre!(line.Z0);
+                }
+            }
             return p with { Lines = lines };
         }
 
@@ -167,7 +211,7 @@ public static class OutputOptimizer
         var peak = PathOf("peaking", s.Peaking, alpha * s.MainMm);
         var common = new List<Element>();
         foreach (char c in s.Common)
-            common.Add(c == 'C' ? Element.ShuntBranch(c: Math.Max(Next() * s.CommonCMax, 1e-18)) : Ln());
+            common.Add(c == 'C' ? Element.ShuntBranch(c: Math.Max(Next() * s.CommonCMax, 1e-18)) : Ln(s.Zmin, s.Zmax));
         double phase = 360 * Next(), slope = (Next() - 0.5) * 720, brk = 1 / (1 + alpha * s.SupplyRatio);
         // the break is inside the range for any ratio from 1:1 to 1:2; the range follows it beyond those
         double lo = Math.Min(0.30, 0.9 * brk), turnOn = lo + (Math.Max(0.50, 1.1 * brk) - lo) * Next();

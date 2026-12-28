@@ -83,17 +83,7 @@ public sealed class MicrostripBendModel : ComponentModel, IReportsWarnings, ILum
     {
         int n1 = c.Nodes[0], n2 = c.Nodes[1];
 
-        if (omega <= 0.0)
-        {
-            // DC: both series inductors are shorts, so port1/port2/the internal node all collapse
-            // to one point regardless of the (open, at DC) shunt capacitor — the true DC limit.
-            mna.AddAdmittance(n1, n2, new Complex(1.0e9, 0.0));
-            return;
-        }
-
-        var (l, cap, approximated) = MicrostripBendLC.Compute(_wMeters, _hMeters, _epsR, _miter, _reporter);
-
-        if (!_warnedApproximated && approximated)
+        if (!_warnedApproximated && MicrostripBendLC.Compute(_wMeters, _hMeters, _epsR, _miter, _reporter).Item3)
         {
             Console.Error.WriteLine(
                 $"[circuitRF] MBEND:{_instancePath}: Optimal-miter geometry has no matching published " +
@@ -104,20 +94,6 @@ public sealed class MicrostripBendModel : ComponentModel, IReportsWarnings, ILum
             _warnedApproximated = true;
         }
 
-        var zSeries = new Complex(0.0, omega * l);
-        var zShunt = 1.0 / new Complex(0.0, omega * cap);
-        var z11 = zSeries + zShunt;
-        var z12 = zShunt;
-
-        int b1 = mna.AddBranch();
-        int b2 = mna.AddBranch();
-        mna.AddBranchCurrent(b1, n1, 0);
-        mna.AddBranchCurrent(b2, n2, 0);
-        mna.AddConstraint(b1, n1, Complex.One);
-        mna.AddConstraint(b2, n2, Complex.One);
-        mna.AddBranchConstraint(b1, b1, -z11);
-        mna.AddBranchConstraint(b1, b2, -z12);
-        mna.AddBranchConstraint(b2, b1, -z12);
-        mna.AddBranchConstraint(b2, b2, -z11);
+        Lumped!.Stamp(mna, [n1, n2], omega);
     }
 }

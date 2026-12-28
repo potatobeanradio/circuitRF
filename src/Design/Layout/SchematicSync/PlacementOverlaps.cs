@@ -255,7 +255,8 @@ public static class PlacementOverlaps
             p.Inflated ??= Clipper.InflatePaths(p.Paths, reach / 2.0, JoinType.Miter, EndType.Polygon);
             q.Inflated ??= Clipper.InflatePaths(q.Paths, reach / 2.0, JoinType.Miter, EndType.Polygon);
             if (Area(Clipper.Intersect(p.Inflated, q.Inflated, LayoutClipper.Rule)) <= 0) return false;
-            crosses = Area(Clipper.Intersect(p.Paths, q.Paths, LayoutClipper.Rule)) > 0;
+            // two that meet at a corner share a sliver there, from rounding
+            crosses = Deep(p, q);
             return true;
         }
 

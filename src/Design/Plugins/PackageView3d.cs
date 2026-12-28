@@ -26,6 +26,7 @@ public static class PackageView3d
         if (tech is null || Em3dGenerator.BoardOutlineLayers(tech) is not { Count: > 0 } keys)
             return "The PCB technology names no board outline layer, so the 3D view's ports are sheets under the lines.";
         if (pkg is null) return $"The layout places no {package}, so the 3D view's ports are sheets under the lines.";
+        layout.Shapes.RemoveAll(s => s.Generated == BoardShape.ModuleEdgeTag);   // the one an earlier size had
         if (layout.Shapes.Any(s => keys.Contains(s.Layer) && !BoardShape.IsPackageOpening(s))) return null;
         var ends = layout.Shapes.OfType<LabelShape>().Where(l => l.IsPort).ToList();
         if (ends.Count < 2) return "The layout has no lines to end the board at.";
@@ -43,7 +44,7 @@ public static class PackageView3d
         bool OffY(LabelShape e) => !OffX(e) && (e.Y < opening.MinY || e.Y > opening.MaxY);
         var box = new Bbox(Edge(e => OffX(e) && e.X < opening.MinX, e => e.X, all.MinX - margin, false), Edge(e => OffY(e) && e.Y < opening.MinY, e => e.Y, all.MinY - margin, false),
                            Edge(e => OffX(e) && e.X > opening.MaxX, e => e.X, all.MaxX + margin, true), Edge(e => OffY(e) && e.Y > opening.MaxY, e => e.Y, all.MaxY + margin, true));
-        layout.Shapes.Add(new RectShape { Layer = tech.Layers.Select(l => l.Key).First(keys.Contains), X1 = box.MinX, Y1 = box.MinY, X2 = box.MaxX, Y2 = box.MaxY });
+        layout.Shapes.Add(new RectShape { Layer = tech.Layers.Select(l => l.Key).First(keys.Contains), X1 = box.MinX, Y1 = box.MinY, X2 = box.MaxX, Y2 = box.MaxY, Generated = BoardShape.ModuleEdgeTag });
         LayoutPersistence.SaveToFile(clayPath, layout);
         return null;
     }
@@ -57,15 +58,9 @@ public static class PackageView3d
         int dbu = doc.DbuPerMicron;
         var opening = Opening(pkg, dbu);
 
-        // the package's flange stands in a pocket of the carrier the board is on: without it neither shares a ground with the other
         double per = C3dLowering.Metres(1, dbu);
         var metal = Metal(doc, clayPath, c3dPath);
-        var under = metal.Where(m => m.Prism is not null && m.Box.Z0 < doc.Ports.Select(p => p.Rect.Min.V * per).DefaultIfEmpty(0).Min()).ToList();
-        if (under.Count == 0) { notes.Add("3D view: the board has no ground under its lines."); return notes; }
-        var ground = under.MaxBy(m => (m.Box.X1 - m.Box.X0) * (m.Box.Y1 - m.Box.Y0))!;
-        long boardBottom = (long)Math.Round(ground.Box.Z0 / per), floor = (long)Math.Round(metal.Min(m => m.Box.Z0) / per);
-        string metalName = tech.Stackup.Layers.LastOrDefault(l => l.Kind == StackupKind.Conductor)?.Material ?? "Copper";
-        if (floor < boardBottom) doc.Objects.Add(Carrier(pkg, metalName, BoardOf(layout, tech) ?? new Bbox((long)(ground.Box.X0 / per), (long)(ground.Box.Y0 / per), (long)(ground.Box.X1 / per), (long)(ground.Box.Y1 / per)), floor, boardBottom, dbu));
+        if (Ground(doc, metal, layout, tech, pkg) is { } no) { notes.Add(no); return notes; }
 
         // the lines' ends: each came as a sheet as wide as its line, from the ground under it up to it
         var fed = doc.Ports.Where(p => p.Kind == Em3dPortKind.Lumped && p.Plane is C3dPlane.YZ or C3dPlane.XZ && !p.Turned).ToList();
@@ -92,6 +87,41 @@ public static class PackageView3d
         PadPorts(doc, metal, layout, clayPath, tech, pkg, notes);
         return notes;
     }
+
+    /// <summary>The same view's carrier alone, for a board that a cell with a package in it stands on, at any depth.</summary>
+    public static string? Seat(C3dDocument doc, string clayPath, string c3dPath)
+    {
+        var layout = LayoutPersistence.LoadFromFile(clayPath);
+        var (tech, _) = TechnologyResolver.ResolveForDocument(layout.TechRef, clayPath, WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(clayPath)!), new TechnologyCache());
+        if (tech.Tech is not { } t || PlacedPackages.Of(layout, clayPath, t).FirstOrDefault(p => p.Body.Cutout) is not { } pkg) return null;
+        return Ground(doc, Metal(doc, clayPath, c3dPath), layout, t, pkg);
+    }
+
+    /// <summary>The package's flange stands in a pocket of the carrier the board is on: without it neither shares a ground with the other. What stopped
+    /// it, or null.</summary>
+    private static string? Ground(C3dDocument doc, List<C3dPortContext.Conductor> metal, LayoutView layout, Technology tech, PlacedPackage pkg)
+    {
+        int dbu = doc.DbuPerMicron;
+        double per = C3dLowering.Metres(1, dbu);
+        var under = metal.Where(m => m.Prism is not null && m.Box.Z0 < doc.Ports.Select(p => p.Rect.Min.V * per).DefaultIfEmpty(0).Min()).ToList();
+        if (under.Count == 0) return "3D view: the board has no ground under its lines.";
+        var ground = under.MaxBy(m => (m.Box.X1 - m.Box.X0) * (m.Box.Y1 - m.Box.Y0))!;
+        long boardBottom = (long)Math.Round(ground.Box.Z0 / per), floor = (long)Math.Round(metal.Min(m => m.Box.Z0) / per);
+        string metalName = tech.Stackup.Layers.LastOrDefault(l => l.Kind == StackupKind.Conductor)?.Material ?? "Copper";
+        if (floor >= boardBottom) return null;
+        var board = BoardOf(layout, tech) ?? new Bbox((long)(ground.Box.X0 / per), (long)(ground.Box.Y0 / per), (long)(ground.Box.X1 / per), (long)(ground.Box.Y1 / per));
+        doc.Objects.Add(Carrier(pkg, metalName, board, floor, boardBottom, dbu));
+        // one piece of metal: whole under the flange, the pocket's floor, as well as under the board
+        doc.Objects.Add(new C3dPrism
+        {
+            Name = "Heat sink", Material = metalName, Role = Em3dRole.Conductor, Offset = floor - (long)(HeatSinkMm * 1000 * dbu), Height = (long)(HeatSinkMm * 1000 * dbu),
+            Outline = [new(board.MinX, board.MinY), new(board.MaxX, board.MinY), new(board.MaxX, board.MaxY), new(board.MinX, board.MaxY)],
+        });
+        return null;
+    }
+
+    /// <summary>How thick the metal under the flange is drawn. The air box stops at its underside, so an EM solve gives it no more than a wall.</summary>
+    private const double HeatSinkMm = 3;
 
     private static Bbox? BoardOf(LayoutView layout, Technology tech)
     {

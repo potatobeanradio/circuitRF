@@ -100,6 +100,11 @@ public static partial class Em3dSectionRenderer
     /// <summary>Hatch spacing inside a port, device units.</summary>
     private const float HatchSpacing = 5f;
 
+    /// <summary>A package's leads, in every picture and view, plan and 3D: plated, so neither the board's copper they lie on nor the flange's.</summary>
+    public static readonly SKColor PackageLead = new(0x5E, 0x8F, 0xA8);
+    /// <summary>The outline of one where it is drawn see-through.</summary>
+    public static readonly SKColor PackageLeadEdge = new(0x23, 0x4A, 0x5C);
+
     /// <summary>
     /// A conductor's colour, by object name: its drawing layer's colour from <paramref name="tech"/>
     /// (or <see cref="FallbackPalette"/>'s for a key the technology does not define, exactly as the
@@ -125,6 +130,7 @@ public static partial class Em3dSectionRenderer
                 return new SKColor(def.Color.R, def.Color.G, def.Color.B);
             }
             if (o?.Kind == CircuitRF.Design.Layout.Em3d.Em3dObjectKind.Wire) return wire;
+            if (o?.Lead == true) return PackageLead;
             if (tech?.FindMaterial(material) is { } m)
             {
                 var (r, g, b) = m.Color is { } hex && Rgba.TryParseHex(hex, out var stated)

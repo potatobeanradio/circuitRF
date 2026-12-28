@@ -26,6 +26,10 @@ public sealed record WireThermalSpec(bool Solved, double FixedC, double StartC, 
     /// of the two ends — a wire is never cooler than its hotter end, so its loss is never understated.</summary>
     public double StampC => Solved ? Math.Max(StartC, EndC) : FixedC;
 
+    /// <summary>The conductivity of the moulding compound round the wires, W/(m·K); zero in an air cavity, where a wire cools only through
+    /// its ends. The compound's heat goes to the metal below, at the cooler of the two ends.</summary>
+    public double MouldK { get; init; }
+
     /// <summary>A fixed-temperature spec at <paramref name="tempC"/>.</summary>
     public static WireThermalSpec Fixed(double tempC) => new(false, tempC, tempC, tempC);
 }
@@ -88,6 +92,18 @@ public sealed class WBondThermalModel
                 ofWire.Add(k);
                 wires.Add(new ThermalWireSpec(w.PathLengthMetres(), 2 * w.RadiusMetres, design.MaterialFor(w)));
             }
+        if (spec.Solved && spec.MouldK > 0)
+        {
+            int first = 0;
+            foreach (var array in design.Arrays)
+            {
+                double plane = design.PlaneZNmOf(array);
+                var g = WireMould.Conductances(spec.MouldK, [.. array.Wires.Select(w => (w.Points.Average(p => p.X) * 1e-9, w.Points.Average(p => p.Y) * 1e-9,
+                    Math.Max(w.Points.Average(p => p.Z) - plane, 0) * 1e-9, w.RadiusMetres))]);
+                for (int i = 0; i < g.Length; i++) wires[first + i] = wires[first + i] with { SideWPerMK = g[i], SideC = Math.Min(spec.StartC, spec.EndC) };
+                first += g.Length;
+            }
+        }
         var share = new double[names.Length][];
         if (spec.Solved)
         {

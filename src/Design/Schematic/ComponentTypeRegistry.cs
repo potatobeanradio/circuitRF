@@ -4352,6 +4352,8 @@ public static class ComponentTypeRegistry
                     new("FixedTemp",   "false", "", false, UnitDimension.None),
                     new("TempStart",   WBondDefaultTempC, "", false, UnitDimension.None),
                     new("TempEnd",     WBondDefaultTempEndC, "", false, UnitDimension.None),
+                    // W/(m·K); 0 is an air cavity, where a wire cools through its ends only.
+                    new("MouldK",      "0", "", false, UnitDimension.None),
                     new("GroundPlane", "", "", false, UnitDimension.None),
                     new("LoopHeight",  "", "mil", false, UnitDimension.Length),
                     new("Diameter",    "", "mil", false, UnitDimension.Length),

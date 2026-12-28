@@ -600,6 +600,32 @@ public static class EnvelopeRunner
         return (merged, SettleSkip(prepared, merged), prepared.Fundamentals);
     }
 
+    /// <summary>A trial of the hardest moments before a long run: a short stretch round each of <paramref name="at"/> (s), all at once.
+    /// Returns the time of one that did not converge and what it said, or null when they all did.</summary>
+    internal static (double At, string Why)? Trial(Plan plan, Func<ElaboratedNetlist> elaborate, IReadOnlyList<double> at, double warmS, double beforeS, double afterS,
+                                                   AnalysisSettings? settings = null, RunControl? control = null)
+    {
+        (double, string)? failed = null;
+        object gate = new();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(control?.Token ?? default);
+        string stage = control?.Stage ?? "";
+        int begun = 0;
+        Parallel.For(0, at.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount) }, i =>
+        {
+            var nl = elaborate();
+            var src = nl.Components.Select(c => c.Model).OfType<Core.Devices.ModSourceModel>().ToArray();
+            double step = StepRule(src, plan.Params, 1, spanIntermod: false).StepS;
+            if (Interlocked.Exchange(ref begun, 1) == 0) control?.BeginStage(stage, (long)Math.Round(at.Count * (warmS + beforeS + afterS) / step), "steps");
+            var p = plan.Params with { StepS = step, StartS = Math.Round((at[i] - beforeS) / step) * step, StopS = beforeS + afterS, WarmupS = Math.Round(warmS / step) * step };
+            try { new EnvelopeEngine(nl, settings) { Stepped = n => { stop.Token.ThrowIfCancellationRequested(); control?.TickStage(n); } }.Run(p, control); }
+            catch (InvalidOperationException ex) { lock (gate) failed ??= (at[i], ex.Message); stop.Cancel(); }
+            catch (OperationCanceledException) { }
+        });
+        control?.ThrowIfCancellationRequested();
+        control?.BeginStage(stage);
+        return failed;
+    }
+
     /// <summary>Runs every segment of <paramref name="prepared"/> with <paramref name="p"/> and stitches them: the record and
     /// its worst seam error. The <paramref name="quiet"/> run (EvmSplit's second) reports nothing a first run has not.</summary>
     private static (EnvelopeRunResult Merged, double Seam) Simulate(Prepared prepared, EnvelopeParams p, AnalysisSettings? settings,
@@ -614,6 +640,14 @@ public static class EnvelopeRunner
         var bound = prepared.Bound;
         int cores = Math.Max(1, Environment.ProcessorCount);
         var results = new EnvelopeRunResult[segs];
+        // the first segment that fails stops the others: nothing they would add can be used
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(control?.Token ?? default);
+        string stage = control?.Stage ?? "";
+        long all16 = (long)bound[segs] + (long)(segs - 1) * tailSteps + (long)Math.Round((segs > 1 ? segs : 0) * warm / h);
+        int retaken = 0;
+        void Stepped(int n) { stop.Token.ThrowIfCancellationRequested(); control?.TickStage(n); }
+        void Retaken() { int n = Interlocked.Increment(ref retaken); control?.SetStageDetail($"{n} step(s) retaken"); }
+        control?.BeginStage(stage, all16, "steps");
         var opts = new ParallelOptions { MaxDegreeOfParallelism = Environment.GetEnvironmentVariable("CRF_ENV_SERIAL") is null ? cores : 1, CancellationToken = control?.Token ?? default };
         try
         {
@@ -629,19 +663,25 @@ public static class EnvelopeRunner
                 // brief-pch-10 R-pch10-4 — each segment records its own transmit waves, or replays the recording segment's
                 if (drop is not null && !quiet)
                     ps = ps with { RecordChannelWaves = ps.RecordChannelWaves || drop.Record, ChannelDrive = drop.Drives?[s] ?? ps.ChannelDrive };
-                results[s] = fundamentals == 2
-                    ? new EnvelopeEngineMt(nets[s], settings).Run(ps, plan.MaxMixOrder, control)
-                    : new EnvelopeEngine(nets[s], settings).Run(ps, control);
+                try
+                {
+                    results[s] = fundamentals == 2
+                        ? new EnvelopeEngineMt(nets[s], settings) { Stepped = Stepped, StepRetaken = Retaken }.Run(ps, plan.MaxMixOrder, control)
+                        : new EnvelopeEngine(nets[s], settings) { Stepped = Stepped, StepRetaken = Retaken }.Run(ps, control);
+                }
+                catch (Exception) { stop.Cancel(); throw; }
             });
         }
         catch (AggregateException ae)
         {
             // A segment's own exception rather than "One or more errors occurred (…)": a cancellation if there
-            // was one, else the first failure reported.
+            // was one, else the first failure reported, and not the segments that failure stopped.
             var all = ae.Flatten().InnerExceptions;
-            ExceptionDispatchInfo.Capture(all.FirstOrDefault(e => e is OperationCanceledException) ?? all[0]).Throw();
+            ExceptionDispatchInfo.Capture((control?.Token.IsCancellationRequested == true ? all.FirstOrDefault(e => e is OperationCanceledException) : null)
+                                          ?? all.FirstOrDefault(e => e is not OperationCanceledException) ?? all[0]).Throw();
             throw;
         }
+        finally { control?.BeginStage(stage); }
 
         // stitch, measure the seam on the overlap tails
         h = results[0].StepS;

@@ -13,6 +13,13 @@ public sealed record PackageFrame(string Type, IReadOnlyList<string> Leads, stri
     /// <summary>The lead each role is (<c>G1</c> → <c>1</c>), in a package whose leads are numbered; null where they are named for what they do.</summary>
     public PackageRoles? Roles { get; init; }
 
+    /// <summary>The moulding compound round the wires: conductivity, W/(m·K), and permittivity. Zero and one in an air cavity.</summary>
+    public double MouldK { get; init; }
+    public double MouldEr { get; init; } = 1;
+
+    /// <summary>The middle of each land's outer edge, m, package frame.</summary>
+    public IReadOnlyDictionary<string, (double X, double Y)> LandEnds { get; init; } = new Dictionary<string, (double, double)>();
+
     /// <summary>No package: the dies stand on a laminate and <see cref="InnerEnds"/> are the landings of its lines, planned as a leadless
     /// package is and drawn turned back.</summary>
     public bool Laminate { get; init; }
@@ -93,6 +100,18 @@ public sealed record PackagedSpec
     public string? ChipSize { get; init; }
     /// <summary>A laminate's artwork, a <c>.clay</c> the product's parts are laid out on; null in a package.</summary>
     public string? Artwork { get; init; }
+    /// <summary>The start of each device's first output line, main then peaking, on the product's board: its width (m) and what its
+    /// <see cref="LineLength"/> is worth, degrees at the centre. The lines after the product go on from there. Empty: a line as wide as the lead's
+    /// land, on top of the network's.</summary>
+    public IReadOnlyList<(double Width, double Degrees)> DrainLines { get; init; } = [];
+    /// <summary>The board line on each gate lead, m wide; the lead's own land when zero.</summary>
+    public double GateWidth { get; init; }
+    /// <summary>How far each gate and drain line runs back under its lead toward the board's cut-out, m, on top of <see cref="LineLength"/>.</summary>
+    public double UnderLead { get; init; }
+    /// <summary>The amplifier's board: the splitter, input matches and combiner around the product in microstrip; null places none.</summary>
+    public BoardSpec? Board { get; init; }
+    /// <summary>The product ends at its leads, with no board on them: the package's own reference plane.</summary>
+    public bool AtLeads { get; init; }
     /// <summary>What the product's 3D view is fed by: <c>wave</c> or <c>wall</c> ports at the board's edge.</summary>
     public string PortKind { get; init; } = "wave";
 
@@ -122,8 +141,15 @@ public sealed record PackagedSpec
 /// </summary>
 public static class PackagedPlacement
 {
+    /// <summary>A bond wire group's name: the device (M; P; P2 for a second peaking one), then the wire. G1 runs from the gate lead to the first thing
+    /// it lands on, G2 on from the input capacitor to the die; D1 from the drain to the lead (or a T match's capacitor), D2 is the shunt L, D3 a T match's
+    /// second wires; B1 joins the blocking and baseband capacitors, B2 the baseband capacitor and its lead. A device of several dies adds _1, _2.</summary>
+    public static string WireGroup(string device, string wire) => (device == "main" ? "M" : device.StartsWith("peak2", StringComparison.Ordinal) ? "P2" : "P") + wire;
+
     private static string N(double v) => Placement.N(v);
     private static long Nm(double m) => (long)Math.Round(m * 1e9);
+    /// <summary>What the pads the wires stand on are taken to be at when the wires' own temperature is solved, °C.</summary>
+    public const double PadTempC = 125;
     private const double Gap = 0.2e-3, DieMargin = 0.1e-3, PadDepth = 0.2e-3, FootIn = 0.04e-3, CapInset = 0.05e-3, Landing = 0.4e-3, OpeningIn = 5e-6;
 
     /// <summary>Where the wires of a series and a shunt array that share a die's drain pad land on it, as fractions of the pad's width: evenly
@@ -248,7 +274,8 @@ public static class PackagedPlacement
             // the output design's Cds is the die's own: in the product it sits on the die (the bare amplifier's output
             // block carries it instead)
             var dk = devs[k].PerMm.Cds > 0 || o.Cds <= 0 ? devs[k] : devs[k] with { PerMm = devs[k].PerMm with { Cds = o.Cds / devs[k].WidthMm } };
-            var (db, dv) = Placement.Device(dieCell, "G D", dk, dies, ps.Soft, p.Centre, supply: false);
+            var (db, dv) = ps.Models is { } models ? Placement.ModelDie(dieCell, "G D", models[k], p.Centre)
+                : Placement.Device(dieCell, "G D", dk, dies, ps.Soft, p.Centre, supply: false);
             var die = Placement.End(db, dieCell, "die", dv) with { Arrange = Sheets.Of(["G RIN M1 D"]), Files = new Dictionary<string, string> { [dieCell + ".clay"] = DieClay(s, dw, bar.H) } };
             cells.Add(die);
             defs.Append(die.Cnl);
@@ -268,7 +295,7 @@ public static class PackagedPlacement
                 }
                 // the die's ideal harmonic short follows the frequency (F), as in the bare amplifier: left at the centre it
                 // shorts the drain a few percent off it
-                else body.AppendLine($"  {dieCell}:{u} g{t}{sfx} d{t}{sfx} F=F");
+                else body.AppendLine($"  {dieCell}:{u} g{t}{sfx} d{t}{sfx} F=F{(ps.Models is null ? "" : " Heat=Heat")}");
                 place.Add(Pose(u, dieX[j], bar.Y, sign > 0 ? 0 : 180));
             }
             // the feet stand near the pad's outer side: a wedge runs back from its foot, 2·d, and stays on the pad
@@ -300,7 +327,7 @@ public static class PackagedPlacement
                 {
                     double[] share = at(j);
                     double xj = dieX[j];
-                    Array(dies > 1 ? $"{name}{j + 1}" : name, dies > 1 ? $"{from}{j + 1}" : from, to, count, dia, (i, n) =>
+                    Array(dies > 1 ? $"{name}_{j + 1}" : name, dies > 1 ? $"{from}{j + 1}" : from, to, count, dia, (i, n) =>
                     {
                         double x = xj + (share[i] - 0.5) * padW;
                         return (x, y0, z0, x, y1, z1);
@@ -332,12 +359,12 @@ public static class PackagedPlacement
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine(two ? $"  {ciCell}:CI{T} {from} {at}" : $"  {ciCell}:CI{T} {at}");
                 place.Add(Pose($"CI{T}", ci.X, ci.Y, sign > 0 ? 0 : 180));
+                Array(WireGroup(t, "G1"), from, Net(gate, true), gc, gd, (i, n) => Straight(ci.X + ((i + 0.5) / n - 0.5) * (ci.W - 2 * DieMargin), ci.Y - sign * foot, s.DieTop, ge.Y, pk.LeadTop), gc);
                 loop = LoopOf("gate");
-                PerDie($"G{T}", $"g{t}", at, gc, gd, padG, s.DieTop, ci.Y + sign * foot, s.DieTop, j => Share(OnDie(gc, j), 0).Series);
+                PerDie(WireGroup(t, "G2"), $"g{t}", at, gc, gd, padG, s.DieTop, ci.Y + sign * foot, s.DieTop, j => Share(OnDie(gc, j), 0).Series);
                 loop = s.Loop;
-                Array($"I{T}", from, Net(gate, true), gc, gd, (i, n) => Straight(ci.X + ((i + 0.5) / n - 0.5) * (ci.W - 2 * DieMargin), ci.Y - sign * foot, s.DieTop, ge.Y, pk.LeadTop), gc);
             }
-            else PerDie($"G{T}", $"g{t}", Net(gate, true), sc, sd, padG, s.DieTop, ge.Y, pk.LeadTop, j => Share(OnDie(sc, j), 0).Series);
+            else PerDie(WireGroup(t, "G1"), $"g{t}", Net(gate, true), sc, sd, padG, s.DieTop, ge.Y, pk.LeadTop, j => Share(OnDie(sc, j), 0).Series);
             if (o.HasCmatch)
             {
                 var cm = Bar("Cmatch");
@@ -347,11 +374,11 @@ public static class PackagedPlacement
                 body.AppendLine($"  {cmCell}:CM{T} cm{t}");
                 place.Add(Pose($"CM{T}", cm.X, cm.Y, 0));
                 loop = LoopOf("series");
-                PerDie($"S{T}", $"d{t}", $"cm{t}", sc, sd, padD, s.DieTop, cm.Y - sign * cm.H / 5, s.DieTop, SeriesAt);
+                PerDie(WireGroup(t, "D1"), $"d{t}", $"cm{t}", sc, sd, padD, s.DieTop, cm.Y - sign * cm.H / 5, s.DieTop, SeriesAt);
                 // the T match's second wires leave the capacitor on its lead side, clear of the feet that arrive
-                Array($"K{T}", $"cm{t}", Net(drain, true), sc, sd, (i, n) => Straight(cm.X + ((i + 0.5) / n - 0.5) * (cm.W - 2 * DieMargin), cm.Y + sign * cm.H / 5, s.DieTop, de.Y, pk.LeadTop), sc);
+                Array(WireGroup(t, "D3"), $"cm{t}", Net(drain, true), sc, sd, (i, n) => Straight(cm.X + ((i + 0.5) / n - 0.5) * (cm.W - 2 * DieMargin), cm.Y + sign * cm.H / 5, s.DieTop, de.Y, pk.LeadTop), sc);
             }
-            else { loop = LoopOf("series"); PerDie($"S{T}", $"d{t}", Net(drain, true), sc, sd, padD, s.DieTop, de.Y, pk.LeadTop, SeriesAt); }
+            else { loop = LoopOf("series"); PerDie(WireGroup(t, "D1"), $"d{t}", Net(drain, true), sc, sd, padD, s.DieTop, de.Y, pk.LeadTop, SeriesAt); }
             loop = s.Loop;
 
             if (o.HasShunt)
@@ -368,7 +395,7 @@ public static class PackagedPlacement
                 body.AppendLine($"  {csCell}:CS{T} cs{t}");
                 place.Add(Pose($"CS{T}", cs.X, cs.Y, 0));
                 loop = LoopOf("shunt");
-                PerDie($"H{T}", $"d{t}", $"cs{t}", hc, hd, padD, s.DieTop, cs.Y, s.DieTop, ShuntAt);
+                PerDie(WireGroup(t, "D2"), $"d{t}", $"cs{t}", hc, hd, padD, s.DieTop, cs.Y, s.DieTop, ShuntAt);
                 loop = s.Loop;
 
                 if (o.Decoupling.On)
@@ -395,7 +422,7 @@ public static class PackagedPlacement
                     // where both parts have metal at one height along the leads
                     double y0 = Math.Max(cs.Y - cs.H / 2, dy - s.DecapSize / 2) + CapInset + 0.05e-3, y1 = Math.Min(cs.Y + cs.H / 2, dy + s.DecapSize / 2) - CapInset - 0.05e-3;
                     double xs = cs.X + outward * (cs.W / 2 - Landing / 2);
-                    Array($"C{T}", $"cs{t}", $"dc{t}", nc, hd, (i, n) =>
+                    Array(WireGroup(t, "B1"), $"cs{t}", $"dc{t}", nc, hd, (i, n) =>
                     {
                         double y = y0 + (i + 0.5) * (y1 - y0) / n;
                         return (xs, y, s.DieTop, dx - outward * foot, y, s.DieTop);
@@ -404,7 +431,7 @@ public static class PackagedPlacement
                     {
                         var ve = pk.InnerEnds[video];
                         double yv = Math.Clamp(dy, ve.Y - ve.H / 2 + 0.3e-3, ve.Y + ve.H / 2 - 0.3e-3);
-                        Array($"V{T}", $"dv{t}", Net(video, true), 2, hd, (i, n) =>
+                        Array(WireGroup(t, "B2"), $"dv{t}", Net(video, true), 2, hd, (i, n) =>
                             (dx + outward * foot, dy + (i - 0.5) * 0.3e-3, s.DieTop, ve.X, yv + (i - 0.5) * 0.3e-3, pk.LeadTop), 2);
                     }
                 }
@@ -412,9 +439,19 @@ public static class PackagedPlacement
 
             // the board: a line on each lead to the product's pins
             string OnBoard(string lead, string pin) => pk.Laminate ? $"  MLIN:TL{char.ToUpperInvariant(lead[0])}{T} {Net(lead, false)}o {pin} {Mm(s.LineWidth, s.LineLength)}" : $"  MLIN:TL{char.ToUpperInvariant(lead[0])}{T} {Net(lead, false)} {pin} {Line(lead)}";
-            body.AppendLine(OnBoard(gate, $"IN_{T}"));
-            body.AppendLine(OnBoard(drain, $"OUT_{T}"));
+            if (s.AtLeads)
+            {
+                body.AppendLine($"  R:RLG{T} {Net(gate, false)} IN_{T} R=1e-6");
+                body.AppendLine($"  R:RLD{T} {Net(drain, false)} OUT_{T} R=1e-6");
+            }
+            else body.AppendLine(!pk.Laminate && s.GateWidth > 0 ? $"  MLIN:TLG{T} {Net(gate, false)} IN_{T} {Mm(s.GateWidth, s.LineLength + s.UnderLead)}" : OnBoard(gate, $"IN_{T}"));
+            if (!s.AtLeads) body.AppendLine(k < s.DrainLines.Count ? $"  MLIN:TLD{T} {Net(drain, false)} OUT_{T} {Mm(s.DrainLines[k].Width, s.LineLength + s.UnderLead)}" : OnBoard(drain, $"OUT_{T}"));
             pins.AddRange([$"IN_{T}", $"OUT_{T}"]);
+            // the line begins at the cut-out, under the lead, and not at the land's outer edge where Update Layout would join it
+            if (!s.AtLeads && s.UnderLead > 0)
+                foreach (var (part, lead) in new[] { ("G", gate), ("D", drain) })
+                    if (pk.LandEnds.TryGetValue(lead, out var end) && (part == "G" ? s.GateWidth > 0 : k < s.DrainLines.Count))
+                        place.Add(Pose($"TL{part}{T}", end.X, end.Y - Math.Sign(end.Y) * s.UnderLead, 90 * Math.Sign(end.Y)));
             if (pk.Laminate)
             {
                 // on a laminate a landing under the wires' feet, as wide as they spread, and the line on from it, away from the die
@@ -440,17 +477,17 @@ public static class PackagedPlacement
 
         var design = new JsonObject
         {
-            ["FormatVersion"] = 1, ["GroundPlaneEnabled"] = true, ["IncludeCapacitance"] = true, ["OvermoldEr"] = 1,
+            ["FormatVersion"] = 1, ["GroundPlaneEnabled"] = true, ["IncludeCapacitance"] = true, ["OvermoldEr"] = pk.MouldEr,
             ["ReadoutFrequencyGHz"] = Math.Round(p.Centre / 1e9, 3), ["OperatingTempC"] = 125, ["Arrays"] = arrays,
         };
         string payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(design.ToJsonString())).TrimEnd('=');
-        body.AppendLine($"  wBond:W1 {string.Join(" ", pairs.Select(q => $"{q.A} {q.B}"))} Design={payload}");
+        body.AppendLine($"  wBond:W1 {string.Join(" ", pairs.Select(q => $"{q.A} {q.B}"))} Design={payload}{(pk.MouldK > 0 ? $" MouldK={N(pk.MouldK)}" : "")}{(ps.Models is null || probe ? "" : $" FixedTemp=no TempStart={N(PadTempC)} TempEnd={N(PadTempC)}")}");
 
         var cnl = new StringBuilder();
         cnl.Append(defs);
         pins.Sort((a, b) => Order(a).CompareTo(Order(b)));
         cnl.AppendLine($"define {prod} ({string.Join(" ", pins)})");
-        cnl.AppendLine("  parameters F=" + N(p.Centre));
+        cnl.AppendLine("  parameters F=" + N(p.Centre) + (ps.Models is null || probe ? "" : " Heat=1"));
         cnl.Append(body);
         cnl.AppendLine($"end {prod}");
         var derive = new JsonObject
@@ -460,6 +497,9 @@ public static class PackagedPlacement
         if (pk.Laminate) { derive.Remove("wiresIn"); derive.Remove("ports3d"); derive["frame"] = "layout"; }
         // gates at the south and drains at the north, as a package with named leads stands
         if (pk.Roles is not null) derive["turn"] = new JsonObject { ["PKG1"] = 90 };
+        // where the board around it (OnBoard) takes it to stand: its gate lines start at x = 0
+        if (!pk.Laminate && pk.LandEnds.Count > 0)
+            derive["at"] = new JsonObject { ["PKG1"] = string.Create(CultureInfo.InvariantCulture, $"{(s.LineLength - pk.LandEnds.Values.Min(l => l.Y)) * 1e3:0.####}mm,0mm") };
         if (probe) return (cells, cnl.ToString(), pins);
         IEnumerable<string> PartsOf(string t) => place.Select(x => x[..x.IndexOf('=')]).Where(x => x.StartsWith("X" + t, StringComparison.Ordinal) || x.Length == 3 && x[2..] == t);
         cells.Add(new PlacedCell(prod, "product", cnl.ToString(), new Dictionary<string, string>())
@@ -473,7 +513,7 @@ public static class PackagedPlacement
                 (string.Join(" ", pins.Where(p => p.StartsWith("IN"))), string.Join(" ", pins.Where(p => p.StartsWith("OUT"))), string.Join(" ", pins.Where(p => p.StartsWith("VID"))), ""),
                 string.Join(" ", pairs.SelectMany(q => new[] { q.A, q.B }).Concat(pk.Laminate ? [] : pk.Leads.Prepend(pk.Pad).Select(l => pk.Net(l, true))).Distinct())),
         });
-        cells.AddRange(Wired(ps, prod, cnl.ToString(), pins, pk.Laminate ? s.ChipSize : null));
+        cells.AddRange(Wired(ps, prod, cnl.ToString(), pins, pk.Laminate ? s.ChipSize : null, s, [.. Enumerable.Range(0, 2).Select(k => k < s.DrainLines.Count ? s.DrainLines[k].Degrees : 0)]));
         return (cells, cnl.ToString(), pins);
 
         static int Order(string pin) => pin.StartsWith("IN") ? 0 : pin.StartsWith("OUT") ? 1 : pin.StartsWith("VID") ? 2 : 3;
@@ -483,14 +523,14 @@ public static class PackagedPlacement
     /// pin, the rest of each output path (its lines) from the product's drain pin to the combiner, the drain supply through a
     /// choke onto the video lead (onto the drain pin when the path has none), and the drive-up bench around it. The
     /// unpackaged amplifier stays as it is beside it.</summary>
-    private static IEnumerable<PlacedCell> Wired(PlaceSpec ps, string prod, string prodCnl, List<string> pins, string? chip)
+    private static IEnumerable<PlacedCell> Wired(PlaceSpec ps, string prod, string prodCnl, List<string> pins, string? chip, PackagedSpec packaged, double[] onProduct)
     {
         string nm = ps.Name, amp = prod + "amp";
         // the input the product was matched for, in cells of its own beside the bare amplifier's
         bool own = ps.Packaged is not null;
         if (own) ps = ps with { Problem = ps.Packaged! with { Network = ps.Problem.Network }, Splitter = ps.PackagedSplitter };
         string inOf = own ? $"{prod}in" : $"{nm}_in", splitOf = own ? $"{prod}split" : $"{nm}_split";
-        var lines = new[] { Placement.LinesBlock(ps, 0, $"{nm}_lines_main"), Placement.LinesBlock(ps, 1, $"{nm}_lines_peak") };
+        var lines = new[] { Placement.LinesBlock(ps, 0, $"{nm}_lines_main", onProduct[0]), Placement.LinesBlock(ps, 1, $"{nm}_lines_peak", onProduct[1]) };
         foreach (var l in lines) yield return l;
         var blocks = Placement.Cells(ps with { Goals = null }).Where(c => c.Role == "block" && !c.Name.StartsWith($"{nm}_dev_", StringComparison.Ordinal)
             && !c.Name.StartsWith($"{nm}_out_", StringComparison.Ordinal)).ToList();
@@ -515,7 +555,7 @@ public static class PackagedPlacement
         bool split = ps.Splitter is not null;
         bool two = Placement.TwoRails(ps.Problem);
         b.AppendLine($"define {amp} ({(split ? "RF" : "RFMAIN RFPEAK")} OUT VDD {(two ? "VDDP " : "")}VGMAIN VGPEAK)");
-        b.AppendLine("  parameters F=" + N(ps.Problem.Centre));
+        b.AppendLine("  parameters F=" + N(ps.Problem.Centre) + (ps.Models is null ? "" : " Heat=1"));
         var nets = new List<string>();
         foreach (string pin in pins)
         {
@@ -534,7 +574,7 @@ public static class PackagedPlacement
             b.AppendLine($"  {nm}_lines_{t}:XL{T} d{t} {(two && k > 0 ? "np" : "node")}");
             if (two && k > 0) b.AppendLine(Placement.RailBlock(ps.Problem, "np", "node"));
         }
-        b.AppendLine($"  {prod}:XP {string.Join(" ", nets)} F=F");
+        b.AppendLine($"  {prod}:XP {string.Join(" ", nets)} F=F{(ps.Models is null ? "" : " Heat=Heat")}");
         b.AppendLine($"  {nm}_comb:XC node OUT");
         if (split) b.AppendLine($"  {splitOf}:XS RF spmain sppeak");
         b.AppendLine($"end {amp}");
@@ -542,7 +582,142 @@ public static class PackagedPlacement
         string sheet = Sheets.Of([$"{(split ? "RF XS" : "RFMAIN .")} XIMAIN XBMAIN XP XLMAIN {(two ? ". " : "")}XC OUT", $"{(split ? ". ." : "RFPEAK .")} XIPEAK XBPEAK . XLPEAK{(two ? " CDCP" : "")}"],
             (split ? "RF" : "RFMAIN RFPEAK", "OUT", two ? "VDD VDDP" : "VDD", "VGMAIN VGPEAK"));
         yield return new PlacedCell(amp, "amplifier", b.ToString(), new Dictionary<string, string>()) { Arrange = sheet };
-        yield return Placement.DriveUpAround(ps with { Drives = [.. ps.Drives.Where((_, i) => (ps.Drives.Count - 1 - i) % 2 == 0)] }, amp, b.ToString(), $"{prod}_driveup");
+        yield return Placement.DriveUpAround(ps with { Drives = [.. ps.Drives.Where((_, i) => (ps.Drives.Count - 1 - i) % 2 == 0)] }, amp, b.ToString(), $"{prod}_driveup")!;
+        if (packaged.Board is { } board)
+            foreach (var c in OnBoard(ps, packaged, board, prod, prodCnl, pins)) yield return c;
+        // what DPD makes of the packaged amplifier: with the models in it, the answer the design is for
+        if (ps.Models is not null && ps.Dpd is not null && Placement.DriveUpAround(ps, amp, b.ToString(), $"{prod}_dpd", "dpd") is { } dpd) yield return dpd;
+    }
+
+    /// <summary>One device of the product alone (its models in it), S-parameters at the package's leads: port 1 its gate lead, port 2 its drain
+    /// lead, each supply through a choke, the other device pinched off with 50 Ω on both its leads.</summary>
+    public static string DeviceBench(PackagedSpec s, int k, double vgs, double f0, double f1, int points, bool bias = false)
+    {
+        s = s with { AtLeads = true };
+        var (_, cnl, pins) = Build(s, probe: false);
+        var devs = s.Place.Problem.Devices;
+        var b = new StringBuilder($"; {Product(s)}: the {(k == 0 ? "main" : "peaking")} device at the package's leads\n");
+        b.Append(cnl);
+        b.AppendLine($"temp={N(s.Place.DieTempC)}");
+        b.AppendLine($"{Product(s)}:XP {string.Join(" ", pins.Select(x => x.ToLowerInvariant()))} F={N(s.Place.Problem.Centre)} Heat=0");
+        for (int j = 0; j < 2; j++)
+        {
+            string t = j == 0 ? "m" : "p", T = t.ToUpperInvariant();
+            b.AppendLine($"Vdc:VG{T} vg{t} 0 Vdc={N(j == k ? vgs : -10)}");
+            b.AppendLine($"L:LG{T} vg{t} in_{t} L=1e-5");
+            b.AppendLine($"Vdc:VD{T} {(bias && j == k ? "sup" : $"vd{t}")} 0 Vdc={N(devs[j].Vdd)}");
+            if (bias && j == k) b.AppendLine($"IProbe:IDQ sup vd{t}");
+            b.AppendLine($"L:LD{T} vd{t} {(pins.Contains($"VID_{T}") ? $"vid_{t}" : $"out_{t}")} L=1e-5");
+            b.AppendLine($"C:CI{T} in_{t} a{t} C=1e-6");
+            b.AppendLine($"C:CO{T} out_{t} b{t} C=1e-6");
+            b.AppendLine(j == k ? $"Port:P1 a{t} 0 Num=1 Z=50 Ohm" : $"R:RI{T} a{t} 0 R=50");
+            b.AppendLine(j == k ? $"Port:P2 b{t} 0 Num=2 Z=50 Ohm" : $"R:RO{T} b{t} 0 R=50");
+        }
+        b.AppendLine(bias ? "analysis DC1 type=dc\nmeasure Idq = DC1.I(\"IDQ\")" : $"analysis SP1 type=sparam start={N(f0)} stop={N(f1)} npts={points}");
+        return b.ToString();
+    }
+
+    /// <summary>The packaged amplifier's output with a source on each gate lead's line, HB over frequency, the peaking gate bias, the peaking lag
+    /// (degrees at the centre) and drive: what the input is tuned on. Each source is a resistance and a reactance (Ω at the centre) with its EMF at full drive.</summary>
+    public static string TuneBench(PackagedSpec s, IReadOnlyList<(double R, double X, double Emf)> source, IReadOnlyList<double> fs,
+        IReadOnlyList<double> biases, IReadOnlyList<double> lags, IReadOnlyList<double> drives)
+    {
+        var (cells, _, pins) = Build(s, probe: false);
+        var ps = s.Place;
+        if (Placement.TwoRails(ps.Problem)) throw new ArgumentException("Tuning on the model takes one supply for both devices.");
+        string nm = ps.Name, prod = Product(s);
+        double w0 = 2 * Math.PI * ps.Problem.Centre;
+        var b = new StringBuilder($"; {prod}: the packaged amplifier, a source on each gate\n");
+        b.Append(cells.First(c => c.Role == "amplifier").Cnl);
+        b.AppendLine($"RFfreq={N(fs[0])}\nlag={N(lags[0])}\nVgP={N(biases[0])}\nvn=1\ntemp={N(ps.DieTempC)}");
+        b.AppendLine($"Vdc:VD sup 0 Vdc={N(ps.Problem.Devices[0].Vdd)}\nIProbe:IDD sup vdd");
+        for (int k = 0; k < 2; k++)
+        {
+            string t = k == 0 ? "m" : "p", T = t.ToUpperInvariant(), tag = k == 0 ? "main" : "peak";
+            var q = source[k];
+            b.AppendLine($"V_1Tone:S{T} s{t} 0 Freq=RFfreq V={N(q.Emf)}*vn Phase={(k == 0 ? "0" : $"-lag*RFfreq/{N(ps.Problem.Centre)}")} deg Vdc=0");
+            b.AppendLine($"R:RS{T} s{t} q{t} R={N(q.R)}");
+            b.AppendLine(q.X >= 0 ? $"L:XS{T} q{t} r{t} L={N(Math.Max(q.X, 1e-6) / w0)}" : $"C:XS{T} q{t} r{t} C={N(-1 / (w0 * q.X))}");
+            b.AppendLine($"IProbe:IG{T} r{t} a{t}");
+            b.AppendLine($"Vdc:VG{T} vg{t} 0 Vdc={(k == 0 ? N(ps.Models![0].Vgs) : "VgP")}");
+            b.AppendLine($"{nm}_bias:XB{T} a{t} in_{t} vg{t}");
+            b.AppendLine($"L:LCH{T} vdd {(pins.Contains($"VID_{T}") ? $"vid_{t}" : $"out_{t}")} L=1e-5");
+            b.AppendLine($"{nm}_lines_{tag}:XL{T} out_{t} node");
+        }
+        b.AppendLine($"{prod}:XP {string.Join(" ", pins.Select(x => x.ToLowerInvariant()))} F=RFfreq Heat=0");
+        b.AppendLine($"{nm}_comb:XC node out\nIProbe:IOUT out o2\nR:RL o2 0 R={N(((StarNetwork)ps.Problem.Network).Termination.R)}");
+        b.AppendLine("analysis HB1 type=hb Tone=RFfreq MaxHarm=4 FFTOverSample=4 Tol=1e-6 DriveStepping=IfNecessary");
+        string Sweep(string name, string var, IReadOnlyList<double> v, string inner) =>
+            $"analysis {name} type=parametric_sweep Var={var} Start={N(v[0])} Stop={N(v[^1])} Step={N(v.Count > 1 ? (v[^1] - v[0]) / (v.Count - 1) : 1)} Inner={inner}";
+        b.AppendLine(Sweep("SWD", "vn", drives, "HB1"));
+        b.AppendLine(Sweep("SWL", "lag", lags, "SWD"));
+        b.AppendLine(Sweep("SWB", "VgP", biases, "SWL"));
+        b.AppendLine(Sweep("SWF", "RFfreq", fs, "SWB"));
+        b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
+        b.AppendLine($"measure Pdc_W = {N(ps.Problem.Devices[0].Vdd)}*real(HB1.I(\"IDD\",0))");
+        foreach (string t in new[] { "m", "p" })
+        {
+            string z = $"(HB1.V(\"a{t}\",1)/HB1.I(\"IG{t.ToUpperInvariant()}\",1))";
+            b.AppendLine($"measure Zr_{t} = real({z})\nmeasure Zi_{t} = imag({z})");
+        }
+        b.AppendLine("measure Ph_deg = phase(HB1.V(\"out\",1)/HB1.V(\"sm\",1))");
+        return b.ToString();
+    }
+
+    /// <summary>
+    /// What stands round the product, simulated without it: the design's ideal lines, matches and splitter, or (<paramref name="board"/>) the microstrip
+    /// board. Ports: 1 the input, 2 the output, 3 and 4 the gates' leads, 5 and 6 the drains', all at the product's edge. <c>analysis SP1</c>.
+    /// </summary>
+    public static string? BoardBench(PackagedSpec s, bool board, double f0, double f1, int points)
+    {
+        var cells = Cells(s);
+        string product = cells.First(c => c.Role == "product").Name, name = board ? $"{s.Place.Name}_board" : product + "amp";
+        if (cells.FirstOrDefault(c => c.Name == name) is not { } cell) return null;
+        var lines = cell.Cnl.Split('\n').ToList();
+        int at = lines.FindLastIndex(l => l.StartsWith($"  {product}:XP ", StringComparison.Ordinal)), head = lines.FindLastIndex(l => l.StartsWith($"define {name} (", StringComparison.Ordinal));
+        if (at < 0 || head < 0) return null;
+        // the product's pins become the cell's, in its order: gates, drains, bias leads
+        string[] nets = lines[at].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..5];
+        lines.RemoveAt(at);
+        lines[head] = lines[head].TrimEnd().TrimEnd(')') + " " + string.Join(" ", nets) + ")";
+        var b = new StringBuilder(string.Join("\n", lines));
+        int own = lines[head][lines[head].IndexOf('(')..].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length - nets.Length - 2;
+        b.AppendLine($"{name}:X1 rf out {string.Join(" ", Enumerable.Repeat("0", own))} gm gp dm dp");
+        foreach (var (net, z, i) in new[] { ("rf", 50, 1), ("out", 50, 2), ("gm", 50, 3), ("gp", 50, 4), ("dm", 10, 5), ("dp", 10, 6) }) b.AppendLine($"Port:P{i} {net} 0 Num={i} Z={z} Ohm");
+        b.AppendLine($"analysis SP1 type=sparam start={N(f0)} stop={N(f1)} npts={points}");
+        return b.ToString();
+    }
+
+    /// <summary>The amplifier on its board (<see cref="DohertyBoard"/>), with its supplies and the drive-up bench around it.</summary>
+    private static IEnumerable<PlacedCell> OnBoard(PlaceSpec ps, PackagedSpec s, BoardSpec board, string prod, string prodCnl, List<string> pins)
+    {
+        if (ps.Splitter is not { } split || split.Kind == SplitterKind.Coupler || Placement.TwoRails(ps.Problem)) yield break;
+        string name = $"{ps.Name}_board", amp = name + "amp";
+        var frame = s.Package;
+        // the product's pins on its layout: gates on its left edge, drains and bias leads on its right
+        if (frame.LandEnds.Count == 0) yield break;
+        double left = frame.LandEnds.Values.Min(l => l.Y);
+        (double, double) Pin(string pin)
+        {
+            var (x, y) = frame.LandEnds[Nearest(frame, pin[0] == 'I' ? 'G' : pin[0] == 'O' ? 'D' : 'V', pin.EndsWith("_M", StringComparison.Ordinal) ? -1 : 1)!];
+            return (pin[0] == 'I' ? 0 : y - left + 2 * s.LineLength, -x);
+        }
+        var notes = new List<string>();
+        var cell = DohertyBoard.Cell(name, prod, prodCnl, pins, Pin, board, split, ps.Models is not null, notes);
+        yield return cell with { Notes = notes };
+        // the supplies, which are not on the board: a choke onto each connection
+        var b = new StringBuilder(cell.Cnl);
+        b.AppendLine($"define {amp} (RF OUT VDD VGMAIN VGPEAK)");
+        b.AppendLine("  parameters F=" + N(ps.Problem.Centre) + (ps.Models is null ? "" : " Heat=1"));
+        var vd = pins.Where(p => p.StartsWith("VID", StringComparison.Ordinal)).Select(p => "vd" + p[^1..].ToLowerInvariant()).ToList();
+        b.AppendLine($"  {name}:XB RF OUT {string.Join(" ", vd)} vgm vgp F=F{(ps.Models is null ? "" : " Heat=Heat")}");
+        foreach (string v in vd) b.AppendLine($"  L:LD{v[^1..].ToUpperInvariant()} VDD {v} L=1e-5");
+        b.AppendLine("  L:LGM VGMAIN vgm L=1e-5");
+        b.AppendLine("  L:LGP VGPEAK vgp L=1e-5");
+        b.AppendLine($"end {amp}");
+        yield return new PlacedCell(amp, "amplifier", b.ToString(), new Dictionary<string, string>());
+        yield return Placement.DriveUpAround(ps with { Drives = [.. ps.Drives.Where((_, i) => (ps.Drives.Count - 1 - i) % 2 == 0)] }, amp, b.ToString(), $"{name}_driveup")!;
+        if (ps.Models is not null && ps.Dpd is not null && Placement.DriveUpAround(ps, amp, b.ToString(), $"{name}_dpd", "dpd") is { } dpd) yield return dpd;
     }
 
     /// <summary>Where a lumped splitter's chips go: the signal from left to right, the main path above the peaking one, each shunt part standing outward

@@ -1,0 +1,143 @@
+// The sheets a circuit board is made and fitted from: its size and its openings, where every part goes, every line's width and length, and the parts
+// list. Drawn from BoardPlan, everything in millimetres from the board's lower left corner.
+using System.Globalization;
+using CircuitRF.Design.Layout.Drawings;
+using SkiaSharp;
+using static CircuitRF.Render.DrawingSheet;
+using static CircuitRF.Render.ReportFurniture;
+
+namespace CircuitRF.Render;
+
+public static class BoardDrawing
+{
+    public static readonly IReadOnlyList<string> Sheets = ["board", "board-lines", "line-list", "board-bom"];
+
+    /// <summary>Draws one sheet over a page of that size; false where there is no such sheet.</summary>
+    public static bool Draw(SKCanvas c, BoardPlan plan, string sheet, float w, float h)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        switch (sheet)
+        {
+            case "board": Outline(c, plan, w, h); return true;
+            case "board-lines": Lines(c, plan, w, h); return true;
+            case "line-list": AssemblyDrawing.Fit(c, LineList(plan), w, h); return true;
+            case "board-bom": AssemblyDrawing.Fit(c, Bom(plan), w, h); return true;
+            default: return false;
+        }
+    }
+
+    /// <summary>What the board takes: itself, its packages and every fitted part, like parts on one row.</summary>
+    public static SlideTable Bom(BoardPlan plan)
+    {
+        var rows = new List<string[]> { new[] { "1", "1", "", $"Board, {plan.Laminate}", "", $"{plan.Unit.Of(plan.Outline.W)} × {plan.Unit.Of(plan.Outline.H)} {plan.Unit.Name}" } };
+        foreach (var p in plan.Packages) rows.Add([$"{rows.Count + 1}", "1", p.Ref, p.Cell, "", p.Name]);
+        foreach (var g in plan.Parts.GroupBy(p => (p.Entry.Value, p.Entry.Footprint, p.Entry.Description)))
+            rows.Add([$"{rows.Count + 1}", $"{g.Count()}", string.Join(" ", g.Select(p => p.Entry.Refdes)), What(g.Key.Description), Value(g.Key.Description, g.Key.Value), Size(g.Key.Footprint)]);
+        return new SlideTable(["Item", "Qty", "Ref", "Part", "Value", "Size"], rows);
+    }
+
+    private static string What(string? type) => type switch { "C" => "Chip capacitor", "R" => "Chip resistor", "L" => "Chip inductor", null => "", _ => type };
+
+    private static string Value(string? type, string? v) => type is "C" or "R" or "L" && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+        ? SheetValue.Of(x, type switch { "C" => "F", "L" => "H", _ => "Ω" }) : v ?? "";
+
+    // smt:0603@N is an 0603 in its nominal land pattern
+    private static string Size(string? footprint)
+    {
+        if (footprint is not { Length: > 0 }) return "";
+        string s = footprint[(footprint.IndexOf(':') + 1)..];
+        return s.IndexOf('@') is > 0 and var i ? s[..i] : s;
+    }
+
+    /// <summary>Every line, those of one width and length on one row.</summary>
+    public static SlideTable LineList(BoardPlan plan) => new(["Line", $"Width, {plan.Unit.Name}", $"Length, {plan.Unit.Name}", $"X, {plan.Unit.Name}", $"Y, {plan.Unit.Name}"],
+        [.. plan.Lines.Select(l => new[] { l.Ref, plan.Unit.Of(l.WidthMm), plan.Unit.Of(l.LengthMm), plan.Unit.Of(l.Box.Cx), plan.Unit.Of(l.Box.Cy) })]);
+
+    private static DrawingSheet Sheet(SKCanvas c, BoardPlan plan, float w, float h, float left, float right, float head, float foot)
+    {
+        float k = (float)Math.Min((w - left - right) / plan.Outline.W, (h - head - foot) / plan.Outline.H);
+        return new DrawingSheet(c, k, left + (w - left - right - (float)plan.Outline.W * k) / 2, head + (h - head - foot + (float)plan.Outline.H * k) / 2);
+    }
+
+    private static void Board(DrawingSheet s, BoardPlan plan, SKColor copper)
+    {
+        foreach (var edge in plan.Edge) s.Shape(edge, Laminate, Ink, 0.9f);
+        foreach (var shape in plan.Copper) foreach (var ring in shape) s.Shape(ring, copper, null);
+        foreach (var o in plan.Openings) s.Shape(Rect(o.X0, o.Y0, o.X1, o.Y1), SKColors.White, Ink, 0.8f);
+        foreach (var v in plan.Vias) s.Shape(Enumerable.Range(0, 16).Select(i => (v.Cx + v.W / 2 * Math.Cos(i * Math.PI / 8), v.Cy + v.H / 2 * Math.Sin(i * Math.PI / 8))), SKColors.White, Muted, 0.3f);
+    }
+
+    private static void Outline(SKCanvas c, BoardPlan plan, float w, float h)
+    {
+        using var s = Sheet(c, plan, w, h, 78, 74, 62, 88);
+        Board(s, plan, BoardCopper);
+        float left = s.X(0), right = s.X(plan.Outline.X1), top = s.Y(plan.Outline.Y1), foot = s.Y(0);
+        foreach (var p in plan.Parts) s.Shape(Rect(p.Box.X0, p.Box.Y0, p.Box.X1, p.Box.Y1), Die, Ink, 0.5f);
+        s.Ordinates(false, [.. plan.Parts.Select(p => p.Box).GroupBy(b => Math.Round(b.Cx, 3)).Select(g => (s.X(g.Key), foot, plan.Unit.Of(g.Key))),
+                            .. plan.Openings.SelectMany(o => new[] { o.X0, o.X1 }).Select(v => Math.Round(v, 3)).Distinct().Select(v => (s.X(v), foot, plan.Unit.Of(v))), (left, foot, plan.Unit.Of(0))], foot + 44, left, right, after: true);
+        s.Ordinates(true, [.. plan.Parts.Select(p => p.Box).GroupBy(b => Math.Round(b.Cy, 3)).Select(g => (s.Y(g.Key), left, plan.Unit.Of(g.Key))),
+                           .. plan.Openings.SelectMany(o => new[] { o.Y0, o.Y1 }).Select(v => Math.Round(v, 3)).Distinct().Select(v => (s.Y(v), left, plan.Unit.Of(v))), (foot, left, plan.Unit.Of(0))], left - 26, top, foot, after: false);
+        foreach (bool up in new[] { true, false })
+        {
+            var row = plan.Parts.Where(p => p.Box.Cy >= plan.Outline.Cy == up).OrderBy(p => p.Box.Cx).ToList();
+            float[] at = Spread([.. row.Select(p => s.X(p.Box.Cx))], 26, left + 10, right - 10);
+            for (int i = 0; i < row.Count; i++)
+            {
+                float ty = up ? top - 9 : foot + 13, px = s.X(row[i].Box.Cx), py = s.Y(row[i].Box.Cy);
+                using var line = Stroke(Muted, 0.4f);
+                c.DrawLine(at[i], up ? ty + 2 : ty - 7, px, py, line);
+                s.Say(row[i].Entry.Refdes, at[i], ty, bold: true, color: Ink);
+            }
+        }
+        foreach (var o in plan.Openings)
+        {
+            s.Say("opening", s.X(o.Cx), s.Y(o.Cy) - 9, color: Muted);
+            s.Say($"{plan.Unit.Of(o.W)} ×", s.X(o.Cx), s.Y(o.Cy) + 1, color: Ink, bold: true);
+            s.Say(plan.Unit.With(o.H), s.X(o.Cx), s.Y(o.Cy) + 11, color: Ink, bold: true);
+        }
+        s.Linear(false, left, right, top - 40, (top - 2, top - 2), plan.Unit.With(plan.Outline.W));
+        s.Linear(true, top, foot, right + 34, (right + 2, right + 2), plan.Unit.With(plan.Outline.H));
+        Note(c, $"{plan.Name}, from above. All dimensions in {plan.Unit.Word}, from the lower left corner to each part's centre and the opening's edges.", h);
+    }
+
+    private static void Lines(SKCanvas c, BoardPlan plan, float w, float h)
+    {
+        using var s = Sheet(c, plan, w, h, 8, 8, 40, 52);
+        Board(s, plan, new SKColor(0xea, 0xd3, 0xb3));
+        float left = s.X(0), right = s.X(plan.Outline.X1), top = s.Y(plan.Outline.Y1), foot = s.Y(0);
+        foreach (var l in plan.Lines) s.Shape(Rect(l.Box.X0, l.Box.Y0, l.Box.X1, l.Box.Y1), new SKColor(0xe2, 0xb8, 0x86), Muted, 0.35f);
+        Note(c, $"{plan.Name}: every line's width × length. All dimensions in {plan.Unit.Word}. Those without room for it are in the list.", h);
+        // a line with room for its size carries it; the others are named above or below, their sizes in the list
+        var small = new List<BoardLine>();
+        foreach (var l in plan.Lines)
+        {
+            string size = $"{plan.Unit.Of(l.WidthMm)} × {plan.Unit.With(l.LengthMm)}";
+            float need = s.Text.MeasureText(size) + 4, bw = (float)l.Box.W * s.Scale, bh = (float)l.Box.H * s.Scale;
+            if (bw >= need && bh >= 18) { s.Say(l.Ref, s.X(l.Box.Cx), s.Y(l.Box.Cy) - 1.5f, bold: true, color: Ink, patch: false); s.Say(size, s.X(l.Box.Cx), s.Y(l.Box.Cy) + 7, color: Ink, patch: false); }
+            else if (bh >= need && bw >= 18)
+            {
+                c.Save();
+                c.RotateDegrees(-90, s.X(l.Box.Cx), s.Y(l.Box.Cy));
+                s.Say(l.Ref, s.X(l.Box.Cx), s.Y(l.Box.Cy) - 1.5f, bold: true, color: Ink, patch: false);
+                s.Say(size, s.X(l.Box.Cx), s.Y(l.Box.Cy) + 7, color: Ink, patch: false);
+                c.Restore();
+            }
+            else small.Add(l);
+        }
+        foreach (bool up in new[] { true, false })
+        {
+            var row = small.Where(l => l.Box.Cy >= plan.Outline.Cy == up).OrderBy(l => l.Box.Cx).ToList();
+            float[] at = Spread([.. row.Select(l => s.X(l.Box.Cx))], 11, left, right);
+            using var line = Stroke(Dim, 0.35f);
+            for (int i = 0; i < row.Count; i++)
+            {
+                float y = up ? top - 6 : foot + 6;
+                c.DrawLine(at[i], y, s.X(row[i].Box.Cx), s.Y(row[i].Box.Cy), line);
+                c.Save();
+                c.RotateDegrees(-90, at[i], y);
+                s.Say(row[i].Ref, at[i] + (up ? 2 : -2), y + 2.6f, up ? SKTextAlign.Left : SKTextAlign.Right, bold: true, patch: false);
+                c.Restore();
+            }
+        }
+    }
+}

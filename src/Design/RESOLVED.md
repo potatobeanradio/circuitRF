@@ -1,5 +1,19 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Replacing a plugin's packaged cell moved its bond wires (2026-12-27)
+
+The wires are drawn in the package's frame and carried into the layout's (`PlacedDerivation.CarryWires`). Update Layout keeps a `.wBond` that is already there, so on Replace the old
+wires, in the layout's frame already, were carried a second time and the new ones were never used. The sign of it was "wire feet stand on nothing". The old file is removed
+first now. Two more from the same work:
+
+- **A file a staged netlist names is written relative to where the cell goes** (`PlacedNetlist.FromCell`), so a model in the workspace is found after Place.
+- **A Place that stopped partway said nothing was placed.** It names the cells it wrote.
+
+- **The metal under a flange package stopped at the cutout's edge** in the 3D view: the carrier had a hole the shape of the flange. A solid heat sink over the whole board outline is
+  under it now (`PackageView3d.Ground`).
+
+Open: a parameter name that a built-in part does not have is ignored without a word, by a run and by `check` (`VCVS … Mu=10` runs with a gain of 1).
+
 ## An edited PCell script could keep its old content key (2026-12-27)
 
 `PCellWorkerResolver.Rescan` stopped the interpreters under one lock and cleared the content keys under a second. A lookup on another thread between the two started the
@@ -36178,3 +36192,13 @@ One 10 GHz EMerge solve with a transistor model in both cuts, against the same c
 | Automatic (the backside, 750 µm down) | 8.33 dB | 81.8° |
 
 Gate: `ThickDieCutPortTests.AnEmitterShortOfItsStatedGround_LandsOnATabOfIt`.
+
+## A layout as an assembly drawing (2026-12-27)
+
+`AssemblyPlan` and `BoardPlan` read a placed layout into parts, feet and lines in millimetres; `render --drawing` draws them (`docs/design/cli.md` §13.8.3).
+
+- **A foot is matched to the part under it in plan, not by height.** The shipped `Doherty Packaged` example stores its feet at the flange's height, inside the dies, and every wire read
+  "Flange to Flange". The sheet names the part and says which groups are at the wrong height.
+- **The flattened netlist is the wrong source for a parts list**: a composed transistor is a dozen parts there. The list reads the design layer's instances.
+
+Open: the `Doherty Packaged` example's wires have to be placed again to end on top of the dies.

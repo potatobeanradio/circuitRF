@@ -88,17 +88,12 @@ public class MicrostripBendLCTests
         var mna = new CapturingMnaContext();
         model.Stamp(mna, MakeEc(model, "MBEND", [1, 2]), 2 * Math.PI * 3e9);
 
-        // Branch-current Z-stamp (ZPortModel's own pattern): AddBranchConstraint(branch,other,-Z)
-        // records -Z at (branch,other). Two branches (0,1); Z11 self-terms equal, Z12 cross-terms
-        // equal — the reciprocity and symmetric-self-impedance the T-network's own algebra demands.
-        Assert.Equal(2, mna.BranchCurrents.Count);
-        var z00 = mna.BranchConstraints[(0, 0)];
-        var z11 = mna.BranchConstraints[(1, 1)];
-        var z01 = mna.BranchConstraints[(0, 1)];
-        var z10 = mna.BranchConstraints[(1, 0)];
-        Assert.Equal(z00, z11);
-        Assert.Equal(z01, z10);
-        Assert.NotEqual(z00, z01); // the series+shunt self-term differs from the pure-shunt cross-term
+        // Reciprocal and symmetric, as the T-network's own algebra demands.
+        var y = mna.Reduce([1, 2]);
+        double tol = 1e-9 * y[0, 0].Magnitude;
+        Assert.True((y[0, 0] - y[1, 1]).Magnitude < tol);
+        Assert.True((y[0, 1] - y[1, 0]).Magnitude < tol);
+        Assert.True((y[0, 0] + y[0, 1]).Magnitude > tol); // the shunt capacitor is there
     }
 
     [Fact]
@@ -108,7 +103,7 @@ public class MicrostripBendLCTests
         var mna = new CapturingMnaContext();
         model.Stamp(mna, MakeEc(model, "MBEND", [1, 2]), 0.0);
 
-        Assert.True(mna.Entries[(1, 2)].Real < -1e6);
+        Assert.True(mna.Reduce([1, 2])[0, 1].Real < -1e6);
     }
 
     [Fact]

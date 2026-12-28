@@ -47,7 +47,7 @@ internal static class RenderDataDisplay
         /// <summary><c>--outline-text</c> (svg only, refused on the others before this is reached).</summary>
         bool         OutlineText = false,
         /// <summary>Which verb asked, for the warning a family left as text produces.</summary>
-        string       Verb = "render",
+        string       Verb = "render", float? Margin = null,
         /// <summary><c>--marker</c>: markers moved for this render only, before links resolve (brief-ddl-1 R-ddl1-10).</summary>
         IReadOnlyList<string>? Markers = null,
         /// <summary><c>--control</c>: display controls set for this render only, before links resolve (brief-ddl-5
@@ -299,7 +299,7 @@ internal static class RenderDataDisplay
         var    letter = PagePlacement.Letter;
         float  pageW  = req.PageWidth  ?? letter.Width;
         float  pageH  = req.PageHeight ?? letter.Height;
-        float  margin = req.PageWidth is null && req.PageHeight is null
+        float  margin = req.Margin is { } stated ? stated : req.PageWidth is null && req.PageHeight is null
                       ? letter.Margin
                       : letter.Margin * Math.Min(pageW / letter.Width, pageH / letter.Height);
         var    page   = new PagePlacement(pageW, pageH, margin);
@@ -388,6 +388,11 @@ internal static class RenderDataDisplay
                 annotations?.Zoom ?? 1, annotations?.OffsetX ?? 0, annotations?.OffsetY ?? 0, annotations?.Controls);
         }
 
+        if (VectorPage.Capture is { } take && req.Format == "svg")
+        {
+            take((int)page.Width, (int)page.Height, PageRender(pages[0]));
+            return "<svg/>"u8.ToArray();
+        }
         return req.Format switch
         {
             "pdf" when pages.Count > 1

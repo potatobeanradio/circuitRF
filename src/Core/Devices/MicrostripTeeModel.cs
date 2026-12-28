@@ -145,6 +145,14 @@ public sealed class MicrostripTeeModel : ComponentModel, IReportsWarnings, ILump
     {
         int n1 = c.Nodes[0], n2 = c.Nodes[1], n3 = c.Nodes[2];
 
+        if (Lumped is { } junction)
+        {
+            if (_unmodelledArms is not null)
+                _reporter.ReportOnce("MTee:Arms", $"MTEE {_unmodelledArms}");
+            junction.Stamp(mna, [n1, n2, n3], omega);
+            return;
+        }
+
         if (omega <= 0.0)
         {
             // DC: ideal inductors are short circuits, the shunt capacitor is an open, and the arm
@@ -165,12 +173,6 @@ public sealed class MicrostripTeeModel : ComponentModel, IReportsWarnings, ILump
             double freqHz = omega / (2.0 * Math.PI);
             JunctionArms.StampLine(mna, n1, n3, _arms[0], freqHz);
             JunctionArms.StampLine(mna, n3, n2, _arms[1], freqHz);
-            return;
-        }
-
-        if (_arms.All(a => a is null))
-        {
-            StampJunction(mna, n1, n2, n3, omega);
             return;
         }
 

@@ -5,6 +5,15 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## A long envelope or DPD run says early that it will fail (2026-12-27)
+
+- **One failed segment did not stop the others.** Nine kept running to the end, and the error came 80 minutes after it was known. The first failure cancels the rest.
+- **Notes and progress of a DPD run were held back until it ended**, because the analysis was given a child control. It has the run's own now, with retaken steps counted.
+- **DPD checks before it runs.** A signal whose peaks are above what the CW sweep reaches is refused at once with the Cfr that would fit. Then the 8 highest peaks are run
+  alone, with the DPD the sweep predicts: about a minute, against an hour for the record.
+- **A polynomial fitted near saturation asks for any power at a peak** (59 dBm where the sweep ended at 51). `PeakLimit` clips the drive in the learning as well as in the play.
+- A step that fails its line search is retried with the other line-search rules before it is given up.
+
 ## A device's sensed current in the engines that solve for no branch current (2026-12-27)
 
 - **Harmonic balance looked a control reference up by its full path only**, so `C[1]=VS` inside a cell found nothing while DC found the sibling. One lookup now:

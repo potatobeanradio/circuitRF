@@ -39,19 +39,6 @@ public sealed class MicrostripStepModel : ComponentModel, IReportsWarnings, ILum
         new LumpedElement('C', 1, LumpedNetwork.Ground, C),
     ]);
 
-    public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
-    {
-        int n1 = c.Nodes[0], n2 = c.Nodes[1];
-        if (omega <= 0.0)
-        {
-            // DC: the inductor is a short and the capacitor open — the two lines are one conductor.
-            mna.AddAdmittance(n1, n2, new Complex(1.0e9, 0.0));
-            return;
-        }
-
-        // The inductor between the pins, the capacitor from the wide pin to ground.
-        var y = 1.0 / new Complex(0.0, omega * L);
-        mna.AddAdmittance(n1, n2, y);
-        mna.AddAdmittance(n2, 0, new Complex(0.0, omega * C));
-    }
+    /// <summary>The inductor between the pins, the capacitor from the wide pin to ground.</summary>
+    public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega) => Lumped!.Stamp(mna, [c.Nodes[0], c.Nodes[1]], omega);
 }

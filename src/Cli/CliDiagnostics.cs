@@ -3671,6 +3671,19 @@ internal static class CliDiagnostics
         "render.document.empty", DiagnosticSeverity.Error,
         "'{path}' has nothing in it to draw.", ("path", path));
 
+    public static Diagnostic RenderDrawing(string why) => Diagnostic.Create("render.drawing", DiagnosticSeverity.Error, "render --drawing: {why}", ("why", why));
+
+    public static Diagnostic RenderHideNeedsFilled() => Diagnostic.Create("render.hide.needs-filled", DiagnosticSeverity.Error,
+        "render: --hide and --focus belong to a --filled picture of a .c3d; use them with --filled.");
+    public static Diagnostic RenderHideUnknown(string name, string names) => Diagnostic.Create("render.hide.unknown", DiagnosticSeverity.Error,
+        "render: --hide or --focus names nothing here: '{name}'. An object's name, or one of {names}.", ("name", name), ("names", names));
+
+    public static Diagnostic ReportNeedsPdf() => Diagnostic.Create("cli.report.needs-pdf", DiagnosticSeverity.Error, "report writes a .pdf: name it with -o.");
+    public static Diagnostic ReportDeckUnreadable(string path, string why) => Diagnostic.Create(
+        "cli.report.deck-unreadable", DiagnosticSeverity.Error, "'{path}' could not be read as a deck: {why}", ("path", path), ("why", why));
+    public static Diagnostic ReportPictureFailed(string command, string why) => Diagnostic.Create(
+        "cli.report.picture-failed", DiagnosticSeverity.Error, "A slide's picture failed: {why} ({command})", ("why", why), ("command", command));
+
     public static Diagnostic RenderWriteFailed(string path, string why) => Diagnostic.Create(
         "render.output.write-failed", DiagnosticSeverity.Error,
         "Could not write '{path}': {why}", ("path", path), ("why", why));
@@ -5931,8 +5944,11 @@ internal static class CliDiagnostics
         "(a restore point is taken first); --new-name <name> places it under another name.",
         ("cell", cell), ("workspace", workspace));
 
-    public static Diagnostic PluginPlacementRefused(string why) => Diagnostic.Create(
-        "cli.plugin.placement-refused", DiagnosticSeverity.Error, "Nothing was placed: {why}", ("why", why));
+    /// <param name="before">How many cells of the same placement were written before this one was refused.</param>
+    public static Diagnostic PluginPlacementRefused(string why, int before) => before == 0
+        ? Diagnostic.Create("cli.plugin.placement-refused", DiagnosticSeverity.Error, "Nothing was placed: {why}", ("why", why))
+        : Diagnostic.Create("cli.plugin.placement-stopped", DiagnosticSeverity.Error,
+            "Placing stopped after {before} cells, which are in the workspace: {why}", ("before", before.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("why", why));
 
     public static Diagnostic PluginPlacedNothing(string id) => Diagnostic.Create(
         "cli.plugin.placed-nothing", DiagnosticSeverity.Error, "{id} placed nothing.", ("id", id));

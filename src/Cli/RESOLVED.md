@@ -6,6 +6,14 @@ what the design says.
 
 ---
 
+## `report`, and pictures shaped for a slide (2026-12-27)
+
+- **`report` draws a deck from pictures it asks `plot` and `render` for**, so a slide holds the vector drawing those verbs write. What a picture hides is written under it from
+  its own `--hide` and `--hide-layers`; a deck cannot forget to say it.
+- **A plot kept its own shape inside the size asked for**, with a page margin around it, and was small on a slide. `plot --fill` takes the shape of `--size`.
+
+- **`--layer-colors` names an object or a material of a `.c3d` with `--filled`**, so a board is one colour in the 2D and the 3D pictures of a deck.
+
 ## `import netlist`, and `--to-schematic` for every netlist (2026-12-23)
 
 Both call `NetlistImport` in `src/Design`; the verbs parse arguments and report.

@@ -306,6 +306,53 @@ public sealed class MissingVerbsCliTests(ITestOutputHelper output) : IDisposable
         AssertSameBytes(viaPlot, viaRender);
     }
 
+    /// <summary>A deck's picture is the plot's own vector drawing, with no bitmap in the file, and one that cannot be drawn is a refusal that writes nothing.</summary>
+    [Fact]
+    public void AReport_IsVector_AndAPictureThatFailsWritesNothing()
+    {
+        string dir = Dir("report");
+        Sparam(dir);
+        string Deck(string cube) => """
+            {"title": "Review", "slides": [{"title": "Response", "items": [
+              {"picture": ["plot", "lc.s2p", "--trace", "cube=CUBE,i=2,j=1,y=db20"], "caption": "S21"},
+              {"table": {"columns": ["", "Value"], "rows": [["Loss", "1 dB"]]}}]}]}
+            """.Replace("CUBE", cube);
+        string deck = Path.Combine(dir, "deck.json"), pdf = Path.Combine(dir, "review.pdf"), bad = Path.Combine(dir, "bad.pdf");
+        File.WriteAllText(deck, Deck("S"));
+        var run = RunCli("report", deck, "-o", pdf);
+        Assert.True(run.ExitCode == 0, run.StdErr + run.StdOut);
+        string text = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(pdf));
+        Assert.StartsWith("%PDF", text);
+        Assert.DoesNotContain("/Subtype /Image", text);
+
+        File.WriteAllText(deck, Deck("NoSuchCube"));
+        Assert.Equal(1, RunCli("report", deck, "-o", bad).ExitCode);
+        Assert.False(File.Exists(bad));
+    }
+
+    /// <summary>A package's assembly sheets are in the technology's unit unless another is asked for, the die attach sheet shows no wire group, and every
+    /// foot of the shipped package is on a part or a lead, though its wires are stored at the flange's height.</summary>
+    [Fact]
+    public void AnAssemblyDrawing_IsInTheTechnologysUnit_AndNamesWhatEachWireLandsOn()
+    {
+        string clay = Path.Combine(RepoRoot(), "examples", "Doherty Packaged", "Doherty_pkg", "layout", "Doherty_pkg.clay"), dir = Dir("sheets");
+        string Sheet(string sheet, params string[] more)
+        {
+            string svg = Path.Combine(dir, sheet + more.Length + ".svg");
+            var run = RunCli(["render", clay, "--drawing", sheet, "-o", svg, .. more]);
+            Assert.True(run.ExitCode == 0, run.StdErr + run.StdOut);
+            return File.ReadAllText(svg);
+        }
+        string attach = Sheet("die-attach"), bond = Sheet("wire-bond");
+        Assert.Contains("in mils", attach);
+        Assert.Contains("in millimetres", Sheet("die-attach", "--units", "mm"));
+        Assert.DoesNotContain("pitch", attach);
+        Assert.Contains("pitch", bond);
+        Assert.Contains("XM1", bond);
+        Assert.DoesNotContain("Flange to", bond);
+        Assert.Equal(1, RunCli("render", clay, "--drawing", "die-attach", "--units", "inch", "-o", Path.Combine(dir, "no.svg")).ExitCode);
+    }
+
     /// <summary>brief-icf-1 R-icf1-9 — <c>file=</c> on a trace reads a second result, so two runs share one plot with no hand-written
     /// <c>.cdd</c>; the two files share a name in two folders, so the binding is by path, and <c>--write-cdd</c> names each relative to
     /// the document.</summary>

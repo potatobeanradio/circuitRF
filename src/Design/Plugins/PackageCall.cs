@@ -27,6 +27,7 @@ public static class PackageCall
         var fix = PackageCorrections.Find(type.Name);
         var solved = fix is null ? [] : PackageBodies.Find(fix.Type)?.Leads.Select(l => l.Name).ToHashSet() ?? [];
 
+        bool overmoulded = PackageBodies.Find(type.Name) is { Family: not PackageFamily.Ceramic };
         var reply = new JsonObject
         {
             ["name"] = type.Name,
@@ -42,6 +43,8 @@ public static class PackageCall
             })]),
             ["pad"] = type.PadName,
             ["basis"] = PackageCorrections.Describe(type.Name),
+            // the compound its wires are buried in, where they are: a generic one
+            ["mouldK"] = overmoulded ? 0.9 : 0.0, ["mouldEr"] = overmoulded ? 3.9 : 1.0,
         };
         if (fix is not null) reply["maxFreq"] = fix.MaxGHz * 1e9;
 
@@ -58,8 +61,19 @@ public static class PackageCall
             ["leadTop"] = LeadTopMm(inside.Body) * 1e-3,
         };
         if (inside.Body.Cutout)
-            reply["lands"] = new JsonArray([.. inside.Body.WithBiasLeads(PackageBiasLeads.IsStraight(call["biasLeads"]?.ToString())).Leads.Select(l => (JsonNode)new JsonObject
-                { ["name"] = l.Name, ["width"] = CutoutLandPattern.LandWidthDbu(l, DensityLevel.Nominal) * 1e-6 / LayoutUnits.DefaultDbuPerMicron })]);
+        {
+            // each lead's land: its width, and where its outer edge is, which a board line starts from
+            var body = inside.Body.WithBiasLeads(PackageBiasLeads.IsStraight(call["biasLeads"]?.ToString()));
+            const double dbu = 1e-6 / LayoutUnits.DefaultDbuPerMicron;
+            var (openX, openY) = CutoutLandPattern.OpeningHalfMm(body);
+            reply["lands"] = new JsonArray([.. body.Leads.Zip(CutoutLandPattern.For(body, DensityLevel.Nominal, LayoutUnits.DefaultDbuPerMicron).Lands, (l, land) =>
+            {
+                double c = (double)l.CentreMm * 1e-3;
+                var (x, y) = l.End switch { SmtSide.Right => (land.X2 * dbu, c), SmtSide.Left => (land.X1 * dbu, c), SmtSide.Bottom => (c, land.Y1 * dbu), _ => (c, land.Y2 * dbu) };
+                return (JsonNode)new JsonObject { ["name"] = l.Name, ["width"] = CutoutLandPattern.LandWidthDbu(l, DensityLevel.Nominal) * dbu, ["x"] = x, ["y"] = y,
+                    ["toCutout"] = (l.End is SmtSide.Left or SmtSide.Right ? Math.Abs(x) - (double)openX * 1e-3 : Math.Abs(y) - (double)openY * 1e-3) };
+            })]);
+        }
         if (call["parts"] is JsonArray parts)
         {
             var rects = parts.Select((p, i) => Part(p, i)).ToList();

@@ -40,6 +40,40 @@ internal static class ModelStep
         })];
     }
 
+    /// <summary>The picked model as Place writes it in each die, main then peaking; null when none is picked.</summary>
+    public static IReadOnlyList<PlacedModel>? Placed(Inputs inp, double mainMm, double peakMm)
+    {
+        if (Info(inp, out _) is not { } m) return null;
+        string file = Path.GetFullPath(m.Path);   // whole: the cells are simulated from the staging folder, and Place names it from the cell
+        return [.. new[] { (Mm: mainMm, Dies: inp.MainDies, Vgs: inp.MainVgs), (Mm: peakMm, Dies: inp.PeakDies, Vgs: inp.PeakVgs) }.Select(q =>
+        {
+            int dies = Math.Max(1, q.Dies), n = Scaling.Fingers(q.Mm, dies, m.UnitWidthUm, inp.FingerStep);
+            return new PlacedModel(file.Replace('\\', '/'), n, q.Vgs, inp.GateRMm / Math.Max(q.Mm / dies, 1e-9));
+        })];
+    }
+
+    /// <summary>Takes the extracted model's per-mm values into the design: the process's Cds, and the device's gm, Cgs, Cgd and input resistance.</summary>
+    public static JsonObject? Use(Inputs inp, Heavy h, Level2Laws[]? laws, JsonObject set, JsonArray messages)
+    {
+        if (laws is null) { messages.Add(Designer.Msg("error", "Press Extract first.")); return null; }
+        var l = laws[0];
+        var e = l.Effective(l.Swing[0]);
+        // gm of a class-B generator that gives the rated current at the gate swing the model needs for it
+        double want = h.Process.FundamentalPerMm, swing = l.Swing[^1];
+        for (int i = 1; i < 200; i++)
+        {
+            double s = l.Swing[^1] * i / 199;
+            if (l.CurrentInto(h.Process.RoptMm, s, l.Frequency).Magnitude >= want) { swing = s; break; }
+        }
+        double gm = 2 * want / swing;
+        void Set(string name, double v, string fmt) => set[name] = double.Parse(F(v, fmt), CultureInfo.InvariantCulture);
+        if (inp.ProcessName != "Typed") set["process"] = "Typed";
+        Set("cds", e.Cds * 1e12, "0.###");
+        Set("cgsMm", (e.Cin - e.Cgd) * 1e12, "0.###"); Set("cgdMm", e.Cgd * 1e12, "0.####"); Set("rinMm", e.Rin, "0.##"); Set("gmMm", gm, "0.###");
+        messages.Add(Designer.Msg("info", $"From the model: Cds {F(e.Cds * 1e12, "0.00")}, Cgs {F((e.Cin - e.Cgd) * 1e12, "0.00")}, Cgd {F(e.Cgd * 1e12, "0.000")} pF/mm, Rin {F(e.Rin, "0.0")} Ω·mm, gm {F(gm, "0.00")} S/mm."));
+        return null;
+    }
+
     public static void Readouts(Inputs inp, Heavy h, JsonNode? state, JsonObject r)
     {
         var m = Info(inp, out var why);

@@ -370,6 +370,8 @@ return JsonRun.Finish(exit);
     // the document `render` consumes and hands it to `render`'s own half, so there is one plotting
     // path rather than two.
     "plot"    => CircuitRF.Cli.PlotVerb.Run,
+    // A design review as slides: each picture is a plot or render command, drawn by that verb.
+    "report"  => CircuitRF.Cli.ReportVerb.Run,
     // R-aut11-3: what is HERE. The server already knew how to read every one of these documents;
     // it simply never offered to enumerate them, so locating a workspace meant searching the
     // filesystem outside the surface entirely.
@@ -3397,6 +3399,7 @@ static int PrintHelp()
     Console.WriteLine("  impedance <layout> [-o report.pdf]  (every trace's Z0 against a target, and its return path)");
     Console.WriteLine("  render  <path> -o out.svg  (a schematic, symbol or layout as a picture)");
     Console.WriteLine("  read    <path>         (a result file as cubes, or a document as its own text)");
+    Console.WriteLine("  report  <deck.json> -o review.pdf  (a design review as slides: text, tables, and plot and render pictures, all vector)");
     Console.WriteLine("  plot    <result> -o out.svg --trace cube=S,i=2,j=1,y=db20 (one picture, no .cdd)");
     Console.WriteLine("  find    <root>         (what is here: workspaces, cells, views, analyses)");
     Console.WriteLine("  reference [topic] [type]  (what a caller may WRITE: the prose pages, and the");
@@ -3588,6 +3591,11 @@ static int PrintHelp()
     Console.WriteLine("  --scale n / --dpi n     png only; --dpi is relative to 96");
     Console.WriteLine("  --layers a,b            layout only — render only these");
     Console.WriteLine("  --hide-layers a,b       layout only — render everything except these");
+    Console.WriteLine("  --drawing <sheet>       a .clay as a dimensioned sheet: a package's package,");
+    Console.WriteLine("                          die-attach, wire-bond, wire-loops, package-bom,");
+    Console.WriteLine("                          wire-table, wire-list;");
+    Console.WriteLine("                          a board's board, board-lines, line-list, board-bom");
+    Console.WriteLine("  --units mil|um|mm       what the sheet is in; default the technology's");
     Console.WriteLine("  --detail full|screen|<px>  full (default) pins exact stored geometry;");
     Console.WriteLine("                          screen engages the LOD tiers as a canvas would");
     Console.WriteLine("  --theme name|f.ccolor   --variant light|dark   --grid   --no-rulers");

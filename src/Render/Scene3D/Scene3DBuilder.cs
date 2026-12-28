@@ -256,13 +256,18 @@ public static class Scene3DBuilder
         {
             var kind = KindOf(solid, origins);
             var palette = solid.Role == Em3dRole.Dielectric ? DielectricPalette(problem, solid.Material, dark, null) : ConductorPalette(conductorColours, name);
-            return AppearanceRequestFor(kind, solid.Role, solid.Material, palette, tech, appearance) is { } r ? AppearanceResolver.Resolve(r) : null;
+            return AppearanceRequestFor(kind, solid.Role, solid.Material, palette, TechFor(name, origins, tech), appearance) is { } r ? AppearanceResolver.Resolve(r) : null;
         }
         if (problem.Sheets.FirstOrDefault(s => s.Name == name) is { } sheet)
             return AppearanceResolver.Resolve(AppearanceRequestFor(Scene3DKind.Sheet, Em3dRole.Conductor, sheet.Material,
                                                                    ConductorPalette(conductorColours, name), tech, appearance)!.Value);
         return null;
     }
+
+    /// <summary>Whose materials say how an object looks: a package's lead is drawn in its own colour and never as the copper it is made of, which the flange
+    /// under it and the board beside it are too. What the document says of it still wins.</summary>
+    private static Technology? TechFor(string name, IReadOnlyDictionary<string, Em3dObjectOrigin> origins, Technology? tech)
+        => origins.TryGetValue(name, out var o) && o.Lead ? null : tech;
 
     private static AppearanceRequest? AppearanceRequestFor(Scene3DKind kind, Em3dRole role, string material, (byte R, byte G, byte B) palette,
                                                           Technology? tech, AppearanceOverride? appearance)
@@ -365,7 +370,7 @@ public static class Scene3DBuilder
         bool Dim(string name) => options.Context?.Invoke(name) == true;
         // brief-em3d-105 — an object's resolved look and its role's default (what it falls back to when the table is full).
         Scene3DLook? Look(string name, Scene3DKind kind, Em3dRole role, string material, (byte R, byte G, byte B) palette)
-            => AppearanceRequestFor(kind, role, material, palette, tech, options.Appearance?.Invoke(name)) is { } request
+            => AppearanceRequestFor(kind, role, material, palette, TechFor(name, origins, tech), options.Appearance?.Invoke(name)) is { } request
                 ? Scene3DLook.Of(request) : null;
 
         // ── solids ───────────────────────────────────────────────────────────────────────────

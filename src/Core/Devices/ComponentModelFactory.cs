@@ -4052,7 +4052,8 @@ public static class ComponentModelFactory
             if (!metal.HasThermalK)
                 throw new InvalidOperationException(WireThermalDiagnostics.NoThermalConductivity(instance, metal.Name).Render());
         }
-        return new WireThermalSpec(true, design.OperatingTempC, start, end);
+        double mould = parameters.TryGetValue("MouldK", out var mk) && mk.Kind == ValueKind.Real ? Math.Max(0, mk.AsReal()) : 0;
+        return new WireThermalSpec(true, design.OperatingTempC, start, end) { MouldK = mould };
     }
 
     /// <summary>

@@ -22,11 +22,13 @@ namespace CircuitRF.Design.Plugins;
 /// <param name="View3d">Make the cell's 3D view from its layout (New 3D View from Layout).</param>
 /// <param name="Turn">Parts the layout has turned from how the schematic draws them, degrees counter-clockwise: what is connected to one is laid
 /// out from it as it stands.</param>
+/// <param name="At">Where parts stand on the layout, for a cell something else is drawn around: what is connected to one is laid out from it.</param>
 /// <param name="InLayout"><c>frame: "layout"</c>: there is no package. The parts, wires and any staged artwork are all in the layout's own
 /// frame, and what is connected to a part is laid out from it.</param>
 /// <param name="Ports3d">What feeds that view where the board lines end (<see cref="PackageView3d"/>), or null for a port sheet under each line.</param>
 public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place, string? WiresIn, bool View3d, Em3dPortKind? Ports3d = null,
-    IReadOnlyDictionary<string, double>? Turn = null, bool InLayout = false)
+    IReadOnlyDictionary<string, double>? Turn = null, bool InLayout = false,
+    IReadOnlyDictionary<string, (decimal XMm, decimal YMm)>? At = null)
 {
     /// <summary><c>{place: ["U1=-4.445mm,-1.302mm,0", …], wiresIn: "PKG1", view3d: true}</c>. Null when absent; a
     /// malformed entry is a <paramref name="problem"/>.</summary>
@@ -59,9 +61,15 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
             if (by is not JsonValue tv || !tv.TryGetValue(out double deg) || !double.IsFinite(deg)) { problem = "derive.turn names each part's turn in degrees, e.g. {\"U1\": 90}."; return null; }
             (turn ??= new(StringComparer.Ordinal))[part] = LayoutAngle.Normalize(deg);
         }
+        Dictionary<string, (decimal, decimal)>? stands = null;
+        foreach (var (part, where) in o["at"] as JsonObject ?? [])
+        {
+            if (where is not JsonValue av || !av.TryGetValue(out string? xy) || !PackagePlacement.TryParse($"{part}={xy}", out var r, out _)) { problem = "derive.at names where each part stands, e.g. {\"U1\": \"10mm,0mm\"}."; return null; }
+            (stands ??= new(StringComparer.Ordinal))[part] = (r!.XMm, r.YMm);
+        }
         string? frame = o["frame"] is JsonValue f && f.TryGetValue<string>(out var fn) ? fn : null;
         if (o["frame"] is not null && frame is not "layout") { problem = "derive.frame is \"layout\", or absent for the package's."; return null; }
-        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null);
+        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null, stands);
     }
 }
 
@@ -79,7 +87,10 @@ public static class PlacedDerivation
         // the artwork staged with the cell: the parts are put on it
         string clay = CellFolder.SiblingView(Path.GetFullPath(schematicPath), ViewType.Schematic, ViewType.Layout).TargetPath;
         var artwork = d.InLayout && File.Exists(clay) ? LayoutPersistence.LoadFromFile(clay) : null;
-        var made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false, d.Turn is null && !d.InLayout ? d.Place : null);
+        // a replaced cell's wires are in the layout's frame already: kept, they would be carried a second time, and the new ones never seen
+        if (d.WiresIn is not null || d.InLayout)
+            foreach (string old in Directory.Exists(Path.GetDirectoryName(clay)) ? Directory.GetFiles(Path.GetDirectoryName(clay)!, "*.wBond") : []) File.Delete(old);
+        var made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false, d.Turn is null && d.At is null && !d.InLayout ? d.Place : null);
         if (made.Refusal is null && d.InLayout)
         {
             var at = d.Place.ToDictionary(r => r.Part, StringComparer.Ordinal);
@@ -91,9 +102,14 @@ public static class PlacedDerivation
                      })) notes.Add($"{part} is not in the layout, so it was not placed.");
             made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false);
         }
-        if (made.Refusal is null && d.Turn is { } turn)
+        if (made.Refusal is null && (d.Turn is not null || d.At is not null) && !d.InLayout)
         {
-            foreach (string part in Only(made.LayoutPath, [.. turn.Keys], null, (inst, _) => inst.RotationDegrees + turn[inst.SchematicId!])) notes.Add($"{part} is not in the layout, so it was not turned.");
+            foreach (string part in Only(made.LayoutPath, [.. (d.Turn?.Keys ?? []).Union(d.At?.Keys ?? [])], null, (inst, layout) =>
+                     {
+                         if (d.At is not null && d.At.TryGetValue(inst.SchematicId!, out var at))
+                             (inst.X, inst.Y) = (LayoutUnits.NmToDbu((long)(at.XMm * 1_000_000m), layout.DbuPerMicron), LayoutUnits.NmToDbu((long)(at.YMm * 1_000_000m), layout.DbuPerMicron));
+                         return inst.RotationDegrees + (d.Turn?.GetValueOrDefault(inst.SchematicId!) ?? 0);
+                     })) notes.Add($"{part} is not in the layout, so it was not turned.");
             made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false, d.Place);
         }
         if (made.Refusal is { } why) { notes.Add($"Update Layout from Schematic: {why}"); return notes; }
@@ -103,7 +119,9 @@ public static class PlacedDerivation
 
         if (d.Ports3d is not null && d.WiresIn is { } fed)
         {
-            // the board ends where its lines do, so their ports can stand on the air box; the ground is poured again to that edge
+            // the board ends where its lines do, so their ports can stand on the air box; the ground is poured again to that edge. A line put under its
+            // lead takes its port with it on the run after
+            if (d.Place.Count > 0) made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false, d.Place);
             if (PackageView3d.EndBoardAtLines(made.LayoutPath, fed) is { } no) { notes.Add(no); d = d with { Ports3d = null }; }
             else made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false, d.Place);
             if (made.Refusal is { } again) { notes.Add($"Update Layout from Schematic: {again}"); return notes; }
@@ -129,6 +147,7 @@ public static class PlacedDerivation
             else
             {
                 if (d.Ports3d is { } kind && d.WiresIn is { } pkg) notes.AddRange(PackageView3d.Feed(c3d, made.LayoutPath, path, pkg, kind));
+                else if (PackageView3d.Seat(c3d, made.LayoutPath, path) is { } unseated) notes.Add(unseated);
                 written.Add(CellCreate.WriteThreeDView(cellDir, name, c3d));
                 notes.AddRange(view.PortsLeftOut.Select(p => $"3D view: port left out, {p}."));
             }
@@ -152,7 +171,9 @@ public static class PlacedDerivation
         foreach (var inst in fresh.Instances)
         {
             inst.RotationDegrees = LayoutAngle.Normalize(pose(inst, fresh));
-            if (inst.OrientationLink is { } link) inst.OrientationLink = link with { LayoutDeg = inst.RotationDegrees };
+            // a pose in the layout's frame is of the part as it is; Update Layout may have mirrored it to follow the drawing
+            if (artwork is not null) inst.MirrorX = false;
+            if (inst.OrientationLink is { } link) inst.OrientationLink = link with { LayoutDeg = inst.RotationDegrees, LayoutMirror = inst.MirrorX };
         }
         LayoutPersistence.SaveToFile(clayPath, fresh);
         return missing;

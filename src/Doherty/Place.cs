@@ -39,12 +39,22 @@ public sealed record PlaceSpec
     /// <summary>The DPD bench (DOH-15, §9.3 L3 and L4): the modulated bench with circuitRF's DPD analysis around its
     /// envelope run, at a stated average output power. Null writes none.</summary>
     public DpdBench? Dpd { get; init; }
+    /// <summary>Each device's nonlinear model, for the packaged product's dies; null keeps the level-1 generators. The bare amplifier stays at
+    /// level 1: it is what the evaluator is checked against.</summary>
+    public IReadOnlyList<PlacedModel>? Models { get; init; }
+    /// <summary>The die temperature the packaged benches hold the models at, °C: a modulated signal is far quicker than the die, which stays at
+    /// what the average power makes it.</summary>
+    public double DieTempC { get; init; } = 100;
 }
+
+/// <summary>A device's composed model as it is placed: its file (a whole path, forward slashes), the fingers of one die, its gate bias (V) and the
+/// resistance added at each die's gate (Ω).</summary>
+public sealed record PlacedModel(string File, int Fingers, double Vgs, double GateOhm);
 
 /// <summary>What the DPD bench runs: the average output power it drives to (dBm), the learning iterations, the signal
 /// record (s; one record is one envelope run, so it sets the cost; an NR carrier's is at least one 0.5 ms slot, whatever is
 /// asked) and the linearizer's model (DPD analysis keys).</summary>
-public sealed record DpdBench(double PoutDbm, int Iterations = 1, double RecordS = 5e-4, string Model = "MP");
+public sealed record DpdBench(double PoutDbm, int Iterations = 1, double RecordS = 5e-4, string Model = "MP", double CfrDb = 8);
 
 /// <summary>What the optimizer bench aims for: at least <see cref="PeakW"/> at full drive and <see cref="Efficiency"/>
 /// at the drive that gives the back-off power, at the band's edges and centre.</summary>
@@ -65,6 +75,8 @@ public sealed record PlacedCell(string Name, string Role, string Cnl, IReadOnlyD
 {
     /// <summary>Other files of the cell, by file name (a die's <c>.clay</c>).</summary>
     public IReadOnlyDictionary<string, string> Files { get; init; } = new Dictionary<string, string>();
+    /// <summary>What about the cell does not match the design, for Place to say.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
     /// <summary>What circuitRF makes from the placed schematic (<c>plugins.md</c> §6.3 <c>derive</c>), as JSON; null for none.</summary>
     public string? Derive { get; init; }
     /// <summary>How the schematic is laid out and which side of its symbol each port is on (<c>plugins.md</c> §6.3 <c>arrange</c>), as
@@ -324,6 +336,16 @@ public static class Placement
         return (b, v);
     }
 
+    /// <summary>One die as its composed model: the resistance at its gate, then the model with its source on the flange.</summary>
+    internal static (StringBuilder B, Dictionary<string, string> V) ModelDie(string name, string pins, PlacedModel m, double centre)
+    {
+        var v = new Dictionary<string, string> { ["Rg"] = N(Math.Max(m.GateOhm, 1e-6)) };
+        var b = Block(name, pins, v, "parameters F=" + N(centre) + " Heat=1");
+        b.AppendLine("  R:RIN G gi R=Rg");
+        b.AppendLine($"  ComposedFET:M1 gi D 0 tj File=\"{m.File}\" N={m.Fingers} SelfHeating=Heat");
+        return (b, v);
+    }
+
     /// <summary>The splitter as parts (<see cref="Splitter.S"/>'s circuit): the uneven Wilkinson or branch line, the delay
     /// line, and an ideal transformer from each output to its gate's source resistance (assumed).</summary>
     private static PlacedCell SplitterCell(string name, SplitterDesign sd, Level1Device[] devs)
@@ -394,12 +416,12 @@ public static class Placement
 
     /// <summary>The output path of device <paramref name="k"/> after its device side (D to N): what follows the packaged
     /// product's drain pin. A path with no device side is written whole.</summary>
-    internal static PlacedCell LinesBlock(PlaceSpec s, int k, string name)
+    internal static PlacedCell LinesBlock(PlaceSpec s, int k, string name, double onProduct = 0)
     {
         var p = s.Problem;
         var star = (StarNetwork)p.Network;
         var path = star.Paths[k];
-        IReadOnlyList<Element> rest = path.Count > 0 && path[0].Kind == ElementKind.Custom ? [.. path.Skip(1)] : path;
+        IReadOnlyList<Element> rest = path.Count > 0 && path[0].Kind == ElementKind.Custom ? PackagedPaths.Rest(path.Skip(1), onProduct) : path;
         var v = new Dictionary<string, string>();
         var b = new StringBuilder();
         Chain(b, rest, "D", "N", p.Centre, v, "");
@@ -408,11 +430,11 @@ public static class Placement
     }
 
     /// <summary>The drive-up bench around another amplifier cell with the same pins (the packaged amplifier).</summary>
-    internal static PlacedCell DriveUpAround(PlaceSpec s, string ampName, string ampText, string benchName)
+    internal static PlacedCell? DriveUpAround(PlaceSpec s, string ampName, string ampText, string benchName, string kind = "driveup")
     {
         var p = s.Problem;
         var devs = p.Devices.Cast<Level1Device>().ToArray();
-        return Bench(s, devs, ["main", "peak"], ((StarNetwork)p.Network).Termination, ampText, "driveup", [], ampName, benchName)!;
+        return Bench(s, devs, ["main", "peak"], ((StarNetwork)p.Network).Termination, ampText, kind, [], ampName, benchName);
     }
 
     internal static int Dies(PlaceSpec s, int k) => k < s.Dies.Count && s.Dies[k] > 0 ? s.Dies[k] : 1;
@@ -439,7 +461,9 @@ public static class Placement
         string sheet = sp is null ? Sheets.Bench(two, kind == "stab" ? [] : [.. tag.Select(t => "RS" + t.ToUpperInvariant())])
             : Sheets.Bench(two, kind == "stab" || modulated ? [] : ["RSRC"]);
         if (two) v["VddP"] = N(devs[1].Vdd);
-        for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(devs[k].GateBias);
+        for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(ampName is not null && s.Models is { } placed ? placed[k].Vgs : devs[k].GateBias);
+        bool models = ampName is not null && s.Models is not null;
+        if (models) v["temp"] = N(s.DieTempC);
         if (sp is null) { v["split"] = "1"; v["dph"] = "0"; }
         var b = new StringBuilder();
         b.AppendLine($"; {bn}: {kind switch { "driveup" => "drive-up over the band", "device" => "the devices' load lines", "map" => "bias, split and phase map", "opt" => "optimizer setup", "stab" => "small-signal stability", "dpd" => "modulated, linearized by DPD", _ => "modulated" }}, written by the Doherty Designer");
@@ -489,7 +513,7 @@ public static class Placement
             b.AppendLine($"R:RS{T} s{t} rf{t} R={N(d.Input.SourceR)}");
         }
         Rails(b, two);
-        b.AppendLine($"{target}:X1 {string.Join(" ", inst)} out {(two ? "vdd vddp" : "vdd")} {string.Join(" ", tag.Select(t => "vg" + t))} F=RFfreq");
+        b.AppendLine($"{target}:X1 {string.Join(" ", inst)} out {(two ? "vdd vddp" : "vdd")} {string.Join(" ", tag.Select(t => "vg" + t))} F=RFfreq{(models ? " Heat=0" : "")}");
         b.AppendLine("IProbe:IOUT out o2");
         string rl = kind == "stab" ? $"Port:P2 o2 {(term.X == 0 ? "0" : "o3")} Num=2 Z={N(term.R)} Ohm" : $"R:RL o2 {(term.X == 0 ? "0" : "o3")} R={N(term.R)}";
         b.AppendLine(rl);
@@ -523,8 +547,8 @@ public static class Placement
                     // stated: auto takes five of the circuit's slowest time constants when it splits the run, and the choke
                     // with the drain block (10 µH, 1 mΩ) is a 10 ms loop that the drain does not see, which made it 50 ms
                     var d = s.Dpd!;
-                    b.AppendLine($"analysis ENV1 type=env Stop={N(d.RecordS)} Step=auto Accuracy=standard MaxHarm=5 MaxMixOrder=7 Segments=auto Warmup=5e-6 Start=0 Tol=1e-6");
-                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} Rate=122.88e6");
+                    b.AppendLine($"analysis ENV1 type=env Stop={N(d.RecordS)} Step=auto Accuracy=standard MaxHarm=3 MaxMixOrder=7 Segments=auto Warmup=5e-6 Start=0 Tol=1e-6");
+                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} Cfr={N(d.CfrDb)} Rate=122.88e6");
                     return new PlacedCell(bn, "bench", b.ToString(), v) { Arrange = sheet };
                 }
             case "opt":
@@ -750,10 +774,17 @@ public static class Placement
         string Rq(string l) => o.QL > 0 ? $"2*pi*{N(centre)}*({l})/{N(o.QL)}" : "1e-6";
         v["Cds"] = N(o.Cds);
         b.AppendLine("  C:CDS D 0 C=Cds");
+        string pad = "D";
+        if (o.HasShunt && o.WireM != 0)
+        {
+            // the wires' mutual inductance: before both, and out of each
+            v["Mw"] = N(o.WireM); pad = "dw";
+            b.AppendLine("  L:LMW D dw L=Mw");
+        }
         if (o.HasShunt)
         {
             v["Lsh"] = N(o.ShuntL); v["Csh"] = N(o.Cshunt);
-            b.AppendLine($"  L:LSH D s1 L=Lsh");
+            b.AppendLine($"  L:LSH {pad} s1 L={(o.WireM != 0 ? "Lsh-Mw" : "Lsh")}");
             b.AppendLine($"  R:RSH s1 s2 R={Rq("Lsh")}");
             b.AppendLine("  C:CSH s2 0 C=Csh");
             if (o.Decoupling.On)
@@ -764,10 +795,10 @@ public static class Placement
                 b.AppendLine("  C:CDEC s4 0 C=Cdec");
             }
         }
-        string at = "D";
+        string at = pad;
         void Series(string name, string l, string to)
         {
-            b.AppendLine($"  L:{name} {at} {to}a L={l}");
+            b.AppendLine($"  L:{name} {at} {to}a L={l}{(at == "dw" ? "-Mw" : "")}");
             b.AppendLine($"  R:{name}R {to}a {to} R={Rq(l)}");
             at = to;
         }

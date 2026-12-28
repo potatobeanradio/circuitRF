@@ -109,41 +109,17 @@ public sealed class MicrostripMiterBendModel : ComponentModel, IReportsWarnings
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
     {
-        int n1 = c.Nodes[0], n2 = c.Nodes[1];
-        if (omega <= 0.0)
-        {
-            // DC: the corner is a short piece of conductor — both ports are one node (MBEND's DC limit).
-            mna.AddAdmittance(n1, n2, new Complex(1.0e9, 0.0));
-            return;
-        }
-
-        var t = Abcd(omega / (2.0 * Math.PI));
-        Complex det = t.A * t.D - t.B * t.C;
-        double z0Scale = MicrostripLineModel.Propagation(0.0, _wMeters, _hMeters, _tMeters, _epsR,
-                                                         _sigmaSPerM, _tanD, _roughnessMeters, _reporter).Z0;
-        // The excess ΔL is usually NEGATIVE (the current cuts the corner), so the corner's net series
-        // impedance B can come close to zero; its shunt C cannot at the same time. Stamp nodal Y from
-        // B unless it has nearly cancelled (three orders below C, both normalised to Z0), in which case
-        // the branch-current Z form from C (MTAPER's) is the well-conditioned one.
-        if (t.B.Magnitude / z0Scale >= 1e-3 * t.C.Magnitude * z0Scale)
-        {
-            mna.AddBlockAdmittance(n1, n1, t.D / t.B);
-            mna.AddBlockAdmittance(n1, n2, -det / t.B);
-            mna.AddBlockAdmittance(n2, n1, -Complex.One / t.B);
-            mna.AddBlockAdmittance(n2, n2, t.A / t.B);
-            return;
-        }
-
-        var (z11, z12, z21, z22) = t.ToZ();
-        int b1 = mna.AddBranch();
-        int b2 = mna.AddBranch();
-        mna.AddBranchCurrent(b1, n1, 0);
-        mna.AddBranchCurrent(b2, n2, 0);
-        mna.AddConstraint(b1, n1, Complex.One);
-        mna.AddConstraint(b2, n2, Complex.One);
-        mna.AddBranchConstraint(b1, b1, -z11);
-        mna.AddBranchConstraint(b1, b2, -z12);
-        mna.AddBranchConstraint(b2, b1, -z21);
-        mna.AddBranchConstraint(b2, b2, -z22);
+        // The chain matrix as it is, with the current out of pin 2 an unknown: V1 = A·V2 + B·I, I1 = C·V2 + D·I. The excess inductance is usually
+        // NEGATIVE (the current cuts the corner), so B comes close to zero and may change sign; its inverse, the nodal form, is then a large number
+        // that varies as 1/ω. The envelope steps a stamp by its value and slope in jω: from 1/B that is a circuit whose energy grows, from A…D it is
+        // the corner's own small L and C. The same unknown at every ω, DC included, for the same reason.
+        int n1 = c.Nodes[0], n2 = c.Nodes[1], b = mna.AddBranch();
+        var t = omega > 0.0 ? Abcd(omega / (2.0 * Math.PI)) : new MicrostripAbcd(Complex.One, new Complex(1.0e-9, 0.0), Complex.Zero, Complex.One);
+        mna.AddBlockAdmittance(n1, n2, t.C);
+        mna.AddBranchCurrent(b, n1, n2);
+        mna.AddNodeBranchCoupling(n1, b, t.D - Complex.One);
+        mna.AddConstraint(b, n1, Complex.One);
+        mna.AddConstraint(b, n2, -t.A);
+        mna.AddBranchConstraint(b, b, -t.B);
     }
 }

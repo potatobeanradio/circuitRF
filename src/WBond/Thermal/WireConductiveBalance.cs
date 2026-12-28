@@ -7,7 +7,8 @@
 // tests/Thermal.Tests holds each one equal to its original: the two cannot drift without a red test.
 //
 // THE MODEL. Each wire is a chain of second-order line elements along its 3D arc length (the length wBond's resistance is computed
-// from), held at StartC at its input end and EndC at its output end, with adiabatic sides: −(k(T)·A·T′)′ = q′(T). With uniform heating
+// from), held at StartC at its input end and EndC at its output end, with adiabatic sides — or, in moulding compound,
+// sides that lose g·(T − T_side) (WireMould): −(k(T)·A·T′)′ + g·(T − T_side) = q′(T). With uniform heating
 // and no side loss a wire's shape does not matter, only its length, diameter and metal. q′ is time-averaged (a wire's thermal time
 // constant is milliseconds): q′ = I²/(σ(T)·A) + Σ_f ½|I_f|²·R′_ac(f, σ(T)), peak phasors.
 //
@@ -30,7 +31,14 @@ namespace CircuitRF.WBond.Thermal;
 /// <param name="LengthM">Its 3D arc length, metres — the length its resistance is computed from.</param>
 /// <param name="DiameterM">Its diameter, metres.</param>
 /// <param name="Material">Its metal: σ(T) and k(T). Must state a thermal conductivity.</param>
-public sealed record ThermalWireSpec(double LengthM, double DiameterM, WireMaterial Material);
+public sealed record ThermalWireSpec(double LengthM, double DiameterM, WireMaterial Material)
+{
+    /// <summary>What it loses sideways through moulding compound, W/(m·K) (<see cref="WireMould"/>); zero in an air cavity.</summary>
+    public double SideWPerMK { get; init; }
+
+    /// <summary>The temperature that heat goes to, °C.</summary>
+    public double SideC { get; init; }
+}
 
 /// <summary>What one array's wires carry: the array's DC current, and each wire's harmonic currents.</summary>
 /// <param name="DcA">The array's DC current, A — divided among its wires by the solve.</param>
@@ -111,7 +119,7 @@ public static class WireConductiveBalance
         for (int w = 0; w < wires.Count; w++)
         {
             t[w] = Linear(startC, endC, elements);
-            if (wires[w].Material.ThermalKVsTemp is { Count: > 1 } && startC != endC) ConductionProfile(wires[w], t[w], elements);
+            if (wires[w].Material.ThermalKVsTemp is { Count: > 1 } && startC != endC || wires[w].SideWPerMK > 0) ConductionProfile(wires[w], t[w], elements);
         }
         return new WireArrayState(t, new double[wires.Count], 0.0);
     }
@@ -363,18 +371,19 @@ public static class WireConductiveBalance
                             dq += 0.5 * pk * pk * slope * ds;
                         }
 
+                        double side = spec.SideWPerMK;
                         double wj = GaussW[g] * jac;
                         rw += wj / (sg * area);
                         for (int a = 0; a < 3; a++)
                         {
                             int ia = 2 * e + a;
-                            r[ia] += wj * (k * area * tp * dn[a] - n[a] * q);
-                            load[ia] += wj * n[a] * q;
-                            mag[ia] += Math.Abs(wj * n[a] * q);
+                            r[ia] += wj * (k * area * tp * dn[a] - n[a] * (q - side * (tg - spec.SideC)));
+                            load[ia] += wj * n[a] * (q + side * spec.SideC);
+                            mag[ia] += Math.Abs(wj * n[a] * q) + Math.Abs(wj * n[a] * side * spec.SideC);
                             for (int c = 0; c < 3; c++)
                             {
                                 int ib = 2 * e + c;
-                                double kab = wj * k * area * dn[a] * dn[c];
+                                double kab = wj * (k * area * dn[a] * dn[c] + side * n[a] * n[c]);
                                 mag[ia] += Math.Abs(kab * t[ib]);
                                 if (ib == 0 || ib == _n - 1) lift[ia] += kab * t[ib];
                                 if (ia == 0 || ia == _n - 1 || ib == 0 || ib == _n - 1) continue;

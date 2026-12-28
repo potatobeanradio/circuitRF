@@ -23,6 +23,17 @@ namespace CircuitRF.Engine.Dpd;
 /// <summary>The static AM-AM / AM-PM: instantaneous input power (dBm), gain (dB) and phase (deg), rising in power.</summary>
 internal sealed record DpdCwCurve(double[] PinDbm, double[] GainDb, double[] PhaseDeg)
 {
+    /// <summary>The input (dBm) at which the output first reaches <paramref name="poutDbm"/>; the top of the sweep when it does not.</summary>
+    public double PinFor(double poutDbm)
+    {
+        for (int i = 1; i < PinDbm.Length; i++)
+        {
+            double a = PinDbm[i - 1] + GainDb[i - 1], b = PinDbm[i] + GainDb[i];
+            if (b >= poutDbm) return b > a ? PinDbm[i - 1] + Math.Clamp((poutDbm - a) / (b - a), 0, 1) * (PinDbm[i] - PinDbm[i - 1]) : PinDbm[i];
+        }
+        return PinDbm[^1];
+    }
+
     /// <summary>The record <paramref name="x"/> (sqrt(W)) through the curve, memoryless; held at the ends of the sweep.</summary>
     public Complex[] Apply(Complex[] x)
     {

@@ -52,6 +52,15 @@ public sealed class PackageView3dTests(ITestOutputHelper output) : IDisposable
             Assert.Equal(bias == PackageBiasLeads.Bent, ports[Array.IndexOf(leads, v)].Plane == gate.Plane);
         var solids = C3dElaborator.ElaborateOnce(doc, view, null, new C3dElaborationOptions { RobustMeshing = true });
         Assert.All(C3dPortReports.For(doc, solids, _ => solids), r => Assert.False(r.Refused, r.Text));
+
+        // the flange (in the solve, as it is once wires land on the package) stands on whole metal, as wide as the board: the carrier alone has the pocket's hole through it
+        doc.Instances[0].PackageBodies = C3dPackageBodies.InSolve;
+        Assert.Null(PackageView3d.Seat(doc, Path.Combine(CellFolder.SubFolderPath(cell, ViewType.Layout), "Amp.clay"), view));
+        var carrier = doc.Objects.OfType<C3dPrism>().Single(o => o.Name == "Carrier");
+        var sink = doc.Objects.OfType<C3dPrism>().Single(o => o.Name == "Heat sink");
+        Assert.Empty(sink.Holes);
+        Assert.Equal(carrier.Outline, sink.Outline);
+        Assert.Equal(carrier.Offset, sink.Offset + sink.Height);
     }
 
     /// <summary>The footprint's spelling carries the choice, the land leaves that way, and a package with no bias leads refuses it.</summary>

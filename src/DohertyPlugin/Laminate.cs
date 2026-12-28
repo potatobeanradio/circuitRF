@@ -51,24 +51,40 @@ internal static class Laminate
     public static string Ref(Inputs inp) => inp.PcbTech.Length > 0 && inp.PcbTechnology is not null ? inp.PcbTech : Shipped;
 
     /// <summary>The width of a 50 Ω line on the laminate's top metal over the first ground under it, m.</summary>
-    public static double LineWidth(Inputs inp)
+    public static double LineWidth(Inputs inp) => Width(Ref(inp) == Shipped ? null : inp.PcbTechnology, 50);
+
+    /// <summary>A microstrip's width for <paramref name="ohms"/> on a board, m, to 10 µm; a null board is <see cref="Shipped"/>.</summary>
+    public static double Width(JsonObject? board, double ohms) { var (h, er) = Slab(board); return Width(h, er, ohms); }
+
+    internal static double Width(double h, double er, double ohms)
     {
-        double h = 0.06e-3, er = 3.9;
-        if (Ref(inp) != Shipped)
+        double lo = 0.02, hi = 200;   // width over height
+        for (int i = 0; i < 50; i++)
         {
-            var stack = (inp.PcbTechnology!["stackup"] as JsonArray ?? []).OfType<JsonObject>().ToList();
-            int top = stack.FindIndex(l => (string?)l["kind"] == "conductor"), ground = stack.FindIndex(Math.Max(0, top + 1), l => (string?)l["kind"] == "conductor" && (bool?)l["isGround"] == true);
-            var slabs = top < 0 || ground < 0 ? [] : stack.Take(ground).Skip(top).Where(l => (string?)l["kind"] == "dielectric" && (double)l["thickness"]! > 0).ToList();
-            if (slabs.Count > 0) (h, er) = (slabs.Sum(l => (double)l["thickness"]!), slabs.Sum(l => (double)l["er"]! * (double)l["thickness"]!) / slabs.Sum(l => (double)l["thickness"]!));
-        }
-        double lo = 0.02, hi = 20;   // width over height
-        for (int i = 0; i < 40; i++)
-        {
-            double u = Math.Sqrt(lo * hi), e = (er + 1) / 2 + (er - 1) / 2 / Math.Sqrt(1 + 12 / u);
-            double z = u <= 1 ? 60 / Math.Sqrt(e) * Math.Log(8 / u + u / 4) : 120 * Math.PI / Math.Sqrt(e) / (u + 1.393 + 0.667 * Math.Log(u + 1.444));
-            if (z > 50) lo = u; else hi = u;
+            double u = Math.Sqrt(lo * hi);
+            if (Microstrip(u, er).Z > ohms) lo = u; else hi = u;
         }
         return Math.Max(0.05e-3, Math.Round(lo * h * 1e5) / 1e5);
+    }
+
+    /// <summary>The impedance of a line <paramref name="width"/> wide on the PCB technology, Ω.</summary>
+    public static double LineZ(Inputs inp, double width) { var (h, er) = Slab(inp.PcbTechnology); return Microstrip(width / h, er).Z; }
+
+    /// <summary>The top metal's height over the first ground under it, and the dielectric between them.</summary>
+    internal static (double H, double Er) Slab(JsonObject? board)
+    {
+        if (board is null) return (0.06e-3, 3.9);
+        var stack = (board["stackup"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        int top = stack.FindIndex(l => (string?)l["kind"] == "conductor"), ground = stack.FindIndex(Math.Max(0, top + 1), l => (string?)l["kind"] == "conductor" && (bool?)l["isGround"] == true);
+        var slabs = top < 0 || ground < 0 ? [] : stack.Take(ground).Skip(top).Where(l => (string?)l["kind"] == "dielectric" && (double)l["thickness"]! > 0).ToList();
+        return slabs.Count > 0 ? (slabs.Sum(l => (double)l["thickness"]!), slabs.Sum(l => (double)l["er"]! * (double)l["thickness"]!) / slabs.Sum(l => (double)l["thickness"]!)) : (0.06e-3, 3.9);
+    }
+
+    /// <summary>Closed-form microstrip at a width over height of <paramref name="u"/>.</summary>
+    internal static (double Z, double Eeff) Microstrip(double u, double er)
+    {
+        double e = (er + 1) / 2 + (er - 1) / 2 / Math.Sqrt(1 + 12 / u);
+        return (u <= 1 ? 60 / Math.Sqrt(e) * Math.Log(8 / u + u / 4) : 120 * Math.PI / Math.Sqrt(e) / (u + 1.393 + 0.667 * Math.Log(u + 1.444)), e);
     }
 
     /// <param name="Bottom">Null where the underside is all ground: the pads would be one piece of metal with it.</param>

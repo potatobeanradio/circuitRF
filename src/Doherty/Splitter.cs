@@ -120,7 +120,7 @@ public static class Splitter
     /// frequency): its length is the offset at the centre plus whole turns, picked to fit the slope too.</summary>
     public static SplitterFit Fit(SplitterKind kind, double centre, double powerRatio, double[] fs, double[] wantedDeg, (double Main, double Peaking)? gates = null)
     {
-        SplitterFit? best = null;
+        var fits = new List<SplitterFit>();
         double w0 = wantedDeg[Array.IndexOf(fs, fs.OrderBy(f => Math.Abs(f - centre)).First())];
         // a lumped section's phase has no whole turns to add
         for (int turns = kind == SplitterKind.Lumped ? 0 : -1; turns <= (kind == SplitterKind.Lumped ? 0 : 3); turns++)
@@ -140,11 +140,16 @@ public static class Splitter
                 }
                 line += num / den;
             }
-            var fit = Judge(probe with { LineDeg = line }, fs, wantedDeg);
-            if (best is null || Rms(fit.ErrorDeg) < Rms(best.ErrorDeg)) best = fit;
+            fits.Add(Judge(probe with { LineDeg = line }, fs, wantedDeg));
         }
-        return best!;
+        // the shortest line that follows the lag closely enough: a turn more is a tenth of a metre of board for a degree or two
+        static double Worst(SplitterFit f) => f.ErrorDeg.Max(Math.Abs);
+        double allowed = Math.Max(CloseEnoughDeg, fits.Min(Worst) + 3);
+        return fits.Where(f => Worst(f) <= allowed).MinBy(f => Math.Abs(f.Design.LineDeg))!;
     }
+
+    /// <summary>The phase error the shortest line may leave before a longer one is taken, degrees (assumed).</summary>
+    private const double CloseEnoughDeg = 8;
 
     public static SplitterFit Judge(SplitterDesign d, double[] fs, double[] wantedDeg)
     {
@@ -224,7 +229,6 @@ public static class Splitter
     }
 
     private static double Wrap(double deg) => Math.IEEERemainder(deg, 360);
-    private static double Rms(double[] e) => Math.Sqrt(e.Average(v => v * v));
 
     /// <summary>A small nodal circuit of ideal lines and resistors; <see cref="Ports"/> gives its S-matrix.</summary>
     private sealed class Nodal(int nodes)

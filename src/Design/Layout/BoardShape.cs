@@ -21,6 +21,10 @@ public sealed record BoardShape(IReadOnlyList<PlanarPolygon> Regions, IReadOnlyL
     /// <summary>The <see cref="LayoutShape.Generated"/> tag of the opening a package's land pattern needs in the board.</summary>
     public const string GeneratedTag = "board-opening";
 
+    /// <summary>The tag of the board edge a product drawn to stand on a larger board has for its own 3D view and solves. Where its cell is placed on
+    /// another board that board goes on under it, so there the edge is neither an edge nor an opening.</summary>
+    public const string ModuleEdgeTag = "module-edge";
+
     /// <summary>How far generated copper stays from an opening's routed edge, µm.</summary>
     public const double CopperClearanceMicrons = 250;
 

@@ -141,15 +141,20 @@ public class MicrostripMiterBendModelTests
         Assert.Equal(2 * 0.2 * W / Math.Sin(Math.PI / 4) - s45, MicrostripMiterBend.PinOffset(W, 45, 0.2), 12);
     }
 
+    /// <summary>The chain matrix itself, never its inverse: the net series inductance is near zero or negative at some miters, and the envelope
+    /// steps a stamp by its value and slope in jω, which 1/B turns into a circuit whose energy grows.</summary>
     [Fact]
-    public void TheStamp_IsTheNodalAdmittanceOfTheChainMatrix()
+    public void TheStamp_IsTheChainMatrix_WithoutDividingByB()
     {
         var m = Make(90, 0.5);
         var mna = new CapturingMnaContext();
         m.Stamp(mna, new ElaboratedComponent("MMITER", "X1", [1, 2], new Dictionary<string, Value>(), m), 2 * Math.PI * 4e9);
         var t = m.Abcd(4e9);
-        Assert.True((mna.Entries[(1, 1)] - t.D / t.B).Magnitude < 1e-9 * (t.D / t.B).Magnitude);
-        Assert.True((mna.Entries[(2, 1)] + 1 / t.B).Magnitude < 1e-9 * (1 / t.B).Magnitude);
+        // V1 = A V2 + B I and I1 = C V2 + D I, with the current I out of pin 2
+        Assert.Equal([(0, 1, 2)], mna.BranchCurrents);
+        Assert.Equal(t.C, Assert.Single(mna.Entries, e => e.Key == (1, 2)).Value);
+        Assert.Equal(t.D - 1, mna.NodeCouplings[(1, 0)]);
+        Assert.Equal((Complex.One, -t.A, -t.B), (mna.NodeConstraints[(0, 1)], mna.NodeConstraints[(0, 2)], mna.BranchConstraints[(0, 0)]));
     }
 
     [Fact]

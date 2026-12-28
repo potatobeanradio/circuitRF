@@ -73,9 +73,9 @@ internal sealed class Inputs
     /// <summary>The height of a die drawn in the package's 3D view (m), its technology and the board's as the workspace, circuitRF or a
     /// file names them (empty: a plain die of that height, the workspace's own board), and what feeds the board's edge.</summary>
     public double DieThick = 0.1e-3;
-    public string DieTech = "", PcbTech = "", PortKind = "wave", BiasLeads = "bent", Smt = "none";
+    public string DieTech = "", PcbTech = "", PortKind = "wave", BiasLeads = "bent", Smt = "none", DrawingUnits = "technology";
     public JsonObject? DieTechnology, PcbTechnology;
-    public double Cshunt = 100e-12, DecC = 10e-9, DecSelf, DecOwnR, DecR = 0.5, DecL = 0.3e-9, RfLimit = 30;
+    public double Cshunt = 120e-12, DecC = 10e-9, DecSelf, DecOwnR, DecR = 0.5, DecL = 0.3e-9, RfLimit = 30;
     public bool CshuntFree, BbMain = true, BbPeak = true, BiasFree;
     public int BiasLines = 2, Starts = 6;
     public double BiasZ = 30, BiasMain = 90, BiasPeak = 90, BiasC = 12e-12, BiasCL, FeedW = 0.5e-3, LimGain = 3, LimPm, SpreadCds;
@@ -100,10 +100,25 @@ internal sealed class Inputs
     public int InPkgPads = 1;
     public List<(string Device, double C, int Count, double Mil, double L, double CLead)> InParts = [];
     /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
-    public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
+    public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "leadKeep", "partGap", "inGap", "outRes", "inRes", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
         "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "driverDoc", "dpdIter", "dpdModel",
         "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads", "inPkg", "inPads", "inPkgR", "inParts"];
+
+    /// <summary>Gate peripheries as typed, mm: both given, or none (the power sizes them).</summary>
+    public double MainMm, PeakMm;
+    public bool SizesTyped => MainMm > 0 && PeakMm > 0 && !ThreeWay;
+    /// <summary>The back-off asked for. With typed sizes <see cref="OboDb"/> is how far the average is below what the devices can make.</summary>
+    public double AskedOboDb = 8;
+    /// <summary>The die plan's clearances, m, and the two resonances of the packaged devices, Hz (0: chosen).</summary>
+    /// <summary>Resistance added in series with each gate, Ω·mm: it steadies the device and widens its input.</summary>
+    public double GateRMm, GateFeedR;
+    /// <summary>The die temperature at the average power, °C, and the peaking input's power over the main's that Tune on model splits for.</summary>
+    public double DieTempC, TuneRatio;
+    /// <summary>The board line under each gate lead, mm wide; 0 is the widest that fits.</summary>
+    public double GateLineMm;
+    public double LeadKeep = 1e-3, PartGap = 0.3e-3, InGap = 0.6e-3, OutRes, InRes;
+    public double InputResonance => InRes > 0 ? InRes : 1.12 * BandRanges.Max(b => b.High);
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
     public double PeakPower => AveragePower * TwoWay.Lambda(OboDb);
@@ -153,7 +168,7 @@ internal sealed class Inputs
     public List<(double Low, double High)> BandRanges => [.. Bands.Where(b => b.Problem is null).Select(b => (b.Low, b.High))];
 
     /// <summary>The level-1 device per mm; Cds comes from the process.</summary>
-    public PerMm PerMm => new() { Gm = GmMm, Cgs = CgsMm * 1e-12, Cgd = CgdMm * 1e-12, Cds = Process.CdsPfPerMm * 1e-12, RinOhmMm = RinMm, RoffOhmMm = RoffMm };
+    public PerMm PerMm => new() { Gm = GmMm, Cgs = CgsMm * 1e-12, Cgd = CgdMm * 1e-12, Cds = Process.CdsPfPerMm * 1e-12, RinOhmMm = RinMm + GateRMm, RoffOhmMm = RoffMm };
 
     public ArchitectureContext Context => new(AveragePower, Process, BandRanges, Distribution, Rule);
 
@@ -208,7 +223,16 @@ internal sealed class Inputs
         foreach (var t in S(p, "existing", "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
             if (double.TryParse(t.Replace("mm", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out double mm) && mm > 0) o.Existing.Add(mm);
             else o.ExistingProblem = $"'{t}' is not a size in mm";
-        o.Rails(p); o.Sizes(p); o.Branch = S(p, "branch", "auto");
+        o.Rails(p); o.Sizes(p); o.MainMm = R(p, "mainMm", 0); o.PeakMm = R(p, "peakMm", 0); o.AskedOboDb = o.OboDb;
+        if (o.SizesTyped)
+        {
+            // the devices are loaded for their own rating, so the average sits this far below it and the efficiency peak goes with the sizes
+            double nu = o.SupplyRatio, peak = o.Process.Density * (o.MainMm / nu + o.PeakMm);
+            o.Ratio = [o.MainMm, o.PeakMm];
+            if (o.PowerIs == "peak") { o.Power /= TwoWay.Lambda(o.OboDb); o.PowerIs = "average"; }
+            if (peak > o.Power) o.OboDb = 10 * Math.Log10(peak / o.Power);
+        }
+        o.Branch = S(p, "branch", "auto");
         o.ThetaPm = R(p, "thetaPm", 0); o.Law = S(p, "law", "class C"); o.Path = S(p, "path", "direct"); o.Node = R(p, "node", 1);
         o.Slope = R(p, "slope", 0); o.Sections = (int)R(p, "sections", 2); o.CentreMode = S(p, "centreMode", "best"); o.F0 = Q(p, "f0", 2e9);
         o.Knee = S(p, "knee", "with knee"); o.TryRow = (int)R(p, "tryRow", 1); o.LoadRow = (int)R(p, "loadRow", 1);
@@ -259,12 +283,13 @@ internal sealed class Inputs
                 o.Chain.Add(new ChainRow(S(r, "path", "main"), S(r, "segment", "segment"), S(r, "state", "free"), S(r, "is", "series L"),
                     R(r, "value", 0), R(r, "deg", 0), S(r, "extra", ""), B(r, "access", false)));
         o.Arrangement = Was(S(p, "arrangement", o.Arrangement), ArrangementWords); o.Room = Was(S(p, "room", o.Room), RoomWords);
-        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads);
+        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads); o.DrawingUnits = S(p, "drawingUnits", o.DrawingUnits);
         o.DieTechnology = p["dieTech"] as JsonObject; o.DieTech = TechText(p["dieTech"]); o.PcbTech = TechText(p["pcbTech"]); o.PcbTechnology = p["pcbTech"] as JsonObject;
-        o.Cshunt = Q(p, "cshunt", 100e-12); o.CshuntFree = B(p, "cshuntFree", false);
+        o.Cshunt = Q(p, "cshunt", 120e-12); o.CshuntFree = B(p, "cshuntFree", false);
         o.BbMainMode = S(p, "bbMain", "by package"); o.BbPeakMode = S(p, "bbPeak", "by package");
         o.BbMain = o.BbMainMode != "off"; o.BbPeak = o.BbPeakMode != "off";   // "by package" is settled by Networks.Package
         o.DieMmPerMm = R(p, "dieLen", 0.1); o.DieDepth = Q(p, "dieDepth", 0.9e-3); o.CapDepth = Q(p, "capDepth", 0.5e-3);
+        o.GateRMm = R(p, "gateR", 0); o.GateFeedR = Q(p, "gateFeedR", 2); o.DieTempC = R(p, "dieTemp", 100); o.TuneRatio = R(p, "tuneRatio", 1); o.GateLineMm = R(p, "gateLine", 0); o.LeadKeep = Q(p, "leadKeep", 1e-3); o.PartGap = Q(p, "partGap", 0.3e-3); o.InGap = Q(p, "inGap", 0.6e-3); o.OutRes = Q(p, "outRes", 0); o.InRes = Q(p, "inRes", 0);
         o.DecC = Q(p, "decC", 10e-9); o.DecSelf = Q(p, "decSelf", 0); o.DecOwnR = Q(p, "decOwnR", 0); o.DecR = Q(p, "decR", 0.5); o.DecL = Q(p, "decL", 0.3e-9);
         o.RfLimit = R(p, "rfLimit", 30);
         o.JMatch = S(p, "jMatch", o.JMatch); o.JBetween = R(p, "jBetween", 0.7); o.JHold = R(p, "jHold", 0); o.JMaxDrive = R(p, "jMaxDrive", 10);
@@ -285,7 +310,7 @@ internal sealed class Inputs
         else o.BbCaps.Add(new BasebandCap(10e-6));
         if (p["wires"] is JsonArray wires)
             foreach (var r in wires.OfType<JsonObject>()) o.Wires.Add((S(r, "array", "main series"), (int)R(r, "count", 12), R(r, "dia", 2), R(r, "len", 2)));
-        else o.Wires.AddRange([("main series", 12, 2, 2), ("main shunt", 6, 2, 2.5), ("peaking series", 16, 2, 2), ("peaking shunt", 8, 2, 2.5)]);
+        else o.Wires.AddRange([("main series", 12, 2, 2), ("main shunt", 8, 2, 2.5), ("peaking series", 16, 2, 2), ("peaking shunt", 8, 2, 2.5)]);
         o.Starts = Math.Max(1, (int)R(p, "starts", 6)); o.LimGain = R(p, "limGain", 3); o.LimPm = R(p, "limPm", 0); o.SpreadCds = R(p, "spreadCds", 0);
         o.Drive = R(p, "drive", 1); o.F = Q(p, "f", 2e9); o.View92 = S(p, "view92", "at output power");
         return o;

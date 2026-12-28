@@ -210,13 +210,50 @@ public static class InputDesign
         }
         double[] U(InputVars v) => [Math.Log(v.MainDetune), Math.Log(v.PeakingDetune), Math.Log(v.Drive), Math.Log(v.Split), v.PhaseDeg / 90, Math.Log(v.Bias)];
         int each = Math.Max(30, goal.Evaluations / 3);
-        foreach (var start in new[] { new InputVars(), new InputVars(0.75, 0.85, 1.6, 1.05, 0, 1) })
+        foreach (var start in Starts(matched, goal, fs, drives, ct))
         {
             ct.ThrowIfCancellationRequested();
             NelderMead(u => -Eval(u).Merit, U(start), 0.12, each, ct);
         }
         NelderMead(u => -Eval(u).Merit, U(best!.Vars), 0.06, each, ct);
         return best!;
+    }
+
+    /// <summary>Where the search starts: round the circle of peaking phases, as matched and detuned, each with the drive and split that give both
+    /// gates the swing their peak currents need at the centre; the two best judged, at least 60° apart, beside the matched design itself.</summary>
+    private static List<InputVars> Starts(DohertyProblem matched, InputGoal goal, double[] fs, double[] drives, CancellationToken ct)
+    {
+        var devs = matched.Devices.Cast<Level1Device>().ToArray();
+        double[] want = [.. devs.Select(Swing)];
+        var tried = new System.Collections.Concurrent.ConcurrentBag<(double Merit, InputVars V)>();
+        var from = new[] { (1.0, 1.0), (0.8, 0.9) }.SelectMany(t => Enumerable.Range(0, 12).Select(i => new InputVars(t.Item1, t.Item2, 1, 1, 30 * i - 180))).ToArray();
+        Parallel.ForEach(from, new ParallelOptions { CancellationToken = ct }, start =>
+        {
+            var v = start;
+            for (int round = 0; round < 5; round++)
+            {
+                var g = Evaluator.Solve(Apply(matched, v), [matched.Centre], [1]);
+                double Up(int k) => Math.Clamp(want[k] / Math.Max(g.GateVoltage[k].Magnitude, 1e-9), 0.3, 3);
+                double main = v.Drive * Up(0), peaking = v.Drive * v.Split * Up(1);
+                if (!double.IsFinite(main) || !double.IsFinite(peaking)) return;
+                v = v with { Drive = main, Split = peaking / main };
+            }
+            tried.Add((Judge(matched, v, goal, fs, drives).Merit, v));
+        });
+        var order = tried.OrderByDescending(t => t.Merit).ThenBy(t => t.V.PhaseDeg).Select(t => t.V).ToList();
+        var picked = new List<InputVars> { new() };
+        if (order.Count > 0) picked.Add(order[0]);
+        if (order.Skip(1).FirstOrDefault(v => Math.Abs(Math.IEEERemainder(v.PhaseDeg - order[0].PhaseDeg, 360)) >= 60) is { } other) picked.Add(other);
+        return picked;
+    }
+
+    /// <summary>The gate swing at which a device gives its peak current, V.</summary>
+    private static double Swing(Level1Device d)
+    {
+        double lo = 0, hi = 1;
+        while (d.Current(hi).Fundamental < d.PeakCurrent && hi < 1e3) hi *= 2;
+        for (int i = 0; i < 50; i++) { double m = 0.5 * (lo + hi); if (d.Current(m).Fundamental < d.PeakCurrent) lo = m; else hi = m; }
+        return hi;
     }
 
     private static void NelderMead(Func<double[], double> f, double[] x0, double step, int evaluations, CancellationToken ct)

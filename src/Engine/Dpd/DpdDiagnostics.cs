@@ -49,6 +49,19 @@ public static class DpdDiagnostics
         "DPD '{analysis}': the probe run at {probeDbm} dBm does not reach {compDb} dB of gain compression; raise Probe=.",
         ("analysis", analysis), ("compDb", compDb), ("probeDbm", probeDbm));
 
+    /// <summary>Known from the power sweep, seconds into a run that takes much longer: no predistorter can make these peaks.</summary>
+    public static Diagnostic PeaksAboveSaturation(string analysis, double peakDbm, double pavgDbm, double paprDb, double mostDbm) => Diagnostic.Create(
+        "dpd.drive.peaks-above-saturation", DiagnosticSeverity.Error,
+        "DPD '{analysis}': the signal peaks at {peak} dBm ({pavg} dBm average + {papr} dB), and the most this amplifier gives is {most} dBm. Nothing was run. Set Cfr to {cfr} or less, or lower Pout.",
+        ("analysis", analysis), ("peak", Math.Round(peakDbm, 1)), ("pavg", Math.Round(pavgDbm, 1)), ("papr", Math.Round(paprDb, 1)), ("most", Math.Round(mostDbm, 1)),
+        ("cfr", Math.Floor(2 * (mostDbm - pavgDbm - 0.5)) / 2));
+
+    /// <summary>A short trial at the drive's highest peaks failed, so the whole record would have.</summary>
+    public static Diagnostic TrialFailed(string analysis, string what, double peakDbm, double atS, string why) => Diagnostic.Create(
+        "dpd.trial.not-converged", DiagnosticSeverity.Error,
+        "DPD '{analysis}': the trial at the peaks of {what} (up to {peak} dBm in, at {at} µs) did not converge, so the full run was not started. Lower Cfr or Pout. ({why})",
+        ("analysis", analysis), ("what", what), ("peak", Math.Round(peakDbm, 1)), ("at", Math.Round(atS * 1e6, 2)), ("why", why));
+
     public static Diagnostic ModelTooLarge(string analysis, string model, int terms, int limit) => Diagnostic.Create(
         "dpd.model.too-large", DiagnosticSeverity.Error,
         "DPD '{analysis}': {model} has {terms} terms, more than {limit}; lower K or M, use DDR or MDDR, or prune with Prune=omp.",

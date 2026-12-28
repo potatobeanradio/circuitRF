@@ -156,6 +156,14 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
     {
         int n1 = c.Nodes[0], n2 = c.Nodes[1], n3 = c.Nodes[2], n4 = c.Nodes[3];
 
+        if (Lumped is { } junction)
+        {
+            if (_unmodelledArms is not null)
+                _reporter.ReportOnce("MCross:Arms", $"MCROSS {_unmodelledArms}");
+            junction.Stamp(mna, [n1, n2, n3, n4], omega);
+            return;
+        }
+
         if (omega <= 0.0)
         {
             // DC: ideal inductors short, the shunt capacitors open, the arm lines are lossless at
@@ -180,12 +188,6 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
             JunctionArms.StampLine(mna, n[a], n[mid], _arms[a], freqHz);
             JunctionArms.StampLine(mna, n[mid], n[a + 1], _arms[a + 1], freqHz);
             JunctionArms.StampTie(mna, n[mid], n[mid + 1]);
-            return;
-        }
-
-        if (_arms.All(x => x is null))
-        {
-            StampJunction(mna, n1, n2, n3, n4, omega);
             return;
         }
 

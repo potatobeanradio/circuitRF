@@ -756,7 +756,8 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             return bad;
         }
         var (tech, _) = TechnologyResolver.ResolveForDocument(view.TechRef, path, fallbackCws, _tech);
-        IReadOnlyList<string> files = [.. LayoutFlatten.FilesRead(view, path), .. WBondCell.FindFor(path) is { } wb ? [wb] : Array.Empty<string>()];
+        IReadOnlyList<string> read = LayoutFlatten.FilesRead(view, path);
+        IReadOnlyList<string> files = [.. read, .. read.Select(WBondCell.FindFor).OfType<string>(), .. WBondCell.FindFor(path) is { } wb ? [wb] : Array.Empty<string>()];
         ChildLayout made;
         if (tech.Tech is not { } t)
             made = new ChildLayout(null, tech, "", "its technology does not resolve" +
@@ -2169,7 +2170,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 _origins[name] = new Em3dObjectOrigin(p.Solid.Role switch
                 {
                     Em3dRole.Conductor => Em3dObjectKind.Conductor, Em3dRole.Air => Em3dObjectKind.Air, _ => Em3dObjectKind.Body,
-                }, null, null, null);
+                }, null, null, null) { Lead = p.Solid.Role == Em3dRole.Conductor && PackageTypes.Find(p.Type)?.Leads.Any(l => p.Name.EndsWith("/" + l.Name, StringComparison.Ordinal)) == true };
                 _walkLowering.Add(new C3dWalkStep(name, $"{lowered.Kind} (the body of a {p.Type}, drawn from its land pattern)"));
                 if (!inSolve)
                 {

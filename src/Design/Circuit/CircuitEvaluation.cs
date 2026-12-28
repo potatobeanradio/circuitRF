@@ -481,7 +481,8 @@ public static class CircuitEvaluation
                 // An engine that reports its own progress gets the real control; everything else gets
                 // a cancellation-only child so nothing inside it counts work units twice, and this
                 // level ticks the whole analysis once it is done.
-                var inner = pa.SelfTicks ? control : control?.Child();
+                // An envelope or a DPD tells its steps as a stage, which counts no work unit, and its notes as they are known.
+                var inner = pa.SelfTicks || pa.Typed is DpdAnalysis or EnvelopeAnalysis ? control : control?.Child();
 
                 bool? converged = true;
                 if (pa.EmRefusal is { } emRefusal) throw new InvalidOperationException(emRefusal);

@@ -21,6 +21,9 @@ internal sealed record Phase4In(
     /// package's gate path is a mismatch without it. Null when there is no package.</summary>
     public (DohertyProblem Matched, InputResult? Designed, SplitterFit? Split)? Bare { get; init; }
 
+    /// <summary>The input tuned on the nonlinear model, when that has been run for this design.</summary>
+    public Tuned? Tuned { get; init; }
+
     /// <summary>True when every input this design places has been designed.</summary>
     public bool Ready => Designed is not null && Bare is not { Designed: null };
 }
@@ -46,16 +49,21 @@ internal static class InputStep
         F(inp.JHold, "R"), F(inp.JMaxDrive, "R"));
 
     /// <summary>What the packaged gate paths depend on: the design, the package, the dies and the wires.</summary>
-    private static string PkgKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4.Design) + "|" + string.Join(",", Networks.Loops(p4, state).Select(kv => $"{kv.Key}:{F(kv.Value, "R")}"));
+    private static string PkgKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4.Design) + "|" + string.Join(",", Networks.Loops(p4, state).Select(kv => $"{kv.Key}:{F(kv.Value, "R")}")) + "|" + string.Join(",", Networks.DrainLines(inp, p4.Design).Select(l => F(l.Width, "R")));
+
+    internal static string TuneKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4, state) + p4.Design.NodeLoad(p4.Design.Centre).ToString(CultureInfo.InvariantCulture);
 
     private static string PkgKey(Inputs inp, OutputDesign d) => string.Join("|", inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"),
-        inp.PcbTech, inp.DieTech.Length > 0 ? inp.DieTech : F(inp.DieThick, "R"), inp.MainDies, inp.PeakDies, inp.Arrangement, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"),
+        inp.PcbTech, F(inp.GateLineMm, "R"), inp.DieTech.Length > 0 ? inp.DieTech : F(inp.DieThick, "R"), inp.MainDies, inp.PeakDies, inp.Arrangement, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"),
         string.Join(",", inp.Wires.Select(w => $"{w.Array}:{w.Count}:{F(w.Mil, "R")}")),
-        inp.InPkg == "none" ? "" : inp.InPkg + inp.InPkgPads + F(inp.InPkgR, "R") + F(inp.PerMm.RinOhmMm, "R") + F(inp.PerMm.Cgs, "R") + string.Join(",", inp.InParts.Select(r => $"{r.Device}:{F(r.C, "R")}:{r.Count}:{F(r.Mil, "R")}:{F(r.L, "R")}:{F(r.CLead, "R")}")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
+        inp.InPkg == "none" ? "" : inp.InPkg + inp.InPkgPads + F(inp.InPkgR, "R") + F(inp.PerMm.RinOhmMm, "R") + F(inp.PerMm.Cgs, "R") + string.Join(",", inp.InParts.Select(r => $"{r.Device}:{F(r.C, "G6")}:{r.Count}:{F(r.Mil, "R")}:{F(r.L, "R")}:{F(r.CLead, "R")}")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The product's paths kept in the state by Design input, when they are this design's.</summary>
     public static PackagedPaths? Paths(Inputs inp, Phase4 p4, JsonNode? state) =>
-        inp.Package.Trim().Length > 0 && state?["p13pkg"] is JsonObject o && (string?)o["key"] == PkgKey(inp, p4, state) ? PackagedPaths.FromJson(o["paths"]) : null;
+        inp.Package.Trim().Length > 0 && state?["p13pkg"] is JsonObject o && (string?)o["key"] == PkgKey(inp, p4, state) ? OnBoard(inp, p4, PackagedPaths.FromJson(o["paths"])) : null;
+
+    private static PackagedPaths? OnBoard(Inputs inp, Phase4 p4, PackagedPaths? paths) =>
+        paths is null || Laminate.Is(inp.Package) ? paths : paths with { OnProduct = [.. Networks.DrainLines(inp, p4.Design).Select(l => l.Degrees)] };
 
     public static Phase4In Compute(Inputs inp, Phase4 p4, JsonNode? state)
     {
@@ -100,7 +108,7 @@ internal static class InputStep
         }
         return new Phase4In(matched, asMatched, designed, at, brk, fs, fit, wanted, checks, InputDesign.ThetaPm(g, fc, on), bias, spread, key, on, now, loading)
         {
-            Bare = bareOf, Package = pkg, BareNetwork = pkg is null ? null : Level1.FromIdeal(d.Problem(), [d.Main.Mm, d.Peaking.Mm], inp.PerMm with { Cds = 0 }, absorbOutput: false).Network,
+            Tuned = TuneStep.Read(inp, p4, state), Bare = bareOf, Package = pkg, BareNetwork = pkg is null ? null : Level1.FromIdeal(d.Problem(), [d.Main.Mm, d.Peaking.Mm], inp.PerMm with { Cds = 0 }, absorbOutput: false).Network,
         };
     }
 
@@ -208,7 +216,7 @@ internal static class InputStep
         string result = (string)reply["result"]!;
         var npy = new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging, result));
         var (f, s) = npy.SMatrix("S", ports.Count);
-        return PackagedPaths.FromS(f.Length == s.Count ? f : Evaluator.Linspace(0.9 * p4.Spec.Low, 1.1 * p4.Spec.High, s.Count), s, ports);
+        return OnBoard(inp, p4, PackagedPaths.FromS(f.Length == s.Count ? f : Evaluator.Linspace(0.9 * p4.Spec.Low, 1.1 * p4.Spec.High, s.Count), s, ports));
     }
 
     private const int PathPoints = 41;
@@ -232,6 +240,7 @@ internal static class InputStep
             .Select(c => $"{c.Device} {F(c.LoopGain, "0.00")}∠{F(c.LoopDeg, "0")}°{(c.LoopGain > 0.5 ? " ✗" : "")}")));
         info.Add($"Threshold ±{F(inp.VtSigma, "0.##")} V: avg η {F(100 * q.Spread.Low, "0.0")} / {F(100 * q.Spread.High, "0.0")} %");
         info.Add($"Assumed: +{F(inp.JMaxDrive, "0.#")} dB drive max; ideal 50 Ω splitter.");
+        if (q.Tuned is { } td) r["tuneTable"] = td.Table.DeepClone();
         r["inInfo"] = string.Join("\n", info);
 
         string[] Row(string name, InputResult x) =>

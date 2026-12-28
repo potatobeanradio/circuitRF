@@ -63,6 +63,7 @@
     { "name": "dieTech", "label": "Die technology", "kind": "technology", "anywhere": true, "optional": true, "none": "Plain die", "default": "", "tip": "The die's layers and stackup; Plain die is Die Thickness high with a bond pad metal" },
     { "name": "pcbTech", "label": "PCB technology", "kind": "technology", "anywhere": true, "optional": true, "none": "Workspace's", "default": "", "tip": "The board the package stands on; one the workspace lacks is copied into it on Place" },
     { "name": "portKind", "label": "3D ports", "kind": "choice", "options": ["wave", "wall"], "default": "wave", "tip": "Ports at the board edge: wave ports, or lumped ports against the wall" },
+    { "name": "drawingUnits", "label": "Drawing units", "kind": "choice", "options": ["technology", "mil", "um", "mm"], "default": "technology", "tip": "What the report's assembly and board drawings are dimensioned in" },
     { "name": "biasLeads", "label": "Bias leads", "kind": "choice", "options": ["bent", "straight"], "default": "bent", "tip": "Bent: lines and ports leave beside the drain. Straight: out of the package's two ends" },
     { "name": "mainVdd", "label": "Main", "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6, "tip": "Main drain supply" },
     { "name": "peakVdd", "label": "Peaking", "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6, "tip": "Peaking drain supply" },
@@ -99,6 +100,8 @@
 
     { "name": "family", "label": "Family", "kind": "choice", "options": ["by ratio", "two-way", "3-way tapped"], "default": "by ratio" },
     { "name": "ratio", "label": "Main : peaking", "kind": "string", "default": "1:1.5", "chars": 8, "tip": "Current capability on the same supply, main first: 1:1, 1:1.5 or 1:2:2" },
+    { "name": "mainMm",   "label": "Main die, mm", "kind": "real", "default": 0, "min": 0, "max": 500, "chars": 6, "tip": "Gate periphery of the main device; 0 sizes both from the power" },
+    { "name": "peakMm",   "label": "Peaking die, mm", "kind": "real", "default": 0, "min": 0, "max": 500, "chars": 6, "tip": "Gate periphery of the peaking device; 0 sizes both from the power" },
     { "name": "sizes3",   "label": "3-way mm",   "kind": "string", "default": "21, 39, 54", "chars": 10 },
     { "name": "alphaMode", "label": "Current ratio", "kind": "choice", "options": ["ratio", "classic", "typed"], "default": "ratio" },
     { "name": "alpha",    "label": "α",          "kind": "real", "default": 1.51, "min": 0.2, "max": 4, "chars": 5 },
@@ -206,7 +209,17 @@
     { "name": "dieLen",   "label": "Die width, mm per mm gate", "kind": "real", "default": 0.1, "min": 0.01, "max": 1, "chars": 5, "tip": "Die edge the bond pads run along, per mm of gate periphery" },
     { "name": "dieDepth", "label": "Die length, gate to drain",  "kind": "quantity", "unit": "metre", "default": "0.9 mm", "min": "0.1 mm", "max": "5 mm", "chars": 6, "tip": "Die edge from the gate side to the drain side" },
     { "name": "capDepth", "label": "Capacitor length, die to lead",  "kind": "quantity", "unit": "metre", "default": "0.5 mm", "min": "0.1 mm", "max": "5 mm", "chars": 6, "tip": "Size of the blocking and T-match capacitors from die to lead" },
-    { "name": "cshunt",   "label": "Blocking capacitor",     "kind": "quantity", "unit": "F", "control": "slider", "min": "50 pF", "max": "200 pF", "step": 1e-12, "default": "100 pF", "tip": "The shunt-L wires end on it: an RF short that blocks the drain DC" },
+    { "name": "leadKeep", "label": "Clear of the drain lead", "kind": "quantity", "unit": "metre", "default": "1 mm", "min": "0 mm", "max": "5 mm", "chars": 6, "tip": "Room for the bonding tool between the drain lead and the nearest die or capacitor" },
+    { "name": "partGap",  "label": "Between parts", "kind": "quantity", "unit": "metre", "default": "0.3 mm", "min": "0.05 mm", "max": "3 mm", "chars": 6, "tip": "Gap between a die and the capacitors beside it" },
+    { "name": "inGap",    "label": "Die to input capacitor", "kind": "quantity", "unit": "metre", "default": "0.6 mm", "min": "0.05 mm", "max": "5 mm", "chars": 6, "tip": "Gap the gate wires cross" },
+    { "name": "outRes",   "label": "Output resonance", "kind": "quantity", "unit": "Hz", "default": "0 Hz", "min": "0 Hz", "max": "20 GHz", "chars": 9, "tip": "Of the shunt L with the drain capacitance. 0: Optimize picks it, below the band" },
+    { "name": "gateLine", "label": "Line at gate lead, mm", "kind": "real", "default": 0, "min": 0, "max": 20, "chars": 4, "tip": "Width on the board under each gate lead. 0: the widest that fits" },
+    { "name": "tuneRatio", "label": "Split, peaking ÷ main", "kind": "real", "default": 1, "min": 0.2, "max": 8, "chars": 4, "tip": "Input power ratio that Tune on model uses: 1 is an even splitter" },
+    { "name": "dieTemp",  "label": "Die temperature, °C", "kind": "real", "default": 100, "min": -40, "max": 250, "chars": 4, "tip": "At the average power: a signal's peaks are too short to heat the die" },
+    { "name": "gateR",    "label": "Added gate R, Ω·mm", "kind": "real", "default": 0, "min": 0, "max": 200, "chars": 5, "tip": "In series with each gate: steadies the device and widens its input" },
+    { "name": "gateFeedR","label": "Gate feed R", "kind": "quantity", "unit": "Ohm", "default": "2 Ohm", "min": "0 Ohm", "max": "100 Ohm", "chars": 6, "tip": "On the board, behind the quarter-wave gate feed: steadies the gates below 1 GHz" },
+    { "name": "inRes",    "label": "Input resonance", "kind": "quantity", "unit": "Hz", "default": "0 Hz", "min": "0 Hz", "max": "20 GHz", "chars": 9, "tip": "Of the gate wires with the input capacitor. 0: 12 % above the band" },
+    { "name": "cshunt",   "label": "Blocking capacitor",     "kind": "quantity", "unit": "F", "control": "slider", "min": "50 pF", "max": "200 pF", "step": 1e-12, "default": "120 pF", "tip": "The shunt-L wires end on it: an RF short that blocks the drain DC" },
     { "name": "cshuntFree","label": "Optimize the blocking capacitor", "kind": "bool", "default": false, "tip": "Let Optimize choose its value" },
     { "name": "bbMain",   "label": "Baseband net, main", "kind": "choice", "options": ["by package", "on", "off"], "default": "by package" },
     { "name": "bbPeak",   "label": "Baseband net, peaking", "kind": "choice", "options": ["by package", "on", "off"], "default": "by package" },
@@ -238,7 +251,7 @@
         { "name": "dia",   "label": "mil", "kind": "real", "min": 0.5, "max": 5, "chars": 4, "default": 2 },
         { "name": "len",   "label": "mm", "kind": "real", "min": 0.1, "max": 10, "chars": 4, "default": 2 }
       ],
-      "default": [["main series", 12, 2, 2], ["main shunt", 6, 2, 2.5], ["peaking series", 16, 2, 2], ["peaking shunt", 8, 2, 2.5]] },
+      "default": [["main series", 12, 2, 2], ["main shunt", 8, 2, 2.5], ["peaking series", 16, 2, 2], ["peaking shunt", 8, 2, 2.5]] },
     { "name": "starts",   "label": "Search starts",     "kind": "int", "default": 6, "min": 1, "max": 16, "chars": 3, "tip": "Searches from different starting points; more is slower and surer" },
     { "name": "limGain",  "label": "AM-AM max dB (0: none)", "kind": "real", "default": 3, "min": 0, "max": 20, "chars": 5, "tip": "Most gain change over drive the search accepts" },
     { "name": "jMatch",   "label": "Match at", "kind": "choice", "options": ["Cgs only", "at break point", "between", "at peak"], "default": "at break point", "tip": "Drive level the input match is tuned at" },
@@ -268,6 +281,9 @@
     { "name": "inInfo",   "label": "Input",      "kind": "readout" },
     { "name": "theory",   "label": "Split, theory", "kind": "readout" },
     { "name": "biasTable","label": "Gate bias",  "kind": "readout" },
+    { "name": "tuneTable", "label": "Tuned on the model", "kind": "readout" },
+    { "name": "boardMatch", "label": "Board against the design", "kind": "readout" },
+    { "name": "boardLines", "label": "Board as cut", "kind": "readout" },
     { "name": "inTable",  "label": "Input designs", "kind": "readout" },
     { "name": "splitTable","label": "Splitter",  "kind": "readout" },
     { "name": "gateHarm", "label": "Gate harmonics", "kind": "readout" },
@@ -277,6 +293,7 @@
     { "name": "arrTable", "label": "Arrangements", "kind": "readout" },
     { "name": "bbTable",  "label": "Baseband",   "kind": "readout" },
     { "name": "heatTable","label": "Wires and feed", "kind": "readout" },
+    { "name": "lineTable","label": "Board lines", "kind": "readout" },
     { "name": "harmTable","label": "Harmonics",  "kind": "readout" },
     { "name": "physTable","label": "Wires, physical", "kind": "readout" },
 
@@ -428,6 +445,8 @@
                       "group": "Devices",
                       "children": [
                         {"param": "ratio"},
+                        {"param": "mainMm"},
+                        {"param": "peakMm"},
                         {"param": "branch"},
                         {"param": "thetaPm"},
                         {"param": "law"},
@@ -508,6 +527,7 @@
                     {
                       "row": [
                         {"button": "Extract", "action": "extract", "tip": "Simulates the model over load and drive for the Level 2 results"},
+                        {"button": "Use in design", "action": "useModel", "tip": "Takes the model's capacitances, gm and gate resistance per mm into the design"},
                         {"button": "Read load-pull", "action": "readlp", "tip": "Reads the load-pull file named below"}
                       ]
                     },
@@ -562,10 +582,10 @@
                     },
                     {"note": "Wires, capacitors and board lines from the dies to 50 Ω. Results are an estimate until Optimize is pressed."},
                     {"readout": "netInfo", "as": "text"},
-                    {"group": "Assembly", "children": [{"param": "arrangement"}, {"param": "room"}]},
+                    {"group": "Assembly", "children": [{"param": "arrangement"}, {"param": "room"}, {"param": "outRes"}]},
                     {"param": "cshunt"},
                     {"group": "Search", "children": [{"param": "cshuntFree"}, {"param": "starts"}, {"param": "limGain"}, {"param": "limPm"}, {"param": "spreadCds"}]},
-                    {"group": "Die and capacitor placement", "children": [{"param": "dieLen"}, {"param": "dieDepth"}, {"param": "capDepth"}]},
+                    {"group": "Die and capacitor placement", "children": [{"param": "dieLen"}, {"param": "dieDepth"}, {"param": "capDepth"}, {"param": "leadKeep"}, {"param": "partGap"}, {"param": "inGap"}]},
                     {
                       "group": "Baseband network",
                       "children": [
@@ -591,6 +611,7 @@
                     {"param": "wires"},
                     {"param": "feedW"},
                     {"readout": "heatTable", "as": "table"},
+                    {"readout": "lineTable", "as": "table"},
                     {"readout": "harmTable", "as": "table"},
                     {"readout": "physTable", "as": "table"},
                     {"messages": true}
@@ -600,13 +621,15 @@
                   "id": "input",
                   "title": "Input",
                   "column": [
-                    {"row": [{"button": "Design input", "action": "designInput", "tip": "Designs both input matches and the splitter"}, {"button": "Simulate wires", "action": "physical", "tip": "Draws the bond wires in the package and uses their simulated inductance"}, {"param": "splitter"}, {"param": "smt"}]},
+                    {"row": [{"button": "Design input", "action": "designInput", "tip": "Designs both input matches and the splitter"}, {"button": "Tune on model", "action": "tune", "tip": "Sets the input capacitors, matches, phase and peaking bias by harmonic balance of the device model"}, {"button": "Simulate wires", "action": "physical", "tip": "Draws the bond wires in the package and uses their simulated inductance"}, {"param": "splitter"}, {"param": "smt"}]},
                     {"note": "Input matches and the splitter. Nothing is designed until Design input is pressed."},
-                    {"group": "Input match in package", "children": [{"param": "inPkg"}, {"param": "inPads"}, {"param": "inPkgR"}]},
+                    {"group": "Input match in package", "children": [{"param": "inPkg"}, {"param": "inPads"}, {"param": "inPkgR"}, {"param": "inRes"}, {"param": "gateR"}, {"param": "gateLine"}, {"param": "gateFeedR"}]},
                     {"param": "inParts"},
                     {"readout": "inPkgInfo", "as": "text"},
                     {"group": "Match", "children": [{"param": "jMatch"}, {"param": "jBetween"}]},
                     {"group": "Search", "children": [{"param": "jHold"}, {"param": "jMaxDrive"}]},
+                    {"group": "Tuning on the model", "children": [{"param": "tuneRatio"}, {"param": "dieTemp"}]},
+                    {"readout": "tuneTable", "as": "table"},
                     {"readout": "inInfo", "as": "text"},
                     {"readout": "inTable", "as": "table"},
                     {"readout": "splitTable", "as": "table"},
@@ -624,11 +647,14 @@
                   "column": [
                     {
                       "row": [
+                        {"button": "Design board", "action": "board", "tip": "Cuts the splitter, matches and combiner in microstrip and trims them to the design"},
                         {"button": "Place", "action": "commit", "tip": "Writes the amplifier and its test benches as cells in the workspace"},
                         {"button": "Update Schematic", "action": "updateSchematic", "tip": "Writes the present values into the placed cells"},
                         {"button": "Read back", "action": "readBack", "tip": "Takes the placed cells' values into the design"}
                       ]
                     },
+                    {"readout": "boardMatch", "as": "table"},
+                    {"readout": "boardLines", "as": "table"},
                     {"row": [{"button": "Run", "action": "runBench", "tip": "Simulates the bench picked here"}, {"param": "bench"}]},
                     {"group": "Place", "children": [{"param": "placeName"}, {"param": "keepInStep"}, {"param": "portKind"}, {"param": "biasLeads"}]},
                     {"readout": "placeInfo", "as": "text"},
@@ -651,7 +677,7 @@
                     {"messages": true}
                   ]
                 },
-                {"id": "score", "title": "Scoreboard", "column": [{"readout": "score", "as": "table"}]}
+                {"id": "score", "title": "Scoreboard", "column": [{"readout": "score", "as": "table"}, {"param": "drawingUnits"}, {"button": "Report", "action": "report", "tip": "Simulates the placed design and writes a design review as a PDF in the workspace"}]}
               ]
             },
             {

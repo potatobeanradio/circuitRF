@@ -2660,6 +2660,29 @@ rasterisers' coverage differs at an edge), at least 99 % of pixels must be withi
 (plain unchanged by recorded hash, the Look from the file, refusals, determinism, cancellation, as a process,
 `explain --look`, the Look's camera) and `tests/Ui.Tests/Viewer3D/RealisticPictureTests.cs`.
 
+#### 13.8.3 A dimensioned drawing (`--drawing`)
+
+`circuitrf render <x.clay> --drawing <sheet> [--units mil|um|mm] -o sheet.pdf` draws a layout as the drawing it is built from. `AssemblyPlan` and `BoardPlan`
+(`src/Design/Layout/Drawings`) read the layout; `AssemblyDrawing` and `BoardDrawing` (`src/Render`) draw it.
+
+| Layout | Sheet | What is on it |
+| --- | --- | --- |
+| Package | `package` | the whole on its board: flange, die area, leads, wires, board copper. Nothing dimensioned |
+| | `die-attach` | every die and capacitor: number, size, centre from the package's centre. No wire |
+| | `wire-bond` | the same parts, with only the wires dimensioned: rows of feet, pitch, count |
+| | `wire-loops` | each kind of wire from the side: span, loop, foot to pad and die edges |
+| | `package-bom`, `wire-table`, `wire-list` | parts; wire groups; both feet of every wire |
+| Board that places the package | `package` | the same picture on the whole board; a long board lies along the page, input at the left |
+| Board | `board`, `board-lines` | outline, opening and part centres; every line named, with its size where there is room |
+| | `line-list`, `board-bom` | lines; parts by value and size |
+
+- **Two assembly sheets, because two people use them.** Dies are attached first, by someone who needs no wire on the page.
+- **Units are the technology's `DefaultDisplayUnit`** unless `--units` says otherwise. Wire diameter is always in mils.
+- **Leads are cut square a little past the body**, and an empty stretch is drawn shorter between broken lines. The sheet says both.
+- **A wire group is marked with its own name** where every name is six characters or fewer and no two are alike; otherwise with a letter.
+- A foot is on the highest part under it. Where the wire is stored at another height than that part's top, `wire-loops` names the group.
+- Values come from the schematic beside the layout. Without one the lists give names and sizes only.
+
 ## 14. `netlist` — the extraction, as a document
 
 `brief-automation-11-missing-verbs.md` R-aut11-1.
@@ -2878,6 +2901,9 @@ R-ya9-7). Selecting a trial is the window's alone — a picture has no one to cl
 
 **`--title-size <%>`** is Plot Properties' title size, 30 to 200 % of the ordinary one (`plot.title-size.malformed`); 100 is not written to the
 `.cdd`. A trace takes `opacity=`, above 0 and up to 1, as its card does.
+
+**`--fill`** gives a rectangular plot the shape of `--size`, with a narrow margin; without it the plot keeps its own shape in the middle of the
+page. A Smith or polar plot stays round.
 
 **`--legend off|inside|below`** is the Plot Inspector's Legend (brief-dfr26-6 R-dfr26-6-2): each trace's line beside its
 name, in the plot box's top-right corner or in a band under the plot, on a rect, Smith or polar plot. Absent is
@@ -5687,3 +5713,26 @@ Gate: `tests/Ui.Tests/SchematicSync/PackageAndPinPlacementTests.cs`, `AuthoringC
 - **`impedance --tech`** stays: it compares the circuit model with what Trace Impedance Analysis reports of a line drawn at that width, a question about that analysis.
 
 Gate: `tests/Ui.Tests/Cli/LineCliTests.cs`.
+
+## 51. `report` — a design review as slides
+
+`circuitrf report <deck.json> -o review.pdf` writes landscape slides, every picture vector. The Doherty Designer's Report button is one deck handed to it
+through the `report` host call (`plugins.md` §7).
+
+- **It draws no picture of its own.** A picture is a `plot` or `render` command without its `-o`, run by that verb and taken before it is encoded. The verb is
+  given the slot's size, and `plot` is given `--fill`, unless the command states a `--size`. A picture that can only be a bitmap is refused by its own verb.
+- **What a picture leaves out is written under it**, from its `--hide` and `--hide-layers`.
+- **A picture that fails stops the report**, named with its command. No file is left half written.
+- Relative paths are the deck's folder's.
+
+```json
+{"title": "…", "subtitle": "…", "footer": "…", "note": "on every slide, such as the unit", "slides": [
+  {"title": "…", "takeaway": "one line", "columns": [1, 1], "items": [
+    {"column": 0, "heading": "…", "picture": ["plot", "run.npy", "--trace", "cube=S,i=2,j=1,y=db"], "caption": "…"},
+    {"column": 1, "table": {"columns": ["", "2110 MHz"], "rows": [["Peak power", "57.6 dBm"]]}},
+    {"column": 1, "figures": [{"value": "60 %", "label": "Efficiency", "goal": "60 %", "met": true}]},
+    {"column": 1, "bullets": ["…"]}, {"column": 1, "text": "…"}]}]}
+```
+
+For the 3D pictures, `render <view>.c3d` takes `--filled` (flat faces with their edges, in vector), `--hide <part,…>`, `--focus <part,…>` (frames the
+picture on those parts) and `--transparency <part=0..1,…>`.

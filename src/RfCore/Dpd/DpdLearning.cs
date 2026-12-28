@@ -233,6 +233,8 @@ namespace RfCore.Dpd
         /// <summary>Weight of the fit outside the correction band (0..1): a small value keeps the DPD from making the
         /// out-of-band spectrum worse than the PA's own while it corrects inside the band.</summary>
         public double CorrectionOutOfBandWeight { get; init; }
+        /// <summary>The most |u| the predistorter may play; a sample above it keeps its phase and is held there.</summary>
+        public double MaxAmplitude { get; init; } = double.PositiveInfinity;
         /// <summary>Term selection before the first iteration (see the header).</summary>
         public DpdPrune Prune { get; init; } = DpdPrune.None;
         /// <summary>Terms kept by the selection.</summary>
@@ -361,6 +363,7 @@ namespace RfCore.Dpd
                 u = model.Apply(x, o.Periodic);
                 if (bl is not null && o.CorrectionLimitsU)
                     u = DpdSignal.CorrectionFilter(o.SampleRateHz, o.CorrectionBandwidthHz, 0, o.CorrectionRolloff, 0, o.CorrectionTaperOutside)!(u);
+                for (int i = 0; i < u.Length; i++) if (u[i].Magnitude is var m && m > o.MaxAmplitude) u[i] *= o.MaxAmplitude / m;
                 y = plant(u);
                 double nv = Nmse(y, valStart, valEnd);
                 log.Add(new DpdIterationLog(k, nv, Nmse(y, trainStart, trainEnd), fit.FitNmseDb, fit.CondPhi, fit.CoeffNorm,

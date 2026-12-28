@@ -42,6 +42,15 @@ public class DpdCwDriveTests
     }
 
     [Fact]
+    public void PinFor_IsWhereTheOutputIsReached_AndTheTopWhenItIsNot()
+    {
+        var c = Limiter();
+        double p = c.PinFor(36.0);
+        Assert.Equal(36.0, 20 * Math.Log10(c.Apply([new Complex(Math.Pow(10, (p - 30) / 20), 0)])[0].Magnitude) + 30, 0.02);
+        Assert.Equal(c.PinDbm[^1], c.PinFor(45.0));
+    }
+
+    [Fact]
     public void ScaledThroughTheCurve_TheSignalReachesTheTarget()
     {
         var c = Limiter(); var x = Noise(20000, 1e-3); var probe = Noise(20000, 0.05);

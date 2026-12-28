@@ -105,6 +105,8 @@ public sealed record OutputPath
     /// <summary>Series wires, drain to lead (or to Cmatch), H.</summary>
     public double SeriesL { get; init; }
     public double ShuntL { get; init; }
+    /// <summary>The mutual inductance of the series and shunt wires, both leaving the drain pad the same way, H.</summary>
+    public double WireM { get; init; }
     public double Cshunt { get; init; } = 100e-12;
     public Decoupling Decoupling { get; init; } = new();
     /// <summary>Cmatch to ground and the second set of series wires after it.</summary>
@@ -153,7 +155,11 @@ public sealed record OutputPath
     {
         double w = 2 * Math.PI * f;
         var m = Abcd.Shunt(new Complex(0, w * Cds));
-        if (HasShunt) m *= Abcd.Shunt(1 / (Ind(w, ShuntL) + BlockZ(w)));
+        // two coupled wires from one pad: the mutual before both, and out of each
+        double wm = HasShunt ? WireM : 0;
+        if (wm != 0) m *= Abcd.Series(new Complex(0, w * wm));
+        if (HasShunt) m *= Abcd.Shunt(1 / (Ind(w, ShuntL) - new Complex(0, w * wm) + BlockZ(w)));
+        if (wm != 0) m *= Abcd.Series(new Complex(0, -w * wm));
         if (HasCmatch)
             m *= Abcd.Series(Ind(w, SeriesL)) * Abcd.Shunt(new Complex(0, w * Cmatch)) * Abcd.Series(Ind(w, CmatchL));
         if (LeadC > 0)

@@ -63,6 +63,7 @@ while (true)
         case "bye": return;
         case "hello":
             Designer.Staging = (string?)msg["staging"];
+            Designer.Workspace = (string?)msg["workspace"];
             Designer.FrequencyUnit = (string?)msg["frequencyUnit"] is "kHz" or "GHz" ? (string)msg["frequencyUnit"]! : "MHz";
             Send(stdout, new JsonObject { ["type"] = "hello", ["apiVersion"] = 4 }, []);
             break;

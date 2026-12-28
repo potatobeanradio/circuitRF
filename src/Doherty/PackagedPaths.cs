@@ -17,6 +17,18 @@ public sealed record PackagedPorts(int[] In, int[] Out, int[][] GatePads, int[][
 /// </summary>
 public sealed record PackagedPaths(double[] F, Abcd[][] Gate, Abcd[][] Drain)
 {
+    /// <summary>How much of each device's first output line is on the product's own board already, degrees at the centre: the drain path holds it,
+    /// so the network's line goes on from there.</summary>
+    public IReadOnlyList<double> OnProduct { get; init; } = [];
+
+    /// <summary>The elements after a path's device side, the first line shorter by what the product's board holds of it.</summary>
+    public static IReadOnlyList<Element> Rest(IEnumerable<Element> after, double onProduct)
+    {
+        var e = after.ToList();
+        if (onProduct > 0 && e.Count > 0 && e[0].Kind == ElementKind.Line) e[0] = e[0] with { Degrees = Math.Max(0.1, e[0].Degrees - onProduct) };
+        return e;
+    }
+
     /// <summary>Reduces the product's S-matrix at each frequency (ports referred to <paramref name="z0"/>) to the paths.</summary>
     public static PackagedPaths FromS(double[] f, IReadOnlyList<Complex[,]> s, PackagedPorts ports, double z0 = 50)
     {
@@ -95,7 +107,7 @@ public sealed record PackagedPaths(double[] F, Abcd[][] Gate, Abcd[][] Drain)
             var path = star.Paths[k];
             var o = k == 0 ? d.Main : d.Peaking;
             if (path.Count == 0 || path[0].Kind != ElementKind.Custom) throw new ArgumentException("The output path has no device side to replace.");
-            paths.Add([Element.ShuntBranch(c: o.Cds), DrainElement(k), .. path.Skip(1)]);
+            paths.Add([Element.ShuntBranch(c: o.Cds), DrainElement(k), .. Rest(path.Skip(1), k < OnProduct.Count ? OnProduct[k] : 0)]);
         }
         return p with { Network = new StarNetwork(paths, star.LoadChain, star.Termination, star.Centre) };
     }

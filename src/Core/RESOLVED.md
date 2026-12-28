@@ -5,6 +5,16 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## A small inductance folded into the nodes made the envelope diverge (2026-12-27)
+
+- **An automatic width step, a cross, a square bend and a miter were stamped as nodal admittances, 1/(jωL).** The envelope takes its baseband from stamps at 1 and 2 Hz, their
+  value and slope. For tens of picohenries that is 4e9 S and a capacitor of 2e8 F, beside picofarads: rounding made a pole that is not in the circuit, real, faster at a
+  smaller step, and there with no signal at all. It showed as "envelope step n did not converge" at a peak, which reads as a transistor driven too hard.
+- **Every inductor's current is an unknown now, at every frequency, DC included** (`LumpedNetwork.Stamp`; the miter stamps its chain matrix). All entries are then constant
+  or proportional to ω. A part added later must do the same: `LumpedJunctionStampTests` holds it for these.
+- **To tell such a pole from a real oscillation**: run the envelope at 4, 8 and 16 times the rate and look at the growth. A real one settles to one rate in time and has a
+  frequency; this one stays at 0 Hz and keeps getting faster.
+
 ## A placed SPICE file goes to ngspice as it is (2026-12-27, `docs/design/spice-models.md` §15.9)
 
 - **Runs used the translation, exports the file.** The deck writer found placed files by walking the TestBench, which only the export passed it. It now reads

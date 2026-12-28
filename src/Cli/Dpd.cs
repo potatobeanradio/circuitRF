@@ -22,6 +22,38 @@ internal static class Dpd
 {
     private const string Verb = "dpd";
 
+    /// <summary>A run takes from minutes to hours: its notes as they are known, and every half minute how far it is, how long is
+    /// left and how many steps had to be retaken, to stderr.</summary>
+    private static RunControl Watched(HashSet<string> said)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        string stage = "";
+        double began = 0, last = -1000;
+        object gate = new();
+        void Show(RunProgress p)
+        {
+            lock (gate)
+            {
+                double now = clock.Elapsed.TotalSeconds;
+                if (p.Stage != stage) (stage, began, last) = (p.Stage, now, now);
+                if (p.StageTotal <= 0 || p.StageCompleted <= 0 || now - last < 30) return;
+                last = now;
+                double part = Math.Min(1, (double)p.StageCompleted / p.StageTotal);
+                Console.Error.WriteLine($"[circuitRF] {p.Stage}: {100 * part:0.0} %, about {(now - began) * (1 - part) / part / 60:0} min left{(p.StageDetail.Length > 0 ? ", " + p.StageDetail : "")}");
+            }
+        }
+        return new RunControl
+        {
+            Progress = new Inline(Show), MinReportIntervalMs = 1000,
+            Notes = n => { lock (gate) if (said.Add(n.Text)) Console.Error.WriteLine($"[circuitRF] {n.Text}"); },
+        };
+    }
+
+    private sealed class Inline(Action<RunProgress> a) : IProgress<RunProgress>
+    {
+        public void Report(RunProgress value) => a(value);
+    }
+
     public static int Run(string[] args)
     {
         string? input = null, output = null;
@@ -104,12 +136,13 @@ internal static class Dpd
         JsonRun.AllCubes = all;
         JsonRun.InlineCubeLimit = 10_000;
 
-        var request = new CircuitEvaluationRequest { Sets = sets, Analyses = names, Control = RunHost.Control, Measurements = true };
+        var said = new HashSet<string>();
+        var request = new CircuitEvaluationRequest { Sets = sets, Analyses = names, Control = RunHost.Control ?? Watched(said), Measurements = true };
         var plan = CircuitEvaluation.Plan(circuit, request);
         foreach (string line in plan.Lines) Console.Error.WriteLine($"[circuitRF] {line}");
         var result = CircuitEvaluation.Execute(plan, request.Control, request.Measurements, [], null);
         if (plan.Notes.Count > 0) result = result.WithLeadingNotes(plan.Notes);
-        foreach (string w in result.Warnings) Console.Error.WriteLine($"[circuitRF] {w}");
+        foreach (string w in result.Warnings.Where(w => !said.Contains(w))) Console.Error.WriteLine($"[circuitRF] {w}");
         if (result.Status == RunStatus.Cancelled) return 130;
         if (result.Status != RunStatus.Success || result.Results.Count == 0)
             return JsonRun.Fail(CliDiagnostics.RunFailed(result.StatusMessage));

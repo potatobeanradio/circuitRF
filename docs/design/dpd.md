@@ -122,7 +122,12 @@ circuit yet. Phase 2 = the card, runner, CLI verb, `examples/DPD` and the before
   Refusals are coded diagnostics (`dpd.*`, `DpdDiagnostics`).
 - **Result.** Group `<name>`: PSD, PSD_ref, ACLR, EVM_pct, Pin_dBm, Pavg_dBm, Gt_dB, DE_pct, NMSE_dB, PAPR_dB, AMAM, AMPM, CCDF,
   NMSE_iter, ACPR1_iter, Pout_iter, Coeffs, with a `state` axis (no DPD, DPD) where it applies.
-- **CLI.** `circuitrf dpd <bench> [-a name] [--key Key=value]... [--set v=e]... [-o out]`.
+- **Before the first long run.** The CW sweep says what the amplifier can give: `Drive=Pout` with peaks above it is refused (`dpd.drive.peaks-above-saturation`), naming the
+  Cfr that fits. Then the 8 highest peaks of the signal are run alone, ±0.2 µs each after 0.5 µs of warm-up, with the DPD the sweep predicts; one that does not converge is a
+  refusal (`dpd.trial.not-converged`). A lattice and a record under 0.1 ms have no trial.
+- **`PeakLimit`.** The most input power the DPD may play, `auto` = 1 dB over the input at which the sweep reaches the signal's peak output, or dBm, or `off`. Samples held at it
+  are counted in a note.
+- **CLI.** `circuitrf dpd <bench> [-a name] [--key Key=value]... [--set v=e]... [-o out]`. Notes come as they happen, and every 30 s the share done and the time left.
 - **GUI.** DPD in Add Analysis; the card follows the Envelope card (signal path, drive, model, learning, signal conditioning; More).
 - **Example.** `examples/DPD` (DPD_NR20): ACPR1 -25.5 -> -85.2 dBc, EVM 10.4 -> 2.2 % (the CFR floor), 5 envelope runs, 4.7 min on one node.
 

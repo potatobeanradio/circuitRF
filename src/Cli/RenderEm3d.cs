@@ -64,6 +64,14 @@ internal static class RenderEm3d
         public string? Region { get; init; }
         /// <summary>brief-em3d-89 — draw the modelled half only, not its reflections across the symmetry planes.</summary>
         public bool NoMirror { get; init; }
+        /// <summary>The 3D view's Filled Lines picture: hidden edges removed, every face filled (<see cref="RenderEm3dFilled"/>).</summary>
+        public bool Filled { get; init; }
+        /// <summary>What a filled picture leaves out: objects or whole materials by name, <c>ports</c> and <c>airbox</c>.</summary>
+        /// <summary><c>--layer-colors name=#rrggbb</c> on a filled picture: an object's or a material's colour.</summary>
+        public IReadOnlyList<string> Colors { get; init; } = [];
+        public IReadOnlyList<string> Hide { get; init; } = [];
+        /// <summary>What a filled picture is framed on, by the same names; everything it shows when empty.</summary>
+        public IReadOnlyList<string> Focus { get; init; } = [];
         /// <summary>Whether -o was typed (--list-fields takes none).</summary>
         public bool OutputStated { get; init; } = true;
         /// <summary>brief-em3d-92 D5 — <c>name=percent</c> overrides of a .c3d's transparency, applied to the copy this run reads.</summary>
@@ -88,6 +96,9 @@ internal static class RenderEm3d
         if (req.Inapplicable is { } option) return JsonRun.Fail(CliDiagnostics.RenderEm3dNotApplicable(option));
         // brief-em3d-110 — a realistic picture's refusals come first: on a .cem every other answer would be about the wrong picture
         if (req.Realistic && RenderEm3dRealistic.Refusal(path, req) is { } notRealistic) return notRealistic;
+
+        if (req.Filled) return RenderEm3dFilled.Draw(path, req);
+        if (req.Hide.Count + req.Focus.Count > 0) return JsonRun.Fail(CliDiagnostics.RenderHideNeedsFilled());
 
         // brief-em3d-84 — a field plot is a .c3d's record: a .cem has none, and every field option says which it is.
         string? fieldOption = req.Field is not null ? "--field" : req.ListFields ? "--list-fields" : req.Phase is not null ? "--phase"

@@ -71,14 +71,18 @@ public sealed class PackageBonds
     public static PackageBonds WithParts(LayoutView view, string clayPath, Technology? tech) => WithParts(view, clayPath, tech, PlacedPackages.Of(view, clayPath, tech));
 
     private static PackageBonds WithParts(LayoutView view, string clayPath, Technology? tech, IReadOnlyList<PlacedPackage> packages)
+        => Of(packages, tech, view.DbuPerMicron, () => PartsOf(view, clayPath, tech, packages));
+
+    /// <summary>The parts standing inside a layout's packages, and the chips on it.</summary>
+    public static InsideParts PartsOf(LayoutView view, string clayPath, Technology? tech, IReadOnlyList<PlacedPackage>? placed = null)
     {
+        var packages = placed ?? PlacedPackages.Of(view, clayPath, tech);
         string dir = Path.GetDirectoryName(Path.GetFullPath(clayPath))!;
         string? cws = CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(dir);
         var cache = new TechnologyCache();
-        return Of(packages, tech, view.DbuPerMicron,
-                  () => InsideParts.Of(view.Instances, dir, tech, packages, view.DbuPerMicron,
-                                       (techRef, clay) => TechnologyResolver.ResolveForDocument(techRef, clay, cws, cache).Resolution.Tech,
-                                       without => tech is null ? [] : Em.EmGeometry.Flatten(view, clayPath, tech, without).Shapes));
+        return InsideParts.Of(view.Instances, dir, tech, packages, view.DbuPerMicron,
+                              (techRef, clay) => TechnologyResolver.ResolveForDocument(techRef, clay, cws, cache).Resolution.Tech,
+                              without => tech is null ? [] : Em.EmGeometry.Flatten(view, clayPath, tech, without).Shapes);
     }
 
     /// <param name="parts">The parts inside those packages and the chips on the board, asked for when a foot is put somewhere. Null knows of none.</param>

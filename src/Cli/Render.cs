@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
+using CircuitRF.Design.Layout.Drawings;
 using CircuitRF.Design.PictureData;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Schematic;
@@ -153,6 +154,10 @@ internal static class Render
         public string?      ViewDir;
         public string?      Region;
         public bool         NoMirror;
+        public bool         Filled;
+        public string?      Drawing;
+        public string?      Units;
+        public readonly List<string> Hide = [], Focus = [];
         // brief-em3d-92 D5 — name=percent overrides of a .c3d's objects' transparency, for this picture only.
         public List<string> Transparency = new();
         // Designer feedback round 11 — which of a .c3d's embedded setups the picture is drawn through.
@@ -217,6 +222,9 @@ internal static class Render
         // asked two incompatible questions gets the same answer whether or not the file parses.
         if (ViewportRefusal(o) is { } viewportRefusal) return viewportRefusal;
 
+        if (o.Units is not null && o.Drawing is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing("--units is what a --drawing sheet is dimensioned in."));
+        if (o.Drawing is not null && Path.GetExtension(o.Path).ToLowerInvariant() is ".cdd" or ".c3d") return JsonRun.Fail(CliDiagnostics.RenderDrawing("its sheets are of a layout."));
+
         try
         {
             return Draw(o);
@@ -240,6 +248,7 @@ internal static class Render
             "                        [--layer-colors name=#rrggbb,...] [--detail full|screen|<px>]\n" +
             "                        [--theme name|file.ccolor] [--variant light|dark]\n" +
             "                        [--background opaque|transparent] [--grid] [--no-rulers]\n" +
+            "  a .clay also takes:   [--drawing sheet [--units mil|um|mm]] (a dimensioned drawing or a parts list)\n" +
             "  a .clay also takes:   [--component-ports setup.cem [--solver-geometry]] (the setup's component ports and cut\n" +
             "                        instances as the EM panel marks them; with --solver-geometry, the geometry its run solves)\n" +
             "                        [--outline-text] (svg: text as glyph outlines, so no viewer substitutes a font)\n" +
@@ -432,6 +441,11 @@ internal static class Render
                 case "--view-dir" when i + 1 < args.Length: o.ViewDir = args[++i]; continue;
                 case "--region"   when i + 1 < args.Length: o.Region = args[++i];  continue;
                 case "--no-mirror": o.NoMirror = true; continue;
+                case "--focus" when i + 1 < args.Length: o.Focus.AddRange(SplitList(args[++i])); continue;
+                case "--filled":    o.Filled = true;   continue;
+                case "--drawing" when i + 1 < args.Length: o.Drawing = args[++i]; continue;
+                case "--units" when i + 1 < args.Length: o.Units = args[++i]; continue;
+                case "--hide" when i + 1 < args.Length: o.Hide.AddRange(SplitList(args[++i])); continue;
                 // brief-em3d-92 — repeatable and comma-separated, as --layer-colors is.
                 case "--transparency" when i + 1 < args.Length: o.Transparency.AddRange(SplitList(args[++i])); continue;
                 // Designer feedback round 11 — spelled as `em` and `explain` spell it.
@@ -658,6 +672,8 @@ internal static class Render
 
         RunHost.Cancellation.ThrowIfCancellationRequested();
 
+        if (o.Drawing is not null && t.View != ViewType.Layout) return JsonRun.Fail(CliDiagnostics.RenderDrawing("its sheets are of a layout."));
+
         return t.View switch
         {
             ViewType.Layout => DrawLayout(o, t),
@@ -676,7 +692,7 @@ internal static class Render
             : o.CenterText is not null ? "--center"
             : o.SpanText   is not null ? "--span"
             : o.FitStated              ? "--fit"
-            : LayerOptionNamed(o)      ?? (o.View is not null ? "--view"
+            : LayerOptionNamed(o) is { } layer && !(layer == "--layer-colors" && o.Filled) ? layer : (o.View is not null ? "--view"
             : o.Cell is not null       ? "--cell"
             : o.Detail != Detail.Full  ? "--detail"
             : o.Grid                   ? "--grid"
@@ -700,6 +716,7 @@ internal static class Render
             Field = o.Field, ListFields = o.ListFields, Phase = o.Phase, Mip = o.Mip, NoLegend = o.NoLegend, NoThin = o.NoThin,
             Labels = o.Labels, Tight = o.Tight, Smooth = o.Smooth, Axes = o.Axes, ScaleBar = o.ScaleBar,
             ViewDir = o.ViewDir, Region = o.Region, NoMirror = o.NoMirror, Transparency = o.Transparency,
+            Filled = o.Filled, Colors = o.LayerColors, Hide = o.Hide, Focus = o.Focus,
             Setup = o.Setup, OutputStated = o.Output is not null,
             Realistic = o.Realistic, LookSet = o.LookSet, Supersample = o.Supersample ?? CircuitRF.Render.Scene3D.Look.PictureResample.DefaultFactor,
         };
@@ -709,7 +726,7 @@ internal static class Render
     private static string? FieldOptionNamed(Options o)
         => o.Field is not null ? "--field" : o.ListFields ? "--list-fields" : o.Phase is not null ? "--phase"
          : o.Mip is not null ? "--mip" : o.NoLegend ? "--no-legend" : o.NoThin ? "--no-thin" : o.Labels ? "--labels" : o.Tight ? "--tight" : o.Smooth ? "--smooth"
-         : o.ViewDir is not null ? "--view-dir" : o.Region is not null ? "--region" : o.NoMirror ? "--no-mirror" : null;
+         : o.ViewDir is not null ? "--view-dir" : o.Region is not null ? "--region" : o.NoMirror ? "--no-mirror" : o.Filled ? "--filled" : o.Hide.Count > 0 ? "--hide" : o.Focus.Count > 0 ? "--focus" : null;
 
     /// <summary>
     /// The options that mean something for a DRAWING and nothing for a data display, named rather
@@ -804,6 +821,19 @@ internal static class Render
 
         int pxW = (int)Math.Round(o.Width  * o.Scale);
         int pxH = (int)Math.Round(o.Height * o.Scale);
+
+        if (o.Drawing is { } sheet)
+        {
+            var unit = o.Units is { } u ? SheetUnit.Find(u) : null;
+            if (o.Units is not null && unit is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing($"--units takes mil, um or mm, got '{o.Units}'."));
+            var (drawSheet, noSheet) = RenderSheet.Of(sheet, view, full, tech, unit, o.Width, o.Height);
+            if (drawSheet is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing(noSheet!));
+            Progress("draw");
+            float scale = (float)o.Scale;
+            var page = Emit(o, pxW, pxH, canvas => { canvas.Scale(scale); drawSheet(canvas); });
+            return Publish(o, t, DocumentKind.Layout, page, new RenderViewportJson("sheet", 0, 0, o.Width, o.Height, "pt", 1, scale, false),
+                           new RenderExtentsJson(0, 0, o.Width, o.Height, "pt", 1), new RenderThemeJson("drawing", "light", "sheet"), null, null, null, pxW, pxH);
+        }
 
         // R-rnd3-9: ONE measurement, in CircuitRF.Render, called by this verb and by
         // `explain --extents`. Two boxes, not two functions — `extents` is the document's own

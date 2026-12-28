@@ -311,6 +311,12 @@ public sealed class EnvelopeEngine
         return Math.Sqrt(sum / x.Length);
     }
 
+    /// <summary>Called every 16 steps with the steps taken since the last call; what it throws ends the run.</summary>
+    internal Action<int>? Stepped { get; set; }
+
+    /// <summary>Called when a step did not converge whole and is retaken in parts.</summary>
+    internal Action? StepRetaken { get; set; }
+
     public EnvelopeRunResult Run(EnvelopeParams p, RunControl? control = null)
     {
         var sw = Stopwatch.StartNew();
@@ -654,10 +660,13 @@ public sealed class EnvelopeEngine
         // so the Gear-2 history at h — x(n-1), x(n-2) — is exactly what the next step needs.
         Complex[][] Split(int step, Complex[,] V, out Complex[,] qNow)
         {
+            StepRetaken?.Invoke();
+            // each split with the circuit's own line-search rule, then all of them again with the others
+            foreach (var rule in new[] { judge, HbNewton.LineSearchJudge.Scaled, HbNewton.LineSearchJudge.Plain }.Distinct())
             for (int m = 2; m <= MaxStepSplit; m *= 2)
             {
                 double aSub = m / h;
-                var nw = new EnvelopeNewton(dof, judge);
+                var nw = new EnvelopeNewton(dof, rule);
                 var x = products.Select(pr => pr.Xm1).ToArray();
                 var q = qm1;
                 var vs = (Complex[,])vHist[^1].Clone();
@@ -694,7 +703,7 @@ public sealed class EnvelopeEngine
 
         for (int step = 1; step < total; step++)
         {
-            if ((step & 1023) == 0) control?.ThrowIfCancellationRequested();
+            if ((step & 15) == 0) { control?.ThrowIfCancellationRequested(); Stepped?.Invoke(16); }
             bool be = step == 1;
             double alpha = be ? aBe : aG2;
             double b1 = be ? -aBe : b1G2, b2 = be ? 0.0 : b2G2;

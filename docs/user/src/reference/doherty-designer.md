@@ -254,6 +254,25 @@ writes an optimizer setup whose goals are the scoreboard's.
 is listed as a conflict with both values and kept: **Keep schematic's** or **Use tool's** decides. **Read back** lists the
 schematic's values. **Keep in step** pushes changes as you go when no conflict is open (off by default).
 
+**Design board**, for a packaged design, cuts the board around the package: the lines under the leads, the splitter, the combiner, and the bias feeds. It then trims their
+lengths in harmonic balance with your transistor model. Run it again after a change to the package, the wires or the gate feed. Once it has run,
+the Scoreboard and the efficiency ledger show what the model gives on the board in place of the evaluator's estimate.
+
+**Gate feed.** On the board each gate is biased through a quarter-wave line with a capacitor at its far end that is a short in band. **Gate feed R** follows it and steadies the gates below
+1 GHz. Each ohm costs a little peak power (about 0.2 dB on a 24 + 50 mm design), because the gates draw current at full drive. 2 to 5 Ω is usual.
+
+**Report**, on the Scoreboard step, simulates the placed design and writes a design review as a PDF in the workspace: the result against the goals, the package and board in 2D and 3D, each
+device's S, Z, μ and μ′ at the package leads, efficiency and gain over drive, stability, wire and trace temperatures, and the spectra if DPD has been run. Every picture is vector, and
+each says what it leaves out. It gives efficiency twice: on one tone at the average power, and averaged over the signal, which is lower.
+
+It also holds the drawings the part is built from. **Die attach** shows the package with every die and capacitor numbered, sized and placed from the package's centre, and no wires.
+**Wire bonding** shows the same package with only the wires dimensioned, and a side view of each loop. Lists of the dies, the wire groups and every wire follow, then the board's
+dimensions, lines and parts. **Drawing units** sets mils, µm or mm; *technology* takes the board technology's own, and every page says which.
+
+The wire groups are named by device, then wire: **M** main, **P** peaking. **G1** runs from the gate lead to the first part it lands on, **G2** from the input capacitor to the die.
+**D1** runs from the drain to its lead, **D2** is the shunt L, and **D3** the second wires of a T match. **B1** and **B2** are the baseband capacitor's wires and the bias lead's. So MG2 is
+the main device's G2. With several dies in a device, `_1`, `_2` follow.
+
 ## Linearized {#linearized}
 
 The efficiency an amplifier is bought on, at four levels:
@@ -266,7 +285,8 @@ The efficiency an amplifier is bought on, at four levels:
 | **L4** | The same with DPD (**Run DPD**: memory polynomial, generalised, or memoryless; 1 to 3 iterations) |
 
 L1 and L2 are given at the specified average and at the highest average that meets the limits. L3 and L4 run at the
-centre frequency and the specified average, and take minutes.
+centre frequency and the specified average, and take minutes. With a board, **Run DPD** runs on it at the low, middle and high
+frequencies, and can take an hour or more.
 
 ## Explain: the working behind each number {#explain}
 
@@ -355,7 +375,9 @@ Every step runs headless through [`circuitrf plugin run`](plugins.html#cli) with
 circuitrf plugin run circuitrf.doherty-designer --set package=CER-780S-4-2 --save-as amp.cdoherty
 circuitrf plugin run amp.cdoherty --action physical --workspace .
 circuitrf plugin run amp.cdoherty --action designInput --workspace .
+circuitrf plugin run amp.cdoherty --action board --workspace .
 circuitrf plugin run amp.cdoherty --place .
+circuitrf plugin run amp.cdoherty --action report --workspace .
 circuitrf hb Doherty_pkg_driveup/schematic/Doherty_pkg_driveup.csch
 ```
 

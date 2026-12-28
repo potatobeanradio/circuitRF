@@ -581,6 +581,7 @@ public sealed class LayoutCanvas : Control
                 : _viewModel?.Overlay,
             BaseDir = _viewModel?.InstanceBaseDir, ShowPCellPins = _viewModel?.ShowPCellPins ?? true,
             HidePorts = _viewModel?.PortsVisible == false,
+            OwnWiresOverlaid = _viewModel?.HasWires == true,
             PortsIgnoreLayerVisibility = true,
             ShowEmMesh = _viewModel?.ShowEmMesh ?? false, EmMesh = _viewModel?.EmMeshReport,
             ShowPlanarMesh = _viewModel?.ShowPlanarMesh ?? false, PlanarMesh = _viewModel?.PlanarMeshReport,

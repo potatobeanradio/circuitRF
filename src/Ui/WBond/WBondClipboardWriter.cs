@@ -293,6 +293,7 @@ internal static class WBondClipboardWriter
     {
         var layoutOpts = new LayoutRenderOptions
         {
+            OwnWiresOverlaid = true,
             Theme = ctx.LayoutTheme,
             ShowGrid = false,               // an export is artwork, not an editing surface
             Overlay = null,                 // no selection outlines, no handles, no ghosts

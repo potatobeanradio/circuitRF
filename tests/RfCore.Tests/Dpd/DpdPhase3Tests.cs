@@ -160,6 +160,16 @@ public class DpdPhase3Tests(ITestOutputHelper output)
     private static DpdIlaOptions Opt(DpdModelSpec s, int it = 6) => new() { Model = s, Iterations = it, StopDeltaNmseDb = 0.05 };
 
     [Fact]
+    public void ILA_NeverPlaysAbovePeakLimit()
+    {
+        var pa = WienerHammersteinPa.Default();
+        var x = X(0.15);
+        double free = DpdIla.Run(u => pa.Run(u), x, Opt(DpdModelSpec.Mp(5, 4), 2)).U.Max(v => v.Magnitude), most = 0.0;
+        DpdIla.Run(u => { most = Math.Max(most, u.Max(v => v.Magnitude)); return pa.Run(u); }, x, Opt(DpdModelSpec.Mp(5, 4), 2) with { MaxAmplitude = 0.95 * free });
+        Assert.True(most <= 0.95 * free * (1 + 1e-12), $"{most} against {0.95 * free}");
+    }
+
+    [Fact]
     public void DLA_DirectLearning_ImprovesAcprLikeIla()
     {
         var pa = WienerHammersteinPa.Default();

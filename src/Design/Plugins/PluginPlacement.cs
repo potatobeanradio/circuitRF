@@ -176,6 +176,7 @@ public static class PluginPlacement
         // refuses is placed as the netlist alone, as before.
         string cellDir = Path.Combine(request.ParentDir, name);
         PlacedNetlistDrawing? drawing = null;
+        string? undrawn = null;
         string? drawnCnl = cell.Files.Any(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) ? null
             : cell.Files.FirstOrDefault(f => f.EndsWith(".cnl", StringComparison.OrdinalIgnoreCase));
         if (drawnCnl is not null)
@@ -183,9 +184,9 @@ public static class PluginPlacement
             try { drawing = PlacedNetlist.Draw(drawnCnl, name, request.WorkspaceDir, Path.Combine(cellDir, CellFolder.SchematicSubFolder), cell.Name, cell.Note, cell.Arrange); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
                                           or ArgumentException or InvalidOperationException or CircuitRF.Core.Netlist.CnlReadException)
-            { drawing = null; }
+            { undrawn = e.Message; }
             // a netlist the drawing refuses is placed as it always was, the netlist alone
-            if (drawing?.Schematic is null) drawing = null;
+            if (drawing is { Schematic: null }) (undrawn, drawing) = (drawing.Refusals.FirstOrDefault(), null);
         }
 
         // 1c. A cell that replaces an instance (brief S2L-2 R-s2l2-1), or that places over a cell derived before. Everything that can refuse does
@@ -320,6 +321,8 @@ public static class PluginPlacement
                     placed.TechRef = techRef;
                     LayoutPersistence.SaveToFile(target, placed);
                 }
+                else if (ext.Equals(".cnl", StringComparison.OrdinalIgnoreCase))
+                    File.WriteAllText(target, PlacedNetlist.FromCell(File.ReadAllText(staged), request.WorkspaceDir, home));
                 else
                     File.Copy(staged, target, overwrite: true);
                 written.Add(target);
@@ -350,7 +353,7 @@ public static class PluginPlacement
         if (cell.Derive is { } derive)
         {
             string? schematic = written.FirstOrDefault(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase));
-            if (schematic is null) notes = ["Nothing was made from the schematic: the cell has none."];
+            if (schematic is null) notes = ["Nothing was made from the schematic: " + (undrawn ?? "the cell has none.")];
             else
                 try { notes = PlacedDerivation.Run(cellDir, schematic, derive, written); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException
