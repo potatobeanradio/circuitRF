@@ -44187,3 +44187,13 @@ Gate: `SymbolEditorViewModelTests` (the issue #152 tests), `RotateSelectionComma
 `check` warns of each pin off the grid (`check.symbol.pin-off-grid`, `SymbolPersistence.OffGridPins`), judged by the symbol's own `GridSize`. Import Schematic
 keeps a finer source's pin spacing but wrote 100 there; it now writes the source's grid, and the symbol editor keeps it on save (`Symbol.GridSize`). A symbol
 imported before this still says 100, so its pins are reported until it is imported again.
+
+## A window plugin says why it closed, and shows that it is starting (2026-12-28)
+
+- **A window plugin that failed before `hello` was reported twice**, once by the session's `Ended` and once by the failed `hello`, which
+  carry the same failure. `OpenWindowPluginAsync` now says it once, from whichever gets there first.
+- **A settled `DeferredProgressRow` cannot carry a file link** (`Finish` drops it), so a session that ends while the "Starting" row is up
+  settles the row with a short line, and the warning with the last stderr lines and the log link goes under it.
+- **A `progress` sent before `hello` is counted on the session's reader thread** (`WindowPluginStart` is locked for it), not in the
+  UI-thread callback. The reader always handles that frame before the `hello` answer, but on the UI thread a `Post` and `hello`'s awaited
+  continuation arrive by different routes, and their order there is not something to rely on.

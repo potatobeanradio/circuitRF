@@ -1,7 +1,8 @@
 """A `window` plugin with no real window: after hello it stages a .cnl, sends `placed` under an id of its own, waits for
 circuitRF's placedReply, and exits. Started with `stay`, it stays until circuitRF says `bye` instead. Started with
 `reload`, it is a live preview instead: it stages a.clay and opens it, rewrites it, and opens it again with `reload`.
-Started with `crash`, it writes three lines to stderr after hello and exits with code 3.
+Started with `crash`, it writes three lines to stderr after hello and exits with code 3. Started with `slow`, it takes 2 s to
+answer hello. Started with `progress`, it says what it is doing before hello, and that it is ready 2 s after.
 
 A real window plugin draws its own window here and sends `placed`, `host` and `open` whenever its user asks.
 
@@ -13,6 +14,7 @@ import json
 import os
 import struct
 import sys
+import time
 
 NETLIST = """Port:P1 in 0 Num=1 Z=50 Ohm
 Port:P2 out 0 Num=2 Z=50 Ohm
@@ -88,7 +90,14 @@ def main():
     hello = read_message()
     if hello is None or hello.get("type") != "hello":
         return
+    if "progress" in sys.argv[1:]:
+        send({"type": "progress", "id": 1, "text": "Opening the window"})
+    if "slow" in sys.argv[1:]:
+        time.sleep(2)
     send({"type": "hello", "apiVersion": 1})
+    if "progress" in sys.argv[1:]:
+        time.sleep(2)
+        send({"type": "progress", "id": 1, "fraction": 1})
     if "reload" in sys.argv[1:]:
         preview(hello["staging"])
         return

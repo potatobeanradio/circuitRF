@@ -10,6 +10,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Design.Schematic;
+using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.Plugins;
 using CircuitRF.Ui.Schematic;
 using CircuitRF.Ui.Views.Dialogs;
@@ -328,17 +329,31 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     /// Starts a <c>window</c> plugin (brief-plg-4 §3): <c>hello</c>, then circuitRF draws nothing and answers what it
     /// sends — <c>placed</c> places as a commit does, <c>open</c> opens a document, <c>host</c> calls are answered — until
     /// it exits. One at a time per plugin; a second start says it is running, since its window is not ours to raise.
+    /// While it starts, a "Starting" row in Messages (once the start is slow) has a Cancel that ends it; when that row
+    /// settles is <see cref="WindowPluginStart"/>'s rule.
     /// </summary>
     private async Task OpenWindowPluginAsync(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
         var log = PluginLog.Open(manifest.Id);
+        string title = $"Starting {manifest.Name}", running = $"{manifest.Name} {manifest.Version} is running in its own window.";
+        var stop = new CancellationTokenSource();
+        var cancellation = new RunCancellation($"starting {manifest.Name}", stop.Cancel);
+        var row = new DeferredProgressRow(Messages, title, TimeSpan.FromMilliseconds(LayoutOpenProgressAppearsAfterMs), cancellation);
+        var start = new WindowPluginStart();
+        void Settle(MessageLevel level, string text)   // UI thread: the row says it, or Messages does when the row never appeared
+        {
+            cancellation.Finish();
+            if (!row.Finish(level, text)) Messages.Post(level, text);
+        }
+        void Started() { if (start.Settle()) Settle(MessageLevel.Info, running); }
         var started = PluginWindows.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
             Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
+                Started();
                 if (workspaceDir is null) return new PluginWindowAnswer([], "Open a workspace to place what this plugin makes.");
                 var answer = await PlaceStagedAsync(owner, entry, workspaceDir, placed, null, context);
                 foreach (var m in answer.Messages.Where(m => m.IsError)) Messages.Error($"{manifest.Name}: {m.Text}");
@@ -346,13 +361,18 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                     ? new PluginWindowAnswer(answer.Cells, null)
                     : new PluginWindowAnswer([], string.Join(" ", answer.Messages.Select(m => m.Text)));
             }),
-            WindowOpen = open => Dispatcher.UIThread.InvokeAsync(() => OpenForPluginAsync(open)),
+            WindowOpen = open => Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                Started();
+                return OpenForPluginAsync(open);
+            }),
         });
         if (started.Failure is { } refused)
         {
             log.Dispose();
-            if (refused.Kind == PluginFailureKind.AlreadyRunning) Messages.Info(refused.Sentence);
-            else Messages.Warning($"{manifest.Name}: {refused.Sentence}");
+            start.Settle();
+            if (refused.Kind == PluginFailureKind.AlreadyRunning) Settle(MessageLevel.Info, refused.Sentence);
+            else Settle(MessageLevel.Warning, $"{manifest.Name}: {refused.Sentence}");
             return;
         }
 
@@ -363,6 +383,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             if (reported) return;
             reported = true;
             var (level, text, file) = WindowPluginEnded(manifest, f, session.ExitCode);
+            // A row still up says the start ended; the line under it says why, and links the log (a settled row has no link).
+            if (start.Settle()) { cancellation.Finish(); row.Finish(level, $"{manifest.Name} closed while it was starting."); }
             Messages.Post(level, text, file);
         }
         session.Ended += f =>
@@ -370,14 +392,33 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             Dispatcher.UIThread.Post(() => Closed(f));
             _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => log.Dispose(), TaskScheduler.Default);
         };
-        var hello = await session.HelloAsync();
+        // Counted here, on the session's reader, so a progress sent before hello is counted before hello's answer is,
+        // whatever order the UI thread then runs the two in.
+        string? said = null;
+        session.Progress += p =>
+        {
+            bool settles = start.Progress(p.Fraction, p.Text);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (settles) { Settle(MessageLevel.Info, running); return; }
+                said = p.Text ?? (p.Fraction is null ? null : said);   // a clear empties the row's text
+                row.Report(title, said, p.Fraction * 100, p.Fraction is null);   // a no-op once the row has settled
+            });
+        };
+        // Cancel, before hello or after it: hello stops waiting, and the plugin is sent bye and then killed.
+        stop.Token.Register(() =>
+        {
+            if (start.Settle()) Settle(MessageLevel.Info, $"{manifest.Name} was stopped while it was starting.");
+            _ = session.ByeAsync().ContinueWith(_ => log.Dispose(), TaskScheduler.Default);
+        });
+        var hello = await session.HelloAsync(stop.Token);
         if (hello.Failure is { } hf)
         {
-            Closed(hf);
+            if (hf.Kind != PluginFailureKind.Cancelled) Closed(hf);
             await session.ByeAsync();
             return;
         }
-        Messages.Info($"{manifest.Name} {manifest.Version} is running in its own window.");
+        if (start.Hello()) Settle(MessageLevel.Info, running);
     }
 
     /// <summary>What Messages says when a window plugin's session ends. A clean exit is its one sentence. Any other end
@@ -585,6 +626,41 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     {
         string prefix = Path.GetFullPath(cellDir) + Path.DirectorySeparatorChar;
         return _openDocsByPath.Keys.FirstOrDefault(p => Path.GetFullPath(p).StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// When a window plugin's "Starting" row settles. At <c>hello</c>, unless the plugin has sent a <c>progress</c> by
+    /// then: that row stays up until a <c>progress</c> with <c>fraction</c> 1, the plugin's first <c>placed</c> or
+    /// <c>open</c>, or its end (<see cref="Settle"/>). A clear (neither text nor fraction), which is how circuitRF's own
+    /// "Simulating" ends, never settles it. Any thread: a <c>progress</c> is counted on the session's reader.
+    /// </summary>
+    internal sealed class WindowPluginStart
+    {
+        private readonly object _gate = new();
+        private bool _answered, _waiting, _settled;
+
+        /// <summary>The plugin answered <c>hello</c>. True when the row settles now.</summary>
+        public bool Hello()
+        {
+            lock (_gate) { _answered = true; return !_waiting && Settle(); }
+        }
+
+        /// <summary>A <c>progress</c>. True when it settles the row.</summary>
+        public bool Progress(double? fraction, string? text)
+        {
+            lock (_gate)
+            {
+                if (_settled || fraction is null && text is null) return false;
+                _waiting = fraction is not >= 1;
+                return _answered && !_waiting && Settle();
+            }
+        }
+
+        /// <summary>Settles the row, whatever it waits for. True when this call did, false when it had settled already.</summary>
+        public bool Settle()
+        {
+            lock (_gate) { if (_settled) return false; return _settled = true; }
+        }
     }
 
     /// <summary>A plugin session's stderr, as its run log: <c>logs/plugin-&lt;id&gt;.log</c>, one session per file, capped

@@ -782,6 +782,14 @@ closed by its user, and Messages says so in one line. One that exits with a code
 misses the `hello` deadline gets its last five stderr lines in Messages as well, and the line opens its log: every
 session's stderr is written to `logs/plugin-<id>.log` in the per-user state directory.
 
+While it starts, Messages shows "Starting *name*" (a `DeferredProgressRow` that appears after 350 ms, as a slow layout
+open's does). Its Cancel ends the process, and it settles at `hello`. A plugin that sends `progress` before `hello`
+keeps the row up past `hello`, showing its text and fraction, until a `progress` with `fraction` 1, its first `placed`
+or `open`, or the end of the session (`WorkspaceViewModel.WindowPluginStart`). Once the row has settled, a window
+plugin's `progress` is dropped, and so is circuitRF's own "Simulating" for a `simulate` it asks for; a clear (neither
+text nor fraction) never settles the row. No new `apiVersion`: an older circuitRF accepts a window plugin's `progress`
+and drops it (§12).
+
 It has no headless form unless it also declares `params` and answers `commit` without a window when `hello`'s `mode`
 is `headless` (`PluginManifest.HasHeadlessForm`); `circuitRF plugin run` refuses one without, saying it "has no
 headless form".

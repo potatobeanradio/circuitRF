@@ -647,6 +647,7 @@ send, with an `id` of your own (count up from 1):
 | `placed {id, cells}` — placed exactly as above | `placedReply {id, cells: [the names they were placed under]}` or `placedReply {id, error}` |
 | `open {id, path, reload?, focus?}` — a document in your staging folder or the workspace | `openReply {id}`, `openReply {id, reloaded: true}` or `openReply {id, error}` |
 | `host {id, call, …}` | `hostReply`, as above, with no deadline |
+| `progress {id, text?, fraction?}` while you start, before `hello` and after it | nothing: Messages shows it on the "Starting" row (below) |
 
 **`open` on a document that is already open** brings its tab forward and does not read the file again. For a live preview,
 write the staged file again and send `open` with `"reload": true`: circuitRF reads it again in the same tab, in its place
@@ -661,6 +662,13 @@ Your ids are your own: count up from 1, one per message, and match each answer b
 circuitRF's. Between `hello` and `bye` circuitRF sends a window plugin nothing but these answers. `placed` cannot
 name a layout view (a window has no reply for it to come from): stage a `.clay`. A window gets no parameters: to read
 a value the user typed with a unit, ask `evaluate` with `unit` (`{"expr": "2.4G", "unit": "Hz"}` → 2.4e9).
+
+**While you start.** If you have not answered `hello` within a moment, Messages shows a "Starting *name*" row, and its
+Cancel closes your program. The row goes when you answer `hello`. If you send `progress` with a `text` before `hello`
+(an interpreter and a GUI toolkit can take seconds to load), the row shows your text, and your `fraction` when you give
+one, and stays after `hello` until you send `progress` with `fraction: 1`, your first `placed` or `open`, or you exit.
+So send `fraction: 1` once your window shows. Once the row has gone, `progress` is not shown, and neither is
+circuitRF's own "Simulating" for a `simulate` you ask for.
 
 There is one instance per plugin: choosing it again while it runs says it is already running (circuitRF cannot raise
 another program's window). When circuitRF exits it sends `bye`, waits 2 s, then kills. A window plugin that exits by
