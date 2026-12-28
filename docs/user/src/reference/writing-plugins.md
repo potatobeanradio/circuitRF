@@ -102,7 +102,7 @@ contains. The same plugin runs headless with `circuitRF plugin run example.quart
 
 | Field | Required | Meaning |
 |---|---|---|
-| `apiVersion` | yes | The message set you wrote against: `1`; `2` for documents, tables, step lists and cursors; `3` for toolbar buttons; `4` for [toolbar tabs, windows and slider notches](#toolbar4). A whole number |
+| `apiVersion` | yes | The message set you wrote against: `1`; `2` for documents, tables, step lists and cursors; `3` for toolbar buttons; `4` for [toolbar tabs, windows and slider notches](#toolbar4); `5` for [pickers, technologies from anywhere and placed drawings](#toolbar5). A whole number |
 | `id` | yes | Unique, reverse-DNS-like: lower-case letters, digits, `.` and `-` only, starting and ending with a letter or digit (`yourname.coupled-filter`). The key for permission, the list, the CLI and every result |
 | `name` | yes | What the menu shows |
 | `version` | yes | Your version, e.g. `0.3.0`. An update is a new version |
@@ -643,8 +643,17 @@ send, with an `id` of your own (count up from 1):
 | You send | circuitRF answers |
 |---|---|
 | `placed {id, cells}` — placed exactly as above | `placedReply {id, cells: [the names they were placed under]}` or `placedReply {id, error}` |
-| `open {id, path}` — a document in your staging folder or the workspace | `openReply {id}` or `openReply {id, error}` |
+| `open {id, path, reload?, focus?}` — a document in your staging folder or the workspace | `openReply {id}`, `openReply {id, reloaded: true}` or `openReply {id, error}` |
 | `host {id, call, …}` | `hostReply`, as above, with no deadline |
+
+**`open` on a document that is already open** brings its tab forward and does not read the file again. For a live preview,
+write the staged file again and send `open` with `"reload": true`: circuitRF reads it again in the same tab, in its place
+in the tab strip, and answers `reloaded: true`. A document that is not open yet is simply opened. One with changes not
+yet saved in circuitRF is left as it is, answered `error: "<file> has unsaved changes in circuitRF, so it was not read
+again."`; stage a fresh name if you still want it shown. Write the file beside its name and rename it over (`os.replace`),
+so circuitRF never reads half of it. `"focus": false` brings no circuitRF window forward, so the keyboard stays in yours:
+the tab is selected in its strip, and a reloaded one stays selected or not as it was. An older circuitRF ignores
+both fields and never answers `reloaded`, which is how you tell. The `window` example's `reload` mode does this.
 
 Your ids are your own: count up from 1, one per message, and match each answer by it; they never collide with
 circuitRF's. Between `hello` and `bye` circuitRF sends a window plugin nothing but these answers. `placed` cannot

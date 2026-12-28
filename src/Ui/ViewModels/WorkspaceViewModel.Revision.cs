@@ -923,6 +923,11 @@ public partial class WorkspaceViewModel
                 RestoreTabPosition(reopened, dock, index, wasActive);
         }
 
+        // Each reopen above selected its tab, so a document read again in the background took the front from the one the
+        // designer was in. That one goes back, unless it was itself read again (RestoreTabPosition has it then).
+        if (active is not null && !reopen.Any(r => r.WasActive) && !ReferenceEquals(_factory.DocumentDock?.ActiveDockable, active))
+            _factory.SetActiveDockable(active);
+
         // Cheap, and the only two surfaces that genuinely have to be told: the tree because files came
         // and went, the History panel because it is where the way forward is offered.
         _factory.ProjectTreeTool?.Refresh();

@@ -588,12 +588,12 @@ may answer it as it answers `update`.
 |---|---|
 | `progress {id, fraction, text}` | Shown on the panel's busy bar |
 | `host {id, call, …}` | A host service (§7); circuitRF answers `hostReply {id, …}` or `hostReply {id, error}` |
-| `open {id, path}` (DOH-13) | A staged or workspace document opened in circuitRF, as a window plugin's (§8); `id` is the plugin's own; answered `openReply {id}` or `openReply {id, error}`, an error where nothing can be opened (`plugin run`) |
+| `open {id, path, reload?, focus?}` (DOH-13) | A staged or workspace document opened in circuitRF, as a window plugin's (§8); `id` is the plugin's own; answered `openReply {id}` (`reloaded: true` when read again) or `openReply {id, error}`, an error where nothing can be opened (`plugin run`) |
 
 | `window` plugin → circuitRF, whenever it chooses (§8; `id` is the plugin's own) | circuitRF answers |
 |---|---|
 | `placed {id, cells: [{name, files}]}` | `placedReply {id, cells: [names placed]}` or `placedReply {id, error}` |
-| `open {id, path}` — a document in its staging folder or the workspace | `openReply {id}` or `openReply {id, error}` |
+| `open {id, path, reload?, focus?}` — a document in its staging folder or the workspace | `openReply {id}`, `openReply {id, reloaded: true}` or `openReply {id, error}` |
 | `host {id, call, …}` | `hostReply`, as for any plugin |
 
 - **Stale replies are dropped.** circuitRF sends `cancel` for a superseded request and ignores its reply, so a slow
@@ -767,7 +767,12 @@ front panel. circuitRF starts the program with the same `hello` (workspace, cont
 draws nothing and only listens, until the process exits:
 - `placed {id, cells}` places, exactly as §6.3, and is answered `placedReply`;
 - `host` calls are answered as §7 (with no request deadline);
-- `open {id, path}` opens a staged or workspace document in circuitRF, answered `openReply`.
+- `open {id, path, reload?, focus?}` opens a staged or workspace document in circuitRF, answered `openReply`.
+  A document already open is brought forward and not read again, unless `reload` is true: then it is read again
+  through `ReloadDocumentsAt`, as a restore reads it, in its own tab and place, and answered `reloaded: true`. One with
+  unsaved changes (`WorkspaceViewModel.UnsavedFiles`) is left alone and answered with an error: work is never dropped.
+  `focus: false` brings no window forward, so the keyboard stays in the plugin's: an open tab is selected in its strip,
+  and a reloaded one keeps whether it was selected. A live preview sends both on every edit (`WorkspaceViewModel.OpenForPluginAsync`).
 
 `id` on these is the plugin's own; circuitRF answers with the same one. It is listed under Tools ▸ Plugins with
 "Opens its own window." in its tooltip. **One instance per plugin**: choosing it again while it runs brings nothing
@@ -932,6 +937,9 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
   a reply (`sliders`, the judged step states and table cells), `frequencyUnit` in `hello`, and a parameter's `was`, `tip`, `tips` and `optionsFrom`.
   Version 5 adds `"control": "picker"` with a reply's `pickers`, a `technology` from `anywhere`, and on a placed cell `arrange`, `technology`, a staged
   `.cdd` and `derive.ports3d` (§4.4, §6.3).
+- `open`'s `reload` and `focus` (§8) came with no new version: an older circuitRF ignores both, opens or raises the
+  document as before and answers without `reloaded`, so the plugin can tell what happened. New
+  host calls (`unsaved`, `help`) were added the same way.
 - A plugin built for a newer `apiVersion` than this circuitRF supports is listed dimmed with "needs circuitRF
   x.y".
 - A new widget, view kind, message field or host call is a new `apiVersion` when an older circuitRF would

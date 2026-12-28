@@ -111,6 +111,31 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         => Dispatcher.UIThread.InvokeAsync(() => OpenSchematicForPlugin(path), DispatcherPriority.Normal, ct).GetTask();
 
     /// <summary>
+    /// A plugin's <c>open</c> (<c>plugins.md</c> §8): <see cref="OpenDocumentByPath"/>, but a document already open here is
+    /// read again with <c>reload</c>, through <see cref="ReloadDocumentsAt"/> as a restore is, unless it has unsaved changes,
+    /// which are never dropped. With <c>focus: false</c> its tab is selected, or a reloaded one keeps whether it was, and no
+    /// window comes forward: a plugin that refreshes a preview on every edit must not take its own window's keyboard away.
+    /// </summary>
+    internal async Task<(string? Error, bool Reloaded)> OpenForPluginAsync(PluginOpen open)
+    {
+        string path = Path.GetFullPath(open.Path), name = Path.GetFileName(path);
+        if (FindOpenDocument(path) is not { } tab)
+            return (OpenDocumentByPath(path) ? null : $"circuitRF could not open {name}.", false);
+        if (open.Reload)
+        {
+            if (UnsavedFiles().Contains(path, StringComparer.OrdinalIgnoreCase))
+                return ($"{name} has unsaved changes in circuitRF, so it was not read again.", false);
+            await ReloadDocumentsAt([path]);
+            if (FindOpenDocument(path) is not { } again) return ($"circuitRF could not read {name} again.", false);
+            if (open.Focus) ActivateOpenDocument(again);
+            return (null, true);
+        }
+        if (open.Focus) ActivateOpenDocument(tab);
+        else _factory.SetActiveDockable(tab);
+        return (null, false);
+    }
+
+    /// <summary>
     /// The schematic at <paramref name="path"/>, or the one in front for null, extracted as Simulate extracts it: from the open session where
     /// there is one, and with the open sessions of the cells under it. Nothing is saved, and netlist.cnl is not written. A file open nowhere is
     /// read without opening it. Null when none is named and none is in front.
@@ -321,8 +346,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                     ? new PluginWindowAnswer(answer.Cells, null)
                     : new PluginWindowAnswer([], string.Join(" ", answer.Messages.Select(m => m.Text)));
             }),
-            WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>
-                OpenDocumentByPath(path) ? null : $"circuitRF could not open {Path.GetFileName(path)}.").GetTask(),
+            WindowOpen = open => Dispatcher.UIThread.InvokeAsync(() => OpenForPluginAsync(open)),
         });
         if (started.Failure is { } refused)
         {
@@ -405,8 +429,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                 Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
                 Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
                     : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
-                WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>
-                    OpenDocumentByPath(path) ? null : $"circuitRF could not open {Path.GetFileName(path)}.").GetTask(),
+                WindowOpen = open => Dispatcher.UIThread.InvokeAsync(() => OpenForPluginAsync(open)),
             });
             return started.Ok ? PluginOutcome<IPluginPanelSession>.Of(started.Value!) : PluginOutcome<IPluginPanelSession>.Fail(started.Failure!);
         }, new PluginPanelOptions

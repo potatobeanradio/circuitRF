@@ -1,5 +1,19 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A plugin's `open` can read an open document again, and leave the keyboard alone (2026-12-28)
+
+- **`open {path, reload: true}` goes through `ReloadDocumentsAt`**, the restore's own close-and-reopen, after `UnsavedFiles()` says the file has no unsaved
+  changes; one that has them is refused, never dropped. `WorkspaceViewModel.OpenForPluginAsync` serves a window plugin and a panel alike.
+- **`ReloadDocumentsAt` took the front from the document the designer was in.** Each reopen selects its tab, and `RestoreTabPosition` only re-selects a reopened tab
+  that WAS in front, so a document read again in the background ended up in front: after a restore, a rename, or a plugin's preview refresh. The one in front now
+  goes back.
+- **`focus: false` skips `BringDockableWindowToFront`**, which activates the OS window. Selecting a tab still moves circuitRF's own focus to its editor, as any
+  tab change does, but no window comes forward, so the keyboard stays in the plugin's window. A new tab never raised a window.
+- **The layout's pan and zoom are not carried across a reload.** The canvas reads `LastViewport` once, when its document is bound, and that happens while the tab
+  is added, inside the open; carrying it means passing it through the layout open path.
+
+Gates: `CloseTabDeclinedEditsTests.APluginsOpen_…`, `PluginOpenReloadTests`.
+
 ## Rename and duplicate a technology, a material library or a Touchstone file (2026-12-26)
 
 - **Rename… and Duplicate… are on the tree row and on the document tab** for `.ctech`, `.cmat` and `.sNp` (`WorkspaceFileRename`, `WorkspaceViewModel.FileRename`).

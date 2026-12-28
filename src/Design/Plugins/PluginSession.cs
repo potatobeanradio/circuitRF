@@ -212,6 +212,10 @@ public sealed record PluginDeadlines(TimeSpan? Hello = null, TimeSpan? Update = 
 /// <summary>What circuitRF did with a <c>window</c> plugin's <c>placed</c>: the cells it placed, or why not.</summary>
 public sealed record PluginWindowAnswer(IReadOnlyList<string> Cells, string? Error);
 
+/// <summary>A plugin's <c>open {path, reload?, focus?}</c>, the path already checked to be a staged or workspace document.
+/// <paramref name="Reload"/> reads an open document again; <paramref name="Focus"/> false raises no window.</summary>
+public sealed record PluginOpen(string Path, bool Reload, bool Focus);
+
 /// <summary>A question a host call puts to the person before it goes on.</summary>
 /// <param name="Confirm">The button that says yes.</param>
 public sealed record PluginQuestion(string Heading, string Text, string Confirm);
@@ -259,8 +263,8 @@ public sealed record PluginStartOptions
     /// Null refuses it.</summary>
     public Func<PluginPlaced, Task<PluginWindowAnswer>>? WindowPlaced { get; init; }
     /// <summary>A plugin's <c>open</c> (a window's, or a panel's during a request): opens a staged or workspace document,
-    /// already checked to be one; returns null, or why it could not. Null refuses it.</summary>
-    public Func<string, Task<string?>>? WindowOpen { get; init; }
+    /// already checked to be one; returns why it could not (or null), and whether an open document was read again. Null refuses it.</summary>
+    public Func<PluginOpen, Task<(string? Error, bool Reloaded)>>? WindowOpen { get; init; }
 }
 
 /// <summary>
@@ -1005,8 +1009,9 @@ public sealed class PluginSession : IPluginPanelSession
         await WriteAsync(reply);
     }
 
-    /// <summary>A window plugin's <c>open {path}</c>: a document in its staging folder or the workspace, opened by the
-    /// caller.</summary>
+    /// <summary>A window plugin's <c>open {path, reload?, focus?}</c>: a document in its staging folder or the workspace, opened
+    /// by the caller. <c>reloaded: true</c> says an open document was read again; an older circuitRF ignores both fields and
+    /// never says it, which is how a plugin tells (no new <c>apiVersion</c>, <c>plugins.md</c> §12).</summary>
     private async Task AnswerOpenAsync(JsonObject msg)
     {
         var reply = new JsonObject { ["type"] = "openReply", ["id"] = msg["id"]?.DeepClone() };
@@ -1016,10 +1021,12 @@ public sealed class PluginSession : IPluginPanelSession
         else if (_options.WindowOpen is not { } open) reply["error"] = "This circuitRF opens nothing for a plugin here.";
         else
         {
-            string? refusal;
-            try { refusal = await open(path); }
-            catch (Exception e) when (e is not OutOfMemoryException) { refusal = e.Message; }
-            if (refusal is not null) reply["error"] = refusal;
+            bool Flag(string name, bool otherwise) => msg[name] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : otherwise;
+            (string? Error, bool Reloaded) answer;
+            try { answer = await open(new PluginOpen(path, Flag("reload", false), Flag("focus", true))); }
+            catch (Exception e) when (e is not OutOfMemoryException) { answer = (e.Message, false); }
+            if (answer.Error is { } refusal) reply["error"] = refusal;
+            else if (answer.Reloaded) reply["reloaded"] = true;
         }
         await WriteAsync(reply);
     }
