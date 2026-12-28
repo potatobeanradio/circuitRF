@@ -120,6 +120,10 @@ public static class NetExtractor
         /// hangs a run's DC operating point on (<c>DcOperatingPoint</c>). Ground is <c>"0"</c>.</summary>
         public IReadOnlyList<PinNet> PinNets { get; init; } = [];
 
+        /// <summary><see cref="PinNets"/> of every cell extracted from a schematic, by its <see cref="Library"/> name. The
+        /// nets are the cell's own: a port's is resolved through the instance's bindings, as elaboration does.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<PinNet>> CellPinNets { get; init; } = new Dictionary<string, IReadOnlyList<PinNet>>();
+
         /// <summary>One sentence a net, at any level, whose pins have different types (<see cref="PinTypes"/>). Kept apart from
         /// <see cref="Conflicts"/> because the netlist is exactly as drawn: it is said, and refuses nothing.</summary>
         public IReadOnlyList<string> PinTypeWarnings { get; init; } = [];
@@ -263,6 +267,7 @@ public static class NetExtractor
             UnbuiltDevices = ReachedUnbuilt(tb, lib, imports.UnbuiltCards),
             PartTunables = PartTunablesOf(model, tb.Tuning, imports, lib, conflicts),
             PinNets = pinNets,
+            CellPinNets = scope.CellPinNets,
             PinTypeWarnings = scope.PinTypeWarnings,
         };
     }
@@ -2607,6 +2612,9 @@ public static class NetExtractor
         /// <summary><see cref="ExtractionResult.PinTypeWarnings"/>, gathered across every level.</summary>
         public readonly List<string> PinTypeWarnings = [];
 
+        /// <summary><see cref="ExtractionResult.CellPinNets"/>, gathered across every level.</summary>
+        public readonly Dictionary<string, IReadOnlyList<PinNet>> CellPinNets = new(StringComparer.Ordinal);
+
         private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
 
@@ -2943,7 +2951,9 @@ public static class NetExtractor
                                             Library lib, NetlistImports imports, CellScope scope, List<string> conflicts)
     {
         scope.InProgress.Add(cellKey);
-        var (subInstances, subPorts, subVars, subMeas) = ExtractModel(res.Schematic, cells, lib, imports, scope, conflicts, cellName: cellName);
+        var pinNets = new List<PinNet>();
+        var (subInstances, subPorts, subVars, subMeas) = ExtractModel(res.Schematic, cells, lib, imports, scope, conflicts, pinNetsOut: pinNets, cellName: cellName);
+        scope.CellPinNets[cellName] = pinNets;
         // brief-pcd-5: a cell its generator draws (a designed cell, imported with no layout or EM setup) takes its Ports as
         // its pins too: the generator's pins are numbered by them.
         if (subPorts.Count == 0 && (EmCellOf(res) is not null || CellFolder.LayoutGeneratorOf(res.CellKey) is not null))

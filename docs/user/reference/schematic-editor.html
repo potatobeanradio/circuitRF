@@ -1527,7 +1527,7 @@ what <a href="measurements.html">Measurements</a> are for.</p>
 </div>
 <h3 id="dc-operating-point">The DC operating point on the schematic</h3>
 <p><strong>View ▸ Show DC Operating Point</strong> writes the last run's DC result on the schematic itself. It is off
-by default, and set per schematic.</p>
+by default, and set per tab.</p>
 <ul>
 <li><strong>Node voltages:</strong> each net's voltage, beside one pin on that net. Ground has no label.</li>
 <li><strong>Probe currents:</strong> each <a href="components.html#iprobe">IProbe</a>'s current, beside the probe.</li>
@@ -1538,6 +1538,8 @@ under the <code>OP</code> cube.</li>
 <p>Values use engineering prefixes (<code>4 V</code>, <code>40 mA</code>, <code>gm = 40 mS</code>). They come from the run's single-point
 <a href="simulations.html#dc">DC</a> analysis, so a run with no DC analysis, or one whose DC is swept, leaves
 the labels as they were.</p>
+<p>Push into a cell from the test bench and its schematic shows the values of that instance, so two
+instances of one cell each show their own. A cell opened on its own shows none.</p>
 <p>Any edit to the schematic after the run greys the labels: they describe the circuit as it was
 simulated. The next run that has a DC analysis refreshes them.</p>
 <h2 id="find">Finding a component</h2>

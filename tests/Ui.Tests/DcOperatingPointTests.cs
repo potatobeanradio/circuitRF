@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Engine;
@@ -96,21 +97,152 @@ public sealed class DcOperatingPointTests
     [Fact]
     public void AnEditAfterTheRun_GreysTheLabels_AndTheNextRunFreshensThem()
     {
-        var model = Divider();
-        var vm = new SchematicViewModel(model);
-        Assert.False(vm.ShowDcOp);                                // off until asked for
+        var bench = Divider();
+        var tab = new SchematicDocument("tb", new SchematicViewModel(bench));
+        tab.SetDcOperatingPoint(Run(bench));
+        Assert.Null(tab.DcOp);                                    // off until asked for
 
-        vm.EditModel.NotifyChanged();
-        Assert.False(vm.DcOpStale);                               // nothing to go stale yet
+        tab.ShowDcOp = true;
+        Assert.False(tab.DcOp!.Stale);
 
-        vm.SetDcOperatingPoint([new DcOpLabel(0, 0, "4 V")]);
-        Assert.False(vm.DcOpStale);
+        bench.NotifyChanged();
+        Assert.True(tab.DcOp!.Stale);                             // kept, greyed
 
-        vm.EditModel.NotifyChanged();
-        Assert.True(vm.DcOpStale);
-        Assert.NotNull(vm.DcOpLabels);                            // kept, greyed
+        tab.SetDcOperatingPoint(null);                            // a run with no single-point DC
+        Assert.True(tab.DcOp!.Stale);
 
-        vm.SetDcOperatingPoint([new DcOpLabel(0, 0, "5 V")]);
-        Assert.False(vm.DcOpStale);
+        tab.SetDcOperatingPoint(Run(bench));
+        Assert.False(tab.DcOp!.Stale);
+    }
+
+    // ── Cells placed in the bench ────────────────────────────────────────────
+
+    /// <summary>The placed cells by CellRef, with no cell folder on disk.</summary>
+    private sealed class Cells(Dictionary<string, SchematicEditModel> cells) : ICellResolver
+    {
+        public CellResolution? Resolve(EditableComponent c, SchematicEditModel containing)
+            => cells.TryGetValue(c.CellRef!, out var m) ? new CellResolution(c.CellRef!, m, []) : null;
+    }
+
+    private static readonly Dictionary<string, SchematicEditModel> NoCells = [];
+
+    private static DcOpRun Run(SchematicEditModel bench, Dictionary<string, SchematicEditModel>? cells = null)
+    {
+        var ext = NetExtractor.Extract(bench, "tb", new Cells(cells ?? NoCells));
+        Assert.Null(ext.RunRefusal);
+        var nl = new Elaborator(ext.Library).Elaborate(ext.TestBench);
+        var ds = DcResultPacker.Pack(NonlinearDcEngine.Run(nl), nl);
+        return DcOpRun.Of(ext, [new AnalysisResult("DC1", ds)], System.Diagnostics.Stopwatch.GetTimestamp())!;
+    }
+
+    private static EditableComponent Pin(string name, int num, double x, double y)      // connects at (x+100, y)
+    {
+        var p = Part("P" + num, SymbolKind.Pin, x, y, "Num", num.ToString());
+        p.Parameters.Add(new EditableParameter { Name = "Name", Expression = name });
+        return p;
+    }
+
+    /// <summary>in ─ R1 100 Ω ─ (an unnamed net) ─ R2 100 Ω ─ out.</summary>
+    private static SchematicEditModel Halver()
+    {
+        var m = new SchematicEditModel();
+        m.Components.Add(Pin("in", 1, -100, 0));
+        m.Components.Add(Part("R1", SymbolKind.Resistor, 0, 200, "R", "100"));   // (0,0) .. (0,400)
+        m.Components.Add(Part("R2", SymbolKind.Resistor, 0, 600, "R", "100"));   // (0,400) .. (0,800)
+        m.Components.Add(Pin("out", 2, -100, 800));
+        return m;
+    }
+
+    private static EditableComponent Placed(string name, string cell, double x, double y)   // pins (x, y-200), (x, y+200)
+        => new() { InstanceName = name, Symbol = SymbolKind.Resistor, CellRef = cell, X = x, Y = y };
+
+    /// <summary>12 V over X1 then X2, two of the one cell in series to ground: X1 from 12 V to 6 V, X2 from 6 V to 0 V.</summary>
+    private static SchematicEditModel Bench(string cell)
+    {
+        var m = new SchematicEditModel();
+        m.Components.Add(Part("V1", SymbolKind.Vdc,    -1000, 200, "Vdc", "12"));
+        m.Components.Add(Part("G1", SymbolKind.Ground, -1000, 400));
+        m.Components.Add(Placed("X1", cell, 0, 200));
+        m.Components.Add(Placed("X2", cell, 0, 600));
+        m.Components.Add(Part("G2", SymbolKind.Ground, 0, 800));
+        m.Wires.Add(Wire((-1000, 0), (0, 0)));
+        return m;
+    }
+
+    private static string[] Texts(SchematicDocument tab) => [.. tab.DcOp!.Labels.Select(l => l.Text)];
+
+    [Fact]
+    public void PushedIn_EachInstanceShowsItsOwnValues_WithThePortsAtTheParentsNets_AndTheSameCellOpenedShowsNone()
+    {
+        var cell = new SchematicViewModel(Halver());                 // one session, as the workspace shares it
+        var bench = Bench("Halver");
+        var tab    = new SchematicDocument("tb", new SchematicViewModel(bench)) { ShowDcOp = true };
+        var opened = new SchematicDocument("Halver", cell) { ShowDcOp = true };
+        tab.SetDcOperatingPoint(Run(bench, new() { ["Halver"] = cell.EditModel }));
+
+        tab.PushIn(cell, "X1");
+        Assert.Equal(["12 V", "9 V", "6 V"], Texts(tab).OrderByDescending(t => t.Length).ThenByDescending(t => t));
+        Assert.Contains(new DcOpLabel(30, 370, "9 V"), tab.DcOp!.Labels);   // the unnamed net, at R1's lower pin
+        Assert.Null(opened.DcOp);
+
+        tab.PopOut();
+        Assert.Equal(["12 V", "6 V"], Texts(tab).Order());
+        tab.PushIn(cell, "X2");
+        Assert.Equal(["0 V", "3 V", "6 V"], Texts(tab).Order());            // the port the parent grounds says so
+        Assert.Null(opened.DcOp);
+
+        cell.EditModel.NotifyChanged();
+        Assert.True(tab.DcOp!.Stale);
+    }
+
+    [Fact]
+    public void TwoLevelsDown_ReadsTheNestedInstance_ItsPortsThroughBothParents_AndItsProbesCurrent()
+    {
+        var inner = Halver();
+        inner.Components.RemoveAll(c => c.InstanceName == "R2");
+        inner.Components.Add(Part("IP1", SymbolKind.IProbe, 0, 300));       // (0,400) .. (100,400)
+        inner.Components.Add(Part("R2", SymbolKind.Resistor, 100, 600, "R", "100"));
+        inner.Wires.Add(Wire((0, 800), (100, 800)));
+        var middle = new SchematicEditModel();
+        middle.Components.Add(Pin("a", 1, -100, 0));
+        middle.Components.Add(Placed("X3", "Inner", 0, 200));
+        middle.Components.Add(Pin("b", 2, -100, 400));
+
+        var bench = Bench("Middle");
+        var tab = new SchematicDocument("tb", new SchematicViewModel(bench)) { ShowDcOp = true };
+        tab.PushIn(new SchematicViewModel(middle), "X2");
+        tab.PushIn(new SchematicViewModel(inner), "X3");
+        tab.SetDcOperatingPoint(Run(bench, new() { ["Middle"] = middle, ["Inner"] = inner }));   // run while pushed in
+
+        Assert.Equal(["0 V", "3 V", "30 mA", "6 V"], Texts(tab).Order());
+        tab.PopOut();
+        Assert.Equal(["0 V", "6 V"], Texts(tab).Order());
+    }
+
+    [Fact]
+    public void AnInstanceTheRunLeftOut_ShowsNothing()
+    {
+        var bench = Bench("Halver");
+        bench.Components.First(c => c.InstanceName == "X2").Disable = DisableState.Short;
+        var tab = new SchematicDocument("tb", new SchematicViewModel(bench)) { ShowDcOp = true };
+        tab.SetDcOperatingPoint(Run(bench, new() { ["Halver"] = Halver() }));
+        tab.PushIn(new SchematicViewModel(Halver()), "X2");
+        Assert.Null(tab.DcOp);
+    }
+
+    /// <summary>Popped out of, a cell's session is retired; pushed into again it is a new one, with the edit still in it.</summary>
+    [Fact]
+    public void ACellEditedAfterTheRun_IsStillGreyed_WhenItsSessionIsMadeAgain()
+    {
+        var registry = new SchematicSessionRegistry();
+        var first = new SchematicViewModel(Halver());
+        registry.Register("/ws/c.csch", first, _ => { });
+        first.EditModel.NotifyChanged();
+        registry.RetireIfUnreferenced("/ws/c.csch", _ => false);
+
+        var second = new SchematicViewModel(Halver());
+        Assert.Equal(0, second.LastEdited);
+        registry.Register("/ws/c.csch", second, _ => { });
+        Assert.Equal(first.LastEdited, second.LastEdited);
     }
 }

@@ -495,6 +495,7 @@ for (int i = 0; i < args.Length; i++)
         case "--editor": c3dEditor = true; break;
         case "--edit-text": break;
         case "--dc-op": break;   // with --schematic: View ▸ Show DC Operating Point on, from a DC solve
+        case "--push" when i + 1 < args.Length: i++; break;   // with --schematic: pushed into X1, or X1.X3 for two levels
         case "--mesh-plane-panel": break;   // with --c3d-setups --editor: the mesh plane's drop-down, opened as a click does
         case "--untick" when i + 1 < args.Length: c3dUntick.Add(args[++i]); break;
         case "--fc" when i + 1 < args.Length: fc = args[++i]; break;
@@ -2791,13 +2792,13 @@ Window VendorView()
     {
         var (model, _, _) = SchematicPersistence.LoadFromFile(schematic);
         var vm = new SchematicViewModel(model, messageSink: new ConsoleSink());
+        CircuitRF.Ui.Schematic.DcOpRun? dcRun = null;
         if (args.Contains("--dc-op"))
         {
             var ext = NetExtractor.Extract(model, "tb", DiskCellResolver.Instance);
             var nl  = new CircuitRF.Core.Elaboration.Elaborator(ext.Library).Elaborate(ext.TestBench);
             var dc  = CircuitRF.Engine.DcResultPacker.Pack(CircuitRF.Engine.NonlinearDcEngine.Run(nl), nl);
-            vm.SetDcOperatingPoint(CircuitRF.Ui.Schematic.DcOperatingPoint.Build(ext.PinNets, [new CircuitRF.Design.Circuit.AnalysisResult("DC1", dc)]));
-            vm.ShowDcOp = true;
+            dcRun = new(ext, dc, System.Diagnostics.Stopwatch.GetTimestamp());
         }
         // The surfaces the shell gives every session (WorkspaceViewModel): the Tuning, Yield and Optimizer panels
         // following this schematic, so the Inspector shows the Tune, Tolerance and Optimize toggles it shows there.
@@ -2820,6 +2821,15 @@ Window VendorView()
             return new CircuitRF.Ui.Views.Dialogs.ParameterEditorDialog { DataContext = editor };
         var doc = new CircuitRF.Ui.Schematic.SchematicDocument(Path.GetFileNameWithoutExtension(schematic), vm, schematic)
             { Hierarchy = new SnapshotHierarchy() };
+        doc.SetDcOperatingPoint(dcRun);
+        doc.ShowDcOp = dcRun is not null;
+        if (Array.IndexOf(args, "--push") is >= 0 and var push)
+            foreach (string name in args[push + 1].Split('.'))
+            {
+                var parent = doc.ActiveViewModel.EditModel;
+                var child  = SchematicPersistence.LoadFromFile(HierarchyResolver.ResolvePrimaryPath(parent.Components.First(c => c.InstanceName == name), parent)!).model;
+                doc.PushIn(new SchematicViewModel(child, messageSink: new ConsoleSink()), name);
+            }
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"*,{inspectorWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)}") };
         grid.Children.Add(new CircuitRF.Ui.Views.Content.SchematicView { DataContext = doc });
         Control pe = new CircuitRF.Ui.Views.ParameterEditor.ParameterEditorView { DataContext = editor };

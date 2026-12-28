@@ -73,6 +73,19 @@ public sealed class SchematicCanvas : Control
         }
     }
 
+    // ── DirectProperty: DcOp ──────────────────────────────────────────────────
+    // From the tab, not from EditContext: a cell's session does not know which instance is on screen (SchematicDocument.DcOp).
+
+    public static readonly DirectProperty<SchematicCanvas, DcOpText?> DcOpProperty =
+        AvaloniaProperty.RegisterDirect<SchematicCanvas, DcOpText?>(nameof(DcOp), o => o.DcOp, (o, v) => o.DcOp = v);
+
+    private DcOpText? _dcOp;
+    public DcOpText? DcOp
+    {
+        get => _dcOp;
+        set { SetAndRaise(DcOpProperty, ref _dcOp, value); SyncFromVm(); }
+    }
+
     // ── DirectProperty: EditContext ──────────────────────────────────────────
 
     public static readonly DirectProperty<SchematicCanvas, SchematicViewModel?> EditContextProperty =
@@ -131,10 +144,7 @@ public sealed class SchematicCanvas : Control
         if (e.PropertyName is nameof(SchematicViewModel.RenderModel)
                            or nameof(SchematicViewModel.SpatialIndex)
                            or nameof(SchematicViewModel.Overlay)
-                           or nameof(SchematicViewModel.TunedLabels)
-                           or nameof(SchematicViewModel.DcOpLabels)
-                           or nameof(SchematicViewModel.DcOpStale)
-                           or nameof(SchematicViewModel.ShowDcOp))
+                           or nameof(SchematicViewModel.TunedLabels))
             SyncFromVm();
         else if (e.PropertyName is nameof(SchematicViewModel.ActiveTool)
                                 or nameof(SchematicViewModel.DuplicateDragArmed))
@@ -210,8 +220,8 @@ public sealed class SchematicCanvas : Control
         _overlay = _editContext.TunedLabels is { } tuned
             ? _editContext.Overlay with { TunedLabels = tuned }
             : _editContext.Overlay;
-        if (_editContext is { ShowDcOp: true, DcOpLabels: { } dcOp })
-            _overlay = _overlay with { DcOpLabels = dcOp, DcOpStale = _editContext.DcOpStale };
+        if (_dcOp is { } dcOp)
+            _overlay = _overlay with { DcOpLabels = dcOp.Labels, DcOpStale = dcOp.Stale };
         _needsInitialFit = _model is not null && _needsInitialFit;
         if (_fitOnRetarget && _model is not null && Bounds.Width > 1 && Bounds.Height > 1)
         {
