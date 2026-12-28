@@ -110,6 +110,14 @@ internal sealed class Inputs
     /// <summary>Bond pads on the part: 1 or 2.</summary>
     public int InPkgPads = 1;
     public List<(string Device, double C, int Count, double Mil, double L, double CLead)> InParts = [];
+    /// <summary>The second harmonic's resonator at each gate, in the package: its capacitor (0 is worked out), its wires, and where it resonates
+    /// over 2f0.</summary>
+    public List<(string Device, bool On, double C, int Count, double Mil, double At)> Gate2f0 = [];
+    /// <summary>Tune on model chooses its capacitor and its resonance.</summary>
+    public bool Gate2Free = true;
+    /// <summary>The device's resonator, where it has one: a leaded or leadless package has room for it, a module or a bare die does not.</summary>
+    public (string Device, bool On, double C, int Count, double Mil, double At)? Trap(string device) =>
+        Gate2f0.FindIndex(r => r.Device == device && r.On) is int i and >= 0 && Package.Trim().Length > 0 && !Laminate.Is(Package) ? Gate2f0[i] : null;
     /// <summary>What steadies each gate on the board: the bias line's length, degrees, its resistor, and a resistor in the input line with the inductor
     /// and capacitor that carry the band past it; zeros for none.</summary>
     public List<(string Device, double FeedDeg, double FeedR, double R, double L, double C)> GateDamping = [];
@@ -117,7 +125,7 @@ internal sealed class Inputs
     public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "leadKeep", "partGap", "inGap", "gateLoop", "drainLoop", "boardIn", "boardOut", "boardCaps", "outRes", "inRes", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
         "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "driverDoc", "dpdIter", "dpdModel", "dpdAt",
-        "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads", "inPkg", "inPads", "inPkgR", "inParts",
+        "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads", "inPkg", "inPads", "inPkgR", "inParts", "gate2f0", "gate2Free",
         "dieTemp", "dieFrom", "sinkTemp", "solderLimit", "solderUm", "solderK", "sinkMm", "sinkMetal"];
 
     /// <summary>Gate peripheries as typed, mm: both given, or none (the power sizes them).</summary>
@@ -334,6 +342,10 @@ internal sealed class Inputs
         if (p["inParts"] is JsonArray inParts)
             foreach (var r in inParts.OfType<JsonObject>())
                 o.InParts.Add((S(r, "device", "main"), Q(r, "c", 0), (int)Math.Max(1, R(r, "count", 8)), R(r, "dia", 2), Q(r, "l", 0), Q(r, "cl", 0)));
+        o.Gate2Free = B(p, "gate2Free", true);
+        if (p["gate2f0"] is JsonArray traps)
+            foreach (var r in traps.OfType<JsonObject>())
+                o.Gate2f0.Add((S(r, "device", "main"), B(r, "on", false), Q(r, "c", 0), (int)Math.Max(1, R(r, "count", 8)), R(r, "dia", 2), Math.Clamp(R(r, "at", 1.1), 0.5, 2)));
         foreach (string device in new[] { "main", "peaking" })
             if (o.InParts.All(r => r.Device != device)) o.InParts.Add((device, 0, 8, 2, 0, 0));
         if (p["bbCaps"] is JsonArray caps)

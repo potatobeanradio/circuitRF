@@ -97,6 +97,31 @@ public sealed class PackagedPlacementTests
         Assert.Contains(ipd ? "DA_ipd_main:CIM" : "DA_cin_main:CIM", PackagedPlacement.PathBench(Spec([m, m]), 2e9, 2.2e9, 3).Cnl);
     }
 
+    /// <summary>A resonator on the main gate alone: its capacitor and wires on the main device, each of its feet on the gate pad clear of the wires that
+    /// feed the gate, and nothing on the peaking device.</summary>
+    [Fact]
+    public void TheGatesSecondHarmonicCapacitor_IsOnTheDeviceAskedFor_AndSharesTheGatePad()
+    {
+        var m = PackageInput.Size(12.5 / 18, 21.6e-12, 5, false, 1, F0);
+        var s = Spec([m, m]);
+        var die = s.Parts.Single(p => p.Name == "main die");
+        double pitch = 4 * 25.4e-6;
+        s = s with
+        {
+            Parts = [.. s.Parts, new("main C2f0", die.X, 2.1e-3, die.W, 0.4e-3)], Gate2f0 = [new GateTrap(10e-12), null],
+            Wires = new Dictionary<string, (int, double)> { ["main gate"] = (10, pitch / 2), ["main 2f0"] = (5, pitch / 2) },
+        };
+        var cells = PackagedPlacement.Cells(s);
+        var arrays = Arrays(cells.Single(c => c.Role == "product"));
+        Assert.Single(cells, c => c.Name.Contains("_c2f_"));
+        Assert.False(arrays.ContainsKey("PG3"));
+        Assert.Equal((10, 5), (arrays["MG2"].Count, arrays["MG3"].Count));
+        // a wire's order in its array is from the die outward
+        double[] feet = [.. arrays["MG2"].Concat(arrays["MG3"]).Select(w => End(w!, 0)).OrderBy(p => p.X).Select(p => p.X)];
+        Assert.All(feet.Zip(feet[1..]), p => Assert.True(p.Second - p.First >= pitch - 1e-9, $"feet {1e3 * (p.Second - p.First):0.000} mm apart"));
+        Assert.All(arrays["MG3"], w => Assert.Equal(2.1e-3, Math.Abs(End(w!, -1).Y), 6));
+    }
+
     /// <summary>The height asked for over the gate lead is G1's alone: G2 and the drain's wires keep theirs.</summary>
     [Fact]
     public void TheGateLeadsLoopHeight_MovesOnlyItsWires()

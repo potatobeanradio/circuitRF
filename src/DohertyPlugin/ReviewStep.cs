@@ -100,6 +100,44 @@ internal static partial class ReviewStep
         return [.. runs];
     }
 
+    /// <summary>What a gate pad looks back into with the transistors out: its wires, the package, the board and its splitter.</summary>
+    internal sealed record GateSource(string Name, double[] F, Complex[] Z)
+    {
+        public Complex At(double f)
+        {
+            int i = Math.Clamp(Array.FindIndex(F, x => x >= f), 1, F.Length - 1);
+            return Z[i - 1] + (Z[i] - Z[i - 1]) * (f - F[i - 1]) / (F[i] - F[i - 1]);
+        }
+
+        /// <summary>Where it is lowest round the second harmonic, Hz; null when it has no low there.</summary>
+        public double? Lowest(double f0)
+        {
+            int[] dips = [.. Enumerable.Range(1, F.Length - 2).Where(i => F[i] > 1.4 * f0 && Z[i].Magnitude < Z[i - 1].Magnitude && Z[i].Magnitude <= Z[i + 1].Magnitude)];
+            return dips.Length == 0 ? null : F[dips.MinBy(i => Z[i].Magnitude)];
+        }
+
+        /// <summary>The part of the sweep between two frequencies, ends included.</summary>
+        public (double[] F, Complex[] Z) Between(double from, double to)
+        {
+            double[] f = [from, .. F.Where(x => x > from && x < to), to];
+            return (f, [.. f.Select(At)]);
+        }
+    }
+
+    /// <summary>Each gate's source from under the band to past the second harmonic, main then peaking.</summary>
+    internal static GateSource[]? GateSources(Inputs inp, JsonNode? id, string cnl, string product, double lo, double hi, JsonArray messages)
+    {
+        double from = 0.8 * lo, to = 3 * hi;
+        const int N = 801;
+        if (Run(inp, id, BasebandBench.Network(cnl, product, false, from, to, N), "doherty-report-gates", messages) is not { } npy) return null;
+        double[] f = [.. Enumerable.Range(0, N).Select(i => from * Math.Pow(to / from, i / (N - 1.0)))];
+        var z = npy.SMatrix("S", 4).S.Select(BasebandBench.Impedance).ToArray();
+        return [.. new[] { ("Main", "GM"), ("Peaking", "GP") }.Select(q => new GateSource(q.Item1, f, [.. z.Select(v => v[Array.IndexOf(BasebandBench.Pads, q.Item2)])]))];
+    }
+
+    /// <summary>The chart a gate's source is drawn on, Ω: the largest that keeps the fundamental off its left edge, as the second harmonic is at the rim on any.</summary>
+    internal static double GateReference(IEnumerable<Complex> f0) => ((double[])[10, 5, 2]).FirstOrDefault(z => f0.All(v => ((v - z) / (v + z)).Magnitude < 0.8), 1);
+
     // ── the page ────────────────────────────────────────────────────────────────
 
     /// <summary>The drive-up bench of the packaged design as it stands, on its board where that is cut.</summary>
@@ -159,6 +197,12 @@ internal static partial class ReviewStep
 
         if (bench.Board)
         {
+            if (GateSources(inp, id, bench.Cnl, bench.Product, lo, hi, messages) is { } gates)
+                made["gates"] = new JsonArray([.. gates.Select((g, k) => (JsonNode)new JsonObject
+                {
+                    ["name"] = g.Name, ["on"] = inp.Trap(k == 0 ? "main" : "peaking") is not null, ["f"] = Numbers(g.F.Where((_, i) => i % 2 == 0)),
+                    ["r"] = Numbers(g.Z.Where((_, i) => i % 2 == 0).Select(z => z.Real)), ["x"] = Numbers(g.Z.Where((_, i) => i % 2 == 0).Select(z => z.Imaginary)),
+                })]);
             static JsonObject Mu(string name, double[] f, (double Load, double Source)[] mu, (double Db, double At) loss)
             {
                 // a dip between two kept points stays: the lower of each two
@@ -193,6 +237,7 @@ internal static partial class ReviewStep
         {
             ro["review"] = Designer.Table([""], [""], []);
             ro["loadTable"] = Designer.Table([""], [""], []);
+            ro["gateTable"] = Designer.Table([""], [""], []);
             ro["reviewInfo"] = "The loads, the combiner's phase and the stability of the design, as the report will have them.";
             steps["review"] = "notStarted";
             return;
@@ -219,6 +264,14 @@ internal static partial class ReviewStep
             Row(name + ", f0 load", Z(Load(k, 0)), Designer.Grade(Math.Max(0, Math.Abs(Phasing.Degrees(Load(k, 0))) - 25), 20, 90), "real");
         foreach (var (k, name) in each[1..])
             Row(name + ", 2f0 load", Z(Load(k, 1)), Designer.Grade(Math.Max(0, Load(k, 1).Real / Load(k, 1).Magnitude - 0.25), 0.25, 1), "reactive");
+        GateSource[] gates = [.. (made["gates"] as JsonArray ?? []).Select(g => new GateSource((string)g!["name"]!, Doubles(g["f"]), [.. Doubles(g["r"]).Zip(Doubles(g["x"]), (r, x) => new Complex(r, x))]))];
+        for (int k = 0; k < gates.Length; k++)
+        {
+            Row($"{gates[k].Name} gate source, 2f0", Z(gates[k].At(2 * fs[1])), null, "—");
+            if ((bool)made["gates"]![k]!["on"]!) Row($"{gates[k].Name} gate, 2nd harmonic short at", gates[k].Lowest(fs[1]) is { } dip ? $"{Designer.Fq(dip)}, {F(dip / (2 * fs[1]), "0.00")} × 2f0" : "none", null, "near 2f0");
+        }
+        ro["gateTable"] = Designer.Table(["Source, Ω", "", .. fs.Select(f => Designer.Fq(f))], ["", "", "", "", ""],
+            [.. gates.SelectMany(g => new[] { 1, 2 }.Select(n => (string[])[n == 1 ? g.Name : "", n == 1 ? "f0" : "2f0", .. fs.Select(f => Z(g.At(n * f)).Replace(" Ω", ""))]))]);
         JsonObject[] Runs(string name) => [.. (made[name] as JsonArray ?? []).Select(p => p!.AsObject())];
         var (paths, whole) = (Runs("paths"), Runs("whole"));
         if (paths.Length > 0)
@@ -254,6 +307,23 @@ internal static partial class ReviewStep
                 traces.Add(new JsonObject { ["cube"] = "H" + (n + 1), ["label"] = harmonics[n].Name, ["color"] = "black", ["width"] = 1, ["glyph"] = harmonics[n].Glyph, ["glyphsize"] = 4, ["glyphcolor"] = harmonics[n].Color });
             }
             views["rvLoad" + k] = d.View(new JsonObject { ["title"] = $"{name}; {F(z0, "0")} Ω chart", ["x"] = new JsonObject { ["label"] = " " }, ["traces"] = traces });
+        }
+
+        // ── what each gate looks back into: one reference for both, the sweep between the harmonics as a thin line ──
+        double zg = gates.Length == 0 ? 1 : GateReference(gates.SelectMany(g => fs.Select(g.At)));
+        for (int k = 0; k < gates.Length; k++)
+        {
+            Complex[] Gamma(IEnumerable<Complex> z) => [.. z.Select(v => (v - zg) / (v + zg))];
+            var (fa, za) = gates[k].Between(fs[0], 2 * fs[^1]);
+            var d = new PlotData(payload).Axis("all", "Hz", fa).Cx("Sweep", ["all"], Gamma(za));
+            var traces = new JsonArray(new JsonObject { ["cube"] = "Sweep", ["label"] = "f0 to 2f0", ["color"] = "gray", ["width"] = 0.8 });
+            for (int n = 1; n < 3; n++)
+            {
+                double[] at = [.. fs.Select(f => n * f)];
+                d.Axis("f" + n, "Hz", at).Cx("H" + n, ["f" + n], Gamma(at.Select(gates[k].At)));
+                traces.Add(new JsonObject { ["cube"] = "H" + n, ["label"] = harmonics[n - 1].Name, ["color"] = "black", ["width"] = 1, ["glyph"] = harmonics[n - 1].Glyph, ["glyphsize"] = 4, ["glyphcolor"] = harmonics[n - 1].Color });
+            }
+            views["rvGate" + k] = d.View(new JsonObject { ["title"] = $"{gates[k].Name} gate source; {F(zg, "0")} Ω", ["x"] = new JsonObject { ["label"] = " " }, ["traces"] = traces });
         }
 
         if (made["phase"] is JsonObject ph)

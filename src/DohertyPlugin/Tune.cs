@@ -187,6 +187,9 @@ internal static class TuneStep
         var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
         void Keep(JsonObject? more) { if (more is not null) foreach (var (key, v) in more) merged[key] = v?.DeepClone(); }
 
+        // a resonator with no capacitor typed starts from the usual one, which is then the design's
+        for (int i = 0; i < inp.Gate2f0.Count; i++)
+            if (inp.Trap(inp.Gate2f0[i].Device) is { C: <= 0 } none) inp.Gate2f0[i] = none with { C = Networks.UsualTrap(inp, Networks.Compute(inp, h, merged).Design, none.Device) };
         // the gate wires as the match wants them, then the capacitors that put the resonance there on the model itself
         if (Networks.GatesStale(inp, Networks.Compute(inp, h, merged), merged)) Keep(Networks.Physical(inp, h, id, merged, set, messages, design: true, gatesOnly: true));
         var p4 = Networks.Compute(inp, h, merged);
@@ -196,64 +199,70 @@ internal static class TuneStep
         var (inAt, outAt) = (new double[2], new double[2]);
         double[] steady = [double.NaN, double.NaN], steadyAt = new double[2];
         PackagedSpec Product() => Networks.Packaged(inp, p4, merged, plan, CircuitStep.Spec(inp, p4, InputStep.Compute(inp, p4, merged) with { Tuned = null }));
-        for (int k = 0; k < 2; k++)
+        bool Capacitors()
         {
-            string path = k == 0 ? "main" : "peaking";
-            int part = inp.InParts.FindIndex(r => r.Device == path);
-            if (inp.InPkg != "none" && part >= 0 && inp.KeepInputC && inp.InParts[part].C > 0)
+            for (int k = 0; k < 2; k++)
             {
-                Designer.Say($"Tuning on the model: the {path} device's input", 0.05 + 0.05 * k);
-                if (Device(inp, id, Product(), k, inp.MainVgs, 0.6 * f0, 1.7 * f0, 331, messages) is not { } held) return null;
-                int centre = Enumerable.Range(0, held.F.Length).MinBy(i => Math.Abs(held.F[i] - f0));
-                (zin[k], k0[k], inAt[k], outAt[k]) = (held.Zin[centre], held.K[centre], Resonance(held.F, held.Zin), Resonance(held.F, held.Zout));
-                continue;
-            }
-            if (inp.InPkg != "none" && part >= 0 && inp.InRes <= 0)
-            {
-                Designer.Say($"Tuning on the model: the {path} device's input capacitor", 0.05 + 0.05 * k);
-                double mm = k == 0 ? p4.Design.Main.Mm : p4.Design.Peaking.Mm, unit = Math.Max(inp.CgsMm, 0.1) * 1e-12 * mm;
-                double cLeast = Math.Min(Mcap[k].Least, unit), cMost = Math.Min(Mcap[k].Most, 1.6 * unit);
-                (double C, double Mu, double At, double Worth)? best = null;
-                bool Take(double c)
+                string path = k == 0 ? "main" : "peaking";
+                int part = inp.InParts.FindIndex(r => r.Device == path);
+                if (inp.InPkg != "none" && part >= 0 && inp.KeepInputC && inp.InParts[part].C > 0)
                 {
-                    c = Math.Round(c * 1e13) / 1e13;
-                    inp.InParts[part] = inp.InParts[part] with { C = c };
-                    if (Device(inp, id, Product(), k, inp.MainVgs, SteadyFrom * f0, SteadyTo * f0, 191, messages) is not { } d) return false;
-                    var (mu, at) = Steadiness(d.F, d.S);
-                    double worth = Worth(d.F, d.S, d.Gain, lo, hi);
-                    if (best is not { } b || worth > b.Worth) best = (c, mu, at, worth);
-                    return true;
+                    Designer.Say($"Tuning on the model: the {path} device's input", 0.05 + 0.05 * k);
+                    if (Device(inp, id, Product(), k, inp.MainVgs, 0.6 * f0, 1.7 * f0, 331, messages) is not { } held) return false;
+                    int centre = Enumerable.Range(0, held.F.Length).MinBy(i => Math.Abs(held.F[i] - f0));
+                    (zin[k], k0[k], inAt[k], outAt[k]) = (held.Zin[centre], held.K[centre], Resonance(held.F, held.Zin), Resonance(held.F, held.Zout));
+                    continue;
                 }
-                // the loop it closes with the gate through the gate wires is where the feedback regenerates: those wires place that resonance
-                for (int i = 0; i < 6; i++) if (!Take(cLeast * Math.Pow(cMost / cLeast, i / 5.0))) return null;
-                double c0 = best!.Value.C;
-                foreach (double x in (double[])[0.95, 1.05]) if (x * c0 >= cLeast && x * c0 <= cMost && !Take(x * c0)) return null;
-                inp.InParts[part] = inp.InParts[part] with { C = best.Value.C };
-                (steady[k], steadyAt[k]) = (best.Value.Mu, best.Value.At);
-                if (Device(inp, id, Product(), k, inp.MainVgs, 0.6 * f0, 1.7 * f0, 331, messages) is not { } w) return null;
-                int mid = Enumerable.Range(0, w.F.Length).MinBy(i => Math.Abs(w.F[i] - f0));
-                (zin[k], k0[k], inAt[k], outAt[k]) = (w.Zin[mid], w.K[mid], Resonance(w.F, w.Zin), Resonance(w.F, w.Zout));
-                continue;
+                if (inp.InPkg != "none" && part >= 0 && inp.InRes <= 0)
+                {
+                    Designer.Say($"Tuning on the model: the {path} device's input capacitor", 0.05 + 0.05 * k);
+                    double mm = k == 0 ? p4.Design.Main.Mm : p4.Design.Peaking.Mm, unit = Math.Max(inp.CgsMm, 0.1) * 1e-12 * mm;
+                    double cLeast = Math.Min(Mcap[k].Least, unit), cMost = Math.Min(Mcap[k].Most, 1.6 * unit);
+                    (double C, double Mu, double At, double Worth)? best = null;
+                    bool Take(double c)
+                    {
+                        c = Math.Round(c * 1e13) / 1e13;
+                        inp.InParts[part] = inp.InParts[part] with { C = c };
+                        if (Device(inp, id, Product(), k, inp.MainVgs, SteadyFrom * f0, SteadyTo * f0, 191, messages) is not { } d) return false;
+                        var (mu, at) = Steadiness(d.F, d.S);
+                        double worth = Worth(d.F, d.S, d.Gain, lo, hi);
+                        if (best is not { } b || worth > b.Worth) best = (c, mu, at, worth);
+                        return true;
+                    }
+                    // the loop it closes with the gate through the gate wires is where the feedback regenerates: those wires place that resonance
+                    for (int i = 0; i < 6; i++) if (!Take(cLeast * Math.Pow(cMost / cLeast, i / 5.0))) return false;
+                    double c0 = best!.Value.C;
+                    foreach (double x in (double[])[0.95, 1.05]) if (x * c0 >= cLeast && x * c0 <= cMost && !Take(x * c0)) return false;
+                    inp.InParts[part] = inp.InParts[part] with { C = best.Value.C };
+                    (steady[k], steadyAt[k]) = (best.Value.Mu, best.Value.At);
+                    if (Device(inp, id, Product(), k, inp.MainVgs, 0.6 * f0, 1.7 * f0, 331, messages) is not { } w) return false;
+                    int mid = Enumerable.Range(0, w.F.Length).MinBy(i => Math.Abs(w.F[i] - f0));
+                    (zin[k], k0[k], inAt[k], outAt[k]) = (w.Zin[mid], w.K[mid], Resonance(w.F, w.Zin), Resonance(w.F, w.Zout));
+                    continue;
+                }
+                Designer.Say($"Tuning on the model: the {path} device's input resonance", 0.05 + 0.05 * k);
+                double small = 1e-12, large = 300e-12;      // a larger capacitor resonates lower: bisected
+                for (int it = 0; it < 9; it++)
+                {
+                    // both at the main's bias: the peaking device's own shows no gain to resonate with
+                    if (Device(inp, id, Product(), k, inp.MainVgs, 0.6 * f0, 1.7 * f0, 331, messages) is not { } d) return false;
+                    double at = Resonance(d.F, d.Zin);
+                    int i0 = Enumerable.Range(0, d.F.Length).MinBy(i => Math.Abs(d.F[i] - f0));
+                    (zin[k], k0[k], inAt[k], outAt[k]) = (d.Zin[i0], d.K[i0], at, Resonance(d.F, d.Zout));
+                    int row = inp.InParts.FindIndex(r => r.Device == path);
+                    if (inp.InPkg == "none" || row < 0 || it == 8 || Math.Abs(at / want - 1) < 0.01) break;
+                    double c = Networks.InputMatch(inp, p4, merged)[k]!.CGate;
+                    if (at > want) small = Math.Max(small, c); else large = Math.Min(large, c);
+                    double next = double.IsFinite(at) && at > 0 ? c * Math.Pow(at / want, 2) : 0;
+                    if (!(next > small && next < large)) next = Math.Sqrt(small * large);
+                    inp.InParts[row] = inp.InParts[row] with { C = Math.Round(next * 1e13) / 1e13 };
+                }
             }
-            Designer.Say($"Tuning on the model: the {path} device's input resonance", 0.05 + 0.05 * k);
-            double small = 1e-12, large = 300e-12;      // a larger capacitor resonates lower: bisected
-            for (int it = 0; it < 9; it++)
-            {
-                // both at the main's bias: the peaking device's own shows no gain to resonate with
-                if (Device(inp, id, Product(), k, inp.MainVgs, 0.6 * f0, 1.7 * f0, 331, messages) is not { } d) return null;
-                double at = Resonance(d.F, d.Zin);
-                int i0 = Enumerable.Range(0, d.F.Length).MinBy(i => Math.Abs(d.F[i] - f0));
-                (zin[k], k0[k], inAt[k], outAt[k]) = (d.Zin[i0], d.K[i0], at, Resonance(d.F, d.Zout));
-                int row = inp.InParts.FindIndex(r => r.Device == path);
-                if (inp.InPkg == "none" || row < 0 || it == 8 || Math.Abs(at / want - 1) < 0.01) break;
-                double c = Networks.InputMatch(inp, p4, merged)[k]!.CGate;
-                if (at > want) small = Math.Max(small, c); else large = Math.Min(large, c);
-                double next = double.IsFinite(at) && at > 0 ? c * Math.Pow(at / want, 2) : 0;
-                if (!(next > small && next < large)) next = Math.Sqrt(small * large);
-                inp.InParts[row] = inp.InParts[row] with { C = Math.Round(next * 1e13) / 1e13 };
-            }
+            return true;
         }
+        if (!Capacitors()) return null;
         if (inp.InPkg != "none") Networks.SetInParts(inp, set);
+        Networks.SetTraps(inp, set);
 
         // level 1 on what the package now is: the bare amplifier's input and the paths
         Keep(InputStep.Act("designInput", inp, h, id, p4, merged, []));
@@ -263,11 +272,11 @@ internal static class TuneStep
         (double R, double X, double Emf) Source(int k, Complex z) { double r = Math.Max(z.Real, 0.5); return (r, -z.Imaginary, Math.Sqrt(8 * r * pav * share[k])); }
         var src = new[] { Source(0, zin[0]), Source(1, zin[1]) };
 
-        (double Score, double Eff, double Peak) Judge(double[] p, double[] dc, double[] drive)
+        (double Score, double Eff, double Peak, int Lost) Judge(double[] p, double[] dc, double[] drive)
         {
             // a drive that did not converge is left out, for two points: a phase or bias with few left is not one to choose
             var good = Enumerable.Range(0, p.Length).Where(i => double.IsFinite(p[i]) && double.IsFinite(dc[i])).ToArray();
-            if (good.Length < 4) return (double.NegativeInfinity, double.NaN, double.NaN);
+            if (good.Length < 4) return (double.NegativeInfinity, double.NaN, double.NaN, p.Length);
             int lost = p.Length - good.Length;
             (p, dc, drive) = ([.. good.Select(i => p[i])], [.. good.Select(i => dc[i])], [.. good.Select(i => drive[i])]);
             double e = 100 * Averaged(p, dc, inp.AveragePower, inp.Distribution), top = p.Max();
@@ -275,7 +284,7 @@ internal static class TuneStep
             double[] g = [.. p.Select((v, i) => (P: v, G: 10 * Math.Log10(v / (drive[i] * drive[i])))).Where(q => q.P <= 1.05 * peakW).Select(q => q.G).DefaultIfEmpty(0)];
             // short of the gain asked for at the average, three points a decibel: a peaking device biased further off adds efficiency and takes gain
             double gain = 10 * Math.Log10(AtPower(p, [.. p.Select((v, i) => v / (pav * drive[i] * drive[i]))], inp.AveragePower));
-            return (e - 2 * lost - 3 * (double.IsFinite(gain) ? Math.Max(0, inp.TuneGainDb - gain) : 0) - 0.1 * Math.Max(0, 110 - 100 * top / peakW) - 1.5 * Math.Max(0, g.Max() - g.Min() - 2), e, top);
+            return (e - 2 * lost - 3 * (double.IsFinite(gain) ? Math.Max(0, inp.TuneGainDb - gain) : 0) - 0.1 * Math.Max(0, 110 - 100 * top / peakW) - 1.5 * Math.Max(0, g.Max() - g.Min() - 2), e, top, lost);
         }
         (double Bias, double Lag, double Score, Npy N, int At)? Best(IReadOnlyList<double> biases, IReadOnlyList<double> lags, double fraction)
         {
@@ -302,6 +311,68 @@ internal static class TuneStep
                 src[k] = Source(k, new Complex(b.N.Reals($"Zr_{t}").Values[i], b.N.Reals($"Zi_{t}").Values[i]));
             }
         }
+        // one resonator's capacitor and resonance, by the worst score over the band; the wires are not drawn for each try, so what they are short of is
+        // put in with the capacitor. True when it chose others than there were.
+        bool Second(int k, (double Bias, double Lag, double Score, Npy N, int At) from)
+        {
+            string path = k == 0 ? "main" : "peaking";
+            if (Networks.Trap(inp, p4.Design, path) is not { } was || Networks.WireL(p4, merged, $"{path} 2f0") is not { } drawn) return false;
+            double usual = Networks.UsualTrap(inp, p4.Design, path), f2 = 2 * p4.Design.Centre;
+            var (keptProduct, keptSource, keptPav) = (product, src, pav);
+            int tries = 0, nd = drives.Length;
+            double Worst(double c, double at)
+            {
+                Designer.Say($"Tuning on the model: the {path} gate's 2nd harmonic", 0.62 + 0.05 * k + 0.005 * tries++);
+                GateTrap?[] traps = [.. keptProduct.Gate2f0];
+                traps[k] = c > 0 ? new GateTrap(c, GateTrap.L(c, at * f2) - drawn) : new GateTrap(1e-18);
+                (product, src, pav) = (keptProduct with { Gate2f0 = traps }, [.. keptSource], keptPav);
+                double worst = double.NegativeInfinity;
+                var quiet = new JsonArray();
+                double[] lags = [from.Lag - 15, from.Lag, from.Lag + 15], over = [lo, f0, hi];
+                (double[] P, double[] Dc)? Of(IReadOnlyList<double> fs, IReadOnlyList<double> at) =>
+                    Run(inp, id, PackagedPlacement.TuneBench(product, src, fs, [from.Bias], at, drives), "doherty-2f0", quiet, partial: true) is { } n ? (n.Reals("Pout_W").Values, n.Reals("Pdc_W").Values) : null;
+                // what a lost drive costs a phase or a bias is more than one resonator gains on another: one is let go here, more end the trial
+                double Score((double[] P, double[] Dc) q, int i) => Judge(q.P[(i * nd)..((i + 1) * nd)], q.Dc[(i * nd)..((i + 1) * nd)], drives) is { Lost: <= 1 } j ? j.Score + 2 * j.Lost : double.NegativeInfinity;
+                // matched again at the centre first: it loads the gate at the fundamental
+                if (Run(inp, id, PackagedPlacement.TuneBench(product, src, [f0], [from.Bias], lags, drives), "doherty-2f0", quiet, partial: true) is { } first)
+                {
+                    var (p, dc) = (first.Reals("Pout_W").Values, first.Reals("Pdc_W").Values);
+                    int best = Enumerable.Range(0, lags.Length).MaxBy(i => Score((p, dc), i));
+                    if (double.IsFinite(Score((p, dc), best)))
+                    {
+                        Rematch((from.Bias, lags[best], 0, first, best));
+                        if (Of(over, [lags[best]]) is { } band) worst = Enumerable.Range(0, over.Length).Min(i => Score(band, i));
+                    }
+                }
+                (product, src, pav) = (keptProduct, keptSource, keptPav);
+                return worst;
+            }
+            double without = Worst(0, 1);
+            var tried = new List<(double C, double At, double Score)>();
+            void Try(double c, double at)
+            {
+                (c, at) = (Math.Round(c * 1e13) / 1e13, Math.Round(at, 2));
+                if (c > 0 && tried.All(t => t.C != c || t.At != at)) tried.Add((c, at, Worst(c, at)));
+            }
+            foreach (double at in (double[])[0.9, 1, 1.1, 1.25]) Try(usual, at);
+            foreach (double c in (double[])[0.5, 1.5]) Try(c * usual, tried.MaxBy(t => t.Score).At);
+            // the capacitor's size matters little once it is matched: another than the usual one has to earn it
+            const double Clearly = 0.2;
+            (double C, double At, double Score) Top() => tried.MaxBy(t => t.Score - (Math.Abs(t.C / usual - 1) < 0.02 ? 0 : Clearly));
+            var top = Top();
+            foreach (double step in (double[])[-0.05, 0.05]) Try(top.C, top.At + step);
+            top = Top();
+            if (!double.IsFinite(top.Score)) { messages.Add(Designer.Msg("warning", $"{Designer.Cap(path)} gate, 2nd harmonic: harmonic balance did not converge with any capacitor, so it is as it was.")); return false; }
+            string gain = double.IsFinite(without) ? $", {F(top.Score - without, "+0.0;-0.0;0.0")} points against none" : "";
+            messages.Add(Designer.Msg(top.Score > without ? "info" : "warning", $"{Designer.Cap(path)} gate, 2nd harmonic: {F(top.C * 1e12, "0.#")} pF resonant at {F(top.At, "0.00")} × 2f0{gain}."));
+            var shown = merged["tried2f0"] as JsonArray ?? [];
+            merged["tried2f0"] = shown;
+            foreach (var t in tried.OrderBy(t => t.C).ThenBy(t => t.At))
+                shown.Add(new JsonArray(Designer.Cap(path), F(t.C * 1e12, "0.#"), F(t.At, "0.00"), F(t.Score - without, "+0.0;-0.0;0.0"), t == top ? "✓" : ""));
+            int row = inp.Gate2f0.FindIndex(q => q.Device == path);
+            inp.Gate2f0[row] = inp.Gate2f0[row] with { C = top.C, At = top.At };
+            return top.C != was.C || top.At != was.At;
+        }
         // full drive, from the gain (a ratio) measured with little of it
         void Drive(double gain) => pav = p4.Design.SpecifiedPeak / (gain * Math.Pow(10, -PeakCompressionDb / 10));
         double vgp = inp.PeakVgs;
@@ -314,6 +385,23 @@ internal static class TuneStep
         if (Best(Around(vgp, 0.1 * Math.Abs(vgp)), Around(b0.Lag, 30), 0.4) is not { } b1) return null;
         Rematch(b1);
         if (Best(Around(b1.Bias, 0.05 * Math.Abs(vgp)), Around(b1.Lag, 10), 0.6) is not { } b2) return null;
+
+        // the second harmonic's resonators on the devices as tuned so far; what they load the gates with is matched and phased again after
+        merged.Remove("tried2f0");
+        if (inp.Gate2Free && new[] { 0, 1 }.Count(k => Second(k, b2)) > 0)
+        {
+            Networks.SetTraps(inp, set);
+            if (Networks.GatesStale(inp, p4, merged)) Keep(Networks.Physical(inp, h, id, merged, set, messages, design: true, gatesOnly: true));
+            p4 = Networks.Compute(inp, h, merged);
+            if (!Capacitors()) return null;
+            if (inp.InPkg != "none") Networks.SetInParts(inp, set);
+            Keep(InputStep.Act("designInput", inp, h, id, p4, merged, []));
+            product = Product();
+            if (Best([b2.Bias], Around(b2.Lag, 15), 0.74) is not { } c0) return null;
+            Rematch(c0);
+            if (Best(Around(b2.Bias, 0.05 * Math.Abs(vgp)), Around(c0.Lag, 10), 0.77) is not { } c1) return null;
+            b2 = c1;
+        }
         inp.PeakVgs = Math.Round(b2.Bias, 2);
         set["peakVgs"] = $"{F(inp.PeakVgs, "0.##")} V";
         double lag = Math.IEEERemainder(b2.Lag, 360);
@@ -329,7 +417,7 @@ internal static class TuneStep
         {
             int a = fi * fine.Length;
             double[] p = pw[a..(a + fine.Length)], dc = pd[a..(a + fine.Length)], g = [.. p.Select((v, i) => 10 * Math.Log10(v / (pav * fine[i] * fine[i])))];
-            var (_, eff, top) = Judge(p, dc, fine);
+            var (_, eff, top, _) = Judge(p, dc, fine);
             var used = Enumerable.Range(0, p.Length).Where(i => p[i] <= 1.05 * peakW).ToArray();
             double[] turned = Unwrap(ph[a..(a + fine.Length)]);
             double am = used.Length > 1 ? used.Max(i => g[i]) - used.Min(i => g[i]) : 0, pm = used.Length > 1 ? used.Max(i => turned[i]) - used.Min(i => turned[i]) : 0;

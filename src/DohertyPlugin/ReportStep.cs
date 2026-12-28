@@ -16,8 +16,8 @@ internal static class ReportStep
     /// <summary>The bond wire arrays of the packaged product, as its bench names them, and what each is.</summary>
     private static readonly (string Array, string What)[] Arrays =
     [
-        ("MG1", "gate lead"), ("MG2", "input capacitor to die"), ("MD1", "drain to lead"), ("MD2", "shunt"), ("MD3", "T match to lead"), ("MB1", "baseband"), ("MB2", "bias lead"),
-        ("PG1", "gate lead"), ("PG2", "input capacitor to die"), ("PD1", "drain to lead"), ("PD2", "shunt"), ("PD3", "T match to lead"), ("PB1", "baseband"), ("PB2", "bias lead"),
+        ("MG1", "gate lead"), ("MG2", "input capacitor to die"), ("MG3", "die to 2nd harmonic capacitor"), ("MD1", "drain to lead"), ("MD2", "shunt"), ("MD3", "T match to lead"), ("MB1", "baseband"), ("MB2", "bias lead"),
+        ("PG1", "gate lead"), ("PG2", "input capacitor to die"), ("PG3", "die to 2nd harmonic capacitor"), ("PD1", "drain to lead"), ("PD2", "shunt"), ("PD3", "T match to lead"), ("PB1", "baseband"), ("PB2", "bias lead"),
     ];
 
     /// <summary>What a mean over the signal is made of: a run's points at one frequency, the drive rising.</summary>
@@ -108,10 +108,13 @@ internal static class ReportStep
             made.Add([$"{t} gate feed", $"{F(90 * d.Feed, "0")}° line", $"{F(d.FeedR, "0.#")} Ω, then {F(inp.BiasC * 1e12, "0.#")} pF"]);
             if (d.R > 0) made.Add([$"{t} gate damping", $"{F(d.R, "0.#")} Ω in the line", $"{F(d.L * 1e9, "0.#")} nH + {F(d.C * 1e12, "0.##")} pF past it"]);
         }
+        var traps = new[] { "main", "peaking" }.Select(d => (Name: Designer.Cap(d), Trap: Networks.Trap(inp, p4.Design, d))).Where(t => t.Trap is not null).Select(t => (t.Name, At: t.Trap!.Value)).ToArray();
         Slide("What it is", $"{F(p4.Design.Main.Mm, "0")} + {F(p4.Design.Peaking.Mm, "0")} mm of gate width in {inp.Package}" + (onBoard ? ", on a board with its splitter and combiner." : "."), [1, 1],
             Item(0, "Parts", Table(["", "Value", ""], made)),
             Item(1, "Bond wires", Table(["Array", "Wires", "Diameter"], [.. inp.Wires.Select(w => new[] { $"{PackagedPlacement.WireGroup(w.Array.Split(' ')[0], w.Array.EndsWith("shunt") ? "D2" : "D1")}, {w.Array}", $"{w.Count}", $"{F(w.Mil, "0.#")} mil" })])),
-            Item(1, "Input match", Table(["Device", "Capacitor", "Wires"], [.. inp.InParts.Select(w => new[] { Designer.Cap(w.Device), $"{F(w.C * 1e12, "0.#")} pF", $"{w.Count} × {F(w.Mil, "0.#")} mil" })])));
+            Item(1, "Input match", Table(["Device", "Capacitor", "Wires"], [.. inp.InParts.Select(w => new[] { Designer.Cap(w.Device), $"{F(w.C * 1e12, "0.#")} pF", $"{w.Count} × {F(w.Mil, "0.#")} mil" })])),
+            traps.Length == 0 ? null : Item(1, "2nd harmonic at the gate, in the package", Table(["Device", "Capacitor", "Wires (G3)", "Resonance"], [.. traps.Select(t => new[]
+                { t.Name, $"{F(t.At.C * 1e12, "0.#")} pF", $"{t.At.Count} × {F(t.At.Mil, "0.#")} mil, {F((Networks.WireL(p4, state, $"{t.Name.ToLowerInvariant()} 2f0") ?? t.At.L) * 1e9, "0.00#")} nH", $"{F(t.At.At, "0.00")} × 2f0" })])));
 
         // ── the models under every number ──
         ReportModels.Transistor? fet = null;
@@ -213,6 +216,7 @@ internal static class ReportStep
             Picture(2, "AM-PM", Over(inp, sweeps, "pm", w => w.Phase, "Phase, °")));
 
         if (models) LoadlineSlide(inp, id, cells.First(c => c.Name == (onBoard ? board : product) + "_driveup").Cnl, fs, Slide, open, messages);
+        if (models && onBoard) GateSlide(inp, id, cells.First(c => c.Name == board + "_driveup").Cnl, product, fs, Slide, messages);
 
         // ── each path by itself, between the board's 50 Ω lines ──
         double? paths = models && onBoard ? PathSlide(inp, id, cells.First(c => c.Name == board + "_driveup").Cnl, f0, lo, hi, k => $"IDQ {Idq(taken[k], k)}", File(board, "layout", ".clay") is { } clay ? Sheet(clay, "board-planes") : null, Slide, open, messages) : null;
@@ -449,6 +453,42 @@ internal static class ReportStep
         slide("Loadlines and loads at the intrinsic drain", $"Reference plane: the intrinsic drain to source, without Cds. One tone at {Mhz(fs[fs.Length / 2])} MHz, dies at {F(Loadlines.DieC(cnl), "0")} °C. Smith charts: {F(z0, "0")} Ω.", [1, 1, 1],
             [.. Items(0, "Main, peaking off (Zmod)", "blue"), .. Items(1, "Main, near full power (Zopt)", "blue"), .. Items(2, "Peaking, near full power (Zopt)", "red")]);
         if (all[1].Phasors.Node is not null) PhaseSlide(inp, id, cnl, fs[fs.Length / 2], all, slide, open, messages);
+    }
+
+    /// <summary>What each gate pad looks back into at the fundamental and the second harmonic, on a Smith chart.</summary>
+    private static void GateSlide(Inputs inp, JsonNode? id, string cnl, string product, double[] fs, Action<string, string, double[], JsonObject[]> slide, JsonArray messages)
+    {
+        if (ReviewStep.GateSources(inp, id, cnl, product, fs[0], fs[^1], messages) is not { } gates) return;
+        double z0 = ReviewStep.GateReference(gates.SelectMany(g => fs.Select(g.At))), f0 = fs[fs.Length / 2];
+        static string Zs(Complex v) => $"{F(v.Real, "0.0#")}{(v.Imaginary < 0 ? "−" : "+")}j{F(Math.Abs(v.Imaginary), "0.0#")}";
+        JsonObject[] Items(int k)
+        {
+            var g = gates[k];
+            var argv = new List<string>();
+            void Trace(string name, double[] f, IEnumerable<Complex> z, string look)
+            {
+                string file = Path.Combine(Designer.Staging!, $"doherty-report-gate{k}{name}.npy");
+                Npy.WriteComplex(file, "freq", "Hz", f, "g", [.. z.Select(v => (v - z0) / (v + z0))]);
+                if (argv.Count == 0) argv.AddRange(["plot", file, "--type", "smith"]);
+                argv.AddRange(["--trace", $"file={file},cube=g,{look}"]);
+            }
+            var (fa, za) = g.Between(fs[0], 2 * fs[^1]);
+            Trace("s", fa, za, "label=f0 to 2f0,color=gray,width=0.8");
+            foreach (var (n, glyph, color) in new[] { (1, "circle", "blue"), (2, "triangle", "red") })
+            {
+                double[] at = [.. fs.Select(f => n * f)];
+                Trace("h" + n, at, at.Select(g.At), $"label={(n == 1 ? "f0" : "2f0")},color=black,width=1,glyph={glyph},glyphsize=4,glyphcolor={color}");
+            }
+            return
+            [
+                Picture(k, $"{g.Name} gate" + (inp.Trap(g.Name.ToLowerInvariant()) is null ? ", no 2nd harmonic capacitor" : ", with its 2nd harmonic capacitor"), [.. argv, "--xlabel", " ", "--ylabel", " ", "--legend", "below"]),
+                Item(k, null, Table(["Source, Ω", .. fs.Select(f => $"{Mhz(f)} MHz")], [["f0", .. fs.Select(f => Zs(g.At(f)))], ["2f0", .. fs.Select(f => Zs(g.At(2 * f)))]])),
+            ];
+        }
+        // without its capacitor a gate has only ripples there, coupled across from the other path
+        string[] low = [.. gates.Where(g => inp.Trap(g.Name.ToLowerInvariant()) is not null).Select(g => (g.Name, Dip: g.Lowest(f0))).Where(q => q.Dip is not null)
+            .Select(q => $"{q.Name} lowest at {F(q.Dip!.Value / (2 * f0), "0.00")} × 2f0. ")];
+        slide("Source impedance at the gates, to the second harmonic", $"From each gate pad back into the wires, package and board, transistors out. {string.Concat(low)}Smith charts: {F(z0, "0")} Ω.", [1, 1], [.. Items(0), .. Items(1)]);
     }
 
     /// <summary>The output side's phase from each channel to the combining node, by S-parameters and by harmonic balance, and what kind of combiner that is.</summary>

@@ -1157,6 +1157,18 @@ gate, the phase alone decides if a harmonic helps or hurts.
   region. Designs that use harmonics on purpose, such as continuous-mode output networks for wide bands, switch them on in
   phase 4.
 
+**The resonator at the gate.** A packaged part can short the second harmonic where it matters, at the gate pad: a MOS capacitor beside the die on wires of its own (G3), in shunt with the wires
+that feed the gate (G2). Each device has its own switch (`gate2f0`); the main one is where it usually pays.
+
+- **What is chosen**: the capacitor, and the resonance as a multiple of 2f₀. The wires follow: their inductance is 1/(ω²C) at that resonance, made by their number and loop height in the same coupled
+  wire solve as every other array. They share the gate pad with G2, foot by foot, as the shunt L's wires share the drain's with the series ones.
+- **It is not free at f₀.** Resonant at 2f₀, it looks like 4/3 of its capacitance across the gate at f₀. So each trial is matched and phased again before it is judged, and the input capacitor is retuned after the
+  choice. The starting value is 10 pF at 2 GHz, scaled by frequency and held to half of the gate's own capacitance.
+- **How the search is cheap**: the wires are drawn once. A trial puts the inductance the drawn wires are short of (or have too much of) in series with its capacitor, so nothing is solved for the wires until one is
+  picked. Each trial is judged at the worst of three frequencies by the score the rest of Tune on model uses, and the choice is reported against the same amplifier with no resonator. The score is nearly flat in the
+  capacitor's size, so another than the usual one has to win by 0.2 points; the list of trials is kept (`tried2f0`) and shown on the Input page.
+- **What shows it**: the source impedance looking back from the gate pads, the dies taken out of the placed bench, at f₀ and 2f₀ over the band. The Review step and the report draw it from the same run.
+
 ### 8.5 The driver stage
 
 A multi-chip module often contains the driver too, and the same designer owns both. The tool includes **one driver stage, as an option**.

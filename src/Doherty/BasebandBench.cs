@@ -74,7 +74,10 @@ public static partial class BasebandBench
     }
 
     /// <summary>|Z| at each port with the others open, from S at 50 Ω.</summary>
-    public static double[] Open(Complex[,] s)
+    public static double[] Open(Complex[,] s) => [.. Impedance(s).Select(z => z.Magnitude)];
+
+    /// <summary>The impedance at each port with the others open, from S at 50 Ω: with the transistors out, what a pad sees looking back.</summary>
+    public static Complex[] Impedance(Complex[,] s)
     {
         int n = s.GetLength(0);
         var a = new Complex[n, n];
@@ -82,7 +85,7 @@ public static partial class BasebandBench
         for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++) { a[i, j] = (i == j ? 1 : 0) - s[i, j]; b[i, j] = (i == j ? 1 : 0) + s[i, j]; }
         var inv = InputSource.Inverse(a);
-        return [.. Enumerable.Range(0, n).Select(i => 50 * Enumerable.Range(0, n).Aggregate(Complex.Zero, (t, k) => t + inv[i, k] * b[k, i]).Magnitude)];
+        return [.. Enumerable.Range(0, n).Select(i => 50 * Enumerable.Range(0, n).Aggregate(Complex.Zero, (t, k) => t + inv[i, k] * b[k, i]))];
     }
 
     private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);

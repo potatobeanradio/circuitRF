@@ -221,6 +221,16 @@ package matches through the package's gate path.
 what it came to. Press **Simulate wires** to size the gate wires, then **Design input**. **Bond pads** overrides the number of pads: two have a gap between them, and
 an IPD with one has only its shunt capacitor.
 
+**A 2nd harmonic capacitor at the gate** is a MOS capacitor beside the die, on wires of its own from the gate pad to ground through it (the **G3** wires). The two resonate near the second
+harmonic and short it at the gate, which can raise efficiency. Turn it on for each device in the table: it usually matters most on the main device, and a new high-power discrete starts with
+it there only. It works in any leaded or leadless package, not in a module or on an MMIC.
+
+- **C** at 0 starts from 10 pF at 2 GHz, less at a higher frequency, and never more than half of the gate's own capacitance.
+- **Resonance ÷ 2f0** says where it resonates. Exactly 1 is seldom the best.
+- With **Tune its C and resonance** ticked, **Tune on model** tries half to one and a half times the usual C, and resonances from 0.85 to 1.3 times 2f0. It keeps the pair with the best score at
+  the worst frequency in the band, lists what each gains over having none, in points of efficiency less what it loses in gain, peak power and flatness, then draws the wires for it and tunes the rest again. Another C than the usual one has to be clearly better. Untick it to keep the values you typed.
+- Its wires share the gate pad with the input match's, so there are fewer of those, and it loads the gate at the fundamental: run **Tune on model** and **Design board** again after turning it on.
+
 ## Circuit {#circuit}
 
 **Place** writes the design into the workspace as ordinary cells, all in one folder with the design's **Name**, which every cell's name starts with. If
@@ -281,6 +291,8 @@ The result slide judges peak power, efficiency, **Gain goal**, the flange solder
 
 The *Loadlines and loads at the intrinsic drain* slide shows the main device with the peaking device off, the main device near full power and the peaking device near full power. Each loadline is the channel's own current, without Cds, on IV curves of the same model with its traps held where that drive holds them. Under it, a Smith chart shows the load that current drives at f0, 2f0 and 3f0 over the band, at the same input drive. It needs `.cmodel` transistors for both devices. The peaking device counts as off while its DC current is at most 3 % of its value near full power, and near full power is 0.5 dB below the most power there is.
 
+The *Source impedance at the gates, to the second harmonic* slide shows what each gate pad looks back into, through its wires, the package, the board and the splitter, with the transistors out: at f0 and 2f0 across the band on a Smith chart, with the sweep between them as a thin line. For a gate with a 2nd harmonic capacitor it names where the impedance is lowest, which is where the capacitor shorts it.
+
 The *Phase from the intrinsic drains to the combining node* slide says which Doherty combiner the two output paths make. One path has to turn the phase by an odd number of quarter waves and the other by an even number: 90/0 is the classic one, 90/180 has a half-wave peaking path, and the inverted Doherty has the odd path on the peaking side. The slide names the nearest of these and how many degrees each path is longer or shorter than it, at the band's centre. The S21 phase runs from the intrinsic drain, with Cds, pads, wires, package and board after it, to the combining tee, between the resistive loads found there near full power, with the other path cut. Cds is the one the fundamental meets at that drive. Under it are the voltage and current phases between the same planes from harmonic balance with both paths on. A path far from its type turns the main's load reactive near full power instead of only lowering it. Up to 25° passes without a remark.
 
 The *Digital predistortion* slide states what ACLR is measured over: 20 MHz offset, and 18.36 MHz for the channel and for its neighbour. It also gives the emission outside the channel in dBm/MHz, a power and not a ratio: at the *Offset* from the channel edge (4 MHz, which is 14 MHz from the centre of a 20 MHz carrier) and the highest anywhere beyond the first 1 MHz, against *Limit* (−13 dBm/MHz, the FCC's for these bands). It is at the amplifier's connector, with no filter after it. The settings are in *Emission limit* on the Target step; untick *In the report* to leave it out.
@@ -296,7 +308,7 @@ It also holds the drawings the part is built from. **Die attach** shows the pack
 **Wire bonding** shows the same package with only the wires dimensioned, and a side view of each loop. Lists of the dies, the wire groups and every wire follow, then the board's
 dimensions, lines and parts. **Drawing units** sets mils, µm or mm; *technology* takes the board technology's own, and every page says which.
 
-The wire groups are named by device, then wire: **M** main, **P** peaking. **G1** runs from the gate lead to the first part it lands on, **G2** from the input capacitor to the die.
+The wire groups are named by device, then wire: **M** main, **P** peaking. **G1** runs from the gate lead to the first part it lands on, **G2** from the input capacitor to the die, and **G3** from the die to its 2nd harmonic capacitor.
 **D1** runs from the drain to its lead, **D2** is the shunt L, and **D3** the second wires of a T match. **B1** and **B2** are the baseband capacitor's wires and the bias lead's. So MG2 is
 the main device's G2. With several dies in a device, `_1`, `_2` follow.
 
@@ -312,6 +324,8 @@ plots go, and the page says to simulate again.
 | **Main, Peaking phase to node** | S21's phase at the centre of the band, Cds included, and how far it is from that type. Green within 15°, yellow within 25°, orange within 45° |
 | **f0 load** | What each channel drives, without Cds. It should be close to real: green while its angle is under 25° |
 | **2f0 load** | It should be reactive, so that the second harmonic carries no power away |
+| **Gate source, 2f0** | What each gate pad looks back into at the second harmonic, transistors out |
+| **2nd harmonic short at** | Where that impedance is lowest, with a 2nd harmonic capacitor at the gate |
 | **Each path's stability** | The loss at the input that would make every path unconditionally stable on the board. It has a colour when the path stability check is on |
 | **Full Doherty** | The lowest μ or μ′ from 10 MHz to twice the band, with the peaking amplifier in class AB and in class C |
 | **Baseband peak** | The first resonance each drain sees, transistors out |
@@ -320,6 +334,7 @@ The **Review** tab beside it has:
 
 - **PCB**: the board as it was placed. Pan, zoom and switch layers off; right-click for **Copy** and **Export…** (SVG, PDF, PNG), which take what is on screen. Place again after a change to see it here.
 - **Loads**: the f0, 2f0 and 3f0 loads across the band, for the main with the peaking amplifier off, and for both near full power.
+- **Gate source, 2f0**: each gate's source impedance at f0 and 2f0 on a Smith chart, looking back from the gate pad, and its values.
 - **Combiner phase**, **Stability** and **Baseband**: the curves behind the rows.
 
 The simulated loadlines are drawn on the **Load lines** tab, on the transistors' IV curves, over the ideal line at the Drive slider.

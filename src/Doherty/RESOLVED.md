@@ -512,3 +512,14 @@ friendly report says so rather than giving 0 %.
   neither can show the other's stale numbers, and a report after a review skips those runs. What the page needs to draw is in the document, with the design's key.
 - **A design's key must not hash numbers to their last digit.** Two builds of the same code wrote a few netlist values one unit apart in the 16th figure, and a saved result read as another design's.
   `CircuitStep.DesignOf` takes six figures. The same would have met a design opened on another computer.
+
+## A second-harmonic resonator at the gate
+
+- **It pays at or a little above 2f0, and costs below it.** On a 24 mm main device an ideal series L-C at the gate gave about a point of efficiency with the signal and one to three on one tone between 1.0 and 1.25 times
+  2f0, and lost at 0.8. The capacitor's size hardly mattered between 5 and 15 pF once its loading at f0 was matched out, so the search moves the resonance first.
+- **Judge a trial only after matching it again.** At f0 it adds 4/3 of its capacitance to the gate. Without a new match every trial looks like a loss of gain and the largest capacitor looks worst.
+- **A lost drive must not decide between trials.** Each harmonic balance point that does not converge costs the score 2 points, more than one resonator gains on another, so two starts chose 4.6 pF and 9.3 pF. One lost
+  drive is now forgiven, more end the trial, and a near-tie keeps the usual capacitor.
+- **The gate source has a small dip near 2f0 without a capacitor too.** It is coupled across from the other path, so the dip is named only for a gate that has one.
+- **Its wires take room from G2 on the gate pad.** G2 keeps its inductance with fewer wires in lower loops. `FitWires` gives the resonator up to half of the pad first and G2 the rest.
+- **A design saved before it has the same keys.** The keys of the package paths and of the tuning name the resonator only where it is on.

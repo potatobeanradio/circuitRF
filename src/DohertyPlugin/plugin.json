@@ -290,6 +290,18 @@
         { "name": "cl",    "label": "IPD C", "kind": "quantity", "unit": "F", "min": "0 pF", "max": "1 nF", "chars": 6, "default": "0 pF" }
       ],
       "default": [["main", "0 pF", 8, 2, "0 nH", "0 pF"], ["peaking", "0 pF", 8, 2, "0 nH", "0 pF"]] },
+    { "name": "gate2f0",  "label": "2nd harmonic capacitor at the gate (0: worked out)", "kind": "table", "minRows": 2, "maxRows": 2, "tip": "A MOS capacitor beside the die, on wires of its own from the gate pad (G3)",
+      "columns": [
+        { "name": "device", "label": "Device", "kind": "choice", "options": ["main", "peaking"], "default": "main" },
+        { "name": "on",    "label": "On", "kind": "bool", "default": false },
+        { "name": "c",     "label": "C", "kind": "quantity", "unit": "F", "min": "0 pF", "max": "200 pF", "chars": 6, "default": "0 pF" },
+        { "name": "count", "label": "Wires", "kind": "int", "min": 1, "max": 200, "chars": 3, "default": 8 },
+        { "name": "dia",   "label": "mil", "kind": "real", "min": 0.5, "max": 5, "chars": 3, "default": 2 },
+        { "name": "at",    "label": "Resonance ÷ 2f0", "kind": "real", "min": 0.5, "max": 2, "chars": 4, "default": 1.1 }
+      ],
+      "default": [["main", false, "0 pF", 8, 2, 1.1], ["peaking", false, "0 pF", 8, 2, 1.1]] },
+    { "name": "gate2Free", "label": "Tune its C and resonance", "kind": "bool", "default": true, "tip": "Tune on model picks both for efficiency; off keeps the ones typed" },
+    { "name": "gate2Table", "label": "Tried, against no 2nd harmonic capacitor", "kind": "readout" },
     { "name": "inPkgInfo", "label": "Gate, matched in the package", "kind": "readout" },
     { "name": "splitter", "label": "Splitter", "kind": "choice", "options": ["Wilkinson + line", "coupler + line", "lumped Wilkinson"], "default": "Wilkinson + line", "tip": "How one input feeds both gates" },
     { "name": "smt",      "label": "Chip parts", "kind": "choice", "options": ["none", "008004", "01005", "0201", "0402"], "default": "none", "tip": "Size of the lumped parts in the input matches and splitter of a module" },
@@ -342,6 +354,7 @@
     { "name": "dpdAt",    "label": "At",         "kind": "choice", "options": ["Band", "Centre"], "default": "Band", "tip": "Band: both edges and the middle, three runs. Centre: one run" },
     { "name": "reviewInfo", "label": "Review", "kind": "readout" },
     { "name": "review", "label": "Review", "kind": "readout", "tips": {"Combiner": "Quarter turns from each intrinsic drain to the node, main/peaking", "Each path's stability": "Loss at the input that would make it unconditionally stable"} },
+    { "name": "gateTable", "label": "From each gate pad back into the source, transistors out", "kind": "readout" },
     { "name": "loadTable", "label": "At the intrinsic drain, without Cds", "kind": "readout" },
     { "name": "linInfo",  "label": "Linearized", "kind": "readout" },
     { "name": "linTable", "label": "L1, L2",     "kind": "readout" },
@@ -671,6 +684,9 @@
                     {"note": "Input matches and the splitter. Nothing is designed until Design input is pressed."},
                     {"group": "Input match in package", "children": [{"param": "inPkg"}, {"param": "inPads"}, {"param": "inPkgR"}, {"param": "keepInputC"}, {"param": "inRes"}, {"param": "gateR"}, {"param": "gateLine"}, {"param": "gateFeedR"}]},
                     {"param": "inParts"},
+                    {"param": "gate2f0"},
+                    {"param": "gate2Free"},
+                    {"readout": "gate2Table", "as": "table"},
                     {"readout": "inPkgInfo", "as": "text"},
                     {"group": "Match", "children": [{"param": "jMatch"}, {"param": "jBetween"}]},
                     {"group": "Search", "children": [{"param": "jHold"}, {"param": "jMaxDrive"}]},
@@ -784,6 +800,10 @@
                     {"title": "Loads", "split": "vertical", "sizes": [3, 2], "children": [
                       {"split": "horizontal", "sizes": [1, 1, 1], "children": [{"view": "rvLoad0", "kind": "smith"}, {"view": "rvLoad1", "kind": "smith"}, {"view": "rvLoad2", "kind": "smith"}]},
                       {"readout": "loadTable", "as": "table"}
+                    ]},
+                    {"title": "Gate source, 2f0", "split": "vertical", "sizes": [3, 1], "children": [
+                      {"split": "horizontal", "sizes": [1, 1], "children": [{"view": "rvGate0", "kind": "smith"}, {"view": "rvGate1", "kind": "smith"}]},
+                      {"readout": "gateTable", "as": "table"}
                     ]},
                     {"title": "Combiner phase", "view": "rvPhase", "kind": "plot"},
                     {"title": "Stability", "split": "vertical", "sizes": [1, 1], "children": [{"view": "rvPaths", "kind": "plot"}, {"view": "rvWhole", "kind": "plot"}]},

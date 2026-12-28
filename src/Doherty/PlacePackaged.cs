@@ -82,6 +82,18 @@ public sealed record DieLayers(int[] Pad, int[]? Back, int[]? Edge, int[]? Openi
 /// <summary>A part's place in the package frame, m: the die plan's bars (<c>main die</c>, <c>main Cshunt</c>, <c>main Cmatch</c>, …).</summary>
 public sealed record PartRect(string Name, double X, double Y, double W, double H);
 
+/// <summary>A series L-C from a gate pad to ground, resonant near the second harmonic: the capacitor (F), and the inductance (H) that is missing from
+/// the wires as drawn while a search tries values the wires have not been drawn for; 0 in what is placed.</summary>
+public sealed record GateTrap(double C, double Missing = 0)
+{
+    /// <summary>The wires' inductance that resonates <paramref name="c"/> at <paramref name="f"/>.</summary>
+    public static double L(double c, double f) => 1 / (Math.Pow(2 * Math.PI * f, 2) * c);
+
+    /// <summary>The capacitor a design starts from, F: 10 pF at 2 GHz, less at a higher frequency, and no more than half of the gate's own, which
+    /// it loads at the fundamental.</summary>
+    public static double Usual(double f0, double gateC) => Math.Min(10e-12 * 2e9 / f0, gateC / 2);
+}
+
 /// <summary>What packaged Place writes (§8.10, §9.1): the phase-4 output design's in-package parts, the level-1 dies, the
 /// package, its wire arrays and a short board line on each lead, as DOH-7's product was drawn by hand.</summary>
 public sealed record PackagedSpec
@@ -128,6 +140,9 @@ public sealed record PackagedSpec
     /// <summary>The input match inside the package, main then peaking; null for wires straight from the gate lead to the die. Its bar in the
     /// die plan is <c>main Cin</c>, its gate wires' array <c>main gate</c>.</summary>
     public IReadOnlyList<PackageInput?> InputMatch { get; init; } = [null, null];
+    /// <summary>The second-harmonic resonator at each gate, main then peaking: a MOS capacitor beside the die and wires of its own from the gate pad;
+    /// null for none. Its bar in the die plan is <c>main C2f0</c>, its wires' array <c>main 2f0</c>.</summary>
+    public IReadOnlyList<GateTrap?> Gate2f0 { get; init; } = [null, null];
     /// <summary>The decoupling part's side, m (assumed 1 mm).</summary>
     public double DecapSize { get; init; } = 1e-3;
     /// <summary>How far each lead's board line runs, at its land's width, to the board's edge, m (assumed 100 mil).</summary>
@@ -147,7 +162,7 @@ public static class PackagedPlacement
 {
     /// <summary>A bond wire group's name: the device (M; P; P2 for a second peaking one), then the wire. G1 runs from the gate lead to the first thing
     /// it lands on, G2 on from the input capacitor to the die; D1 from the drain to the lead (or a T match's capacitor), D2 is the shunt L, D3 a T match's
-    /// second wires; B1 joins the blocking and baseband capacitors, B2 the baseband capacitor and its lead. A device of several dies adds _1, _2.</summary>
+    /// second wires; G3 runs from the gate to the second harmonic's capacitor; B1 joins the blocking and baseband capacitors, B2 the baseband capacitor and its lead. A device of several dies adds _1, _2.</summary>
     public static string WireGroup(string device, string wire) => (device == "main" ? "M" : device.StartsWith("peak2", StringComparison.Ordinal) ? "P2" : "P") + wire;
 
     private static string N(double v) => Placement.N(v);
@@ -357,6 +372,26 @@ public static class PackagedPlacement
             double[] SeriesAt(int j) => Share(OnDie(sc, j), o.HasShunt ? OnDie(hc, j) : 0).Series;
             double[] ShuntAt(int j) => Share(OnDie(sc, j), OnDie(hc, j)).Shunt;
 
+            // the second harmonic's wires share the gate pad with the ones that feed it, as the shunt L's share the drain's
+            var trap = s.Gate2f0[k];
+            var (tc, td) = trap is null ? (0, 0) : Wire(s, $"{path[k]} 2f0");
+            // straight from the lead there are as many as the drain has, less the room these take
+            int fc = trap is null ? sc : Math.Clamp(WiresThatFit(bar.W, dies, Math.Max(sd, td)) - tc, dies, sc);
+            double[] GateAt(int n, int j) => Share(OnDie(n, j), trap is null ? 0 : OnDie(tc, j)).Series;
+            if (trap is not null)
+            {
+                var ch = Bar("C2f0");
+                string chCell = $"{nm}_c2f_{t}";
+                cells.Add(trap.Missing == 0 ? Cap(s, chCell, ch, "  C:C1 T 0 C=C2f0", new() { ["C2f0"] = N(trap.C) })
+                    : Cap(s, chCell, ch, "  L:L1 T n1 L=Lmore\n  C:C1 n1 0 C=C2f0", new() { ["Lmore"] = N(trap.Missing), ["C2f0"] = N(trap.C) }));
+                defs.Append(cells[^1].Cnl);
+                body.AppendLine($"  {chCell}:CH{T} ch{t}");
+                place.Add(Pose($"CH{T}", ch.X, ch.Y, sign > 0 ? 0 : 180));
+                int others = s.InputMatch[k] is null ? fc : Wire(s, $"{path[k]} gate").Count;
+                loop = LoopOf("2f0");
+                PerDie(WireGroup(t, "G3"), $"g{t}", $"ch{t}", tc, td, padG, s.DieTop, ch.Y, s.DieTop, j => Share(OnDie(others, j), OnDie(tc, j)).Shunt);
+                loop = s.Loop;
+            }
             if (s.InputMatch[k] is { } im)
             {
                 // the gate lead's wires land on the capacitor's (or the IPD's) lead side and the gate's leave its die side
@@ -377,10 +412,10 @@ public static class PackagedPlacement
                 loop = s.LeadLoop;
                 Array(WireGroup(t, "G1"), from, Net(gate, true), gc, gd, (i, n) => Straight(ci.X + ((i + 0.5) / n - 0.5) * (ci.W - 2 * DieMargin), ci.Y - sign * foot, s.DieTop, ge.Y, pk.LeadTop), gc);
                 loop = LoopOf("gate");
-                PerDie(WireGroup(t, "G2"), $"g{t}", at, gc, gd, padG, s.DieTop, ci.Y + sign * foot, s.DieTop, j => Share(OnDie(gc, j), 0).Series);
+                PerDie(WireGroup(t, "G2"), $"g{t}", at, gc, gd, padG, s.DieTop, ci.Y + sign * foot, s.DieTop, j => GateAt(gc, j));
                 loop = s.Loop;
             }
-            else PerDie(WireGroup(t, "G1"), $"g{t}", Net(gate, true), sc, sd, padG, s.DieTop, ge.Y, pk.LeadTop, j => Share(OnDie(sc, j), 0).Series);
+            else PerDie(WireGroup(t, "G1"), $"g{t}", Net(gate, true), fc, sd, padG, s.DieTop, ge.Y, pk.LeadTop, j => GateAt(fc, j));
             if (o.HasCmatch)
             {
                 var cm = Bar("Cmatch");

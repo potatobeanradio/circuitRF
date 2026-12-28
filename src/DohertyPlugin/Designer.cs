@@ -160,6 +160,7 @@ internal static class Designer
         if (Networks.RoleProblem is { } padWhy) messages.Add(Msg("error", padWhy, "pads"));
         if (Networks.WiresLeftOut is { } fewer) messages.Add(Msg("warning", fewer));
         ro["formTable"] = FormFactor.Table(p);
+        ro["gate2Table"] = Table(["2nd harmonic", "C pF", "÷ 2f0", "Points", "Chosen"], ["", "", "", "", ""], [.. (state?["tried2f0"] as JsonArray ?? []).OfType<JsonArray>().Select(r => (string[])[.. r.Select(c => (string)c!)])]);
         ro["inPkgInfo"] = Networks.InputMatchInfo(inp, p4, state);
         ro["score"] = Score(inp, h, p4, worstHeat);
         ro["notes"] = Notes(inp, h) + (p4.Notes.Count > 0 ? "\n" + string.Join("\n", p4.Notes) : "");
@@ -601,7 +602,7 @@ internal static class Designer
 
     /// <summary>The views a step makes only once it has something to show.</summary>
     private static readonly string[] LaterViews = ["level2", "level2ph", "baseband", "inSmith", "inBias", "drvSmith", "hbDrive", "hbMap",
-        "rvLoad0", "rvLoad1", "rvLoad2", "rvPhase", "rvPaths", "rvWhole", "rvBase", "rvPcb"];
+        "rvLoad0", "rvLoad1", "rvLoad2", "rvGate0", "rvGate1", "rvPhase", "rvPaths", "rvWhole", "rvBase", "rvPcb"];
 
     // ── the scoreboard: the design against its specification ───────────────────
 
