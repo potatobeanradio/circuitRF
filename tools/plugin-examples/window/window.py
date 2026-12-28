@@ -1,6 +1,7 @@
 """A `window` plugin with no real window: after hello it stages a .cnl, sends `placed` under an id of its own, waits for
 circuitRF's placedReply, and exits. Started with `stay`, it stays until circuitRF says `bye` instead. Started with
 `reload`, it is a live preview instead: it stages a.clay and opens it, rewrites it, and opens it again with `reload`.
+Started with `crash`, it writes three lines to stderr after hello and exits with code 3.
 
 A real window plugin draws its own window here and sends `placed`, `host` and `open` whenever its user asks.
 
@@ -91,6 +92,10 @@ def main():
     if "reload" in sys.argv[1:]:
         preview(hello["staging"])
         return
+    if "crash" in sys.argv[1:]:
+        for n in (1, 2, 3):
+            print("crash line %d" % n, file=sys.stderr)
+        sys.exit(3)
     with open(os.path.join(hello["staging"], "attenuator.cnl"), "w", encoding="utf-8") as f:
         f.write(NETLIST)
     # The id is this plugin's own; circuitRF answers placedReply with the same one.

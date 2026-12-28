@@ -357,23 +357,39 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         }
 
         var session = started.Value!;
+        bool reported = false;
+        void Closed(PluginFailure f)   // UI thread: said once, whether Ended or a failed hello gets here first
+        {
+            if (reported) return;
+            reported = true;
+            var (level, text, file) = WindowPluginEnded(manifest, f, session.ExitCode);
+            Messages.Post(level, text, file);
+        }
         session.Ended += f =>
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (f.Kind == PluginFailureKind.Exited && session.ExitCode is null or 0) Messages.Info(f.Sentence);
-                else Messages.Warning($"{manifest.Name}: {f.Sentence}");
-            });
+            Dispatcher.UIThread.Post(() => Closed(f));
             _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => log.Dispose(), TaskScheduler.Default);
         };
         var hello = await session.HelloAsync();
         if (hello.Failure is { } hf)
         {
-            Messages.Warning($"{manifest.Name}: {hf.Sentence}");
+            Closed(hf);
             await session.ByeAsync();
             return;
         }
         Messages.Info($"{manifest.Name} {manifest.Version} is running in its own window.");
+    }
+
+    /// <summary>What Messages says when a window plugin's session ends. A clean exit is its one sentence. Any other end
+    /// (a non-zero exit code, a protocol error, a deadline) adds the last five stderr lines, as
+    /// <see cref="PluginFailedAnswer"/> does, and links the session's log (<see cref="PluginLog"/>) so one click opens
+    /// the rest.</summary>
+    internal static (CircuitRF.Ui.Messages.MessageLevel Level, string Text, string? Log) WindowPluginEnded(PluginManifest manifest, PluginFailure f, int? exitCode)
+    {
+        if (f.Kind == PluginFailureKind.Exited && exitCode is null or 0) return (CircuitRF.Ui.Messages.MessageLevel.Info, f.Sentence, null);
+        string log = PluginLog.PathOf(manifest.Id);
+        string text = string.Join("\n  ", f.StderrTail.TakeLast(5).Prepend($"{manifest.Name}: {f.Sentence}"));
+        return (CircuitRF.Ui.Messages.MessageLevel.Warning, text, File.Exists(log) ? log : null);
     }
 
     /// <summary>The open panel windows, by plugin id — choosing an open plugin again raises its window.</summary>
@@ -573,7 +589,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
 
     /// <summary>A plugin session's stderr, as its run log: <c>logs/plugin-&lt;id&gt;.log</c>, one session per file, capped
     /// so a plugin that floods stderr cannot fill the disk.</summary>
-    private sealed class PluginLog : IDisposable
+    internal sealed class PluginLog : IDisposable
     {
         private const long Cap = 1024 * 1024;
         private readonly StreamWriter? _writer;
@@ -582,13 +598,16 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
 
         private PluginLog(StreamWriter? writer) => _writer = writer;
 
+        /// <summary>Where plugin <paramref name="id"/>'s log is: <c>logs/</c> in the per-user state directory.</summary>
+        public static string PathOf(string id) => Path.Combine(AppDataRoot.SubDir(CircuitRF.Ui.Messages.MessagesLog.DirName), $"plugin-{id}.log");
+
         public static PluginLog Open(string id)
         {
             try
             {
-                string dir = AppDataRoot.SubDir(CircuitRF.Ui.Messages.MessagesLog.DirName);
-                Directory.CreateDirectory(dir);
-                return new PluginLog(new StreamWriter(Path.Combine(dir, $"plugin-{id}.log"), append: false) { AutoFlush = true });
+                string path = PathOf(id);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                return new PluginLog(new StreamWriter(path, append: false) { AutoFlush = true });
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new PluginLog(null); }
         }

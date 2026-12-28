@@ -326,7 +326,9 @@ empty except in a reply carrying a layout view. [Writing a plugin in C#](#compil
 
 - **stdout is frames and nothing else.** One stray print corrupts the stream and circuitRF ends the session. Send
   logging to **stderr**: it is your log. circuitRF keeps the last 200 lines and shows them under the panel's messages
-  when the plugin fails; `plugin run` prints the last five when the plugin fails or replies with an error.
+  when the plugin fails; `plugin run` prints the last five when the plugin fails or replies with an error. A
+  [window plugin](#window) that exits with a code other than 0, or breaks the protocol, gets its last five in Messages,
+  with a link to its whole log ([Testing a plugin](#testing)).
 - **A pipe returns partial reads.** Loop until you have the whole header, then the whole JSON, then the whole payload.
   A reader that treats a short read as the end works in testing and fails under load.
 - **Flush after every frame.** circuitRF is waiting for it.
@@ -934,6 +936,9 @@ copies the plugin and installs its packages as a user's computer will.
   - Exit code 0; 1 for a refusal, an error message from your plugin, or a failure; 130 when cancelled.
   - Your stderr is not shown when a run succeeds. To look at what circuitRF sent you while developing, put it in a
     readout: it is printed and written to `readouts.json`.
+- **Your log.** When the window runs your plugin, everything it writes to stderr is also written to
+  `logs/plugin-<id>.log` in circuitRF's per-user state folder ([where that is](settings.html#where)). The file starts
+  again at each start of the plugin and holds at most 1 MB. When a window plugin fails, its line in Messages opens it.
 - `CRF_PLUGIN_PATH` (folders separated by `:` on macOS and Linux, `;` on Windows) links plugin folders for one run of
   circuitRF, without touching Settings.
 

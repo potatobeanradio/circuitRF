@@ -778,7 +778,9 @@ draws nothing and only listens, until the process exits:
 "Opens its own window." in its tooltip. **One instance per plugin**: choosing it again while it runs brings nothing
 forward — circuitRF cannot raise another process's window — and says it is already running. When circuitRF exits it
 sends `bye` to each, waits 2 s, then kills (`PluginWindows.CloseAll`). A window plugin that exits by itself has been
-closed by its user, and Messages says so.
+closed by its user, and Messages says so in one line. One that exits with a code other than 0, breaks the protocol or
+misses the `hello` deadline gets its last five stderr lines in Messages as well, and the line opens its log: every
+session's stderr is written to `logs/plugin-<id>.log` in the per-user state directory.
 
 It has no headless form unless it also declares `params` and answers `commit` without a window when `hello`'s `mode`
 is `headless` (`PluginManifest.HasHeadlessForm`); `circuitRF plugin run` refuses one without, saying it "has no
