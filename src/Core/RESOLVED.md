@@ -6103,3 +6103,26 @@ cross-section's cell count changes. Beside a step the slopes were wrong, the hal
 at a residual of 3e-4. The search now corrects its slopes from every solve (8 to 15 solves), measures them 50 times wider, and accepts 2e-3
 when it gets no closer. Where the old search converged, the new one gives the same W and O. The solve with and without the dielectric run together.
 The Line Calculator's field solve starts from this answer, so its stacked pair was slow for the same reason; the field solve itself is 0.3 s.
+
+## Bends report a temperature (2026-12-27)
+
+MBEND, MMITER and MCURVE report `TraceTemp` as a line does (`Microstrip/BendTemperature.cs`). MCURVE did before, as a plain line of its electrical
+length; it is now its drawn arc with the current crowded inward.
+
+- **A corner is much cooler than its loss density.** The density at the inside corner is hundreds of times the line's mean, but the foil carries heat
+  λ = √(k_foil·T·W/G') along itself: 2.7 mm for 1.12 mm of 35 µm copper on 0.508 mm laminate. At 2.14 GHz a square corner there rises 0 % more than its line,
+  a half chamfer 10 % more, M = 0.65 24 % more, and curves of R = W and 3W 3 % and 1.5 % more.
+- **A square corner makes less heat than the centre line it replaces** (0.56 of a square at DC, and the uncrowded outer copper still cools): 5 % cooler
+  than its line at DC. **The chamfer is what makes a bend hot**: it removes the copper that cools and narrows the strip where the current is densest.
+- On a wide strip with a thin foil (λ/W near 0.4: 5 µm gold on 0.25 mm alumina) the corner is local, and the same bends rise 2 to 3 times their line at RF.
+- **Checked** against circuitRF's 3D thermal solver (foil, laminate, cooled base): DC driven through each shape, bend over line 0.950, 1.051 and 0.998 (square, M = 0.5,
+  R = W) against the table's 0.950, 1.048 and 0.995; the RF heat map put on as patches, 0.999 and 1.098 (square, M = 0.5) against 1.006 and 1.107. Off the table's
+  nodes (450 cases, 30° to 120°, W/h 0.5 to 9) the interpolation is within 4 %, 0.4 % rms at λ ≥ 1.2·W.
+- **The RF assumption** is a skin depth well under the thickness and a strip whose reactance, not resistance, spreads the current. The part of R(f) above
+  the DC resistance is crowded that way and the rest is even; between the two (below a few MHz for 35 µm copper) that is a blend, not a solve.
+- **A bend's current is not read from its two pin voltages.** Its series inductance is picohenries and passes through zero for a compensated corner, and at DC the pins are tied
+  by 1e-9 Ω. `ITraceHeated.CurrentRow` names the unknown the stamp already holds the current in.
+- **MBEND's `Angle` reached its model in radians**, under a parameter named for degrees that nothing read. The factory converts it now; a bare number past a full turn is
+  taken as degrees.
+- Not covered: arms close enough to heat each other (a hairpin of R = W reads 10 to 20 % low), λ below 0.15·W, and the bend's extra heat in the line beside it, so
+  the two can step where they meet.

@@ -1186,6 +1186,11 @@ under the record's average heat.
 
 For example, 0.5 mm of 35 µm copper on a 0.5 mm board of `Kth=0.6` over an 85 °C plate rises 40 K at 5.9 A DC.
 
+[MBEND](#mbend), [MMITER](#mmiter) and [MCURVE](#mcurve) report it too, with the current crowding at the inside corner, the copper a
+chamfer removes and the heat the copper spreads along itself. On a 50 Ω line of 35 µm copper on 0.5 mm laminate at RF, a square corner
+rises about as much as its line, a half chamfer 10 % more and one of `M=0.65` about 25 % more. The line beside a bend does not include the bend's
+extra heat, so the two temperatures can step where they meet.
+
 It ignores heat carried along the copper and lost to air, so it reads high (safe) near a cooler pad or a
 via. Use a [3D thermal run](thermal.html) when the line is shorter than a few millimetres, sits near a
 die, a via fence or another hot line, or when the board is not uniform under it.
@@ -1534,7 +1539,7 @@ to EM-simulate it. A radius below W/2 cannot be drawn and is refused. The refere
 ends of the arc, so an MCURVE butts straight onto an MLIN with no overlap to subtract. In layout it is
 drawn with true arc edges, which EM, DRC and the exporters flatten to the technology's own tolerance.
 
-It reports `TraceTemp` as an [MLIN](#mlin) does, over the curve's effective length.
+It reports `TraceTemp` as an [MLIN](#mlin) does, along the drawn arc, with its current crowded to the inside edge.
 
 {{table: components/MCurve}}
 

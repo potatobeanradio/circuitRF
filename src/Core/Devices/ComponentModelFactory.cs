@@ -307,11 +307,11 @@ public static class ComponentModelFactory
         if (typeName.Equals("MBCLIN", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripBroadsideCoupledModel(parameters);
         if (typeName.Equals("MBEND", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripBendModel(parameters);
+            return CreateMicrostripBendModel(parameters, ambientC);
         if (typeName.Equals("MCURVE", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripCurveModel(parameters, ambientC);
         if (typeName.Equals("MMITER", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripMiterBendModel(parameters);
+            return CreateMicrostripMiterBendModel(parameters, ambientC);
         if (typeName.Equals("MGAP", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripGapModel(parameters);
         if (typeName.Equals("MTEE", StringComparison.OrdinalIgnoreCase))
@@ -3224,10 +3224,12 @@ public static class ComponentModelFactory
                GetReal(p, "Hb", DefaultBridgeHeight), GetReal(p, "Erb", 1.0),
                GetReal(p, "SigmaU", DefaultMmicSigma), GetReal(p, "Tu", DefaultMmicMetalThickness));
 
-    private static MicrostripBendModel CreateMicrostripBendModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripBendModel CreateMicrostripBendModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w = GetReal(parameters, "W", 0.0);
-        double angleDeg = GetReal(parameters, "Angle", 90.0);
+        // Radians, as MCURVE's Angle is; a number past a full turn can only be degrees written without a unit. Only the trace's
+        // temperature reads it.
+        double angleDeg = GetReal(parameters, "Angle", Math.PI / 2.0) is var a && Math.Abs(a) > 2.0 * Math.PI ? a : a * 180.0 / Math.PI;
         // "Miter" is the 3-way mode (0=None, 1=Fifty, 2=Optimal — MicrostripBendMiter's own
         // declaration order); the older boolean "Mitered" (0/1) is still accepted for backward
         // compatibility with any hand-authored .cnl predating this brief, mapped None/Optimal (the
@@ -3244,14 +3246,14 @@ public static class ComponentModelFactory
         double tanD = GetReal(parameters, "TanD", DefaultSubstrateTanD);
         string name = MicrostripInstanceName(parameters, "MBEND");
 
-        return new MicrostripBendModel(w, angleDeg, miter, h, t, er, sigma, tanD, name);
+        return new MicrostripBendModel(w, angleDeg, miter, h, t, er, sigma, tanD, name,
+                                       GetReal(parameters, "Roughness", 0.0), TraceThermalOf(parameters, ambientC));
     }
 
     // MCURVE: Radius is the CENTRE-LINE radius (SI metres). Angle arrives in RADIANS, exactly as TLIN's
     // E does: the elaborator multiplies an authored "Angle=90 deg" by Units.Scale("deg") = pi/180, so
-    // it lands here as pi/2 and is converted back once, for the model's degree-valued API. (MBEND reads
-    // the same key without converting, which is harmless only because its electrical model ignores the
-    // angle; here the angle IS the electrical length.) The sign only steers the artwork.
+    // it lands here as pi/2 and is converted back once, for the model's degree-valued API: the angle IS the
+    // electrical length. The sign only steers the artwork.
     private static MicrostripCurveModel CreateMicrostripCurveModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w = GetReal(parameters, "W", 0.0);
@@ -3271,7 +3273,7 @@ public static class ComponentModelFactory
     // MMITER: Angle arrives in RADIANS exactly as MCURVE's does and is converted back once; the model
     // refuses |Angle| outside (0, 120] deg, which is what catches an authored bare "Angle=90" (90 rad).
     // M absent means the Douville-James optimum for the instance's own W/h (NaN to the model).
-    private static MicrostripMiterBendModel CreateMicrostripMiterBendModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripMiterBendModel CreateMicrostripMiterBendModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w = GetReal(parameters, "W", 0.0);
         double angleDeg = GetReal(parameters, "Angle", Math.PI / 2.0) * 180.0 / Math.PI;
@@ -3284,7 +3286,7 @@ public static class ComponentModelFactory
         double roughness = GetReal(parameters, "Roughness", 0.0);
         string name = MicrostripInstanceName(parameters, "MMITER");
 
-        return new MicrostripMiterBendModel(w, angleDeg, miter, h, t, er, sigma, tanD, name, roughness);
+        return new MicrostripMiterBendModel(w, angleDeg, miter, h, t, er, sigma, tanD, name, roughness, TraceThermalOf(parameters, ambientC));
     }
 
     // MGAP (brief-sdl-9): W and S in SI metres; the substrate as MLIN takes it. S has no default — an

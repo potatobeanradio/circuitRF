@@ -880,6 +880,8 @@ public sealed class NonlinearDcEngine
             {
                 ICoupledTraceHeated c => [.. c.PinCurrents(0.0, [.. c.StripPins.Select(p => V(ec.Nodes[p.Near]))],
                                                                 [.. c.StripPins.Select(p => V(ec.Nodes[p.Far]))]).Select(i => i.Real)],
+                ITraceHeated line when line.CurrentRow is var r && r >= 0 && r < x.Length
+                    => [line.PinCurrentFromRow(0.0, ec.Nodes.Length > 1 ? V(ec.Nodes[1]) : 0.0, x[r]).Real],
                 ITraceHeated line => [line.PinCurrent(0.0, V(ec.Nodes[0]), ec.Nodes.Length > 1 ? V(ec.Nodes[1]) : 0.0).Real],
                 _ => [],
             };

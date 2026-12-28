@@ -15,7 +15,12 @@ public sealed record WBondArrayCurrents(double[] DcA, IReadOnlyList<double> Freq
 }
 
 /// <summary>Every wBond array's temperature at one point, in the <c>wire array</c> axis' order.</summary>
-public sealed record WireTemperaturePoint(string[] Labels, double[] TempC, double[] State);
+public sealed record WireTemperaturePoint(string[] Labels, double[] TempC, double[] State)
+{
+    /// <summary>Every wire of the solved arrays, <c>&lt;instance path&gt;:&lt;array&gt;/&lt;n&gt;</c>, n from 1, and its temperature from its input end to
+    /// its output end, equally spaced; NaN where there is no steady one.</summary>
+    public IReadOnlyList<(string Label, double[] C)> Along { get; init; } = [];
+}
 
 /// <summary>
 /// brief-wbond-wire-temperature R-wbt-4 — the <c>WireTemp</c> cube and its state twin, from the currents a converged run
@@ -36,6 +41,7 @@ public static class WireTemperatureCubes
 {
     public const string Cube = "WireTemp";
     public const string StateCube = "WireTempState";
+    public const string AlongCube = "WireTempAlong";
     public const string AxisName = "wire array";
 
     /// <summary>The netlist's wBond instances, in netlist order.</summary>
@@ -60,6 +66,7 @@ public static class WireTemperatureCubes
         var labels = new List<string>();
         var temps = new List<double>();
         var states = new List<double>();
+        var along = new List<(string, double[])>();
         foreach (var (path, model) in instances)
         {
             var thermal = model.Thermal;
@@ -89,6 +96,13 @@ public static class WireTemperatureCubes
                 labels.Add(key);
                 temps.Add(t.WireTempC);
                 states.Add((double)t.State);
+                if (thermal.Spec.Solved)
+                {
+                    int k = Array.IndexOf(thermal.ArrayNames, t.Array), n = thermal.ArrayOfWire.Count(a => a == k);
+                    for (int i = 0; i < n; i++)
+                        along.Add(($"{key}/{i + 1}", t.State == WireTempState.Solved && t.Outcome?.Solution is { } wires ? wires.State.T[i]
+                            : [.. Enumerable.Repeat(double.NaN, 2 * WireConductiveBalance.Elements + 1)]));
+                }
                 if (t.State == WireTempState.Solved && t.Outcome?.Solution is { } s)
                     session?.Record(key, s);
                 else if (t.State == WireTempState.NoSteadyState)
@@ -96,7 +110,7 @@ public static class WireTemperatureCubes
                         WBondWireTemperature.NoSteadyStateWarning(path, t, session?.Drive, where, session?.LastConverged(key)));
             }
         }
-        return new WireTemperaturePoint([.. labels], [.. temps], [.. states]);
+        return new WireTemperaturePoint([.. labels], [.. temps], [.. states]) { Along = along };
     }
 
     /// <summary>Adds the two cubes for one point: <c>[wire array]</c>.</summary>
@@ -106,6 +120,19 @@ public static class WireTemperatureCubes
         ds.Add(Cube, new DataCube([axis], point.TempC) { Unit = "°C" });
         ds.Add(StateCube, new DataCube([ArrayAxis(point.Labels)], point.State));
     }
+
+    /// <summary>Adds <c>WireTempAlong</c>, <c>[wire, place]</c>, when any array's temperature is solved: every wire from its input end (place 0) to
+    /// its output end (place 1), the profile <c>WireTemp</c> is the hottest point of.</summary>
+    public static void AddAlong(DataSet ds, WireTemperaturePoint point)
+    {
+        if (point.Along.Count == 0) return;
+        string[] wires = [.. point.Along.Select(w => w.Label)];
+        ds.Add(AlongCube, new DataCube([new Axis("wire", [.. Enumerable.Range(0, wires.Length).Select(i => (double)i)], "", wires), PlaceAxis(point.Along[0].C.Length)],
+                                       [.. point.Along.SelectMany(w => w.C)]) { Unit = "°C" });
+    }
+
+    /// <summary>The <c>place</c> axis: 0 at the first end, 1 at the other.</summary>
+    public static Axis PlaceAxis(int n) => new("place", [.. Enumerable.Range(0, n).Select(i => (double)i / (n - 1))], "");
 
     /// <summary>The <c>wire array</c> axis.</summary>
     public static Axis ArrayAxis(string[] labels)

@@ -24,10 +24,12 @@ public sealed record LumpedNetwork(int Ports, int Internal, IReadOnlyList<Lumped
     /// Each inductor's current and each internal node's voltage is an unknown of its own, at every ω, DC included: every entry
     /// is then constant or proportional to ω. An inductor folded into the nodes as 1/(jωL) grows without limit toward DC, and
     /// the envelope, which steps a stamp by its value and slope there, reads a picohenry as a capacitor of 10^8 F.
+    /// Returns the unknown holding the first inductor's current, from its node A to its node B; −1 with no inductor.
     /// </summary>
-    internal void Stamp(IMnaContext mna, ReadOnlySpan<int> ports, double omega)
+    internal int Stamp(IMnaContext mna, ReadOnlySpan<int> ports, double omega)
     {
         double w = Math.Max(0.0, omega);
+        int first = -1;
         Span<int> inside = stackalloc int[Internal];
         for (int i = 0; i < Internal; i++) inside[i] = mna.AddBranch();
         foreach (var e in Elements)
@@ -36,6 +38,7 @@ public sealed record LumpedNetwork(int Ports, int Internal, IReadOnlyList<Lumped
             if (e.Kind == 'L')
             {
                 int br = mna.AddBranch();
+                if (first < 0) first = br;
                 Current(mna, ports, inside, e.A, br, 1.0);
                 Current(mna, ports, inside, e.B, br, -1.0);
                 Voltage(mna, ports, inside, br, e.A, 1.0);
@@ -49,10 +52,11 @@ public sealed record LumpedNetwork(int Ports, int Internal, IReadOnlyList<Lumped
             Admittance(mna, ports, inside, e.A, e.B, -y);
             Admittance(mna, ports, inside, e.B, e.A, -y);
         }
+        return first;
     }
 
     /// <summary>An inductor's resistance at DC: what two pins tied together have always been given.</summary>
-    private const double ShortOhms = 1.0e-9;
+    internal const double ShortOhms = 1.0e-9;
 
     // A node is a port (a circuit node), an internal node (an unknown whose own row is its current balance) or ground.
     private bool IsInside(int node) => node >= Ports;

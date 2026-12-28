@@ -2205,6 +2205,10 @@ the trace only down through the board to the plane, spread under the edges; the 
 temperature, and a trace that cannot settle reads NaN with a warning. An envelope run reports the temperature
 under the record's average heat.</p>
 <p>For example, 0.5 mm of 35 µm copper on a 0.5 mm board of <code>Kth=0.6</code> over an 85 °C plate rises 40 K at 5.9 A DC.</p>
+<p><a href="#mbend">MBEND</a>, <a href="#mmiter">MMITER</a> and <a href="#mcurve">MCURVE</a> report it too, with the current crowding at the inside corner, the copper a
+chamfer removes and the heat the copper spreads along itself. On a 50 Ω line of 35 µm copper on 0.5 mm laminate at RF, a square corner
+rises about as much as its line, a half chamfer 10 % more and one of <code>M=0.65</code> about 25 % more. The line beside a bend does not include the bend's
+extra heat, so the two temperatures can step where they meet.</p>
 <p>It ignores heat carried along the copper and lost to air, so it reads high (safe) near a cooler pad or a
 via. Use a <a href="thermal.html">3D thermal run</a> when the line is shorter than a few millimetres, sits near a
 die, a via fence or another hot line, or when the board is not uniform under it.</p>
@@ -2957,7 +2961,7 @@ run says it is an extrapolation; below 2W a bend is more than a change of length
 to EM-simulate it. A radius below W/2 cannot be drawn and is refused. The reference planes are the two
 ends of the arc, so an MCURVE butts straight onto an MLIN with no overlap to subtract. In layout it is
 drawn with true arc edges, which EM, DRC and the exporters flatten to the technology's own tolerance.</p>
-<p>It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does, over the curve's effective length.</p>
+<p>It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does, along the drawn arc, with its current crowded to the inside edge.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>

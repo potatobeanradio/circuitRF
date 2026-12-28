@@ -825,6 +825,7 @@ carrier), so a receiver at the end of a long path is read. Its `Pprobe_W` still 
 A design with a [wBond](wbond.html) also gets `WireTemp` and `WireTempState` (axis `wire array`): each array's
 hottest wire under the record's average heat ([wBond ▸ In a circuit envelope run](wbond.html#wt-envelope)).
 A microstrip line on a board whose conductivity is known gets `TraceTemp` and `TraceTempAt` the same way ([MLIN](components.html#mlin)).
+A harmonic-balance run also gives them along the length, at 33 equal places: `WireTempAlong` (axes `wire`, `place`) and `TraceTempAlong` (`trace`, `place`).
 
 A [Parametric Sweep](#parametric-sweep) around an envelope analysis (sweeping the source's `Pavg`, say)
 gives ACPR against output power in one run. A sweep point that fails is NaN and named in the Messages

@@ -1187,7 +1187,8 @@ drive, or, past a Propagation Channel, of the drive less the channel's own power
 carrier), so a receiver at the end of a long path is read. Its <code>Pprobe_W</code> still reads its DC power.</p>
 <p>A design with a <a href="wbond.html">wBond</a> also gets <code>WireTemp</code> and <code>WireTempState</code> (axis <code>wire array</code>): each array's
 hottest wire under the record's average heat (<a href="wbond.html#wt-envelope">wBond ▸ In a circuit envelope run</a>).
-A microstrip line on a board whose conductivity is known gets <code>TraceTemp</code> and <code>TraceTempAt</code> the same way (<a href="components.html#mlin">MLIN</a>).</p>
+A microstrip line on a board whose conductivity is known gets <code>TraceTemp</code> and <code>TraceTempAt</code> the same way (<a href="components.html#mlin">MLIN</a>).
+A harmonic-balance run also gives them along the length, at 33 equal places: <code>WireTempAlong</code> (axes <code>wire</code>, <code>place</code>) and <code>TraceTempAlong</code> (<code>trace</code>, <code>place</code>).</p>
 <p>A <a href="#parametric-sweep">Parametric Sweep</a> around an envelope analysis (sweeping the source's <code>Pavg</code>, say)
 gives ACPR against output power in one run. A sweep point that fails is NaN and named in the Messages
 pane; the other points are kept. A Data Display trace pins a net or a probe by its name, so it keeps

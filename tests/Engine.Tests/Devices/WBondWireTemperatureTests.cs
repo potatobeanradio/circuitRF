@@ -254,6 +254,10 @@ public sealed class WBondWireTemperatureTests(ITestOutputHelper output) : IDispo
         var t = cube.RealValues;
         for (int i = 1; i < t.Length; i++) Assert.True(t[i] >= t[i - 1], string.Join(", ", t));
         Assert.Equal([1.0, 1.0, 1.0, 1.0], ds[WireTemperatureCubes.StateCube].RealValues);
+        // the profile along the wire peaks at the reported temperature, which may fall between two of its places
+        var along = ds[WireTemperatureCubes.AlongCube];
+        int places = along.Axes[^1].Length;
+        for (int i = 0; i < t.Length; i++) Assert.InRange(along.RealValues.Skip(i * places).Take(places).Max(), t[i] - 0.01, t[i] + 1e-6);
 
         string npy = Path.Combine(Path.GetTempPath(), $"wbt-{Guid.NewGuid():N}.npy");
         _files.Add(npy);

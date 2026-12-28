@@ -55,7 +55,9 @@ public sealed class MicrostripCurveModel : ComponentModel, IReportsWarnings, IDc
         ElectricalLengthMeters = MicrostripCurve.ElectricalLength(radiusMeters, wMeters, angleDeg);
         CentreLineLengthMeters = MicrostripCurve.CentreLineLength(radiusMeters, angleDeg);
         _line = new MicrostripLineModel(wMeters, ElectricalLengthMeters, hMeters, tMeters, epsR,
-                                        sigmaSPerM, tanD, instancePath, roughnessMeters, thermal);
+                                        sigmaSPerM, tanD, instancePath, roughnessMeters);
+        if (thermal is not null)
+            Trace = TraceBend.Curve(wMeters, hMeters, tMeters, epsR, sigmaSPerM, tanD, roughnessMeters, angleDeg, radiusMeters, thermal);
     }
 
     /// <summary>Lossless at DC, as MLIN is: a short from port 1 to port 2. Without it a DC run kept only the real part of the
@@ -63,8 +65,8 @@ public sealed class MicrostripCurveModel : ComponentModel, IReportsWarnings, IDc
     /// (<see cref="LineAt"/>), so an envelope or transient run steps it as the delay it is.</summary>
     public IReadOnlyList<(int A, int B)> DcShortedTerminals { get; } = [(0, 1)];
 
-    /// <summary>brief DOH-9 — MLIN's trace over the stamped length.</summary>
-    public TraceLine? Trace => _line.Trace;
+    /// <summary>brief DOH-9 — the curve as heat sees it, along the drawn arc, its current crowded to the inside edge (<see cref="TraceBend"/>).</summary>
+    public TraceLine? Trace { get; }
 
     public Complex PinCurrent(double freqHz, Complex v1, Complex v2) => _line.PinCurrent(freqHz, v1, v2);
 

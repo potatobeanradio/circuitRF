@@ -28,7 +28,7 @@ namespace CircuitRF.Core.Devices;
 /// strip is full width again (<see cref="MicrostripMiterBend.PinOffset"/>), with the line in between
 /// included in the model.</para>
 /// </summary>
-public sealed class MicrostripMiterBendModel : ComponentModel, IReportsWarnings
+public sealed class MicrostripMiterBendModel : ComponentModel, IReportsWarnings, ITraceHeated
 {
     public override int PortCount => 2;
     public override ModelKind Kind => ModelKind.Linear;
@@ -59,7 +59,7 @@ public sealed class MicrostripMiterBendModel : ComponentModel, IReportsWarnings
 
     public MicrostripMiterBendModel(double wMeters, double angleDeg, double miter,
         double hMeters, double tMeters, double epsR, double sigmaSPerM, double tanD,
-        string instancePath, double roughnessMeters = 0.0)
+        string instancePath, double roughnessMeters = 0.0, TraceThermal? thermal = null)
     {
         _reporter = new MicrostripValidityReporter(instancePath);
         double m = miter;
@@ -91,7 +91,31 @@ public sealed class MicrostripMiterBendModel : ComponentModel, IReportsWarnings
         var (lambda, kappa) = MicrostripMiterBend.Excess(wMeters / hMeters, epsR, m, angleDeg, _reporter);
         ExcessInductance = Mu0 * hMeters * lambda;
         ExcessCapacitance = Eps0 * hMeters * kappa;
+        if (thermal is not null)
+            Trace = TraceBend.Corner(wMeters, hMeters, tMeters, epsR, sigmaSPerM, tanD, roughnessMeters, angleDeg, m, thermal);
     }
+
+    /// <summary>The bend as heat sees it, along its mean path, when it states its board's thermal conductivity (<c>Kth</c>).</summary>
+    public TraceLine? Trace { get; }
+
+    /// <summary>The current out of pin 2, which the stamp holds as an unknown.</summary>
+    public int CurrentRow { get; private set; } = -1;
+
+    public Complex PinCurrentFromRow(double freqHz, Complex v2, Complex row)
+    {
+        var t = At(freqHz);
+        return t.C * v2 + t.D * row;
+    }
+
+    public Complex PinCurrent(double freqHz, Complex v1, Complex v2)
+    {
+        var t = At(freqHz);
+        return (t.D * v1 - v2) / t.B;   // AD − BC = 1
+    }
+
+    /// <summary>The chain matrix <see cref="Stamp"/> stamps: at DC, two pins tied together.</summary>
+    private MicrostripAbcd At(double freqHz)
+        => freqHz > 0.0 ? Abcd(freqHz) : new MicrostripAbcd(Complex.One, new Complex(1.0e-9, 0.0), Complex.Zero, Complex.One);
 
     /// <summary>The bend's chain matrix at <paramref name="freqHz"/> (&gt; 0).</summary>
     public MicrostripAbcd Abcd(double freqHz)
@@ -114,7 +138,8 @@ public sealed class MicrostripMiterBendModel : ComponentModel, IReportsWarnings
         // that varies as 1/ω. The envelope steps a stamp by its value and slope in jω: from 1/B that is a circuit whose energy grows, from A…D it is
         // the corner's own small L and C. The same unknown at every ω, DC included, for the same reason.
         int n1 = c.Nodes[0], n2 = c.Nodes[1], b = mna.AddBranch();
-        var t = omega > 0.0 ? Abcd(omega / (2.0 * Math.PI)) : new MicrostripAbcd(Complex.One, new Complex(1.0e-9, 0.0), Complex.Zero, Complex.One);
+        var t = At(omega / (2.0 * Math.PI));
+        CurrentRow = b;
         mna.AddBlockAdmittance(n1, n2, t.C);
         mna.AddBranchCurrent(b, n1, n2);
         mna.AddNodeBranchCoupling(n1, b, t.D - Complex.One);

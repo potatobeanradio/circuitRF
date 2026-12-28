@@ -9,8 +9,9 @@
 //  record's 2×2 correlation of (V1, I1) is factored and handed over as
 //  one drive per column, at that product's frequency; the baseband as
 //  its RMS current.  A line stepped as its delay gives its current from
-//  its own branch row; any other heated line (a taper) from its end
-//  voltages, through its own model.  A coupled line records every pin's
+//  its own branch row, and a bend from the unknown its stamp holds; any
+//  other heated line (a taper) from its end voltages, through its own
+//  model.  A coupled line records every pin's
 //  voltage, and its strips' heat is a quadratic form in those.
 // ================================================================
 using System.Numerics;
@@ -39,8 +40,8 @@ internal static class EnvelopeTraceTemperature
             else if (ec.Model is ICoupledTraceHeated { Coupled: not null } c)
                 probes.Add(new Probe(ec.InstancePath,
                     [.. c.StripPins.Select(p => ec.Nodes[p.Near]), .. c.StripPins.Select(p => ec.Nodes[p.Far])], -1, 1, true));
-            else if (ec.Model is ITraceHeated { Trace: not null })
-                probes.Add(new Probe(ec.InstancePath, [ec.Nodes[0], ec.Nodes.Length > 1 ? ec.Nodes[1] : 0], -1,
+            else if (ec.Model is ITraceHeated { Trace: not null } t)
+                probes.Add(new Probe(ec.InstancePath, [ec.Nodes[0], ec.Nodes.Length > 1 ? ec.Nodes[1] : 0], t.CurrentRow,
                                      Math.Max(1, ec.Multiplicity), false));
         }
         return [.. probes];
@@ -101,7 +102,7 @@ internal static class EnvelopeTraceTemperature
             foreach (var x in steps)
             {
                 Complex v = x[3 * k], i = x[3 * k + 2];
-                if (double.IsNaN(i.Real)) i = line.PinCurrent(hz, v, x[3 * k + 1]);
+                i = double.IsNaN(i.Real) ? line.PinCurrent(hz, v, x[3 * k + 1]) : line.PinCurrentFromRow(hz, x[3 * k + 1], i);
                 if (hz == 0) { sum += i.Real; dc += i.Real * i.Real; continue; }
                 corr[0, 0] += v * Complex.Conjugate(v); corr[0, 1] += v * Complex.Conjugate(i);
                 corr[1, 0] += i * Complex.Conjugate(v); corr[1, 1] += i * Complex.Conjugate(i);

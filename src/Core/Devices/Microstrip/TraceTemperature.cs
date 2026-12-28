@@ -24,6 +24,8 @@ namespace CircuitRF.Core.Devices.Microstrip;
 // near-unbounded permittivity. The opening's edges, and a plane under it, are then what is held at the baseplate's temperature.
 // The solved resistance has the grounds' share in it, which errs hot too.
 //
+// A BEND is its mean path as one line, its heat at each place scaled by what its corner adds or takes away (BendTemperature.cs).
+//
 // σ(T) follows copper's table (WireMaterials.Copper), scaled to the line's own 20 °C conductivity, and the temperature is
 // solved with it: T = T_base + q'(T)/G'_th, from below, so the answer is the lowest steady state. Past the table's top there
 // is none (runaway) and the temperature is NaN.
@@ -42,8 +44,9 @@ public readonly record struct TraceSection(double WidthM, double LengthM);
 /// <param name="SigmaSPerM">The strip's conductivity at 20 °C, S/m.</param>
 /// <param name="RoughnessM">RMS surface roughness, m (0 = smooth).</param>
 /// <param name="Fields">The line's solved fields, where the plane under it is cut; null where the closed forms hold.</param>
+/// <param name="Bend">What the corner adds, where the trace is a bend along its mean path; null for a line.</param>
 public sealed record TraceLine(double HeightM, double ThicknessM, double EpsR, double SigmaSPerM, double TanD, double RoughnessM,
-                               IReadOnlyList<TraceSection> Sections, TraceThermal Thermal, Lazy<ILineFields>? Fields = null)
+                               IReadOnlyList<TraceSection> Sections, TraceThermal Thermal, Lazy<ILineFields>? Fields = null, TraceBend? Bend = null)
 {
     public double LengthM => Sections.Sum(s => s.LengthM);
 }
@@ -62,6 +65,27 @@ public sealed record TraceDrive(double DcA, IReadOnlyList<double> FrequenciesHz,
 public sealed record TraceTemperatureResult(double PeakC, double AtM, double HeatWPerM)
 {
     public bool Solved => double.IsFinite(PeakC);
+
+    /// <summary>How many equal steps' ends <see cref="AlongC"/> holds, pin 1 to pin 2.</summary>
+    public const int Places = 33;
+
+    /// <summary>The temperature at <see cref="Places"/> equally spaced places from pin 1 to the far end, °C (a coupled line's hottest strip); NaN
+    /// where there is no steady one.</summary>
+    public double[] AlongC { get; init; } = [];
+
+    /// <summary>The samples a solve took, in order along the line, read at the equal places.</summary>
+    internal static double[] Equal(List<(double Z, double T)> samples, double length)
+    {
+        var t = new double[Places];
+        for (int k = 0, j = 0; k < Places; k++)
+        {
+            double z = length * k / (Places - 1);
+            while (j + 2 < samples.Count && samples[j + 1].Z < z) j++;
+            var (a, b) = (samples[j], samples[Math.Min(j + 1, samples.Count - 1)]);
+            t[k] = b.Z > a.Z ? a.T + (b.T - a.T) * Math.Clamp((z - a.Z) / (b.Z - a.Z), 0, 1) : b.T;
+        }
+        return t;
+    }
 }
 
 /// <summary>A line part that reports how hot its trace runs (<c>TraceTemp</c>).</summary>
@@ -73,6 +97,13 @@ public interface ITraceHeated
     /// <summary>The current into pin 1 at <paramref name="freqHz"/> (0 for DC), as this part's own stamp relates it to its two pin
     /// voltages.</summary>
     Complex PinCurrent(double freqHz, Complex v1, Complex v2);
+
+    /// <summary>The unknown of the last stamp that holds a current through the part, or −1 when it has none. A bend is a few picohenries,
+    /// so its two pin voltages are nearly equal and its current is read here instead.</summary>
+    int CurrentRow => -1;
+
+    /// <summary>The current into pin 1 at <paramref name="freqHz"/>, from pin 2's voltage and the value at <see cref="CurrentRow"/>.</summary>
+    Complex PinCurrentFromRow(double freqHz, Complex v2, Complex row) => row;
 }
 
 /// <summary>Strips side by side over one board (a coupled line): each its own trace, all of one length.</summary>
@@ -198,6 +229,7 @@ public static class TraceTemperature
         var peakA = new double[nf];
         var peakV = new double[nf];
         TraceTemperatureResult? best = null;
+        var along = new List<(double, double)>();
         double z0Start = 0;
         foreach (var sec in line.Sections)
         {
@@ -221,21 +253,23 @@ public static class TraceTemperature
             if (line.Sections.Count == 1) n = Math.Max(n, 33);
             for (int s = 0; s < n; s++)
             {
-                double z = sec.LengthM * s / (n - 1);
+                double z = sec.LengthM * s / (n - 1), at = line.Bend?.PlaceOf(z) ?? z;
                 for (int f = 0; f < nf; f++)
                 {
-                    var (vz, iz) = Along(v[f], i[f], zc[f], gamma[f], z);
+                    var (vz, iz) = Along(v[f], i[f], zc[f], gamma[f], at);
                     peakA[f] = iz.Magnitude;
                     peakV[f] = vz.Magnitude;
                 }
-                var (t, q) = place.Solve(drive.DcA, peakA, peakV);
+                double bend = line.Bend?.Shape(z) ?? 0;   // a bend is one section
+                var (t, q) = place.Solve(drive.DcA, peakA, peakV, bend * (line.Bend?.DcExcess ?? 0), bend * (line.Bend?.RfExcess ?? 0));
+                along.Add((z0Start + z, t));
                 if (best is null || Hotter(t, q, best))
-                    best = new TraceTemperatureResult(t, z0Start + z, q);
+                    best = new TraceTemperatureResult(t, z0Start + at, q);
             }
             for (int f = 0; f < nf; f++) (v[f], i[f]) = Along(v[f], i[f], zc[f], gamma[f], sec.LengthM);
             z0Start += sec.LengthM;
         }
-        return best ?? new TraceTemperatureResult(line.Thermal.BaseC, 0, 0);
+        return best is null ? new TraceTemperatureResult(line.Thermal.BaseC, 0, 0) : best with { AlongC = TraceTemperatureResult.Equal(along, z0Start) };
 
         static bool Hotter(double t, double q, TraceTemperatureResult b)
             => double.IsNaN(t) ? b.Solved || q > b.HeatWPerM : b.Solved && t > b.PeakC;
@@ -282,6 +316,7 @@ public static class TraceTemperature
         for (int k = 0; k < n; k++) { peakA[k] = new double[nf]; peakV[k] = new double[nf]; }
         var dc = Enumerable.Range(0, n).Select(k => k < drive.DcA.Count ? Math.Abs(drive.DcA[k]) : 0.0).ToArray();
         TraceTemperatureResult? best = null;
+        var along = new List<(double, double)>();
         for (int s = 0; s < samples; s++)
         {
             double z = len * s / (samples - 1);
@@ -291,10 +326,11 @@ public static class TraceTemperature
                 for (int k = 0; k < n; k++) { peakA[k][f] = i[k].Magnitude; peakV[k][f] = v[k].Magnitude; }
             }
             var (t, q, hot) = SolveStrips(places, r, first.Thermal.BaseC, dc, peakA, peakV);
+            along.Add((z, t[hot]));
             if (best is null || (double.IsNaN(t[hot]) ? best.Solved || q[hot] > best.HeatWPerM : best.Solved && t[hot] > best.PeakC))
                 best = new TraceTemperatureResult(t[hot], z, q[hot]);
         }
-        return best ?? new TraceTemperatureResult(first.Thermal.BaseC, 0, 0);
+        return best is null ? new TraceTemperatureResult(first.Thermal.BaseC, 0, 0) : best with { AlongC = TraceTemperatureResult.Equal(along, len) };
     }
 
     /// <summary>Each strip's voltage and current (flowing away from the near pins) at <paramref name="z"/>.</summary>
@@ -438,32 +474,37 @@ public static class TraceTemperature
 
         public double Gth => _gth;
 
-        public double Heat(double tempC, double dcA, IReadOnlyList<double> peakA, IReadOnlyList<double> peakV)
+        /// <summary>The heat per length. In a bend the part of each resistance the strip has at DC counts 1 + <paramref name="dcExcess"/>
+        /// times and the rest, the crowded current's, 1 + <paramref name="rfExcess"/> times (<see cref="TraceBend"/>).</summary>
+        public double Heat(double tempC, double dcA, IReadOnlyList<double> peakA, IReadOnlyList<double> peakV, double dcExcess = 0, double rfExcess = 0)
         {
             double sigma = SigmaAt(_line.SigmaSPerM, tempC);
-            double q = dcA * dcA * DcResistancePerM(_w, _line.ThicknessM, sigma);
+            double rDc = DcResistancePerM(_w, _line.ThicknessM, sigma);
+            double q = dcA * dcA * rDc * (1 + dcExcess);
             for (int f = 0; f < _freqs.Count; f++)
             {
-                if (_freqs[f] <= 0) { q += peakA[f] * peakA[f] * DcResistancePerM(_w, _line.ThicknessM, sigma); continue; }
-                q += 0.5 * peakA[f] * peakA[f] * (_solvedR is { } solved
-                    ? Math.Max(solved[f] * Math.Sqrt(_line.SigmaSPerM / sigma), DcResistancePerM(_w, _line.ThicknessM, sigma))
-                    : AcResistancePerM(_freqs[f], _w, _line.ThicknessM, sigma, _line.RoughnessM, _recession));
+                if (_freqs[f] <= 0) { q += peakA[f] * peakA[f] * rDc * (1 + dcExcess); continue; }
+                double r = _solvedR is { } solved
+                    ? Math.Max(solved[f] * Math.Sqrt(_line.SigmaSPerM / sigma), rDc)
+                    : AcResistancePerM(_freqs[f], _w, _line.ThicknessM, sigma, _line.RoughnessM, _recession);
+                q += 0.5 * peakA[f] * peakA[f] * (r + dcExcess * rDc + rfExcess * (r - rDc));
                 q += DielectricShare * 0.5 * peakV[f] * peakV[f] * _gd[f];
             }
             return q;
         }
 
         /// <summary>T = T_base + q'(T)/G'_th by fixed-point iteration from the baseplate: monotone, to the lowest root.</summary>
-        public (double TempC, double HeatWPerM) Solve(double dcA, IReadOnlyList<double> peakA, IReadOnlyList<double> peakV)
+        public (double TempC, double HeatWPerM) Solve(double dcA, IReadOnlyList<double> peakA, IReadOnlyList<double> peakV,
+                                                      double dcExcess = 0, double rfExcess = 0)
         {
             double tb = _line.Thermal.BaseC, t = tb, q = 0;
             if (!(_gth > 0) || !(_line.ThicknessM > 0)) return (double.NaN, double.NaN);
             for (int it = 0; it < 100_000; it++)
             {
-                q = Heat(t, dcA, peakA, peakV);
+                q = Heat(t, dcA, peakA, peakV, dcExcess, rfExcess);
                 double next = tb + q / _gth;
                 if (!(next <= MaxC)) return (double.NaN, q);
-                if (Math.Abs(next - t) <= 1e-7 * (1 + Math.Abs(next))) return (next, Heat(next, dcA, peakA, peakV));
+                if (Math.Abs(next - t) <= 1e-7 * (1 + Math.Abs(next))) return (next, Heat(next, dcA, peakA, peakV, dcExcess, rfExcess));
                 t = next;
             }
             return (double.NaN, q);

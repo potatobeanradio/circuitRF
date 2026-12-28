@@ -33,7 +33,7 @@ namespace CircuitRF.Core.Devices;
 /// distinct published L/C values</b> (None vs. Fifty/Optimal-with-Fifty's-coefficients), not merely
 /// by a geometric length proxy.
 /// </summary>
-public sealed class MicrostripBendModel : ComponentModel, IReportsWarnings, ILumpedNetwork
+public sealed class MicrostripBendModel : ComponentModel, IReportsWarnings, ILumpedNetwork, ITraceHeated
 {
     public override int PortCount => 2;
     public override ModelKind Kind => ModelKind.Linear;
@@ -52,7 +52,8 @@ public sealed class MicrostripBendModel : ComponentModel, IReportsWarnings, ILum
     public IReadOnlyList<(string Key, string Message)> DrainWarnings() => _reporter.Drain();
 
     public MicrostripBendModel(double wMeters, double angleDeg, MicrostripBendMiter miter,
-        double hMeters, double tMeters, double epsR, double sigmaSPerM, double tanD, string instancePath)
+        double hMeters, double tMeters, double epsR, double sigmaSPerM, double tanD, string instancePath,
+        double roughnessMeters = 0.0, TraceThermal? thermal = null)
     {
         _wMeters = wMeters;
         _hMeters = hMeters;
@@ -60,7 +61,32 @@ public sealed class MicrostripBendModel : ComponentModel, IReportsWarnings, ILum
         _miter = miter;
         _instancePath = instancePath;
         _reporter = new MicrostripValidityReporter(instancePath);
-        _ = (angleDeg, tMeters, sigmaSPerM, tanD); // reserved: no verified angle/loss dependence is available (see MicrostripBendLC)
+        // The angle, thickness and loss reach only the trace's temperature: no verified dependence of L and C on them is available
+        // (see MicrostripBendLC).
+        if (thermal is not null)
+            Trace = TraceBend.Corner(wMeters, hMeters, tMeters, epsR, sigmaSPerM, tanD, roughnessMeters, angleDeg, ChamferFraction(wMeters, hMeters, miter), thermal);
+    }
+
+    /// <summary>The chamfer MBendPCell draws, as MMITER's fraction of the corner's diagonal: its leg is half of MMITER's for the same number.</summary>
+    private static double ChamferFraction(double wMeters, double hMeters, MicrostripBendMiter miter) => miter switch
+    {
+        MicrostripBendMiter.Fifty => 0.25,
+        MicrostripBendMiter.Optimal => MicrostripDiscontinuities.MiterCutLength(wMeters, hMeters) / (2 * wMeters),
+        _ => 0,
+    };
+
+    /// <summary>The bend as heat sees it, along its mean path, when it states its board's thermal conductivity (<c>Kth</c>).</summary>
+    public TraceLine? Trace { get; }
+
+    /// <summary>The first inductor's current, which is the current into pin 1.</summary>
+    public int CurrentRow { get; private set; } = -1;
+
+    public Complex PinCurrent(double freqHz, Complex v1, Complex v2)
+    {
+        var (l, cap, _) = MicrostripBendLC.Compute(_wMeters, _hMeters, _epsR, _miter, _reporter);
+        double w = 2 * Math.PI * Math.Max(0, freqHz);
+        var z = new Complex(LumpedNetwork.ShortOhms, w * l);
+        return (v1 - (v1 + v2) / (2 + z * new Complex(0, w * cap))) / z;
     }
 
     /// <summary>brief TRN-6 R-trn6-10 — the L-C-L tee it stamps: a series L from each port to the centre node, C from the
@@ -94,6 +120,6 @@ public sealed class MicrostripBendModel : ComponentModel, IReportsWarnings, ILum
             _warnedApproximated = true;
         }
 
-        Lumped!.Stamp(mna, [n1, n2], omega);
+        CurrentRow = Lumped!.Stamp(mna, [n1, n2], omega);
     }
 }

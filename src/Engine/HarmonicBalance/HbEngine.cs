@@ -1066,12 +1066,17 @@ public sealed partial class HbEngine
         // brief DOH-9 — TraceTemp from the same solutions: each heated line's pin-1 voltage and current at every frequency
         var traces = TraceTemperatureCubes.Instances(_netlist);
         if (traces.Count > 0)
-            TraceTemperatureCubes.Add(ds, TraceTemperatureCubes.Compute(_netlist, traces,
-                ec => TraceTemperatureCubes.FromSolution(ec, frequenciesHz, solution), converged, "at this drive"));
+        {
+            var lines = TraceTemperatureCubes.Compute(_netlist, traces, ec => TraceTemperatureCubes.FromSolution(ec, frequenciesHz, solution), converged, "at this drive");
+            TraceTemperatureCubes.Add(ds, lines);
+            TraceTemperatureCubes.AddAlong(ds, lines);
+        }
         var wbonds = WireTemperatureCubes.Instances(_netlist);
         if (wbonds.Count == 0) return;
-        WireTemperatureCubes.Add(ds, WireTemperatureCubes.Compute(_netlist, wbonds,
-            (_, model) => WireTemperatureCubes.FromBranchRows(model, frequenciesHz, solution), converged, "at this drive"));
+        var point = WireTemperatureCubes.Compute(_netlist, wbonds,
+            (_, model) => WireTemperatureCubes.FromBranchRows(model, frequenciesHz, solution), converged, "at this drive");
+        WireTemperatureCubes.Add(ds, point);
+        WireTemperatureCubes.AddAlong(ds, point);
     }
 
     /// <summary>
