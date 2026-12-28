@@ -73,6 +73,17 @@ internal sealed class Inputs
     /// <summary>The height of a die drawn in the package's 3D view (m), its technology and the board's as the workspace, circuitRF or a
     /// file names them (empty: a plain die of that height, the workspace's own board), and what feeds the board's edge.</summary>
     public double DieThick = 0.1e-3;
+    /// <summary>The longest the board may be from the package's centre toward its input and its output, m (0: <see cref="Networks.BoardLimits"/>), and
+    /// whether the input matches take capacitors to ground.</summary>
+    public double BoardIn, BoardOut;
+    /// <summary>The least gain at average power the amplifier is wanted to have, dB.</summary>
+    public double GainGoal = 15;
+    public string BoardCaps = "as needed", OutCaps = "as needed";
+    /// <summary>Each path has to be unconditionally stable on the board: the report passes or fails it.</summary>
+    public bool PathStable = true;
+    /// <summary>Whether the report gives emission outside the channel, its limit in dBm/MHz, and how far past the channel's edge, MHz.</summary>
+    public bool Emission = true;
+    public double EmissionLimit = -13, EmissionOffset = 4;
     public string DieTech = "", PcbTech = "", PortKind = "wave", BiasLeads = "bent", Smt = "none", DrawingUnits = "technology";
     public JsonObject? DieTechnology, PcbTechnology;
     public double Cshunt = 120e-12, DecC = 10e-9, DecSelf, DecOwnR, DecR = 0.5, DecL = 0.3e-9, RfLimit = 30;
@@ -99,11 +110,15 @@ internal sealed class Inputs
     /// <summary>Bond pads on the part: 1 or 2.</summary>
     public int InPkgPads = 1;
     public List<(string Device, double C, int Count, double Mil, double L, double CLead)> InParts = [];
+    /// <summary>What steadies each gate on the board: the bias line's length, degrees, its resistor, and a resistor in the input line with the inductor
+    /// and capacitor that carry the band past it; zeros for none.</summary>
+    public List<(string Device, double FeedDeg, double FeedR, double R, double L, double C)> GateDamping = [];
     /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
-    public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "leadKeep", "partGap", "inGap", "gateLoop", "drainLoop", "outRes", "inRes", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
+    public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "leadKeep", "partGap", "inGap", "gateLoop", "drainLoop", "boardIn", "boardOut", "boardCaps", "outRes", "inRes", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
         "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "driverDoc", "dpdIter", "dpdModel", "dpdAt",
-        "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads", "inPkg", "inPads", "inPkgR", "inParts"];
+        "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads", "inPkg", "inPads", "inPkgR", "inParts",
+        "dieTemp", "dieFrom", "sinkTemp", "solderLimit", "solderUm", "solderK", "sinkMm", "sinkMetal"];
 
     /// <summary>Gate peripheries as typed, mm: both given, or none (the power sizes them).</summary>
     public double MainMm, PeakMm;
@@ -113,8 +128,18 @@ internal sealed class Inputs
     /// <summary>The die plan's clearances, m, and the two resonances of the packaged devices, Hz (0: chosen).</summary>
     /// <summary>Resistance added in series with each gate, Ω·mm: it steadies the device and widens its input.</summary>
     public double GateRMm, GateFeedR;
+    /// <summary>Tune leaves the package's input capacitors as typed.</summary>
+    public bool KeepInputC;
     /// <summary>The die temperature at the average power, °C, and the peaking input's power over the main's that Tune on model splits for.</summary>
     public double DieTempC, TuneRatio, TuneGainDb;
+    /// <summary>Where the die temperature comes from: typed, or worked out from the heat sink's (<see cref="Temperatures"/>), which sets the wire feet's too.</summary>
+    public bool DieFromSink;
+    public double PadTempC = PackagedPlacement.PadTempC;
+    /// <summary>The metal under the board, °C, which its traces' heating stands on.</summary>
+    public double BoardTempC = 85;
+    /// <summary>The heat sink at its hot end, °C, <see cref="SinkMm"/> below the flange's solder, and the most that solder may reach.</summary>
+    public double SinkC = 85, SolderLimitC = 105, SolderUm = 50, SolderK = 58, SinkMm = 3;
+    public string SinkMetal = "copper";
     /// <summary>The board line under each gate lead, mm wide; 0 is the widest that fits.</summary>
     public double GateLineMm;
     public double LeadKeep = 1e-3, PartGap = 0.3e-3, InGap = 0.6e-3, GateLoop = 0.3e-3, DrainLoop = 0.5e-3, OutRes, InRes;
@@ -283,13 +308,15 @@ internal sealed class Inputs
                 o.Chain.Add(new ChainRow(S(r, "path", "main"), S(r, "segment", "segment"), S(r, "state", "free"), S(r, "is", "series L"),
                     R(r, "value", 0), R(r, "deg", 0), S(r, "extra", ""), B(r, "access", false)));
         o.Arrangement = Was(S(p, "arrangement", o.Arrangement), ArrangementWords); o.Room = Was(S(p, "room", o.Room), RoomWords);
-        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads); o.DrawingUnits = S(p, "drawingUnits", o.DrawingUnits);
+        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads); o.DrawingUnits = S(p, "drawingUnits", o.DrawingUnits); o.Emission = B(p, "emission", true); o.EmissionLimit = R(p, "emissionLimit", -13); o.EmissionOffset = R(p, "emissionOffset", 4); o.PathStable = B(p, "pathStable", true); o.BoardIn = Q(p, "boardIn", 0); o.BoardOut = Q(p, "boardOut", 0); o.BoardCaps = S(p, "boardCaps", o.BoardCaps); o.OutCaps = S(p, "outCaps", o.OutCaps); o.GainGoal = Q(p, "gainGoal", 15);
         o.DieTechnology = p["dieTech"] as JsonObject; o.DieTech = TechText(p["dieTech"]); o.PcbTech = TechText(p["pcbTech"]); o.PcbTechnology = p["pcbTech"] as JsonObject;
         o.Cshunt = Q(p, "cshunt", 120e-12); o.CshuntFree = B(p, "cshuntFree", false);
         o.BbMainMode = S(p, "bbMain", "by package"); o.BbPeakMode = S(p, "bbPeak", "by package");
         o.BbMain = o.BbMainMode != "off"; o.BbPeak = o.BbPeakMode != "off";   // "by package" is settled by Networks.Package
         o.DieMmPerMm = R(p, "dieLen", 0.1); o.DieDepth = Q(p, "dieDepth", 0.9e-3); o.CapDepth = Q(p, "capDepth", 0.5e-3);
-        o.GateRMm = R(p, "gateR", 0); o.GateFeedR = Q(p, "gateFeedR", 2); o.DieTempC = R(p, "dieTemp", 100); o.TuneRatio = R(p, "tuneRatio", 1); o.TuneGainDb = Q(p, "tuneGain", 15); o.GateLineMm = R(p, "gateLine", 0); o.LeadKeep = Q(p, "leadKeep", 1e-3); o.PartGap = Q(p, "partGap", 0.3e-3); o.InGap = Q(p, "inGap", 0.6e-3); o.GateLoop = Q(p, "gateLoop", 0.3e-3); o.DrainLoop = Q(p, "drainLoop", 0.5e-3); o.OutRes = Q(p, "outRes", 0); o.InRes = Q(p, "inRes", 0);
+        o.GateRMm = R(p, "gateR", 0); o.GateFeedR = Q(p, "gateFeedR", 2); o.DieTempC = R(p, "dieTemp", 100); o.DieFromSink = S(p, "dieFrom", "typed") == "heat sink"; o.TuneRatio = R(p, "tuneRatio", 1); o.TuneGainDb = Q(p, "tuneGain", 15); o.GateLineMm = R(p, "gateLine", 0); o.LeadKeep = Q(p, "leadKeep", 1e-3); o.PartGap = Q(p, "partGap", 0.3e-3); o.InGap = Q(p, "inGap", 0.6e-3); o.GateLoop = Q(p, "gateLoop", 0.3e-3); o.DrainLoop = Q(p, "drainLoop", 0.5e-3); o.OutRes = Q(p, "outRes", 0); o.InRes = Q(p, "inRes", 0);
+        o.BoardTempC = o.SinkC = R(p, "sinkTemp", 85); o.SolderLimitC = R(p, "solderLimit", 105); o.SolderUm = R(p, "solderUm", 50); o.SolderK = R(p, "solderK", 58);
+        o.SinkMm = R(p, "sinkMm", 3); o.SinkMetal = S(p, "sinkMetal", o.SinkMetal);
         o.DecC = Q(p, "decC", 10e-9); o.DecSelf = Q(p, "decSelf", 0); o.DecOwnR = Q(p, "decOwnR", 0); o.DecR = Q(p, "decR", 0.5); o.DecL = Q(p, "decL", 0.3e-9);
         o.RfLimit = R(p, "rfLimit", 30);
         o.JMatch = S(p, "jMatch", o.JMatch); o.JBetween = R(p, "jBetween", 0.7); o.JHold = R(p, "jHold", 0); o.JMaxDrive = R(p, "jMaxDrive", 10);
@@ -300,6 +327,10 @@ internal sealed class Inputs
         o.BiasFree = B(p, "biasFree", false); o.BiasC = Q(p, "biasC", 12e-12); o.BiasCL = Q(p, "biasCL", 0); o.FeedW = Q(p, "feedW", 0.5e-3);
         o.InPkg = S(p, "inPkg", "none"); o.InPkgR = Q(p, "inPkgR", 5);
         o.InPkgPads = S(p, "inPads", "by type") switch { "1" => 1, "2" => 2, _ => PackageInput.UsualPads(o.InPkg == "IPD") };
+        o.KeepInputC = B(p, "keepInputC", false);
+        if (p["gateDamping"] is JsonArray damping)
+            foreach (var r in damping.OfType<JsonObject>())
+                o.GateDamping.Add((S(r, "device", "main"), Math.Clamp(R(r, "deg", 90), 15, 120), Q(r, "rf", 0), Q(r, "r", 0), Q(r, "l", 0), Q(r, "c", 0)));
         if (p["inParts"] is JsonArray inParts)
             foreach (var r in inParts.OfType<JsonObject>())
                 o.InParts.Add((S(r, "device", "main"), Q(r, "c", 0), (int)Math.Max(1, R(r, "count", 8)), R(r, "dia", 2), Q(r, "l", 0), Q(r, "cl", 0)));
@@ -368,7 +399,7 @@ internal sealed class Inputs
     public string HeavyKey()
     {
         var c = (JsonObject)Raw.DeepClone();
-        foreach (var k in new[] { "drive", "f", "view92", "tryRow", "loadRow", "bench" }.Concat(Phase4Keys)) c.Remove(k);
+        foreach (var k in new[] { "drive", "f", "view92", "tryRow", "loadRow", "bench", "pathStable", "gainGoal", "emission", "emissionLimit", "emissionOffset" }.Concat(Phase4Keys)) c.Remove(k);
         // What the plugin itself sends back (the best centre, a preset's values, an older document's words) comes in again with the next
         // change: it is the same design, not one to work out again.
         foreach (var k in new[] { "supplies", "nu", "alphaMode", "alpha", "family", "sizes3" }) c.Remove(k);

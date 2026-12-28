@@ -302,6 +302,39 @@ public class PluginHostServicesTests
         Assert.Equal(Run(Path.Combine(ws, "inside")), Run(Path.Combine(scratch, "staged")));
     }
 
+    /// <summary>A long call moves the busy bar over the part it was given, forward only, with the plugin's own words: a swept run by its points, a report by its pictures.</summary>
+    [Fact]
+    public void ACallGivenPartOfTheBusyBar_MovesItOverThatPart()
+    {
+        string staging = PluginTestKit.NewScratch();
+        var host = new PluginHostServices(staging, null, PluginVerbs.Instance);
+        List<(double At, string? Text)> Heard(JsonObject call)
+        {
+            var heard = new List<(double, string?)>();
+            call["progress"] = new JsonArray(0.2, 0.6);
+            call["progressText"] = "Loadlines";
+            var answer = host.Answer(call, null, CancellationToken.None, fromButton: true, bar: (at, text) => { lock (heard) heard.Add((at, text)); });
+            Assert.True(answer["error"] is null, answer["error"]?.ToString());
+            Assert.NotEmpty(heard);
+            Assert.Equal(heard.Select(h => h.Item1).Order(), heard.Select(h => h.Item1));
+            Assert.InRange(heard[0].Item1, 0.2, 0.6);
+            Assert.Equal(0.6, heard[^1].Item1, 9);
+            return heard;
+        }
+        File.WriteAllText(Path.Combine(staging, "sweep.cnl"), "global A = 1\nV_1Tone:V1 a 0 Vdc=0 V=A Freq=1e9 Phase=0\nR:R1 a 0 R=50\n"
+            + "analysis HB1 type=hb Tone=1e9 MaxHarm=3\nanalysis SW type=parametric_sweep Var=A Start=1 Stop=400 Step=1 Inner=HB1\n");
+        // reports are 40 ms apart at the least, so a short sweep may say only its end
+        Assert.Contains(Heard(new JsonObject { ["call"] = "simulate", ["cnl"] = "sweep.cnl", ["analysis"] = "SW" }), h => h.Text?.EndsWith(" of 400", StringComparison.Ordinal) == true);
+
+        File.WriteAllText(Path.Combine(staging, "line.s1p"), "# GHZ S MA R 50\n1 0.5 0\n2 0.4 10\n");
+        var picture = new JsonObject { ["column"] = 0, ["picture"] = new JsonArray("plot", "line.s1p", "--trace", "cube=S,i=1,j=1,y=db20") };
+        var said = Heard(new JsonObject { ["call"] = "report", ["name"] = "two", ["deck"] = new JsonObject
+        {
+            ["title"] = "Two", ["slides"] = new JsonArray(new JsonObject { ["title"] = "One", ["columns"] = new JsonArray(1, 1), ["items"] = new JsonArray(picture, picture.DeepClone()) }),
+        } });
+        Assert.Equal((0.4, "Loadlines, 1 of 2"), (Math.Round(said[0].At, 9), said[0].Text));
+    }
+
     // ── transient, and what is not saved ────────────────────────────────────────
 
     private const string Rc = "V_Pulse:V1 in 0 V1=0 V2=1 Delay=1n Rise=0.1n\nR:R1 in out R=1 kOhm\nC:C1 out 0 C=1 pF\n" +

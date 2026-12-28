@@ -31,7 +31,21 @@ internal static class Designer
     /// <summary>Sends a progress line for the request being answered (Program.cs).</summary>
     public static Action<string, double?>? Progress;
     /// <summary>What is being worked out now, in ten words or fewer, and how much of it is done where that is known.</summary>
-    internal static void Say(string text, double? done = null) => Progress?.Invoke(text, done);
+    internal static void Say(string text, double? done = null) { _stage = null; Progress?.Invoke(text, done); }
+    /// <summary>The stage the busy bar is in: its text, where it is, where it ends, and how many runs are left in it.</summary>
+    private static (string Text, double At, double To, int Runs)? _stage;
+    /// <summary>Says a stage that takes the bar from <paramref name="from"/> to <paramref name="to"/> over <paramref name="runs"/> runs of about one length.</summary>
+    internal static void Stage(string text, double from, double to, int runs = 1) { Say(text, from); _stage = (text, from, to, runs); }
+    /// <summary>A <c>simulate</c> or <c>report</c> call with its share of the stage's part of the bar, which circuitRF moves over as the run goes.</summary>
+    internal static JsonObject OnBar(JsonObject call)
+    {
+        if (_stage is not { } s) return call;
+        double next = s.At + (s.To - s.At) / Math.Max(1, s.Runs);
+        call["progress"] = new JsonArray(s.At, next);
+        call["progressText"] = s.Text;
+        _stage = (s.Text, next, s.To, s.Runs - 1);
+        return call;
+    }
 
     /// <summary>The unit a frequency is written in, as circuitRF's settings have it (hello).</summary>
     public static string FrequencyUnit = "MHz";
@@ -97,6 +111,7 @@ internal static class Designer
             "physical" => Networks.Physical(inp, h, msg["id"], state, set, messages),
             "board" => BoardStep.Act(inp, h, msg["id"], state, messages),
             "tune" => TuneStep.Act(inp, h, msg["id"], state, set, messages),
+            "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
             "designInput" => DesignInput(inp, h, msg["id"], state, set, messages),
             "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" or "runDpd" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
@@ -129,10 +144,18 @@ internal static class Designer
         ModelStep.Readouts(inp, h, state, ro);
         Networks.Readouts(inp, p4, state, ro);
         ro["heatTable"] = Networks.Heat(inp, p4, msg["id"], worstHeat, state);
+        if (Temperatures.Readout(inp, h) is { } joint) { ro["solderTable"] = joint.Table; if (joint.Problem is { } hot) messages.Add(Msg("warning", hot, "sinkTemp")); }
+        if (inp.DieFromSink) { enabled["dieTemp"] = false; set["dieTemp"] = inp.DieTempC; }
         ro["harmTable"] = Networks.Harmonics(p4);
         ro["lineTable"] = Networks.LineTable(inp, p4);
         BoardStep.Show(ro, state);
+        if (inp.PcbTechnology is not null)
+        {
+            var (longIn, longOut) = Networks.BoardLimits(inp);
+            ro["boardLimits"] = Table(["Longest used", "mm", "From"], ["", "", ""], [["Input side", F(1e3 * longIn, "0.0"), inp.BoardIn > 0 ? "typed" : "automatic"], ["Output side", F(1e3 * longOut, "0.0"), inp.BoardOut > 0 ? "typed" : "automatic"]]);
+        }
         ro["physTable"] = Networks.PhysTable(state, p4);
+        ro["emissionInfo"] = $"({F(inp.EmissionOffset, "0.#")} MHz offset from the channel edge, 1 MHz bandwidth)";
         ro["formInfo"] = FormFactor.About(p) + (Networks.RolesSaid() is { Length: > 0 } pads ? $"\n{pads}." : "");
         if (Networks.RoleProblem is { } padWhy) messages.Add(Msg("error", padWhy, "pads"));
         if (Networks.WiresLeftOut is { } fewer) messages.Add(Msg("warning", fewer));
@@ -170,8 +193,6 @@ internal static class Designer
             ["f"] = FrequencySlider(inp),
             ["drive"] = new JsonObject { ["notches"] = new JsonArray([.. Enumerable.Range(1, 4).Select(i => (JsonNode)(i / 4.0))]) },
         };
-        // what there is nothing to draw for yet is said to be empty, so its tab is greyed
-        foreach (string later in LaterViews) if (!views.ContainsKey(later)) views[later] = null;
         reply["views"] = views;
         reply["steps"] = Steps(inp, h, p4);
         ((JsonObject)reply["steps"]!)["input"] = !p11.Ready ? "notStarted" : InputStep.Shortfall(p11) is null ? "done" : "attention";
@@ -186,6 +207,9 @@ internal static class Designer
         }
         CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
         LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
+        ReviewStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
+        // what there is nothing to draw for yet is said to be empty, so its tab is greyed
+        foreach (string later in LaterViews) if (!views.ContainsKey(later)) views[later] = null;
         BoardStep.Judge(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!);
         if (inp.Architecture.Family == ArchitectureFamily.ThreeWayTapped)
         {
@@ -576,7 +600,8 @@ internal static class Designer
     }
 
     /// <summary>The views a step makes only once it has something to show.</summary>
-    private static readonly string[] LaterViews = ["level2", "level2ph", "baseband", "inSmith", "inBias", "drvSmith", "hbDrive", "hbMap"];
+    private static readonly string[] LaterViews = ["level2", "level2ph", "baseband", "inSmith", "inBias", "drvSmith", "hbDrive", "hbMap",
+        "rvLoad0", "rvLoad1", "rvLoad2", "rvPhase", "rvPaths", "rvWhole", "rvBase", "rvPcb"];
 
     // ── the scoreboard: the design against its specification ───────────────────
 

@@ -94,6 +94,8 @@ public sealed record PackagedSpec
     public required IReadOnlyDictionary<string, (int Count, double Diameter)> Wires { get; init; }
     /// <summary>The die technology's layers. The dies and capacitors are both drawn in it.</summary>
     public required DieLayers Layers { get; init; }
+    /// <summary>What the bond wires' feet are at, °C.</summary>
+    public double PadTempC { get; init; } = PackagedPlacement.PadTempC;
     /// <summary>How high a bond pad stands over the flange, m.</summary>
     public double DieTop { get; init; } = 0.1e-3;
     /// <summary>The chip size (<c>01005</c>) of a laminate's lumped input parts, which then have a layout of their own; null for none.</summary>
@@ -150,8 +152,19 @@ public static class PackagedPlacement
 
     private static string N(double v) => Placement.N(v);
     private static long Nm(double m) => (long)Math.Round(m * 1e9);
-    /// <summary>What the pads the wires stand on are taken to be at when the wires' own temperature is solved, °C.</summary>
+    /// <summary>What the pads the wires stand on are taken to be at when the wires' own temperature is solved, °C, where the design says no other.</summary>
     public const double PadTempC = 125;
+
+    /// <summary>The strip of a die that heats, m: along it as wide as its bond pads, across it a gate finger's length (the room between the pads where
+    /// <paramref name="finger"/> is zero or more than that), and from its edge to a bond pad's middle.</summary>
+    public static (double Width, double Depth, double ToPad) Heated(PartRect die, double finger)
+    {
+        double room = Math.Max(die.H - 2 * (DieMargin + PadDepth), 0.05e-3), depth = finger > 0 ? Math.Min(finger, room) : room;
+        return (Math.Max(die.W - 2 * DieMargin, DieMargin), depth, (room - depth + PadDepth) / 2);
+    }
+
+    /// <summary>A bench with its microstrip lines on a board of a temperature of its own, °C, for their heating; without it they take the bench's <c>temp</c>, the dies'.</summary>
+    public static string OnBoardAt(string cnl, double boardC) => System.Text.RegularExpressions.Regex.Replace(cnl, @"(?m)^(\s*M[A-Z]+:\S+ [^\r\n]*\bW1?=[^\r\n]*)$", $"$1 TempBase={N(boardC)}");
     private const double Gap = 0.2e-3, DieMargin = 0.1e-3, PadDepth = 0.2e-3, FootIn = 0.04e-3, CapInset = 0.05e-3, Landing = 0.4e-3, OpeningIn = 5e-6;
 
     /// <summary>Where the wires of a series and a shunt array that share a die's drain pad land on it, as fractions of the pad's width: evenly
@@ -484,7 +497,7 @@ public static class PackagedPlacement
             ["ReadoutFrequencyGHz"] = Math.Round(p.Centre / 1e9, 3), ["OperatingTempC"] = 125, ["Arrays"] = arrays,
         };
         string payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(design.ToJsonString())).TrimEnd('=');
-        body.AppendLine($"  wBond:W1 {string.Join(" ", pairs.Select(q => $"{q.A} {q.B}"))} Design={payload}{(pk.MouldK > 0 ? $" MouldK={N(pk.MouldK)}" : "")}{(ps.Models is null || probe ? "" : $" FixedTemp=no TempStart={N(PadTempC)} TempEnd={N(PadTempC)}")}");
+        body.AppendLine($"  wBond:W1 {string.Join(" ", pairs.Select(q => $"{q.A} {q.B}"))} Design={payload}{(pk.MouldK > 0 ? $" MouldK={N(pk.MouldK)}" : "")}{(ps.Models is null || probe ? "" : $" FixedTemp=no TempStart={N(s.PadTempC)} TempEnd={N(s.PadTempC)}")}");
 
         var cnl = new StringBuilder();
         cnl.Append(defs);

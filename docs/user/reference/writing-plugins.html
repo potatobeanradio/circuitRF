@@ -472,7 +472,7 @@ receive its content; a loop is refused naming every document in it; when the fil
 </tr>
 <tr>
 <td><code>{&quot;steps&quot;: [{&quot;id&quot;: &quot;load&quot;, &quot;title&quot;: &quot;Load&quot;, …a leaf or a container}]}</code></td>
-<td>A step list (version 2): titles down the left with a state each, the selected step beside them. Your reply's <code>steps</code> sets the states</td>
+<td>A step list (version 2): titles down the left with a state each, the selected step beside them. Your reply's <code>steps</code> sets the states. <code>&quot;shows&quot;: &quot;Review&quot;</code> on a step brings the toolbar tab of that title forward when the user picks the step</td>
 </tr>
 </tbody>
 </table>
@@ -631,7 +631,7 @@ receive its content; a loop is refused naming every document in it; when the fil
 </tr>
 </tbody>
 </table>
-<p><code>progress</code> text also shows while cells are placed and while circuitRF runs a <code>simulate</code> for you. Say what you are doing in ten words or fewer.</p>
+<p><code>progress</code> text also shows while cells are placed and while circuitRF runs a <code>simulate</code> for you. For a long one, add <code>progress: [0.2, 0.6]</code> and <code>progressText: &quot;Loadlines&quot;</code> to the <code>simulate</code> or <code>report</code> call, and the bar moves over that part as the run's points are done. Say what you are doing in ten words or fewer.</p>
 <p><code>hello</code> also carries <code>frequencyUnit</code>, the user's preferred unit, for text you write yourself. Quantities in <code>Hz</code> are already shown in it.</p>
 <p>A view name is placed once. An element or view kind this circuitRF does not know is drawn as an empty frame and noted,
 not refused. <strong>circuitRF holds the panel's rules, so you cannot break them:</strong> controls never shift (a widget you
@@ -816,7 +816,8 @@ relies on it: the panel and <code>plugin run</code> must agree, and a test can c
 <li><strong><code>data</code></strong> is named axes (<code>unit</code>, <code>values</code>) and named cubes over them: <code>kind: &quot;complex&quot;</code> with <code>re</code> and <code>im</code>, or
 <code>kind: &quot;real&quot;</code> with <code>values</code>. A large result is a staged file instead: <code>&quot;data&quot;: {&quot;file&quot;: &quot;response.s2p&quot;}</code> (a
 Touchstone file or <code>.npy</code> in your staging folder).</li>
-<li><strong><code>plot</code></strong> fields: <code>title</code>; <code>x</code>, <code>y</code>, <code>y2</code> (each <code>{label, min, max}</code> — <code>x</code> in base SI, <code>y</code> in the plot's own units);
+<li><strong><code>plot</code></strong> fields: <code>title</code>; <code>x</code>, <code>y</code>, <code>y2</code> (each <code>{label, min, max}</code> — <code>x</code> in base SI, <code>y</code> in the plot's own units; <code>step</code> beside
+a <code>y</code> range sets the ticks);
 <code>freqUnit</code> (<code>GHz</code>…); <code>legend</code>; <code>traces</code>; <code>markers</code>; <code>lines</code>. Any other field is refused by name.</li>
 <li><strong>A trace</strong> is <code>cube</code> plus any of <code>y</code> (<code>db20</code>, <code>db10</code>, <code>mag</code>, <code>phase</code>, <code>real</code>, <code>imag</code>, <code>conj</code>, <code>none</code>), <code>i</code> and <code>j</code>
 (1-based port numbers into an S-matrix cube), <code>label</code>, and <code>axis</code> (<code>left</code> or <code>right</code>). These are <code>circuitRF plot --trace</code>'s fields. <strong><code>&quot;y&quot;: &quot;db&quot;</code> is refused</strong>: say <code>db20</code> for a voltage ratio or <code>db10</code> for a power.</li>
@@ -914,7 +915,10 @@ handle on any other parameter kind is drawn and not draggable.</p>
 <p><strong>Ports</strong> are drawn as layout port labels and become real ports when the layout is placed: <code>name</code> (the port number as
 text), <code>x</code>, <code>y</code>, <code>layer</code>, <code>width</code> (DBU), and <code>outwardDeg</code> — the direction pointing <strong>out of</strong> the conductor (180 for a
 line's left end, 0 for its right).</p>
-<p>The preview is read-only artwork with rulers, pan, zoom, hover position and shift-drag measurement.</p>
+<p><strong>A layout already in the workspace</strong> is <code>{&quot;file&quot;: &quot;Amp/Amp_board/layout/Amp_board.clay&quot;}</code>, relative to the workspace: the file as
+it is on disk with the cells it places, in its own technology. It cannot be placed again.</p>
+<p>The preview is read-only artwork with rulers, pan, zoom, hover position and shift-drag measurement. A right-click has <strong>Copy</strong> and
+<strong>Export…</strong> (SVG, PDF, PNG), as on a plot; an <code>image</code> view has them too.</p>
 <h3 id="schematic"><code>schematic</code></h3>
 <pre><code class="language-json">&quot;circuit&quot;: { &quot;cnl&quot;: &quot;circuit.cnl&quot; }
 </code></pre>
@@ -963,6 +967,11 @@ Results land in your staging folder, never in the workspace.</p>
 <td><code>temperature</code></td>
 <td><code>wires</code>: <code>[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]</code>, currents per array; <code>traces</code>: <code>[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]</code> (a <code>substrate</code> object may stand for <code>h</code> to <code>roughness</code>), currents at the hottest place; base SI</td>
 <td><code>{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}</code> — the wBond's and the microstrip parts' own temperature solves. <code>tempC</code> is null past thermal runaway</td>
+</tr>
+<tr>
+<td><code>deviceCurrent</code></td>
+<td><code>model</code>: a <code>.cmodel</code> file; <code>params</code>: <code>N</code>, <code>W</code> and any model switches; <code>tempC</code>; <code>vgs</code>, <code>vds</code>: one period of the intrinsic voltages (V), evenly spaced; optional <code>grid</code>: <code>{vgs: [...], vds: [...]}</code></td>
+<td><code>{current: [...], held, periphery, grid: [[...]]}</code>: the channel's conduction current (A) along that period, without charge current, which is the loadline at the intrinsic drain. <code>grid</code> is the IV curves, one row per <code>vgs</code>, with the traps held where the period holds them (<code>held</code>) With <code>network: true</code> the reply also has the device from its terminals to its channel at that size: <code>network</code>, netlist lines on the nets in <code>pins</code> (gate, drain, source) and <code>gi</code>, <code>di</code>, <code>si</code>, and <code>capacitance: {cgs, cgd, cds}</code> (F), what the fundamental meets at that swing.</td>
 </tr>
 <tr>
 <td><code>unsaved</code></td>

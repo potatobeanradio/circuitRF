@@ -40,6 +40,8 @@ internal sealed record PackageInfo(string Type, Lead? Main, Lead? Peaking, bool 
     /// <summary>The moulding compound round the wires, W/(m·K) and its permittivity: zero and one in an air cavity.</summary>
     public double MouldK { get; init; }
     public double MouldEr { get; init; } = 1;
+    /// <summary>The flange that is soldered to the heat sink: its size, m, conductivity, W/(m·K), and metal. Null for a package that has none.</summary>
+    public (double X, double Y, double Thick, double K, string Metal)? Flange { get; init; }
 }
 
 internal static class Networks
@@ -95,6 +97,9 @@ internal static class Networks
         var x = (_pkg?.Inside?["innerEnds"] as JsonArray ?? []).OfType<JsonObject>().Where(e => (string?)e["name"] == drains.Main || (string?)e["name"] == drains.Peaking).Select(e => (double)e["x"]!).ToArray();
         return x.Length < 2 ? 0 : Math.Abs(x[0] - x[1]);
     }
+
+    /// <summary>A board line's impedance and effective permittivity from its width, m.</summary>
+    public static Func<double, (double Z, double Eeff)> LineOf(Inputs inp) { var (h, er) = Laminate.Slab(inp.PcbTechnology); return w => Laminate.Microstrip(w / h, er); }
 
     private static Func<double, double> Degrees(Inputs inp)
     {
@@ -182,6 +187,7 @@ internal static class Networks
         FitWires(inp, mainMm, peakMm);
         if (inp.BbMainMode == "by package") inp.BbMain = video;
         if (inp.BbPeakMode == "by package") inp.BbPeak = video;
+        Temperatures.Settle(inp, h);
     }
 
     /// <summary>What <see cref="FitWires"/> took away, or null.</summary>
@@ -278,7 +284,18 @@ internal static class Networks
             ToCutout = (first["lands"] as JsonArray ?? []).OfType<JsonObject>().Where(l => l["toCutout"] is not null).ToDictionary(l => (string)l["name"]!, l => (double)l["toCutout"]!),
             Inside = first["inside"] as JsonObject, Leads = allLeads, Roles = roles, RoleProblem = roleProblem, Pad = (string?)first["pad"] ?? "S",
             MouldK = (double?)first["mouldK"] ?? 0, MouldEr = (double?)first["mouldEr"] ?? 1,
+            Flange = first["flange"] is JsonObject fl ? ((double)fl["width"]!, (double)fl["height"]!, (double)fl["thickness"]!, (double)fl["conductivity"]!, (string?)fl["material"] ?? "copper")
+                : first["lands"] is JsonArray && first["inside"]?["attach"] is JsonArray at ? ((double)at[0]!, (double)at[1]!, 1e-3, 393, "copper") : null,   // an older host says only where dies go
         };
+    }
+
+    /// <summary>The package's flange, and the dies on it, main then peaking; null for a package with no flange, or no room for the dies.</summary>
+    internal static ((double X, double Y, double Thick, double K, string Metal) Flange, PartRect Main, PartRect Peaking)? OnFlange(Inputs inp, Heavy h)
+    {
+        if (_pkg is not { Flange: { } f, Inside: { } inside } || Parts(ArrOf(inp.Arrangement), inside, inp, h.First.MainMm, Architecture.AlphaOf(inp.Architecture) * h.First.MainMm) is not { } parts) return null;
+        PartRect? Die(string name) => parts.OfType<JsonObject>().FirstOrDefault(o => (string?)o["name"] == name) is { } o
+            ? new PartRect(name, (double)o["x"]!, (double)o["y"]!, (double)o["width"]!, (double)o["height"]!) : null;
+        return (Die("main die"), Die("peaking die") ?? Die("peak die")) is ({ } m, { } k) ? (f, m, k) : null;
     }
 
     /// <summary>The inside of a leadless package as the parts are planned: its leads by role, a quarter turn round (<see cref="PackageRoles"/>).</summary>
@@ -443,7 +460,7 @@ internal static class Networks
         return new PackagedSpec
         {
             Artwork = artwork, ChipSize = inp.Smt == "none" ? null : inp.Smt, LineLength = plan.Frame.Laminate ? 1e-3 : ProductLine, LineWidth = plan.Frame.Laminate ? Laminate.LineWidth(inp) : 0.2e-3,
-            Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads, LeadLoop = inp.GateLoop,
+            Place = spec, PadTempC = inp.PadTempC, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads, LeadLoop = inp.GateLoop,
             Wires = inp.Wires.Select(w => (w.Array, w.Count, w.Mil)).Concat(inp.InParts.Select(r => ($"{r.Device} gate", r.Count, r.Mil)))
                 .GroupBy(w => w.Item1).ToDictionary(g => g.Key, g => (g.First().Item2, g.First().Item3 * 25.4e-6)),
             Board = Board(inp, p4, spec) is { } cut && spec.PackagedSplitter is { } fed ? BoardStep.Trimmed(cut, fed, state) : null, UnderLead = plan.Frame.Laminate ? 0 : UnderLead(), GateWidth = GateLine(inp), InputMatch = InputMatch(inp, p4, state), DrainLines = plan.Frame.Laminate ? [] : DrainLines(inp, p4.Design),
@@ -470,6 +487,7 @@ internal static class Networks
         // each gate's match, all in lines: what the lead's line shows is the conjugate of what the design feeds it; back along 50 Ω to where that is
         // real and lowest, then a quarter wave to 50 Ω
         var (runs, gates, late) = (new List<Strip>(), new List<Strip>(), new List<double>());
+        var loads = new List<Complex>();
         foreach (var d in packaged.Devices.OfType<Level1Device>())
         {
             var z = new Complex(Math.Max(d.Input.SourceR, 1e-3), 0);
@@ -479,6 +497,7 @@ internal static class Networks
                 z += new Complex(e.R, 2 * Math.PI * split.Centre * e.L - (e.C > 0 ? 1 / (2 * Math.PI * split.Centre * e.C) : 0));
             }
             var load = Complex.Conjugate(z);
+            loads.Add(load);
             var gamma = (load - z0) / (load + z0);
             double at = ((gamma.Phase + Math.PI) / 2 % Math.PI + Math.PI) % Math.PI, vswr = (1 + gamma.Magnitude) / (1 - gamma.Magnitude);
             runs.Add(Cut(z0, Math.Max(at * 180 / Math.PI, 5)));
@@ -487,14 +506,67 @@ internal static class Networks
             late.Add((90 + Math.Atan2(vswr * Math.Sin(at), Math.Cos(at)) * 180 / Math.PI) + load.Phase * 180 / Math.PI);
         }
         double lag = Math.IEEERemainder(split.LineDeg - (late[1] - late[0]), 360);
-        return new BoardSpec
+        var (mostIn, mostOut) = BoardLimits(inp);
+        GateDamper[] dampers = [.. new[] { "main", "peaking" }.Select(d => inp.GateDamping.FirstOrDefault(r => r.Device == d) is { Device: not null } r
+            ? new GateDamper(r.FeedDeg / 90, r.FeedR > 0 ? r.FeedR : inp.GateFeedR, r.L > 0 && r.C > 0 ? r.R : 0, r.L, r.C) : new GateDamper(1, inp.GateFeedR, 0, 0, 0))];
+        var made = new BoardSpec
         {
+            MostInput = mostIn, MostOutput = mostOut,
             Main = Lines(p4.Design.Main.Lines, 0), Peaking = Lines(p4.Design.Peaking.Lines, 1), Common = [.. p4.Design.Common.Where(e => e.Kind == ElementKind.Line).Select(e => Cut(e.Z0, e.Degrees))],
             Runs = runs, Gates = gates, LagDeg = lag, GateWidths = [GateLine(inp), GateLine(inp)], Fifty = W(z0), PerDegree = 1 / degrees(z0),
-            GateFeed = Cut(80, 90), GateShort = inp.BiasC, GateDamp = inp.GateFeedR,
+            GateFeed = Cut(80, 90), GateShort = inp.BiasC, GateDamp = inp.GateFeedR, Dampers = dampers, Centre = split.Centre,
             Arms = [Cut(z0 * Math.Sqrt(k1 * (1 + k2)), 90), Cut(z0 * Math.Sqrt((1 + k2) / (k2 * k1)), 90)],
             Outs = Math.Abs(k1 - 1) < 0.02 ? [] : [Cut(z0 * Math.Sqrt(k1), 90), Cut(z0 / Math.Sqrt(k1), 90)],
         };
+        double within = mostOut - Half();
+        if (inp.OutCaps != "never" && made.Common.Count > 0 && (inp.OutCaps == "always" || DohertyBoard.OutputLength(made) > within))
+        {
+            // the lines after the node in one shorter line, with capacitors to ground before the DC block
+            var common = p4.Design.Common.Where(e => e.Kind == ElementKind.Line).ToList();
+            var paths = new[] { p4.Spec.Low, (p4.Spec.Low + p4.Spec.High) / 2, p4.Spec.High }.Select(f => common.Aggregate(Abcd.Identity, (m, e) => m * Abcd.Line(e.Z0, e.Degrees * f / (e.AtFrequency > 0 ? e.AtFrequency : p4.Spec.Centre) * Math.PI / 180))).ToArray();
+            double was = made.Common.Sum(l => l.Length);
+            var fits = OutputShunt.Of(paths, z0, p4.Spec.Low, p4.Spec.High, 10, 40, 6e-12).Select(o => (o.Farads, Line: Cut(o.Z0, o.Degrees)))
+                .Where(o => o.Line.Length < was && o.Line.Length > 5e-3)
+                .Select(o => (o.Farads, o.Line, Over: Math.Max(0, DohertyBoard.OutputLength(made) - was + o.Line.Length - within))).ToList();
+            // no longer than the limit, then no more capacitance than it takes: a picofarad here carries amperes
+            if (fits.Count > 0)
+            {
+                var o = inp.OutCaps == "always" ? fits.OrderBy(q => q.Over).ThenBy(q => q.Line.Length * 1e3 + 2e12 * q.Farads).First() : fits.OrderBy(q => q.Over).ThenBy(q => q.Farads).First();
+                made = made with { Common = [o.Line], OutputShunt = o.Farads / 2 };
+            }
+        }
+        if (inp.BoardCaps == "never" || inp.BoardCaps != "always" && Half() + DohertyBoard.InputLength(made) <= mostIn) return made;
+        // too long in lines: each match in one short line between two capacitors, straight from the splitter's own output resistance
+        double rise = GateRise(made);
+        List<ShuntMatch> Matches(int k) => [.. ShuntMatch.Of(DohertyBoard.ThroughDamper(made, k, loads[k], LineOf(inp)), k == 0 ? z0 * k1 : z0 / k1, z0, split.Centre, 0.3e-12, 6e-12)];
+        // the trim moves each line by itself, so a pair has to be one that can still be drawn with either a tenth shorter or longer
+        double? Way(double m, double p) => DohertyBoard.Across(m * made.PerDegree, p * made.PerDegree, rise, rise, made.Fifty, DohertyBoard.Tallest(made, 0), DohertyBoard.Tallest(made, 1));
+        double? Room(double m, double p, double most) =>
+            new[] { (0.9, 0.9), (0.9, 1.1), (1.1, 0.9), (1.1, 1.1) }.All(q => Way(q.Item1 * m, q.Item2 * p) is not null) && Way(m, p) is { } way
+            && Half() + DohertyBoard.InputLength(made, way) <= most ? DohertyBoard.InputLength(made, way) : null;
+        var (main, peaking) = (Matches(0), Matches(1));
+        var pair = ShuntMatch.Pair(main, peaking, split.LineDeg, (m, p) => Room(m, p, mostIn)) ?? ShuntMatch.Pair(main, peaking, split.LineDeg, (m, p) => Room(m, p, double.PositiveInfinity));
+        return pair is not { } best ? made with { Unmatched = loads } : made with
+        {
+            Runs = [Cut(z0, best.Main.Degrees), Cut(z0, best.Peaking.Degrees)], Gates = [], Outs = [], LagDeg = 0,
+            Caps = [(best.Main.Gate, best.Main.Splitter), (best.Peaking.Gate, best.Peaking.Splitter)],
+        };
+    }
+
+    /// <summary>How far each gate stands from its splitter output across the board, m.</summary>
+    public static double GateRise(BoardSpec b) => DohertyBoard.Rise(LeadPitch() / 2, b.Fifty);
+
+    /// <summary>From the package's centre to where the product's lines end and the board's begin, m.</summary>
+    private static double Half() => _pkg is { LandEnds.Count: > 0 } k ? (k.LandEnds.Values.Max(l => l.Y) - k.LandEnds.Values.Min(l => l.Y)) / 2 + ProductLine : 0;
+
+    /// <summary>The longest the board may be either side of the package's centre, m: as typed, or the package's half and a part of a wavelength in 50 Ω line
+    /// that grows a tenth for every doubling of the peak power above 100 W. Both parts are assumed.</summary>
+    public static (double Input, double Output) BoardLimits(Inputs inp)
+    {
+        if (inp.PcbTechnology is null) return (inp.BoardIn, inp.BoardOut);
+        double wave = 360 / Degrees(inp)(50), more = Math.Clamp(1 + 0.1 * Math.Log2(Math.Max(inp.AveragePower * Math.Pow(10, inp.Distribution.PaprDb / 10), 1) / 100), 0.6, 1.6);
+        double Auto(double part) => Math.Ceiling((Half() + part * more * wave) * 2e3) / 2e3;
+        return (inp.BoardIn > 0 ? inp.BoardIn : Auto(0.3), inp.BoardOut > 0 ? inp.BoardOut : Auto(0.45));
     }
 
     private const double ProductLine = 2.54e-3, FromCutout = 50.8e-6;

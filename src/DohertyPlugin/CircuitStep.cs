@@ -376,10 +376,12 @@ internal static class CircuitStep
         return new JsonObject { ["run15"] = middle };
     }
 
-    /// <summary>The amplifier in a DPD bench as a short key, whatever the signal, the correction and the folder: a run belongs to the design it was made on.</summary>
+    /// <summary>The amplifier in a DPD bench as a short key, whatever the signal, the correction and the folder: a run belongs to the design it was made on.
+    /// Values count to six figures, since the last ones are not the same on every computer.</summary>
     public static string DesignOf(string cnl) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n',
         cnl.Split('\n').Where(l => !System.Text.RegularExpressions.Regex.IsMatch(l, @"^(;|analysis|measure|MOD_Source|RFfreq|technology)"))
-           .Select(l => System.Text.RegularExpressions.Regex.Replace(l, "File=\"[^\"]*[/\\\\]", "File=\""))))))[..16];
+           .Select(l => System.Text.RegularExpressions.Regex.Replace(l, "File=\"[^\"]*[/\\\\]", "File=\""))
+           .Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"(?<![\w.])\d+\.\d{5,}(?:[eE][-+]?\d+)?", m => double.Parse(m.Value, CultureInfo.InvariantCulture).ToString("G6", CultureInfo.InvariantCulture)))))))[..16];
 
     /// <summary>What the envelope run met round DC with the correction on, |V/I| at each drain over MHz; null where the current said nothing.</summary>
     private static JsonObject? BasebandOf(Npy npy)

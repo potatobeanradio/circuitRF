@@ -38,6 +38,8 @@ public sealed record SlideItem
     public int Column { get; init; }
     /// <summary>A picture's share of the height its column has left after the text and tables.</summary>
     public double Height { get; init; } = 1;
+    /// <summary>Its top stands level with the other columns' items that say so, at the lowest of them.</summary>
+    public bool Level { get; init; }
     public string? Heading { get; init; }
     public string? Text { get; init; }
     public IReadOnlyList<string>? Bullets { get; init; }
@@ -50,14 +52,15 @@ public sealed record SlideItem
 
 public sealed record SlideTable(IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<string>> Rows);
 
-/// <summary>A key figure: a large value over what it is. <paramref name="Met"/> marks it against its goal.</summary>
-public sealed record SlideFigure(string Value, string Label, string? Goal = null, bool? Met = null);
+/// <summary>A key figure: a large value over what it is. <paramref name="Met"/> marks it against its goal; a goal missed by a little is <paramref name="Near"/>.</summary>
+public sealed record SlideFigure(string Value, string Label, string? Goal = null, bool? Met = null, bool Near = false);
 
 /// <summary>A finished drawing of a stated size, which a slide scales to fit.</summary>
 public sealed record SlidePicture(float Width, float Height, Action<SKCanvas> Draw);
 
 public static class SlideDeckDocument
 {
+    private static readonly SKColor NearInk = new(0xd9, 0x7a, 0x00);
     /// <summary>16:9, points.</summary>
     public const float W = 960, H = 540;
     private const float Side = 36, Top = 78, End = H - 34, Gutter = 18, Between = 10;
@@ -132,22 +135,29 @@ public static class SlideDeckDocument
 
         double[] shares = s.Columns is { Count: > 0 } given ? [.. given.Select(v => Math.Max(v, 0.01))] : [1];
         float x = Side, room = W - 2 * Side - Gutter * (shares.Length - 1);
-        for (int k = 0; k < shares.Length; k++)
+        var columns = shares.Select((share, k) => (Items: (s.Items ?? []).Where(i => Math.Clamp(i.Column, 0, shares.Length - 1) == k).Select(Said).ToList(), W: (float)(room * share / shares.Sum()))).ToList();
+        // a column with a picture above its level item has no height for that item until the picture has one, so it is left as it is
+        float level = columns.Select(q => (q.W, Above: q.Items.TakeWhile(i => !i.Level).ToList(), q.Items)).Where(q => q.Above.Count < q.Items.Count && q.Above.All(i => i.Picture is null))
+            .Select(q => q.Above.Sum(i => Fixed(null, i, 0, 0, q.W) + Between)).DefaultIfEmpty(0).Max();
+        foreach (var (items, w) in columns)
         {
-            float w = (float)(room * shares[k] / shares.Sum());
-            Column(c, [.. (s.Items ?? []).Where(i => Math.Clamp(i.Column, 0, shares.Length - 1) == k).Select(Said)], x, w, picture);
+            Column(c, items, x, w, level, picture);
             x += w + Gutter;
         }
     }
 
-    private static void Column(SKCanvas c, IReadOnlyList<SlideItem> items, float x, float w, Func<SlideItem, float, float, SlidePicture> picture)
+    private static void Column(SKCanvas c, IReadOnlyList<SlideItem> items, float x, float w, float level, Func<SlideItem, float, float, SlidePicture> picture)
     {
         // the pictures share what the text and tables leave
         float left = End - Top - Between * Math.Max(0, items.Count - 1) - items.Sum(i => Fixed(null, i, x, 0, w));
+        var above = items.TakeWhile(i => !i.Level).ToList();
+        float drop = above.Count == items.Count || above.Any(i => i.Picture is not null) ? 0 : level - above.Sum(i => Fixed(null, i, x, 0, w) + Between);
+        left -= drop;
         double shares = items.Where(i => i.Picture is not null).Sum(i => Math.Max(i.Height, 0.01));
         float y = Top;
-        foreach (var i in items)
+        foreach (var (i, n) in items.Select((i, n) => (i, n)))
         {
+            if (n == above.Count) y += drop;
             y += Fixed(c, i, x, y, w);
             if (i.Picture is not null)
             {
@@ -216,7 +226,7 @@ public static class SlideDeckDocument
                 float cx = x + n % across * (cell + 8), cy = y + n / across * 66;
                 if (c is null) continue;
                 c.DrawRoundRect(new SKRect(cx, cy, cx + cell, cy + 58), 3, 3, band);
-                using var tone = Fill(g.Met switch { true => PassInk, false => FailInk, _ => Ink });
+                using var tone = Fill(g.Met switch { true => PassInk, false when g.Near => NearInk, false => FailInk, _ => Ink });
                 c.DrawRect(cx, cy, 3, 58, tone);
                 c.DrawText(Clip(g.Value, value, cell - 16), cx + 11, cy + 25, SKTextAlign.Left, value, tone);
                 c.DrawText(Clip(g.Label, label, cell - 16), cx + 11, cy + 39, SKTextAlign.Left, label, ink);

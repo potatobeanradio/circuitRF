@@ -45,7 +45,10 @@ internal static class FormFactor
         new("bbMain", "Main baseband net", "by package", ["on", "off", "off", "off"]),
         new("bbPeak", "Peaking baseband net", "by package", ["on", "off", "off", "off"]),
         new("chain", "Wires and leads", Chain("free", "locked", 0.1), [null, null, null, Chain("absent", "absent", 0.1)]),
+        new("dieFrom", "Die temperature from", "typed", ["heat sink", null, null, null]),
         new("splitter", "Splitter", "Wilkinson + line", [null, null, "lumped Wilkinson", "lumped Wilkinson"]),
+        // a device matched partly in its package and partly on the board is judged at the board; a module or an MMIC is matched inside
+        new("pathStable", "Each path must be unconditionally stable", true, [null, null, false, false]),
         new("smt", "Chip parts", "none", [null, null, "008004", null]),
         new("products", "Die plan", Dies(40, 60, 80, 100), [null, Dies(10), Dies(8), Dies(5)]),
     ];
@@ -151,6 +154,7 @@ internal static class FormFactor
             "products" => v is JsonArray dies ? string.Join(", ", dies.OfType<JsonObject>().Select(r => N(Num(r["power"]) ?? 0))) + " W" : "",
             "wires" => v is JsonArray w ? string.Join(", ", w.OfType<JsonObject>().Select(r => N(Num(r["count"]) ?? 0))) : "",
             "power" => $"{N(Num(v) ?? 0)} W",
+            "pathStable" => v is JsonValue b && b.TryGetValue(out bool on) && on ? "yes" : "no",
             _ => Num(v) is { } d ? N(d) : (string?)v ?? "",
         };
         return Designer.Table(["Setting", "Usual", "Now"], ["", "", ""],

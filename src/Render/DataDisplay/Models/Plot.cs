@@ -1672,7 +1672,8 @@ namespace CircuitRF.Render.DataDisplay
                     // A COMPRESSED Smith chart's floor is its own rim (SmithChartLook.OuterGamma).
                     double rim   = PlotType == PlotType.Smith ? SmithLook.OuterGamma : 1.0;
                     var    unity = new PlotRect(-rim, -rim, 2 * rim, 2 * rim);
-                    if (primary.Width / unity.Width > 1.05)
+                    // How far out the data reaches, not how wide it is: a few points close together outside the circle are narrow, and were cut off.
+                    if (SquareCentredOnOrigin(primary).Width / unity.Width > 1.05)
                     {
                         primary   = primary.Union(unity);
                         secondary = secondary.Union(unity);

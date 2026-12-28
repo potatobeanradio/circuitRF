@@ -74,6 +74,18 @@ public class PolarScaleTests
         Assert.Equal(2.0, w.Height, 6);
     }
 
+    /// <summary>Points close together outside the unit circle are narrower than it, and the window still reaches them.</summary>
+    [Fact]
+    public void SmithAutoscale_ReachesASmallLocusOutsideTheUnitCircle()
+    {
+        var t = SmallLocus();
+        t.SetCubeData([1e9, 2e9], [new Complex(-0.4, -1.55), new Complex(-0.42, -1.6)], null, "freq", "Hz", PlotType.Smith, FreqUnit.GHz);
+        var plot = new Plot(PlotType.Smith, FreqUnit.GHz);
+        plot.Traces.Add(t);
+        plot.Autoscale(force: true);
+        Assert.True(plot.Axes.Window.Width >= 3.2, $"the window was {plot.Axes.Window.Width} across.");
+    }
+
     // ── The Axes Limits flyout ───────────────────────────────────────────────
 
     [Theory]

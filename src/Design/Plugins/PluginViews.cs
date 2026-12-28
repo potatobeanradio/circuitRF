@@ -91,6 +91,9 @@ public sealed record PluginLayoutView(
     /// <summary>The <c>.ctech</c> the view is drawn in, or null on the fallback palette.</summary>
     public string? TechnologyPath { get; init; }
 
+    /// <summary>The workspace's own <c>.clay</c> this is, for a view that names one (<c>file</c>); null for shapes the plugin sent.</summary>
+    public string? SourcePath { get; init; }
+
     /// <summary>Metres per DBU in this view.</summary>
     public double MetresPerDbu => 1e-6 / Math.Max(1, Layout.DbuPerMicron);
 }
@@ -327,6 +330,7 @@ public static class PluginViews
     private static PluginView Layout(PluginViewBody body, PluginViewContext ctx)
     {
         if (body.Body is not JsonObject o) return Unreadable(body.Name, "layout", "it is not an object.");
+        if (Str(o["file"]) is { } named) return LayoutFile(body, named, ctx);
         var notes = new List<string>();
 
         var (tech, techPath, techProblem) = TechnologyOf(o["technology"], body.Params, ctx);
@@ -410,6 +414,21 @@ public static class PluginViews
         if (result.Diagnostics is { Count: > 0 } diag) notes.AddRange(diag.Select(x => $"The {body.Name} view: {x}"));
 
         return new PluginLayoutView(body.Name, view, tech, result.Handles ?? [], ports, body.Params) { Notes = notes, TechnologyPath = tech is null ? null : techPath };
+    }
+
+    /// <summary>A <c>.clay</c> of the workspace as it is on disk, drawn in its own technology with the cells it places.</summary>
+    private static PluginView LayoutFile(PluginViewBody body, string named, PluginViewContext ctx)
+    {
+        if (ctx.WorkspaceDir is not { } root) return Unreadable(body.Name, "layout", $"there is no workspace to find {named} in.");
+        string full = System.IO.Path.GetFullPath(named, root), inside = System.IO.Path.GetRelativePath(root, full);
+        if (System.IO.Path.IsPathRooted(inside) || inside.Split('/', '\\')[0] == "..") return Unreadable(body.Name, "layout", $"{named} is outside the workspace.");
+        if (!System.IO.Path.GetExtension(full).Equals(".clay", StringComparison.OrdinalIgnoreCase)) return Unreadable(body.Name, "layout", $"{named} is not a .clay.");
+        if (!System.IO.File.Exists(full)) return Unreadable(body.Name, "layout", $"{named} is not there.");
+        var layout = LayoutPersistence.LoadFromFile(full);
+        string cws = System.IO.Path.Combine(root, ".cws");
+        var tech = TechnologyResolver.Resolve(layout.TechRef, System.IO.Path.GetDirectoryName(full), root,
+            System.IO.File.Exists(cws) ? CircuitRF.Design.Workspace.WorkspacePersistence.LoadFromFile(cws).DefaultTechRef : null, new TechnologyCache());
+        return new PluginLayoutView(body.Name, layout, tech.Tech, [], [], body.Params) { SourcePath = full, TechnologyPath = tech.ResolvedPath };
     }
 
     /// <summary><c>"self"</c> is the technology the plugin's own <c>technology</c> or <c>substrate</c> parameter names;

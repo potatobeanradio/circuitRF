@@ -32,7 +32,7 @@ public abstract class ComponentModel
     /// named the amplifier's output current <c>in-</c> (issue 65); a pair takes its first name instead, so the output is
     /// <c>out+</c> and the input keeps <c>in+</c>.
     /// </summary>
-    public string PortCurrentName(int port)
+    public virtual string PortCurrentName(int port)
     {
         var t = TerminalNames;
         bool pairs = t.Length == 2 * PortCount && PortCount > 0;

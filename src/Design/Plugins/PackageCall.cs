@@ -65,6 +65,13 @@ public static class PackageCall
             // each lead's land: its width, and where its outer edge is, which a board line starts from
             var body = inside.Body.WithBiasLeads(PackageBiasLeads.IsStraight(call["biasLeads"]?.ToString()));
             const double dbu = 1e-6 / LayoutUnits.DefaultDbuPerMicron;
+            // what is soldered to the heat sink, in the metals the 3D view draws it with
+            bool ceramic = inside.Body.Family == PackageFamily.Ceramic;
+            reply["flange"] = new JsonObject
+            {
+                ["width"] = (double)inside.Body.SlugXMm * 1e-3, ["height"] = (double)inside.Body.SlugYMm * 1e-3, ["thickness"] = (double)inside.Body.SlugTMm * 1e-3,
+                ["conductivity"] = ceramic ? 190.0 : 393.0, ["material"] = ceramic ? "copper-tungsten" : "copper",
+            };
             var (openX, openY) = CutoutLandPattern.OpeningHalfMm(body);
             reply["lands"] = new JsonArray([.. body.Leads.Zip(CutoutLandPattern.For(body, DensityLevel.Nominal, LayoutUnits.DefaultDbuPerMicron).Lands, (l, land) =>
             {

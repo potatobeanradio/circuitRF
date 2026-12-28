@@ -1,0 +1,349 @@
+// The Review step: what the report says about the loads, the combiner and the stability, looked at before the report is written. It and the
+// report ask for the same runs, so the numbers are the same and a run made for one is not made again for the other.
+using System.Globalization;
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace CircuitRF.Doherty.Plugin;
+
+internal static partial class ReviewStep
+{
+    private static string F(double v, string fmt) => double.IsFinite(v) ? v.ToString(fmt, CultureInfo.InvariantCulture) : "—";
+    private static readonly Dictionary<string, Npy> _runs = [];
+
+    [GeneratedRegex("File=\"([^\"]+)\"")] private static partial Regex Files();
+
+    /// <summary>A simulation of <paramref name="cnl"/>, or the result of the same one made earlier in this session: the same text, with none of the
+    /// files it reads written since.</summary>
+    internal static Npy? Run(Inputs inp, JsonNode? id, string cnl, string stem, JsonArray messages)
+    {
+        string At(string file) => Path.GetFullPath(file, Designer.Workspace ?? Designer.Staging!);
+        var stamps = Files().Matches(cnl).Select(m => m.Groups[1].Value).Append(inp.PcbTech).Where(f => f.Length > 0).Distinct().Select(f => $"{f}|{File.GetLastWriteTimeUtc(At(f)).Ticks}");
+        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cnl + "\n" + string.Join('\n', stamps))));
+        if (_runs.TryGetValue(key, out var made)) { Designer.OnBar([]); return made; }
+        if (TuneStep.Run(inp, id, cnl, stem, messages, "Simulate") is not { } npy) return null;
+        if (_runs.Count >= 24) _runs.Clear();
+        return _runs[key] = npy;
+    }
+
+    // ── what is worked out, for the page and for the report ────────────────────
+
+    /// <summary>The main device's loadline with the peaking device off and near full power, and the peaking device's near full power; null with why.</summary>
+    internal static (Loadlines.State[]? States, string? Why) States(Inputs inp, JsonNode? id, string cnl, double[] fs, double from, double to, JsonArray messages)
+    {
+        double most = from + 0.78 * (to - from);
+        Designer.Stage("Loadlines", from, most);
+        if (Loadlines.Bench(cnl, fs[fs.Length / 2]) is not { } bench) return (null, "Loadlines need fitted transistor models (.cmodel) for both devices.");
+        if (Run(inp, id, bench, "doherty-report-drives", messages) is not { } drives) return (null, null);
+        try
+        {
+            var (off, full) = Loadlines.Pick(drives);
+            Designer.Stage("Loadlines", most, to);
+            return Run(inp, id, Loadlines.Bench(cnl, fs, off, full), "doherty-report-loadline", messages) is { } npy ? (Loadlines.Of(cnl, npy, fs.Length, call => Designer.Host!(id, call)), null) : (null, null);
+        }
+        catch (Exception e) when (e is FormatException or InvalidOperationException or KeyNotFoundException)
+        {
+            messages.Add(Designer.Msg("warning", $"Loadlines: {e.Message}"));
+            return (null, "The loadlines could not be drawn.");
+        }
+    }
+
+    /// <summary>The main's and the peaking's phase from channel to combining node; null with why.</summary>
+    internal static (Phasing.PathPhase[]? Paths, string? Why) Phases(Inputs inp, JsonNode? id, string cnl, double f0, Loadlines.State[] all, double from, double to, JsonArray messages)
+    {
+        Designer.Stage("Phase to the combining node", from, to, 2);
+        var paths = new Phasing.PathPhase[2];
+        try
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                if (Run(inp, id, Phasing.Bench(cnl, k, all[1].Device, all[2].Device, 0.8 * f0, 1.2 * f0, 121), $"doherty-report-phase{k}", messages) is not { } npy) return (null, null);
+                var (f, s) = npy.SMatrix("S", 2);
+                if (f.Length != s.Count) f = Evaluator.Linspace(0.8 * f0, 1.2 * f0, s.Count);
+                paths[k] = Phasing.Of(f, s, all[k + 1].Phasors);
+            }
+            return (paths, null);
+        }
+        catch (ArgumentException e)
+        {
+            messages.Add(Designer.Msg("warning", $"Phase to the combining node: {e.Message}"));
+            return (null, "The combiner's phase could not be worked out.");
+        }
+    }
+
+    /// <summary>One path of the amplifier as a two-port on the board, small signal: μ and μ′ over frequency and what follows from them.</summary>
+    /// <param name="Path">0 for the main.</param>
+    /// <param name="Other">The other path is connected, and off.</param>
+    /// <param name="Gain">The least in the band, dB.</param>
+    /// <param name="Stands">The VSWR both ports can have at once without an oscillation.</param>
+    internal sealed record PathRun(string Name, int Path, bool Other, double[] F, (double Load, double Source)[] Mu, double Least, double At, double Gain, double Stands, (double Db, double At) Loss);
+
+    internal static PathRun[]? Paths(Inputs inp, JsonNode? id, string cnl, double f0, double lo, double hi, double from, double to, JsonArray messages)
+    {
+        const double Off = -10;
+        Designer.Stage("Stability of each path", from, to, 3);
+        var runs = new List<PathRun>();
+        foreach (var (name, path, other, main, peak) in new[] { ("Main, peaking disconnected", 0, false, inp.MainVgs, Off), ("Main, peaking connected and off", 0, true, inp.MainVgs, inp.PeakVgs), ("Peaking, main disconnected", 1, false, Off, inp.MainVgs) })
+        {
+            string bench;
+            try { bench = PathStability.Bench(cnl, path, other, main, peak, 1e7, 2 * f0, 1200); }
+            catch (ArgumentException e) { messages.Add(Designer.Msg("warning", "Each path's stability on the board: " + e.Message)); return null; }
+            if (Run(inp, id, bench, $"doherty-report-path{runs.Count}", messages) is not { } npy) return null;
+            var (f, s) = npy.SMatrix("S", 2);
+            if (f.Length != s.Count) f = Evaluator.Linspace(1e7, 2 * f0, s.Count);
+            var (least, at) = TuneStep.Steadiness(f, s);
+            runs.Add(new(name, path, other, f, [.. s.Select(TuneStep.Mu)], least, at, f.Zip(s).Where(q => q.First >= lo && q.First <= hi).Min(q => 20 * Math.Log10(q.Second[1, 0].Magnitude)), TuneStep.Withstands(s), TuneStep.InputLoss(f, s)));
+        }
+        return [.. runs];
+    }
+
+    // ── the page ────────────────────────────────────────────────────────────────
+
+    /// <summary>The drive-up bench of the packaged design as it stands, on its board where that is cut.</summary>
+    private static (string Cnl, string Product, bool Board)? Bench(Inputs inp, Heavy h, Phase4 p4, Phase4In q, JsonNode? id, JsonNode? state)
+    {
+        if (Networks.PackagedPlan(inp, h, id) is not { } plan) return null;
+        try
+        {
+            var cells = PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, CircuitStep.Spec(inp, p4, q)));
+            string product = cells.First(c => c.Role == "product").Name;
+            return cells.FirstOrDefault(c => c.Name == CircuitStep.Name(inp) + "_board_driveup") is { } on ? (on.Cnl, product, true)
+                : cells.FirstOrDefault(c => c.Name == product + "_driveup") is { } bare ? (bare.Cnl, product, false) : null;
+        }
+        catch (ArgumentException) { return null; }
+    }
+
+    private static JsonArray Numbers(IEnumerable<double> v) => new([.. v.Select(x => double.IsFinite(x) ? (JsonNode?)JsonValue.Create(double.Parse(x.ToString("G5", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)) : null)]);
+    private static JsonArray Pair(Complex z) => Numbers([z.Real, z.Imaginary]);
+    private static double[] Doubles(JsonNode? n) => [.. (n as JsonArray ?? []).Select(v => (double?)v ?? double.NaN)];
+    private static Complex Pair(JsonNode? n) => Doubles(n) is [var re, var im] ? new(re, im) : new(double.NaN, double.NaN);
+
+    /// <summary>The Simulate button: the state's <c>review</c>, or null where nothing was worked out.</summary>
+    public static JsonObject? Act(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonArray messages)
+    {
+        if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Simulate works inside circuitRF.")); return null; }
+        var p4 = Networks.Compute(inp, h, state);
+        if (Bench(inp, h, p4, InputStep.Compute(inp, p4, state), id, state) is not { } bench) { messages.Add(Designer.Msg("error", "Simulate needs a package and a designed input.")); return null; }
+        double lo = p4.Spec.Low, hi = p4.Spec.High, f0 = (lo + hi) / 2;
+        double[] fs = [lo, f0, hi];
+        var made = new JsonObject { ["design"] = CircuitStep.DesignOf(bench.Cnl), ["f"] = Numbers(fs), ["dieC"] = Loadlines.DieC(bench.Cnl) };
+
+        var (all, why) = States(inp, id, bench.Cnl, fs, 0.01, 0.6, messages);
+        if (all is null)
+        {
+            if (why is not null && messages.Count == 0) messages.Add(Designer.Msg("warning", why));
+            return null;
+        }
+        made["states"] = new JsonArray([.. all.Select(s => (JsonNode)new JsonObject
+        {
+            ["dbm"] = Math.Round(s.Dbm, 2), ["v"] = Numbers(s.V), ["a"] = Numbers(s.A.Select(a => a * s.Mm)), ["loads"] = new JsonArray([.. s.Loads.Select(l => (JsonNode)new JsonArray([.. l.Select(z => (JsonNode)Pair(z))]))]),
+        })]);
+        // every other volt of the curves is enough to draw them
+        made["iv"] = new JsonArray([.. new[] { all[1], all[2] }.Select(s => (JsonNode)new JsonObject
+        {
+            ["v"] = Numbers(s.GridV.Where((_, i) => i % 2 == 0)), ["low"] = s.Lowest, ["high"] = s.Top, ["a"] = new JsonArray([.. s.Curves.Select(c => (JsonNode)Numbers(c.Where((_, i) => i % 2 == 0).Select(a => a * s.Mm)))]),
+        })]);
+
+        if (all[1].Phasors.Node is not null && Phases(inp, id, bench.Cnl, f0, all, 0.6, 0.68, messages).Paths is { } paths)
+        {
+            var kind = Phasing.Classify(paths[0].At, paths[1].At);
+            made["phase"] = new JsonObject
+            {
+                ["name"] = kind.Name, ["turns"] = Numbers([kind.Main, kind.Peaking]), ["at"] = Numbers(paths.Select(p => p.At)), ["over"] = Numbers([kind.MainOver, kind.PeakingOver]),
+                ["fs"] = Numbers(paths[0].F), ["main"] = Numbers(paths[0].S), ["peak"] = Numbers(paths[1].S),
+            };
+        }
+
+        if (bench.Board)
+        {
+            static JsonObject Mu(string name, double[] f, (double Load, double Source)[] mu, (double Db, double At) loss)
+            {
+                // a dip between two kept points stays: the lower of each two
+                int[] keep = [.. Enumerable.Range(0, mu.Length / 2).Select(i => mu[2 * i].Load <= mu[2 * i + 1].Load ? 2 * i : 2 * i + 1)];
+                return new()
+                {
+                    ["name"] = name, ["f"] = Numbers(keep.Select(i => f[i])), ["load"] = Numbers(keep.Select(i => mu[i].Load)), ["source"] = Numbers(keep.Select(i => mu[i].Source)),
+                    ["least"] = Math.Round(mu.Min(m => Math.Min(m.Load, m.Source)), 3), ["loss"] = double.IsFinite(loss.Db) ? Math.Round(loss.Db, 2) : null,
+                };
+            }
+            if (Paths(inp, id, bench.Cnl, f0, lo, hi, 0.68, 0.84, messages) is { } each) made["paths"] = new JsonArray([.. each.Select(p => (JsonNode)Mu(p.Name, p.F, p.Mu, p.Loss))]);
+            Designer.Stage("Stability of the full Doherty", 0.84, 0.94, 2);
+            if (ReportStep.Whole(inp, id, bench.Cnl, f0, messages) is { } whole) made["whole"] = new JsonArray([.. whole.Select(w => (JsonNode)Mu(w.Name, w.Run.F, w.Run.Both, w.Run.Loss))]);
+            Designer.Stage("Baseband impedance", 0.94, 1);
+            if (ReportStep.TransistorsOut(inp, id, bench.Cnl, bench.Product, messages) is { } zs)
+                made["baseband"] = new JsonArray([.. zs.Select(z => (JsonNode)new JsonObject { ["f"] = Numbers(z.F), ["ohms"] = Numbers(z.Ohms), ["first"] = z.First is { } r ? Numbers([r.F, r.Ohms]) : null })]);
+        }
+        return new JsonObject { ["review"] = made };
+    }
+
+    /// <summary>The page's table, its line of text, its step's state and its pictures, from the last Simulate; without colour and without pictures once the
+    /// design is another.</summary>
+    public static void Show(Inputs inp, Heavy h, Phase4 p4, Phase4In q, JsonNode? id, JsonNode? state, JsonObject ro, JsonObject steps, JsonObject views, List<double> payload)
+    {
+        // the board as it was placed, whether or not anything was simulated
+        string board = CircuitStep.Name(inp) + "_board";
+        if (state?["p12"] is JsonObject placed && Designer.Workspace is { } root
+            && Path.Combine((string?)placed["folder"] ?? "", board, "layout", board + ".clay") is var clay && File.Exists(Path.Combine(root, clay)))
+            views["rvPcb"] = new JsonObject { ["file"] = clay.Replace('\\', '/') };
+
+        if (state?["review"] is not JsonObject made)
+        {
+            ro["review"] = Designer.Table([""], [""], []);
+            ro["loadTable"] = Designer.Table([""], [""], []);
+            ro["reviewInfo"] = "The loads, the combiner's phase and the stability of the design, as the report will have them.";
+            steps["review"] = "notStarted";
+            return;
+        }
+        bool same = Bench(inp, h, p4, q, id, state) is { } bench && CircuitStep.DesignOf(bench.Cnl) == (string?)made["design"];
+        double[] fs = Doubles(made["f"]);
+        JsonObject[] states = [.. made["states"]!.AsArray().Select(s => s!.AsObject())];
+        double full = (double)states[1]["dbm"]!;
+        ro["reviewInfo"] = same ? $"At {Designer.Fq(fs[1])}, dies at {F((double)made["dieC"]!, "0")} °C; full power is {F(full, "0.0")} dBm." : "The design has changed. Simulate again.";
+
+        var rows = new JsonArray();
+        void Row(string what, string value, string? grade, string goal) => rows.Add(new JsonArray(what, same && grade is not null ? Designer.Judged(value, grade) : value, goal));
+        if (made["phase"] is JsonObject phase)
+        {
+            double[] turns = Doubles(phase["turns"]), at = Doubles(phase["at"]), over = Doubles(phase["over"]);
+            Row("Combiner", $"{F(turns[0], "0")}/{F(turns[1], "0")}", null, "—");
+            foreach (var (k, name) in new[] { (0, "Main phase to node"), (1, "Peaking phase to node") })
+                Row(name, $"{Deg(at[k])}, {F(Math.Abs(over[k]), "0")}° {(over[k] > 0 ? "long" : "short")}", Designer.Grade(Math.Max(0, Math.Abs(over[k]) - 15), 10, 30), Deg(-turns[k]));
+        }
+        Complex Load(int k, int n) => Pair(states[k]["loads"]![n]![1]);
+        static string Z(Complex z) => $"{F(z.Real, "0.0")}{(z.Imaginary < 0 ? "−" : "+")}j{F(Math.Abs(z.Imaginary), "0.0")} Ω".Replace('-', '−');
+        (int K, string Name)[] each = [(0, "Main, peaking off"), (1, "Main, full power"), (2, "Peaking, full power")];
+        foreach (var (k, name) in each)
+            Row(name + ", f0 load", Z(Load(k, 0)), Designer.Grade(Math.Max(0, Math.Abs(Phasing.Degrees(Load(k, 0))) - 25), 20, 90), "real");
+        foreach (var (k, name) in each[1..])
+            Row(name + ", 2f0 load", Z(Load(k, 1)), Designer.Grade(Math.Max(0, Load(k, 1).Real / Load(k, 1).Magnitude - 0.25), 0.25, 1), "reactive");
+        JsonObject[] Runs(string name) => [.. (made[name] as JsonArray ?? []).Select(p => p!.AsObject())];
+        var (paths, whole) = (Runs("paths"), Runs("whole"));
+        if (paths.Length > 0)
+        {
+            double needs = paths.Max(p => (double?)p["loss"] ?? double.PositiveInfinity);
+            bool? steady = whole.Length > 0 ? whole.All(w => (double)w["least"]! >= 1) : null;
+            var figure = ReportStep.PathFigure(true, needs, steady);
+            Row("Each path's stability", needs == 0 ? "μ, μ′ ≥ 1" : double.IsFinite(needs) ? $"needs {F(needs, "0.0")} dB input loss" : "no input loss is enough",
+                !inp.PathStable ? null : (bool?)figure["met"] == true ? "good" : (bool?)figure["near"] == true ? "fair" : "bad", inp.PathStable ? "required" : "not required");
+        }
+        foreach (var (w, name) in whole.Zip(["Full Doherty, peaking class AB", "Full Doherty, peaking class C"]))
+            Row(name, $"μ, μ′ ≥ {F(Math.Floor(100 * (double)w["least"]!) / 100, "0.00")}", (double)w["least"]! >= 1 ? "good" : "bad", "≥ 1");
+        JsonObject[] zs = Runs("baseband");
+        if (zs.Length > 1)
+            foreach (var (k, name) in new[] { (0, "Main drain"), (1, "Peaking drain") })
+                Row(name + ", baseband peak", Doubles(zs[k]["first"]) is [var f, var ohms] ? $"{F(f / 1e6, "0")} MHz, {F(ohms, ohms < 10 ? "0.0" : "0")} Ω" : "none to 1 GHz", null, "—");
+        ro["loadTable"] = Designer.Table(["Load, Ω", "", .. fs.Select(f => Designer.Fq(f))], ["", "", "", "", ""],
+            [.. each.SelectMany(q => Enumerable.Range(0, 3).Select(n => (string[])[n == 0 ? q.Name : "", n == 0 ? "f0" : $"{n + 1}f0", .. Enumerable.Range(0, 3).Select(f => Z(Pair(states[q.K]["loads"]![n]![f])).Replace(" Ω", ""))]))]);
+        ro["review"] = new JsonObject { ["columns"] = Designer.Strings(["", "Simulated", "Goal"]), ["units"] = Designer.Strings(["", "", ""]), ["rows"] = rows };
+        steps["review"] = same ? Designer.Worst(rows) : "attention";
+        if (!same) return;
+
+        // ── the loads: one reference for the three charts, as in the report ──
+        double z0 = Reference([.. states.Select(s => s["loads"]!.AsArray().Select(l => l!.AsArray().Select(Pair).ToArray()).ToArray())]);
+        (string Name, string Glyph, string Color)[] harmonics = [("f0", "circle", "blue"), ("2f0", "triangle", "red"), ("3f0", "square", "green")];
+        foreach (var (k, name) in each)
+        {
+            var d = new PlotData(payload).Axis("freq", "Hz", fs);
+            var traces = new JsonArray();
+            for (int n = 0; n < 3; n++)
+            {
+                d.Cx("H" + (n + 1), ["freq"], [.. states[k]["loads"]![n]!.AsArray().Select(z => (Pair(z) - z0) / (Pair(z) + z0))]);
+                traces.Add(new JsonObject { ["cube"] = "H" + (n + 1), ["label"] = harmonics[n].Name, ["color"] = "black", ["width"] = 1, ["glyph"] = harmonics[n].Glyph, ["glyphsize"] = 4, ["glyphcolor"] = harmonics[n].Color });
+            }
+            views["rvLoad" + k] = d.View(new JsonObject { ["title"] = $"{name}; {F(z0, "0")} Ω chart", ["x"] = new JsonObject { ["label"] = " " }, ["traces"] = traces });
+        }
+
+        if (made["phase"] is JsonObject ph)
+            views["rvPhase"] = new PlotData(payload).Axis("freq", "Hz", Doubles(ph["fs"])).Real("Main", ["freq"], Doubles(ph["main"]), "°").Real("Peaking", ["freq"], Doubles(ph["peak"]), "°").View(new JsonObject
+            {
+                ["title"] = $"{(string?)ph["name"]}: S21 phase, intrinsic drain to combining node", ["x"] = new JsonObject { ["label"] = "Frequency" }, ["freqUnit"] = Designer.FrequencyUnit, ["y"] = new JsonObject { ["label"] = "Phase (°)" },
+                ["traces"] = new JsonArray(Line("Main", "Main", "blue"), Line("Peaking", "Peaking", "red")),
+                ["markers"] = new JsonArray(new JsonObject { ["trace"] = "Main", ["x"] = fs[1] }, new JsonObject { ["trace"] = "Peaking", ["x"] = fs[1] }),
+            });
+
+        string[] colors = ["blue", "green", "red"];
+        foreach (var (name, title, runs) in new[] { ("rvPaths", "Each path on the board", paths), ("rvWhole", "Full Doherty", whole) })
+        {
+            if (runs.Length == 0) continue;
+            var d = new PlotData(payload);
+            var traces = new JsonArray();
+            for (int i = 0; i < runs.Length; i++)
+            {
+                string label = (string)runs[i]["name"]!;
+                d.Axis("f" + i, "Hz", Doubles(runs[i]["f"])).Real("L" + i, ["f" + i], Doubles(runs[i]["load"])).Real("S" + i, ["f" + i], Doubles(runs[i]["source"]));
+                traces.Add(Line("L" + i, "μ, " + label, colors[i]));
+                var source = Line("S" + i, "μ′, " + label, colors[i]);
+                source["line"] = "dashed";
+                traces.Add(source);
+            }
+            views[name] = d.View(new JsonObject
+            {
+                ["title"] = title, ["x"] = new JsonObject { ["label"] = "Frequency" }, ["freqUnit"] = Designer.FrequencyUnit, ["y"] = new JsonObject { ["label"] = "μ, μ′", ["min"] = name == "rvPaths" ? -1 : 0, ["max"] = name == "rvPaths" ? 2 : 3, ["step"] = 0.5 },
+                ["traces"] = traces, ["lines"] = new JsonArray(new JsonObject { ["y"] = 1.0, ["side"] = "below" }),
+            });
+        }
+
+        if (zs.Length > 0)
+        {
+            var d = new PlotData(payload).Axis("freq", "Hz", Doubles(zs[0]["f"]));
+            var traces = new JsonArray();
+            foreach (var (z, (label, color)) in zs.Zip([("Main drain", "blue"), ("Peaking drain", "red"), ("Main gate", "green"), ("Peaking gate", "orange")]))
+            {
+                d.Real("Z" + traces.Count, ["freq"], Doubles(z["ohms"]), "Ω");
+                traces.Add(Line("Z" + traces.Count, label, color));
+            }
+            views["rvBase"] = d.View(new JsonObject
+            {
+                ["title"] = "Baseband impedance at the dies, transistors out", ["x"] = new JsonObject { ["label"] = "Frequency", ["min"] = 0, ["max"] = 1e9 }, ["freqUnit"] = "MHz", ["y"] = new JsonObject { ["label"] = "|Z| (Ω)" }, ["traces"] = traces,
+            });
+        }
+        Lines(made, states, views, payload);
+
+        static string Deg(double a) => $"{F(a, "0")}°".Replace('-', '−');
+        static JsonObject Line(string cube, string label, string color) => new() { ["cube"] = cube, ["label"] = label, ["color"] = color };
+    }
+
+    /// <summary>The simulated loadlines on their IV curves, on the load lines the design is made to.</summary>
+    private static void Lines(JsonObject made, JsonObject[] states, JsonObject views, List<double> payload)
+    {
+        JsonObject Slot(double[] a) { var o = new JsonObject { ["at"] = payload.Count, ["count"] = a.Length }; payload.AddRange(a); return o; }
+        foreach (var (view, iv, on) in new[] { ("loadMain", 0, new[] { (0, "simulated, peaking off", "orange"), (1, "simulated, full power", "red") }), ("loadPeak", 1, new[] { (2, "simulated, full power", "red") }) })
+        {
+            if (views[view] is not JsonObject v || v["data"] is not JsonObject data || v["plot"] is not JsonObject plot || plot["traces"] is not JsonArray traces) continue;
+            void Add(string name, double[] x, double[] y, string label, string color, double width)
+            {
+                data["axes"]!.AsObject()["v" + name] = new JsonObject { ["unit"] = "V", ["values"] = Slot(x) };
+                data["cubes"]!.AsObject()[name] = new JsonObject { ["axes"] = Designer.Strings(["v" + name]), ["kind"] = "real", ["values"] = Slot(y), ["unit"] = "A" };
+                traces.Add(new JsonObject { ["cube"] = name, ["label"] = label, ["color"] = color, ["width"] = width });
+            }
+            var family = made["iv"]![iv]!;
+            double[] grid = Doubles(family["v"]);
+            double[][] curves = [.. family["a"]!.AsArray().Select(Doubles)];
+            // the ideal lines at fixed drives make way for them
+            foreach (var t in traces.Where(t => ((string?)t!["label"])?.StartsWith('×') == true).ToArray()) traces.Remove(t);
+            if (traces.FirstOrDefault(t => (string?)t!["label"] == "at Drive") is JsonObject ideal) (ideal["label"], ideal["color"]) = ("ideal, at Drive", "blue");
+            // one trace for them all, there and back: they meet at 0 V, where none conducts, and past the plot's right edge
+            double[] beyond = [.. grid, 2 * grid[^1]];
+            if (plot["x"] is JsonObject volts) (volts["min"], volts["max"]) = (0, grid[^1]);
+            Add("IV", [.. curves.SelectMany((_, n) => n % 2 == 0 ? beyond : beyond.Reverse())], [.. curves.SelectMany((c, n) => c.Append(c[^1]).ToArray() is var a && n % 2 == 0 ? a : a.Reverse())], $"IV, Vgs {F((double)family["low"]!, "0.0")} to {F((double)family["high"]!, "0.0")} V", "gray", 0.8);
+            double most = 0;
+            foreach (var (k, label, color) in on)
+            {
+                double[] x = Doubles(states[k]["v"]), y = Doubles(states[k]["a"]);
+                Add("Sim" + k, [.. x, x[0]], [.. y, y[0]], label, color, 2);
+                most = Math.Max(most, y.Max());
+            }
+            if (plot["y"] is JsonObject axis && (double?)axis["max"] is { } top && 1.1 * most > top) axis["max"] = 1.1 * most;
+        }
+    }
+
+    /// <summary>The chart reference, Ω, that keeps every load nearest the circle while the fundamental ones are not crowded at its left edge.</summary>
+    internal static double Reference(Complex[][][] loads)
+    {
+        double Reach(double z, int from, int to) => loads.Max(q => q[from..to].Max(h => h.Max(v => ((v - z) / (v + z)).Magnitude)));
+        return ((double[])[5, 10, 20, 50]).Where(z => z == 5 || Reach(z, 0, 1) < 0.85).MinBy(z => Reach(z, 0, 3));
+    }
+}

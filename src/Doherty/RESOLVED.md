@@ -1,5 +1,28 @@
 # `src/Doherty` — findings
 
+## The solder under the flange (2026-12-28)
+
+- **One temperature stood for three.** The die temperature was also what the board's traces heated up from, and the wire feet were at a fixed 125 °C. The heat sink's temperature now gives the solder's, the flange's, the
+  dies', the feet's and the board's (`FlangeThermal`), and the limit is on the solder's hottest point.
+- **State where a heat sink temperature is.** It is a flat plane `SinkThick` below the solder. Moving it from 3 to 10 mm adds about 2 °C to the solder at 53 W.
+- **A heat sink no wider than the flange reads high**: 5 % of the solder's rise at 3 mm deep, 38 % at 10 mm. The slow terms of the series are solved together with those of a wider block.
+- **Checked against circuitRF's 3D thermal solver** on a 19.4 × 8.3 × 1 mm copper flange with 33 W and 20 W in two 0.1 mm silicon carbide dies, 50 µm of solder at 58 W/(m·K), 3 mm of copper under it at 85 °C. Rises, °C, equations then FEM:
+  solder 10.3 / 10.6, flange top 34.8 / 35.7, main die 66.0 / 67.0, peaking die 20.7 / 20.0. At 10 mm: solder 12.4 / 12.7. Twice the elements moved the FEM's by under 0.02 °C; the mould, the capacitors, the board and its carrier by 0.1 °C at the
+  solder and 0.6 °C at the die.
+- **The die's heat is measured at its pads** (`BasebandBench.Heated`): DC and RF in less RF out, at every harmonic. The design's own estimate, with the process's knee, was 73 W where harmonic balance gave 53 W.
+- **Automatic die and feet temperatures come from that estimate, to 5 °C.** From the simulated heat they would change the bench they were simulated on, and every run would be stale at once. A parameter an old file lacks takes
+  the manifest's default, so that is `typed`, and the form factor sets `heat sink` for a new packaged part.
+- **The placed 3D view carries no thermal setup.** Its 386 wires, at the starting mesh, were still in surface meshing after four minutes, where plain blocks for the same parts, without wires, solve in 24 s; and the plain die's passivation names no
+  material, which a thermal run refuses. It wants a view without the wires, heat sources on the dies, the solder and die attach as contact resistances, and the underside of the heat sink held.
+
+## Loadlines in the design review (2026-12-28)
+
+- **A load at a harmonic is minus voltage over the channel's current, without Cds**: Cds belongs to what the channel drives.
+- **The two drives come from a sweep, not from the drive that gives the average power**: the peaking device is still off at the highest drive where it takes no more than 3 % of its near-full DC, and
+  near full is 0.5 dB under the most power. Past that power the drive goes on rising while the output falls.
+- **Limits worked out from the points inside a plot's window clip a curve that enters it from the side.** The value where the curve crosses the edge counts too (`ReportStep.Padded`).
+- **A host call's reply must not use `id` or `type` for a field of its own**: the session writes its own there, over it.
+
 ## Gain, and the resonances of a device in its package (2026-12-27)
 
 - **Where the gain went.** 13.9 dB was left of a main path at average power. The coupling between the gate and drain wires cost 2.3 dB (39 pH between G1 and D1 acts, through gm/Cgs, as
@@ -16,6 +39,13 @@
 - **Run DPD needs hours, and an action had ten minutes.** The manifest now sets `timeouts.action` to eight; without it the host stops the envelope with a message that reads like a failure to converge.
 - **μ below 1 is not oscillation.** It says one port can reflect more than it gets for some passive termination of the other. The loop closes only when that times the first port's own termination reaches 1.
   `TuneStep.Withstands` searches both terminations together and gives the VSWR both ports can see at once; a board with a least μ of −0.14 at 2.96 GHz still stood 6:1 on both. The report states that number beside μ.
+- **The board has a longest input and output side**, each from the package's centre (`BoardLimits`, `DohertyBoard.Size`). Where the input is too long in lines, each gate's match becomes one short 50 Ω line between two
+  capacitors to ground (`ShuntMatch`). It matches straight from the uneven splitter's own output resistance, so the splitter's output transformers go too. Each line length has its own pair of capacitors and its own
+  phase, so the pair of lines is picked for the peaking lag first and board length second.
+- **Unconditional stability of each path is a requirement only where it is asked for** (`pathStable`, set by the form factor): on for parts matched partly on the board, off for a module or an MMIC. The report's result slide says which it was, beside the other goals, and a requirement that was not worked out reads "Not checked", never a pass.
+- **The reference planes are drawn on the board** by `render --drawing board-planes --plane <line>=<name>`; the plane is the line's end nearer the package opening, or nearer another part with `<line>@<ref>`.
+- **A path on the board is a two-port with both its feeds inside** (`PathStability`): the input port at the block after the match, the main's output port after the combiner's, the peaking path's where it joins the main, behind an ideal block because the drain supply is on that node. The other path is cut at the tee, or
+  left on the node and off. The splitter stays, ended in 50 Ω, only so that no line floats at DC.
 - **μ at the package leads does not show it.** The combiner is a near short to the main path at 2.4 GHz when the peaking device is off. Judge the board, by the worst reflection for the mismatch it will meet.
 - **Lowering the output resonance to 1.9 GHz cost 15 points of efficiency and 2 dB of peak power.** D2 grew by moving its capacitor out, and D1, which spans it, grew from 0.86 to 1.08 nH.
 - **Left to choose freely, a search on μ alone took a 3.6 pF input capacitor**, a sixth of the gate's own, and lost 1 to 2 dB of gain with it. Tune keeps to 20 to 35 pF for the main and 30 to 50 pF for the peaking device (less for a small gate) and
@@ -443,3 +473,42 @@ friendly report says so rather than giving 0 %.
 - **Envelope drain efficiency reads above the efficiency weighted from one tone.** Of about 4 points at one design, 2 were the signal (the output's peak to average ratio is less than
   the input's), 1 was the harmonic count (3 against 6), and the rest was not traced. The report says which is which.
 - **A Greek Ω lower-cased is ω**: do not lower-case a label that may hold a unit.
+
+## What steadies a path, and how the report judges it
+
+- **The report's near miss is an input loss.** `TuneStep.InputLoss` finds the least matched pad at the input that makes μ and μ′ reach 1 at every frequency. Under 3 dB is near, and only
+  with the whole amplifier unconditionally stable with the peaking device in class AB and in class C (`WholeSlide`). The number is infinite where |S22| reaches 1.
+- **It is very sensitive to the output's loss.** The worst frequency is where the output reflects nearly everything. On one design 0.2 dB more output loss took the need from 17 dB to
+  2 dB, so read it with the loss model in mind.
+- **The gate wires between the input capacitor and the die are the strongest lever.** Loops twice as tall cut the input loss needed to a quarter or less and raised the path's gain. Shorter
+  ones made every case worse. Judged only by "μ at least 1 with damping parts", the same wires look as if they do nothing: judge them by the input loss.
+- **Taller gate loops need a smaller input capacitor.** With the capacitor kept, the input resonance fell below the band and the gate leads showed 4 to 5 Ω: no pair of capacitors matched that with the lag the
+  peaking gate needs, the input went back to quarter-wave lines three times over its limit, and the trim ran ten minutes to say so. Design board now stops at once and names the impedances.
+- **A pole's frequency needs a plane and a termination.** At the edge of the cut-out the input resonance read with 50 Ω on the drain can be 200 to 300 MHz below the same one read with the real load. The bench ends its
+  ports at the cut-out (`AtLeads`); the source impedances Tune finds are at the outer end of the gate line, 5.7 mm out.
+- **Adding inductance in series with a wire group is not a taller loop.** The mutual changes too: a map made that way read K 0.1 where the reshaped wires gave 0.6.
+- **The mutual between those wires and the drain's shunt wires matters by picohenries**: 10 pH of the right sign lowered S12 in band by 8 dB, and the other sign left no input pad that was enough.
+  Taller loops on both move it the right way.
+- **The path figures assume short gate feeds.** A quarter-wave feed cost 1 to 2.5 dB more input loss on the same wires than one of 20 to 30 degrees.
+- **A damper's branch is tuned with its board lines.** The two lines that reach its L and C add 1.7 nH. Parts chosen to resonate at the centre without them resonated 0.3 GHz low and cost 2 dB; Design board
+  refuses that now, and the match is worked out through the damper as drawn (`DohertyBoard.ThroughDamper`).
+- **The board's nets are named by hand, and two pieces can pick one name.** The damper's `em` was also the splitter's: the trim ran against a short and the design came out 6 dB down with no message.
+  A test holds the damper's nets apart from the board's. Look for a shared net first when a new board part costs gain that its own model does not explain.
+- **A trim that leaves a variable alone may be unable to draw its trials.** The lag took half off one capacitor-matched line, which was already as short as can be drawn, so every trial failed and the peak stayed
+  0.2 dB low. One line now takes all of it, undrawable boards cost, and the lag is tried both ways because each way is a different line.
+- **A board that simulates can still be shorted.** The simulation reads the schematic. With a short gate feed the supply's copper stood low, and the main line's detour ran into it. The feed now goes up over the detour, and a trim is held to
+  the height the feed can clear. Run LVS on the board after a trim; it names such a short, and also reports opens at parts that stand on a line's edge, which are not real.
+- **The path stability bench cut the input at the DC block only**, so a gate with a damper had no stability result. It now cuts all that meets the 50 Ω line.
+- **An output too long in lines can take two capacitors to ground** (*Output shunt capacitors*), as the input does.
+- **Four rounds are not always enough.** Design board pressed again on an unchanged design goes on from its last lines.
+- **Damping belongs in one place.** With taller gate loops, a resistor in the main's input line that an L and C carry the band past, and shorter gate feeds, steadied the whole amplifier;
+  damping to ground at both gates cost several decibels more.
+
+- **A path's phase needs the Cds the fundamental meets, not its average over the cycle.** At the full swing the average is about 2 pF higher on a 24 mm device, enough to turn a 145° main path into 168°.
+  `ChannelCurrent.Capacitance` now takes the charge moved at the fundamental over its voltage. The check was a three-port bench with both channels and the node, which gave harmonic balance's node voltage to 4 % and 0.4°.
+- **Rounding each path to its nearest quarter wave can name a combiner that does not exist** (180/180). The two paths are matched together to the types there are, and each path's miss is reported.
+- **The two paths are coupled through the bond wires**, so a current worked out from one path's own S-parameters is wrong near full power. The node's currents are read by probes in the tee's arms.
+- **The Review step and the report share their runs by the bench's text**, not by a flag: `ReviewStep.Run` keeps each result against the netlist and the write times of the files it reads, so
+  neither can show the other's stale numbers, and a report after a review skips those runs. What the page needs to draw is in the document, with the design's key.
+- **A design's key must not hash numbers to their last digit.** Two builds of the same code wrote a few netlist values one unit apart in the 16th figure, and a saved result read as another design's.
+  `CircuitStep.DesignOf` takes six figures. The same would have met a design opened on another computer.

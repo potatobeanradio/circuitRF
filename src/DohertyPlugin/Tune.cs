@@ -43,7 +43,8 @@ internal static class TuneStep
     private const double PeakCompressionDb = 6;
 
     public static string Key(Inputs inp, Phase4 p4, JsonNode? state) =>
-        string.Join("|", InputStep.TuneKey(inp, p4, state), Path.GetFileName(inp.Model), F(inp.GateRMm, "R"), F(inp.MainVgs, "R"), F(inp.PeakVgs, "R"), F(inp.DieTempC, "R"), F(inp.TuneRatio, "R"));
+        string.Join("|", InputStep.TuneKey(inp, p4, state), Path.GetFileName(inp.Model), F(inp.GateRMm, "R"), F(inp.MainVgs, "R"), F(inp.PeakVgs, "R"), F(inp.DieTempC, "R"), F(inp.TuneRatio, "R"))
+            + (inp.PadTempC == PackagedPlacement.PadTempC ? "" : "|" + F(inp.PadTempC, "R"));   // absent from the key of a design saved before it could be set
 
     /// <summary>The input was tuned, and the design has changed since.</summary>
     public static bool Stale(Inputs inp, Phase4 p4, JsonNode? state) => state?["tuned"] is JsonObject && inp.Model.Length > 0 && Read(inp, p4, state) is null;
@@ -63,7 +64,7 @@ internal static class TuneStep
         var call = new JsonObject { ["call"] = "simulate", ["cnl"] = stem + ".cnl" };
         if (inp.PcbTech.Length > 0) call["technology"] = inp.PcbTech;
         if (partial) call["partial"] = true;
-        var reply = Designer.Host!(id, call);
+        var reply = Designer.Host!(id, Designer.OnBar(call));
         if ((string?)reply["result"] is not { } result) { messages.Add(Designer.Msg("error", $"{what}: {(string?)reply["error"] ?? "no result"}")); return null; }
         return new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging!, result));
     }
@@ -76,6 +77,29 @@ internal static class TuneStep
         double through = (m[0, 1] * m[1, 0]).Magnitude;
         double One(Complex a, Complex b) => (1 - Math.Pow(a.Magnitude, 2)) / ((b - det * Complex.Conjugate(a)).Magnitude + through);
         return (One(m[0, 0], m[1, 1]), One(m[1, 1], m[0, 0]));
+    }
+
+    /// <summary>The loss a matched pad at the input needs, dB, for the two-port behind it to be unconditionally stable at every frequency, and where
+    /// it needs the most; 0 when it already is, infinite when no pad is enough, as with an output that reflects all of what reaches it.</summary>
+    internal static (double Db, double At) InputLoss(double[] f, IReadOnlyList<Complex[,]> s, double most = 40)
+    {
+        var worst = (Db: 0.0, At: f[0]);
+        for (int i = 0; i < s.Count; i++)
+        {
+            bool Steady(double db)
+            {
+                double a = Math.Pow(10, -db / 20);
+                var m = s[i];
+                var (load, source) = Mu(new Complex[,] { { m[0, 0] * a * a, m[0, 1] * a }, { m[1, 0] * a, m[1, 1] } });
+                return load >= 1 && source >= 1;
+            }
+            if (Steady(worst.Db)) continue;
+            if (!Steady(most)) return (double.PositiveInfinity, f[i]);
+            double low = worst.Db, high = most;
+            while (high - low > 0.005) { double mid = (low + high) / 2; if (Steady(mid)) high = mid; else low = mid; }
+            worst = (high, f[i]);
+        }
+        return worst;
     }
 
     /// <summary>The highest VSWR both ports can see at once, at any phase, without oscillation: up to there what one port reflects, times its
@@ -176,6 +200,14 @@ internal static class TuneStep
         {
             string path = k == 0 ? "main" : "peaking";
             int part = inp.InParts.FindIndex(r => r.Device == path);
+            if (inp.InPkg != "none" && part >= 0 && inp.KeepInputC && inp.InParts[part].C > 0)
+            {
+                Designer.Say($"Tuning on the model: the {path} device's input", 0.05 + 0.05 * k);
+                if (Device(inp, id, Product(), k, inp.MainVgs, 0.6 * f0, 1.7 * f0, 331, messages) is not { } held) return null;
+                int centre = Enumerable.Range(0, held.F.Length).MinBy(i => Math.Abs(held.F[i] - f0));
+                (zin[k], k0[k], inAt[k], outAt[k]) = (held.Zin[centre], held.K[centre], Resonance(held.F, held.Zin), Resonance(held.F, held.Zout));
+                continue;
+            }
             if (inp.InPkg != "none" && part >= 0 && inp.InRes <= 0)
             {
                 Designer.Say($"Tuning on the model: the {path} device's input capacitor", 0.05 + 0.05 * k);

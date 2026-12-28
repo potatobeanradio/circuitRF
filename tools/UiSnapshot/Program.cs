@@ -243,7 +243,7 @@ var pluginSets = new Dictionary<string, string>(StringComparer.Ordinal);
 bool pluginShiftCheck = false;
 int? pluginTab = null; double? pluginDragMarker = null, pluginDragHandle = null;   // brief-plg-3
 string? pluginAction = null;   // brief-plg-4
-string? pluginDoc = null; int? pluginStep = null;   // DOH-3
+string? pluginDoc = null; int? pluginStep = null, pluginSubTab = null; string? pluginPicture = null;   // DOH-3
 (string Name, string Text)? pluginType = null;      // --plugin-type <param>=<text>: a slider's value typed in place, checked
 string? pluginDrag = null;      // --plugin-drag <param>: its slider dragged across, a pixel at a time
 string? pluginWindow = null;      // --plugin-window <id>: one of ui.windows in place of the panel
@@ -470,6 +470,8 @@ for (int i = 0; i < args.Length; i++)
         case "--plugin-type" when i + 1 < args.Length: { var kv = args[++i].Split('=', 2); pluginType = (kv[0], kv[1]); break; }
         case "--plugin-drag" when i + 1 < args.Length: pluginDrag = args[++i]; break;
         case "--plugin-window" when i + 1 < args.Length: pluginWindow = args[++i]; break;
+        case "--plugin-picture" when i + 1 < args.Length: pluginPicture = Path.GetFullPath(args[++i]); break;   // the layout view shown, as Export… writes it
+        case "--plugin-subtab" when i + 1 < args.Length: pluginSubTab = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;   // the tab inside the toolbar tab shown
         case "--plugin-step" when i + 1 < args.Length: pluginStep = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--plugin-image" when i + 1 < args.Length: pluginImage = Path.GetFullPath(args[++i]); break;
         case "--plugin-click" when i + 1 < args.Length:
@@ -858,7 +860,7 @@ if (pluginPanel is not null && output is not null)
     if (dark && Application.Current is { } panelApp) panelApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     return PluginPanelSnapshot.Run(pluginPanel, pluginState ?? "idle", pluginSets, pluginWorkspace, pluginShiftCheck,
                                    sizeGiven ? width : null, sizeGiven ? height : null, output, pluginTab, pluginDragMarker, pluginDragHandle, pluginAction,
-                                   pluginDoc, pluginStep, pluginWindow, pluginType, pluginDrag);
+                                   pluginDoc, pluginStep, pluginWindow, pluginType, pluginDrag, pluginSubTab, pluginPicture);
 }
 // brief-plg-3 — a plugin's image view, in a one-view panel scripted here (--plugin-image <png|svg> [--plugin-click fx,fy]).
 if (pluginImage is not null && output is not null)

@@ -19,17 +19,17 @@ public sealed class PluginVerbs : IPluginVerbs
     private static int _quiet;
     private static TextWriter? _stdout;
 
-    public PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct)
+    public PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress = null)
     {
         // A verb with a Sink leaves Console.Out alone, so its "Wrote …" lines would reach this process's real stdout —
         // under `plugin run` the caller's result channel, where a script would read them as output paths. Silenced for
         // as long as any host call's verb runs (counted, so two sessions' calls cannot restore each other's silence).
         lock (QuietGate) { if (_quiet++ == 0) { _stdout = Console.Out; Console.SetOut(TextWriter.Null); } }
-        try { return RunQuietly(argv, exportDataTo, ct); }
+        try { return RunQuietly(argv, exportDataTo, ct, progress); }
         finally { lock (QuietGate) { if (--_quiet == 0 && _stdout is not null) { Console.SetOut(_stdout); _stdout = null; } } }
     }
 
-    private static PluginVerbRun RunQuietly(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct)
+    private static PluginVerbRun RunQuietly(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress)
     {
         using var isolated = JsonRun.Isolate();
         var document = new StringWriter();
@@ -37,7 +37,7 @@ public sealed class PluginVerbs : IPluginVerbs
         int exit;
         try
         {
-            using (RunHost.Install(ct, null))
+            using (RunHost.Install(ct, progress is null ? null : p => progress(p.Completed, p.Total)))
                 exit = CliEntry.Run([.. argv, "--json", "--result", "summary"]);
             // The data set the verb produced, through the exporter `-o out.npy` writes with — read before the
             // collectors are reset, while it is still this call's.

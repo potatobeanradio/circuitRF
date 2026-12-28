@@ -8,6 +8,11 @@ they do not share the owner's sample index or extrapolate beyond a trace.
 
 # src/Render/DataDisplay — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## 2026-12-28 — a Smith chart cut off points outside its circle
+
+Autoscale widened the window past the unit circle only when the data was wider than the circle. An active load's few points
+at |Γ| = 1.6 span almost nothing, so they were cut off with nothing said. How far the data reaches from the centre decides now.
+
 ## 2026-11-23 — one annotation renderer for screen and page output
 
 Arrow shafts stop at each arrowhead's base rather than extending to its tip. Expanded shaft

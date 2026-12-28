@@ -2668,12 +2668,14 @@ rasterisers' coverage differs at an edge), at least 99 % of pixels must be withi
 | Layout | Sheet | What is on it |
 | --- | --- | --- |
 | Package | `package` | the whole on its board: flange, die area, leads, wires, board copper. Nothing dimensioned |
+| | `package-on-board` | the same on a finished board, with the board's width and height |
 | | `die-attach` | every die and capacitor: number, size, centre from the package's centre. No wire |
 | | `wire-bond` | the same parts, with only the wires dimensioned: rows of feet, pitch, count |
 | | `wire-loops` | each kind of wire from the side: span, loop, foot to pad and die edges |
 | | `package-bom`, `wire-table`, `wire-list` | parts; wire groups; both feet of every wire |
 | Board that places the package | `package` | the same picture on the whole board; a long board lies along the page, input at the left |
 | Board | `board`, `board-lines` | outline, opening and part centres; every line named, with its size where there is room |
+| | `board-planes` | the board plain, with a reference plane at each `--plane <line>=<name>`: at the end of that line nearer the package, or nearer another part with `<line>@<ref>=<name>`, named past the board's edge |
 | | `line-list`, `board-bom` | lines; parts by value and size |
 
 - **Two assembly sheets, because two people use them.** Dies are attached first, by someone who needs no wire on the page.
@@ -2900,7 +2902,7 @@ for byte. `TrialPlotParityTests` does the same for a pass/fail family with a P1�
 R-ya9-7). Selecting a trial is the window's alone — a picture has no one to click it.
 
 **`--title-size <%>`** is Plot Properties' title size, 30 to 200 % of the ordinary one (`plot.title-size.malformed`); 100 is not written to the
-`.cdd`. A trace takes `opacity=`, above 0 and up to 1, as its card does.
+`.cdd`. A trace takes `opacity=`, above 0 and up to 1, as its card does, and `glyph=` (circle, square, diamond, triangle, plus or cross) at every point, with `glyphsize=` and `glyphcolor=`.
 
 **`--fill`** gives a rectangular plot the shape of `--size`, with a narrow margin; without it the plot keeps its own shape in the middle of the
 page. A Smith or polar plot stays round. **`--text-scale n`** (0.5 to 3) sets a plot's lettering against its usual size, which goes with its height.
@@ -5724,13 +5726,14 @@ through the `report` host call (`plugins.md` §7).
 - **What a picture leaves out is written under it**, from its `--hide` and `--hide-layers`.
 - **A picture that fails stops the report**, named with its command. No file is left half written.
 - Relative paths are the deck's folder's.
+- **Items marked `"level": true` start at one height** across their columns, the lowest of them, so two plots side by side line up whatever stands above.
 
 ```json
 {"title": "…", "subtitle": "…", "footer": "…", "note": "on every slide, such as the unit", "slides": [
   {"title": "…", "takeaway": "one line", "large": false, "columns": [1, 1], "items": [
     {"column": 0, "heading": "…", "picture": ["plot", "run.npy", "--trace", "cube=S,i=2,j=1,y=db"], "caption": "…"},
     {"column": 1, "table": {"columns": ["", "2110 MHz"], "rows": [["Peak power", "57.6 dBm"]]}},
-    {"column": 1, "figures": [{"value": "60 %", "label": "Efficiency", "goal": "60 %", "met": true}]},
+    {"column": 1, "figures": [{"value": "60 %", "label": "Efficiency", "goal": "60 %", "met": true}, {"value": "59.7 %", "label": "missed by a little, in orange", "met": false, "near": true}]},
     {"column": 1, "bullets": ["…"]}, {"column": 1, "text": "…"}]}]}
 ```
 

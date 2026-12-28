@@ -475,6 +475,8 @@ public static class PluginPlacement
             return new PluginLayoutView(name, new LayoutView(), null, [], [], body.Params)
                 { Problem = $"The {name} view was drawn for other values than the ones placed. Wait for the panel to update, then place again." };
         var view = PluginViews.Read(body, "layout", new PluginViewContext(manifest, workspaceDir));
+        if (view is PluginLayoutView { SourcePath: { } there })
+            return new PluginLayoutView(name, new LayoutView(), null, [], [], body.Params) { Problem = $"The {name} view is {Path.GetFileName(there)}, already in the workspace." };
         return view as PluginLayoutView
             ?? new PluginLayoutView(name, new LayoutView(), null, [], [], body.Params)
                { Problem = view.Problem ?? $"The {name} view is not a layout." };

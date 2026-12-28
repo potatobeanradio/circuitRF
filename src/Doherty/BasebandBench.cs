@@ -57,6 +57,22 @@ public static partial class BasebandBench
         return string.Join('\n', lines.Select(l => l.StartsWith("analysis DPD1 ", StringComparison.Ordinal) ? l + $" Baseband=\"{key}\"" : l));
     }
 
+    /// <summary>The bench with each device's heat measured, W, as <c>Heat_main</c> and <c>Heat_peak</c>: what goes into its dies at drain and gate, DC and
+    /// every harmonic, less what comes out. Losses in the wires, the package and the board are not in it.</summary>
+    public static string Heated(string bench, string package, int harmonics)
+    {
+        var lines = bench.TrimEnd('\n').Split('\n').ToList();
+        var dies = Probe(lines, gates: true);
+        string at = Path(lines, package);
+        foreach (var (name, k) in new[] { ("main", "M"), ("peak", "P") })
+        {
+            var terms = dies.Where(d => d[1..] == k).GroupBy(d => d).SelectMany(g => g.Select((d, i) => (V: $"{at}.bb{d}{i + 1}", I: $"{at}.IB{d}{i + 1}")))
+                .SelectMany(p => Enumerable.Range(0, harmonics + 1).Select(n => $"{(n == 0 ? "" : "0.5*")}real(HB1.V(\"{p.V}\",{n})*conj(HB1.I(\"{p.I}\",{n})))"));
+            lines.Add($"measure Heat_{name} = {string.Join("+", terms)}");
+        }
+        return string.Join('\n', lines) + "\n";
+    }
+
     /// <summary>|Z| at each port with the others open, from S at 50 Ω.</summary>
     public static double[] Open(Complex[,] s)
     {
@@ -90,19 +106,21 @@ public static partial class BasebandBench
         return lines.FirstOrDefault(l => l.StartsWith(line, StringComparison.Ordinal)) is { } l ? l[line.Length..].Split(' ')[0] : (pad[0] == 'G' ? "IN_" : "OUT_") + k;
     }
 
-    /// <summary>A probe between each drain pad and its die; the pad each stands at.</summary>
-    private static List<string> Probe(List<string> lines)
+    /// <summary>A probe between each drain pad, and with <paramref name="gates"/> each gate pad, and its die; the pad each stands at.</summary>
+    private static List<string> Probe(List<string> lines, bool gates = false)
     {
         var at = new List<string>();
         for (int i = 0; i < lines.Count; i++)
         {
             if (Die().Match(lines[i]) is not { Success: true } m) continue;
-            string k = m.Groups[1].Value == "main" ? "M" : "P", d = m.Groups[4].Value;
+            string k = m.Groups[1].Value == "main" ? "M" : "P", g = m.Groups[3].Value, d = m.Groups[4].Value;
             int n = at.Count(a => a == "D" + k) + 1;
             string cell = lines[i].TrimStart()[..lines[i].TrimStart().IndexOf(' ')];
-            lines[i] = $"  {cell} {m.Groups[3].Value} bbD{k}{n}{m.Groups[5].Value}";
+            lines[i] = $"  {cell} {(gates ? $"bbG{k}{n}" : g)} bbD{k}{n}{m.Groups[5].Value}";
             lines.Insert(i++, $"  IProbe:IBD{k}{n} {d} bbD{k}{n}");
+            if (gates) lines.Insert(i++, $"  IProbe:IBG{k}{n} {g} bbG{k}{n}");
             at.Add("D" + k);
+            if (gates) at.Add("G" + k);
         }
         return at;
     }

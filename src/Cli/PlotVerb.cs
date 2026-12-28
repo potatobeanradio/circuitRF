@@ -102,6 +102,9 @@ internal static class PlotVerb
         public int?    Color;    // an index of TraceProperties.ColorLUT
         public double? Width;
         public double? Opacity;
+        public MarkerType? Glyph;      // a glyph at every point
+        public double? GlyphSize;
+        public int? GlyphColor;    // the line's own where none is stated
         public TraceStatistic? Stat;
         public int?    Bins;
         public bool    Percent;
@@ -373,6 +376,7 @@ internal static class PlotVerb
             "  file=<result> on a trace reads that result instead of the command's, so two runs share one plot\n" +
             "                      label=\"As built\" names the trace in the legend, axis and marker box\n" +
             "                      color=blue line=solid|dashed|dotted width=1.5 opacity=0.4\n" +
+            "                      glyph=circle|square|diamond|triangle|plus|cross at every point, glyphsize=5 glyphcolor=red\n" +
             "  an antenna pattern: cube=farfield.U (F1.farfield.U from a fields analysis) cut=<phi deg>|all [port=<n>] [freq=2.45G]; decibels unless y= says\n" +
             "                      cut=<deg> is the PLANE at that phi — theta swept, and the phi+180\n" +
             "                      branch drawn at -theta, on a --radial db polar plot\n" +
@@ -879,6 +883,24 @@ internal static class PlotVerb
                     if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lw) || !(lw is > 0 and <= 10))
                         return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "width", value, "a line width above 0 and up to 10")));
                     spec.Width = lw;
+                    break;
+                case "glyph":
+                    spec.Glyph = value.ToLowerInvariant() switch
+                    {
+                        "circle" => MarkerType.Circle, "square" => MarkerType.Square, "diamond" => MarkerType.Diamond, "triangle" => MarkerType.TriangleUp,
+                        "plus" => MarkerType.Plus, "cross" => MarkerType.Cross, _ => null,
+                    };
+                    if (spec.Glyph is null) return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "glyph", value, "circle, square, diamond, triangle, plus or cross")));
+                    break;
+                case "glyphsize":
+                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double gs) || !(gs is > 0 and <= 20))
+                        return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "glyphsize", value, "a size above 0 and up to 20")));
+                    spec.GlyphSize = gs;
+                    break;
+                case "glyphcolor":
+                    if (!TraceColors.TryGetValue(value.ToLowerInvariant(), out int glyphColour))
+                        return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "glyphcolor", value, string.Join(", ", TraceColors.Keys))));
+                    spec.GlyphColor = glyphColour;
                     break;
                 case "opacity":
                     if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double op) || !(op is > 0 and <= 1))
@@ -1569,10 +1591,10 @@ internal static class PlotVerb
     }
 
     /// <summary>The nth trace's colour, from the order the window rotates through.</summary>
-    /// <summary><c>color=</c>'s names: the trace card's own colours, less the ones a light or a dark plot hides.</summary>
+    /// <summary><c>color=</c>'s names: the trace card's own colours, less the ones a light plot hides.</summary>
     private static readonly Dictionary<string, int> TraceColors = new(StringComparer.Ordinal)
     {
-        ["blue"] = 1, ["brown"] = 2, ["cyan"] = 4, ["gray"] = 5, ["green"] = 6, ["indigo"] = 7, ["mint"] = 8, ["orange"] = 9,
+        ["black"] = 0, ["blue"] = 1, ["brown"] = 2, ["cyan"] = 4, ["gray"] = 5, ["green"] = 6, ["indigo"] = 7, ["mint"] = 8, ["orange"] = 9,
         ["pink"] = 10, ["purple"] = 11, ["red"] = 12, ["teal"] = 13, ["cornflower"] = 16,
     };
 
@@ -1752,6 +1774,9 @@ internal static class PlotVerb
             if (o.Traces[i].Color is { } chosen) tc.Properties.LineColorIndex = tc.Properties.MarkerColorIndex = chosen;
             if (o.Traces[i].Width is { } width) tc.Properties.LineWidth = width;
             if (o.Traces[i].Opacity is { } opacity and not 1) tc.Properties.LineOpacity = opacity;
+            if (o.Traces[i].Glyph is { } glyph) (tc.Properties.MarkerEnabled, tc.Properties.MarkerType) = (true, glyph);
+            if (o.Traces[i].GlyphSize is { } glyphSize) tc.Properties.MarkerSize = glyphSize;
+            if (o.Traces[i].GlyphColor is { } glyphColor) tc.Properties.MarkerColorIndex = glyphColor;
             var (perCorner, cornerRefusal) = PinCorners(o.Traces[i], tc!, data, i);
             if (cornerRefusal is { } cr) return (null, cr);
             foreach (var one in perCorner!)

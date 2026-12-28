@@ -83,6 +83,8 @@ public sealed record PlacedCell(string Name, string Role, string Cnl, IReadOnlyD
     public IReadOnlyDictionary<string, string> Files { get; init; } = new Dictionary<string, string>();
     /// <summary>What about the cell does not match the design, for Place to say.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+    /// <summary>A board's size; null for any other cell.</summary>
+    public BoardSize? Size { get; init; }
     /// <summary>What circuitRF makes from the placed schematic (<c>plugins.md</c> §6.3 <c>derive</c>), as JSON; null for none.</summary>
     public string? Derive { get; init; }
     /// <summary>How the schematic is laid out and which side of its symbol each port is on (<c>plugins.md</c> §6.3 <c>arrange</c>), as

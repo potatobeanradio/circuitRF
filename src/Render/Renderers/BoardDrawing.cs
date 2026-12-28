@@ -10,7 +10,7 @@ namespace CircuitRF.Render;
 
 public static class BoardDrawing
 {
-    public static readonly IReadOnlyList<string> Sheets = ["board", "board-lines", "line-list", "board-bom"];
+    public static readonly IReadOnlyList<string> Sheets = ["board", "board-lines", "board-planes", "line-list", "board-bom"];
 
     /// <summary>Draws one sheet over a page of that size; false where there is no such sheet.</summary>
     public static bool Draw(SKCanvas c, BoardPlan plan, string sheet, float w, float h)
@@ -20,6 +20,7 @@ public static class BoardDrawing
         {
             case "board": Outline(c, plan, w, h); return true;
             case "board-lines": Lines(c, plan, w, h); return true;
+            case "board-planes": Planes(c, plan, w, h); return true;
             case "line-list": AssemblyDrawing.Fit(c, LineList(plan), w, h); return true;
             case "board-bom": AssemblyDrawing.Fit(c, Bom(plan), w, h); return true;
             default: return false;
@@ -95,9 +96,49 @@ public static class BoardDrawing
             s.Say($"{plan.Unit.Of(o.W)} ×", s.X(o.Cx), s.Y(o.Cy) + 1, color: Ink, bold: true);
             s.Say(plan.Unit.With(o.H), s.X(o.Cx), s.Y(o.Cy) + 11, color: Ink, bold: true);
         }
-        s.Linear(false, left, right, top - 40, (top - 2, top - 2), plan.Unit.With(plan.Outline.W));
-        s.Linear(true, top, foot, right + 34, (right + 2, right + 2), plan.Unit.With(plan.Outline.H));
+        s.Linear(false, left, right, top - 40, (top - 2, top - 2), plan.Unit.Overall(plan.Outline.W));
+        s.Linear(true, top, foot, right + 34, (right + 2, right + 2), plan.Unit.Overall(plan.Outline.H));
         Note(c, $"{plan.Name}, from above. All dimensions in {plan.Unit.Word}, from the lower left corner to each part's centre and the opening's edges.", h);
+    }
+
+    private static readonly SKColor Plane = new(0xc2, 0x18, 0x5b);
+
+    // small on a slide: the board plain, and each plane a dashed line across its trace, named past the board's nearer edge
+    private static void Planes(SKCanvas c, BoardPlan plan, float w, float h)
+    {
+        const float Room = 14, Past = 5;
+        using var s = Sheet(c, plan, w, h, 2, 2, Room, Room);
+        Board(s, plan, BoardCopper);
+        foreach (var p in plan.Parts) s.Shape(Rect(p.Box.X0, p.Box.Y0, p.Box.X1, p.Box.Y1), Die, null);
+        foreach (var o in plan.Openings)
+        {
+            float room = s.Text.MeasureText("package") + 2;
+            if (room > (float)Math.Max(o.W, o.H) * s.Scale) continue;
+            c.Save();
+            if (room > (float)o.W * s.Scale) c.RotateDegrees(-90, s.X(o.Cx), s.Y(o.Cy));
+            s.Say("package", s.X(o.Cx), s.Y(o.Cy) + 2.6f, color: Muted, patch: false);
+            c.Restore();
+        }
+        using var line = Stroke(Plane, 1.6f);
+        using var leader = Stroke(Plane, 0.5f);
+        using var dash = SKPathEffect.CreateDash([3, 1.5f], 0);
+        line.PathEffect = dash;
+        foreach (bool up in new[] { true, false })
+        {
+            // across a line that runs up the board, the name goes to the side the line comes from
+            var row = plan.Planes.Select(p => (p.Label, Line: plan.Lines.FirstOrDefault(l => l.Ref == p.Ref.Split('@')[0]), At: plan.PlaneOf(p.Ref)))
+                .Where(p => p.At is { } q && (q.Upright ? q.Y >= plan.Outline.Cy : p.Line!.Box.Cy >= q.Y) == up).OrderBy(p => p.At!.Value.X).ToList();
+            foreach (var (label, trace, place) in row)
+            {
+                var at = place!.Value;
+                float x = s.X(at.X), y = s.Y(at.Y), half = (float)(at.Upright ? trace!.Box.H : trace!.Box.W) * s.Scale / 2 + Past, edge = up ? s.Y(plan.Outline.Y1) : s.Y(plan.Outline.Y0);
+                if (at.Upright) c.DrawLine(x, y - half, x, y + half, line); else c.DrawLine(x - half, y, x + half, y, line);
+                if (!at.Upright) x += half;
+                c.DrawLine(x, at.Upright ? y + (up ? -half : half) : y, x, edge + (up ? -2 : 2), leader);
+                float wide = s.Bold.MeasureText(label) / 2 + 2;
+                s.Say(label, Math.Clamp(x, wide, w - wide), edge + (up ? -4 : 10), bold: true, color: Plane, patch: false);
+            }
+        }
     }
 
     private static void Lines(SKCanvas c, BoardPlan plan, float w, float h)

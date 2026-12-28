@@ -222,7 +222,9 @@ public static class PluginPlots
             if (lo is null && hi is null) continue;
             if (lo is null || hi is null) return (args, $"its {key} range needs both min and max.");
             if (key == "x") { if (xScale is not { } s) continue; (lo, hi) = (lo * s, hi * s); }
-            args.AddRange([flag, string.Create(CultureInfo.InvariantCulture, $"{lo:R}:{hi:R}")]);
+            string range = string.Create(CultureInfo.InvariantCulture, $"{lo:R}:{hi:R}");
+            if (key != "x" && PluginViews.NumberOf(axis["step"]) is { } step) args.AddRange(["--axis", string.Create(CultureInfo.InvariantCulture, $"{key}:range={range},step={step:R}")]);
+            else args.AddRange([flag, range]);
         }
 
         if (p["traces"] is not JsonArray traces || traces.Count == 0) return (args, "its plot names no traces.");

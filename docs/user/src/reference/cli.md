@@ -3904,6 +3904,7 @@ from. A cube the file does not hold is refused, listing the ones it does.
 | `--title`, `--xlabel`, `--ylabel`, `--y2label` | Custom labels. Omitted, the plot labels itself. |
 | `--title-size <%>` | The title's size, 30 to 200; 100 is the ordinary size. |
 | `--trace …,opacity=0.4` | Fades a trace's line, above 0 and up to 1. |
+| `--trace …,glyph=triangle,glyphsize=5,glyphcolor=red` | Draws a glyph at every point: `circle`, `square`, `diamond`, `triangle`, `plus` or `cross`. |
 | `--x lo:hi`, `--y lo:hi`, `--y2 lo:hi` | Axis windows. An axis you leave out autoscales. Refused on a Smith or Polar chart, whose window is the complex plane. |
 | `--axis <name>:<key>=<value>,…` | One axis of a rectangular plot: `x`, `x2`, `y`, `y2`, `y3` or `y4`. See [below](#plot-axes). Repeatable. |
 | `--size WxH`, `--scale`, `--dpi` | The page. Default 792×612 points — the same page **File ▸ Export** writes. `--scale`/`--dpi` are `.png` only. |

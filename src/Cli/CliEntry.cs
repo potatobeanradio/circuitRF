@@ -1090,6 +1090,10 @@ static int RunHb(string[] args)
 
         // brief-em3d-79: the dispatch is HbCircuitRun.Solve — the function a thermal setup driven from this circuit
         // calls too, so the two cannot run the chain differently. The announcement is the line this verb always printed.
+        // the sweep counts its points, and whoever hosts this run needs to know out of how many
+        if (RunHost.Control is { Total: 0 } hosted)
+            for (var level = top as ParametricSweepAnalysis; level is not null; level = tb.Analyses.FirstOrDefault(a => string.Equals(a.Name, level.InnerAnalysisName, StringComparison.OrdinalIgnoreCase)) as ParametricSweepAnalysis)
+                hosted.Total = Math.Max(1, hosted.Total) * level.SweepValues.Length;
         var solved = HbCircuitRun.Solve(lib, tb, nl, top, settings, refBase,
                                         RunHost.Control, Console.Error.WriteLine);
         DataSet      ds  = solved.Data;
@@ -3592,9 +3596,13 @@ static int PrintHelp()
     Console.WriteLine("  --layers a,b            layout only — render only these");
     Console.WriteLine("  --hide-layers a,b       layout only — render everything except these");
     Console.WriteLine("  --drawing <sheet>       a .clay as a dimensioned sheet: a package's package,");
-    Console.WriteLine("                          die-attach, wire-bond, wire-loops, package-bom,");
+    Console.WriteLine("                          package-on-board, die-attach, wire-bond, wire-loops, package-bom,");
     Console.WriteLine("                          wire-table, wire-list;");
-    Console.WriteLine("                          a board's board, board-lines, line-list, board-bom");
+    Console.WriteLine("                          a board's board, board-lines, board-planes, line-list,");
+    Console.WriteLine("                          board-bom");
+    Console.WriteLine("  --plane <line>=<name>   board-planes only, repeatable: mark a reference plane at");
+    Console.WriteLine("                          the end of that line nearer the package, or nearer");
+    Console.WriteLine("                          another part with <line>@<ref>=<name>");
     Console.WriteLine("  --units mil|um|mm       what the sheet is in; default the technology's");
     Console.WriteLine("  --detail full|screen|<px>  full (default) pins exact stored geometry;");
     Console.WriteLine("                          screen engages the LOD tiers as a canvas would");
