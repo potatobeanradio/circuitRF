@@ -127,6 +127,9 @@ circuit yet. Phase 2 = the card, runner, CLI verb, `examples/DPD` and the before
   refusal (`dpd.trial.not-converged`). A lattice and a record under 0.1 ms have no trial.
 - **`PeakLimit`.** The most input power the DPD may play, `auto` = 1 dB over the input at which the sweep reaches the signal's peak output, or dBm, or `off`. Samples held at it
   are counted in a note.
+- **`Baseband`.** IProbes in series with a device's pads, first node at the circuit, separated by commas; a `+` joins one device's several pads (mean voltage, summed
+  current). The result has `Zbb [state, probe, freq]`: the voltage over the current out of the device, from the envelope at DC, averaged to about 0.25 MHz. NaN where the
+  current is 60 dB under its strongest or explains less than 0.9 of the voltage. No further run. Not for carriers in two tone groups.
 - **CLI.** `circuitrf dpd <bench> [-a name] [--key Key=value]... [--set v=e]... [-o out]`. Notes come as they happen, and every 30 s the share done and the time left.
 - **GUI.** DPD in Add Analysis; the card follows the Envelope card (signal path, drive, model, learning, signal conditioning; More).
 - **Example.** `examples/DPD` (DPD_NR20): ACPR1 -25.5 -> -85.2 dBc, EVM 10.4 -> 2.2 % (the CFR floor), 5 envelope runs, 4.7 min on one node.

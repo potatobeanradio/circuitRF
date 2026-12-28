@@ -72,6 +72,8 @@ internal static class RenderEm3d
         public IReadOnlyList<string> Hide { get; init; } = [];
         /// <summary>What a filled picture is framed on, by the same names; everything it shows when empty.</summary>
         public IReadOnlyList<string> Focus { get; init; } = [];
+        /// <summary>Temperatures to paint on the wires and lines (<see cref="RenderHeat"/>).</summary>
+        public string? Heat { get; init; }
         /// <summary>Whether -o was typed (--list-fields takes none).</summary>
         public bool OutputStated { get; init; } = true;
         /// <summary>brief-em3d-92 D5 — <c>name=percent</c> overrides of a .c3d's transparency, applied to the copy this run reads.</summary>
@@ -98,7 +100,7 @@ internal static class RenderEm3d
         if (req.Realistic && RenderEm3dRealistic.Refusal(path, req) is { } notRealistic) return notRealistic;
 
         if (req.Filled) return RenderEm3dFilled.Draw(path, req);
-        if (req.Hide.Count + req.Focus.Count > 0) return JsonRun.Fail(CliDiagnostics.RenderHideNeedsFilled());
+        if (req.Hide.Count + req.Focus.Count > 0 || req.Heat is not null) return JsonRun.Fail(CliDiagnostics.RenderHideNeedsFilled());
 
         // brief-em3d-84 — a field plot is a .c3d's record: a .cem has none, and every field option says which it is.
         string? fieldOption = req.Field is not null ? "--field" : req.ListFields ? "--list-fields" : req.Phase is not null ? "--phase"

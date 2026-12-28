@@ -2903,7 +2903,7 @@ R-ya9-7). Selecting a trial is the window's alone — a picture has no one to cl
 `.cdd`. A trace takes `opacity=`, above 0 and up to 1, as its card does.
 
 **`--fill`** gives a rectangular plot the shape of `--size`, with a narrow margin; without it the plot keeps its own shape in the middle of the
-page. A Smith or polar plot stays round.
+page. A Smith or polar plot stays round. **`--text-scale n`** (0.5 to 3) sets a plot's lettering against its usual size, which goes with its height.
 
 **`--legend off|inside|below`** is the Plot Inspector's Legend (brief-dfr26-6 R-dfr26-6-2): each trace's line beside its
 name, in the plot box's top-right corner or in a band under the plot, on a rect, Smith or polar plot. Absent is
@@ -5727,7 +5727,7 @@ through the `report` host call (`plugins.md` §7).
 
 ```json
 {"title": "…", "subtitle": "…", "footer": "…", "note": "on every slide, such as the unit", "slides": [
-  {"title": "…", "takeaway": "one line", "columns": [1, 1], "items": [
+  {"title": "…", "takeaway": "one line", "large": false, "columns": [1, 1], "items": [
     {"column": 0, "heading": "…", "picture": ["plot", "run.npy", "--trace", "cube=S,i=2,j=1,y=db"], "caption": "…"},
     {"column": 1, "table": {"columns": ["", "2110 MHz"], "rows": [["Peak power", "57.6 dBm"]]}},
     {"column": 1, "figures": [{"value": "60 %", "label": "Efficiency", "goal": "60 %", "met": true}]},
@@ -5735,4 +5735,14 @@ through the `report` host call (`plugins.md` §7).
 ```
 
 For the 3D pictures, `render <view>.c3d` takes `--filled` (flat faces with their edges, in vector), `--hide <part,…>`, `--focus <part,…>` (frames the
-picture on those parts) and `--transparency <part=0..1,…>`.
+picture on those parts) and `--transparency <part=0..1,…>`. A part is an object's name, a material's, or a wire array's.
+
+`--heat <temps.json>`, with `--filled`, paints temperatures already solved along the bond wires and the placed layout's lines, in 64 colour bands with a
+legend above the picture. Nothing is solved here.
+
+```json
+{"title": "Wire temperature, °C", "min": 125, "max": 181, "wires": {"MD1/1": [125, 160, 131]}, "traces": {"TLM1": [101, 104]}}
+```
+
+A wire is its array and number, a line its instance in the layout (`XP.TLDM` inside an instance), each a list equally spaced from its first end to its other.
+They are the `WireTempAlong` and `TraceTempAlong` cubes of a harmonic-balance run. A name that is not in the view is a refusal. Other parts are paled.

@@ -443,7 +443,7 @@ internal static class Networks
         return new PackagedSpec
         {
             Artwork = artwork, ChipSize = inp.Smt == "none" ? null : inp.Smt, LineLength = plan.Frame.Laminate ? 1e-3 : ProductLine, LineWidth = plan.Frame.Laminate ? Laminate.LineWidth(inp) : 0.2e-3,
-            Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads,
+            Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads, LeadLoop = inp.GateLoop,
             Wires = inp.Wires.Select(w => (w.Array, w.Count, w.Mil)).Concat(inp.InParts.Select(r => ($"{r.Device} gate", r.Count, r.Mil)))
                 .GroupBy(w => w.Item1).ToDictionary(g => g.Key, g => (g.First().Item2, g.First().Item3 * 25.4e-6)),
             Board = Board(inp, p4, spec) is { } cut && spec.PackagedSplitter is { } fed ? BoardStep.Trimmed(cut, fed, state) : null, UnderLead = plan.Frame.Laminate ? 0 : UnderLead(), GateWidth = GateLine(inp), InputMatch = InputMatch(inp, p4, state), DrainLines = plan.Frame.Laminate ? [] : DrainLines(inp, p4.Design),
@@ -830,7 +830,6 @@ internal static class Networks
 
     // ── R-doh10-8: the wires made physical (§8.3) ─────────────────────────────────
 
-    private const double SeriesLoop = 0.5e-3;
     private const int LeastWires = 3;
     private const double Loop = 0.3e-3, PadIn = 0.14e-3, PadMargin = 0.1e-3;   // assumed, said on screen
     private static readonly string[] PhysArrays = ["main series", "main shunt", "peaking series", "peaking shunt"];
@@ -868,11 +867,11 @@ internal static class Networks
             "main gate" => gates[0]!.Wanted, _ => gates[1]!.Wanted,
         };
         var names = new List<string>();
-        var lengths = new List<double>();
+        List<double> lengths = [], spans = [];
         JsonArray Build(IReadOnlyList<double> loops)
         {
             var arrays = new JsonArray();
-            names.Clear(); lengths.Clear();
+            names.Clear(); lengths.Clear(); spans.Clear();
             foreach (var (path, lead) in new[] { ("main", drains.Main), ("peaking", drains.Peaking) })
             {
                 var die = rect[$"{path} die"];
@@ -897,7 +896,7 @@ internal static class Networks
 
                 void Add(string kind, int count, double mil, double y0, double y1, double z1, double[] at)
                 {
-                    double zt = Math.Max(inp.DieThick, z1) + (loops.Count > names.Count ? loops[names.Count] : Loop), dy = y1 - y0;
+                    double zt = Math.Max(inp.DieThick, z1) + (loops.Count > names.Count ? loops[names.Count] : Loop);
                     var wires = new JsonArray();
                     for (int i = 0; i < count; i++)
                     {
@@ -906,12 +905,13 @@ internal static class Networks
                         wires.Add(new JsonObject
                         {
                             ["DiameterNm"] = Nm(d), ["Material"] = "Gold", ["FootLengthNm"] = Nm(2 * d),
-                            ["Points"] = new JsonArray(Pt(x, y0, inp.DieThick), Pt(x, y0 + dy / 4, zt), Pt(x, y0 + 3 * dy / 4, zt), Pt(x, y1, z1)),
+                            ["Points"] = new JsonArray([.. BondLoop.Arch((x, y0, inp.DieThick), (x, y1, z1), zt).Select(p => (JsonNode)Pt(p.X, p.Y, p.Z))]),
                         });
                     }
                     arrays.Add(new JsonObject { ["Name"] = $"{path} {kind}", ["Wires"] = wires });
                     names.Add($"{path} {kind}");
-                    lengths.Add(Math.Abs(dy) + 2 * (zt - inp.DieThick));
+                    spans.Add(Math.Abs(y1 - y0));
+                    lengths.Add(BondLoop.Length(BondLoop.Arch((0, y0, inp.DieThick), (0, y1, z1), zt)));
                 }
             }
             return arrays;
@@ -951,7 +951,7 @@ internal static class Networks
         bool Free(int k) => design && (gatesOnly ? !names[k].EndsWith("gate", StringComparison.Ordinal) : names[k].EndsWith("series", StringComparison.Ordinal));
         var kept = gatesOnly ? Loops(p4, state) : [];
         var target = names.Select(Old).ToArray();
-        var hk = names.Select((_, k) => kept.TryGetValue(names[k], out double was) && was > 0 ? was : Free(k) ? SeriesLoop : Loop).ToArray();
+        var hk = names.Select((_, k) => kept.TryGetValue(names[k], out double was) && was > 0 ? was : Free(k) ? inp.DrainLoop : Loop).ToArray();
         if (Solve(hk) is not { } sol) return null;
         var hPrev = hk.Select((v, k) => Free(k) ? v : v * 2).ToArray();
         if (Solve(hPrev) is not { } solPrev) return null;
@@ -1000,8 +1000,9 @@ internal static class Networks
             if (!gate && !gatesOnly && sol.L[k] < target[k])
             {
                 // far enough once the output resonates clear of the band: a longer span lengthens the series wires too, and costs efficiency
-                double w1 = 2 * Math.PI * Clear * p4.Spec.Low, wanted = 1 / (w1 * w1 * Loaded * (path == "main" ? p4.Design.Main.Cds : p4.Design.Peaking.Cds)) + 1 / (w1 * w1 * inp.Cshunt);
-                return sol.L[k] < 0.97 * Math.Min(target[k], wanted) && Widen(Math.Min(target[k], wanted) / sol.L[k], lengths[k] - 2 * hk[k], make);
+                double w1 = 2 * Math.PI * Clear * p4.Spec.Low, wanted = inp.OutRes > 0 ? target[k]   // a resonance asked for is made
+                    : 1 / (w1 * w1 * Loaded * (path == "main" ? p4.Design.Main.Cds : p4.Design.Peaking.Cds)) + 1 / (w1 * w1 * inp.Cshunt);
+                return sol.L[k] < 0.97 * Math.Min(target[k], wanted) && Widen(Math.Min(target[k], wanted) / sol.L[k], spans[k], make);
             }
             int want = sol.L[k] < target[k] ? Math.Max(cool, Math.Min(had - 1, (int)(had * sol.L[k] / target[k]))) : Math.Min(room, Math.Max(had + 1, (int)Math.Ceiling(had * sol.L[k] / target[k])));
             if (want < LeastWires || want == had || want > had != sol.L[k] > target[k]) return false;

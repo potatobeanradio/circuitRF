@@ -54,7 +54,13 @@ public sealed record PlacedModel(string File, int Fingers, double Vgs, double Ga
 /// <summary>What the DPD bench runs: the average output power it drives to (dBm), the learning iterations, the signal
 /// record (s; one record is one envelope run, so it sets the cost; an NR carrier's is at least one 0.5 ms slot, whatever is
 /// asked) and the linearizer's model (DPD analysis keys).</summary>
-public sealed record DpdBench(double PoutDbm, int Iterations = 1, double RecordS = 5e-4, string Model = "MP", double CfrDb = 8);
+public sealed record DpdBench(double PoutDbm, int Iterations = 1, double RecordS = 5e-4, string Model = "DVR", double CfrDb = 8)
+{
+    /// <summary>The model's size. DVR's is its amplitude zones: a Doherty's gain bends sharply where the peaking amplifier turns on, which straight
+    /// pieces follow and one polynomial does not.</summary>
+    public int Order => Model == "DVR" ? 10 : 9;
+    public int Memory => Model == "Memoryless" ? 1 : 4;
+}
 
 /// <summary>What the optimizer bench aims for: at least <see cref="PeakW"/> at full drive and <see cref="Efficiency"/>
 /// at the drive that gives the back-off power, at the band's edges and centre.</summary>
@@ -547,8 +553,8 @@ public static class Placement
                     // stated: auto takes five of the circuit's slowest time constants when it splits the run, and the choke
                     // with the drain block (10 µH, 1 mΩ) is a 10 ms loop that the drain does not see, which made it 50 ms
                     var d = s.Dpd!;
-                    b.AppendLine($"analysis ENV1 type=env Stop={N(d.RecordS)} Step=auto Accuracy=standard MaxHarm=3 MaxMixOrder=7 Segments=auto Warmup=5e-6 Start=0 Tol=1e-6");
-                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} Cfr={N(d.CfrDb)} Rate=122.88e6");
+                    b.AppendLine($"analysis ENV1 type=env Stop={N(d.RecordS)} Step=auto Accuracy=standard MaxHarm=3 MaxMixOrder=7 Segments=auto Warmup=1e-5 Start=0 Tol=1e-6");
+                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} K={d.Order} M={d.Memory} Cfr={N(d.CfrDb)} Rate=122.88e6");
                     return new PlacedCell(bn, "bench", b.ToString(), v) { Arrange = sheet };
                 }
             case "opt":

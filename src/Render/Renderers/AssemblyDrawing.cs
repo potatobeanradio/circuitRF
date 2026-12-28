@@ -463,7 +463,11 @@ public static class AssemblyDrawing
         // under a line it does not fit in: beside it, it would run into the frame
         if (!fits) s.Say(span, s.X(a.SpanMm / 2), s.Y(-0.12) + 23, color: Dim);
         float right = s.X(end) + 10;
-        s.Linear(true, s.Y(high), s.Y(floor), right, (s.X(At(a.Wires[0].MaxBy(q => q.Z))), s.X(a.From.HeightMm <= a.To.HeightMm ? 0 : a.SpanMm)), plan.Unit.With(high - floor));
+        string tall = plan.Unit.With(high - floor);
+        bool low = s.Y(floor) - s.Y(high) < 14 || s.Y(floor) - s.Y(high) < s.Text.MeasureText(tall) - 6;
+        s.Linear(true, s.Y(high), s.Y(floor), right, (s.X(At(a.Wires[0].MaxBy(q => q.Z))), s.X(a.From.HeightMm <= a.To.HeightMm ? 0 : a.SpanMm)), low ? "" : tall);
+        // a loop too low for its number between the lines has it above them, inside the frame
+        if (low) s.Say(tall, w - 5, s.Y(high) - 14, SKTextAlign.Right, color: Dim);
         string Say(AssemblyFoot f) => (double.IsFinite(f.ToPadEdgeMm) ? $"{plan.Unit.With(f.ToPadEdgeMm)} to {(f.Part is null ? "lead" : "pad")} edge" : "") + (double.IsFinite(f.ToPartEdgeMm) ? $", {plan.Unit.With(f.ToPartEdgeMm)} to die edge" : "");
         if (Say(a.From) is { Length: > 0 }) s.Say(Clip("Start: " + Say(a.From), s.Text, w - 8), 5, h - 14, SKTextAlign.Left, color: Ink);
         if (Say(a.To) is { Length: > 0 }) s.Say(Clip("End: " + Say(a.To), s.Text, w - 8), 5, h - 4.5f, SKTextAlign.Left, color: Ink);

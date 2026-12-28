@@ -946,7 +946,7 @@ Results land in your staging folder, never in the workspace.</p>
 </tr>
 <tr>
 <td><code>simulate</code></td>
-<td><code>cnl</code>: a staged <code>.cnl</code>; <code>analysis</code>: its analysis name (optional when the file has one)</td>
+<td><code>cnl</code>: a staged <code>.cnl</code>; <code>analysis</code>: its analysis name (optional when the file has one); <code>partial</code>: true to take a run that did not converge everywhere, NaN at those points and <code>partial: true</code> in the reply</td>
 <td><code>{result: &lt;staged .npy&gt;, touchstone: &lt;staged .sNp, for a plain S-parameter run&gt;, cubes: [names], messages}</code>. Runs S-parameter, DC, harmonic-balance and transient analyses</td>
 </tr>
 <tr>

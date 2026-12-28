@@ -1,5 +1,6 @@
 using CircuitRF.Core.Netlist;
 using CircuitRF.Core.Packages;
+using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Design.Schematic;
@@ -61,6 +62,49 @@ public sealed class PackageView3dTests(ITestOutputHelper output) : IDisposable
         Assert.Empty(sink.Holes);
         Assert.Equal(carrier.Outline, sink.Outline);
         Assert.Equal(carrier.Offset, sink.Offset + sink.Height);
+    }
+
+    /// <summary>A die moved in the layout takes the ports on its pads with it when the ports are updated, and no others; its bond wires are the layout's
+    /// own, so they need nothing. The ports of a view placed before the link existed are found by their names.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADieMovedInTheLayout_TakesItsPadPortsWithIt(bool linked)
+    {
+        string from = Path.Combine(RepoRoot(), "examples", "Doherty Packaged");
+        foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".npy", StringComparison.Ordinal)))
+        {
+            string to = Path.Combine(_root, Path.GetRelativePath(from, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(f, to);
+        }
+        string cell = Path.Combine(_root, "Doherty_pkg"), view = Path.Combine(cell, "3d", "Doherty_pkg.c3d"), clay = Path.Combine(cell, "layout", "Doherty_pkg.clay");
+        string? cws = WorkspaceRootFinder.FindAncestorCws(cell);
+        var doc = C3dPersistence.LoadFromFile(view);
+        string[] pads = ["XM1.G", "XM1.D", "XP1.D"];
+        foreach (string pad in pads)
+            doc.Ports.Add(new C3dPort { Number = 90 + Array.IndexOf(pads, pad), Name = pad, Kind = Em3dPortKind.Lumped, Plane = C3dPlane.YZ, Rect = new C3dRect { Size = new C3dPoint2(1000, 100_000) } });
+        C3dHierarchy.UpdatePorts(doc, C3dHierarchy.PortsFromLayouts(doc, view, cws));
+        Assert.Equal(pads, doc.Ports.Select(p => p.FromLayout?.Pin).OfType<string>());
+        if (!linked) foreach (var p in doc.Ports.Where(p => pads.Contains(p.Name))) p.FromLayout = null;
+        var before = doc.Ports.ToDictionary(p => p.Name, p => p.Offset);
+
+        var layout = LayoutPersistence.LoadFromFile(clay);
+        layout.Instances.Single(i => i.SchematicId == "XM1").X += 76_200;
+        LayoutPersistence.SaveToFile(clay, layout);
+        var now = C3dHierarchy.PortsFromLayouts(doc, view, cws);
+        Assert.Contains(C3dHierarchy.StalePorts(doc, now), s => s.Translated.Pin == "XM1.D");
+        C3dHierarchy.UpdatePorts(doc, now);
+
+        Assert.All(doc.Ports, p => Assert.Equal(p.Name.StartsWith("XM1.", StringComparison.Ordinal) ? 76_200 : 0, p.Offset - before[p.Name]));
+        Assert.DoesNotContain(C3dHierarchy.StalePorts(doc, now), s => s.Translated.Pin is not null);
+    }
+
+    private static string RepoRoot()
+    {
+        string dir = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(dir, "circuitRF.slnx"))) dir = Path.GetDirectoryName(dir)!;
+        return dir;
     }
 
     /// <summary>The footprint's spelling carries the choice, the land leaves that way, and a package with no bias leads refuses it.</summary>

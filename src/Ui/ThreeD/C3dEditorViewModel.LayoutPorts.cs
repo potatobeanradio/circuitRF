@@ -49,7 +49,7 @@ public sealed partial class C3dEditorViewModel
         string stamp = LayoutPortStamp();
         if (stamp.Length == 0 || stamp == _layoutPortStamp) return;
         _layoutPortStamp = stamp;
-        var shallow = new C3dDocument { Instances = [.. Document.Instances] };
+        var shallow = new C3dDocument { DbuPerMicron = Document.DbuPerMicron, Instances = [.. Document.Instances], Ports = [.. Document.Ports] };
         string path = FilePath;
         string? cws = _workspaceCws();
         // A cache of its own: this runs off the UI thread, beside the elaborator's.
@@ -102,7 +102,7 @@ public sealed partial class C3dEditorViewModel
             : s.OldWidthDbu == s.NewWidthDbu
                 ? $"both {Len(s.OldWidthDbu)} wide, in a different place"
                 : $"{Len(s.OldWidthDbu)} wide here and {Len(s.NewWidthDbu)} as the layout builds it now";
-        return $"Port {s.Number} of '{Path.GetFileName(FilePath)}' no longer matches its layout's port label: {widths}. " +
+        return $"Port {s.Number} of '{Path.GetFileName(FilePath)}' no longer matches its layout's {(s.Translated.Pin is { } pin ? $"pad {pin}" : "port label")}: {(s.Translated.Pin is null ? widths : widths.Replace("the label", "the pad"))}. " +
                $"{back} the port's row in the object tree, its instance, or the view ▸ Update Ports from Layout to update the port; " +
                "nothing is changed until then.";
     }

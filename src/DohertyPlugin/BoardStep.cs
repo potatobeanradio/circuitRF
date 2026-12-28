@@ -122,7 +122,8 @@ internal static class BoardStep
         if (spec.Models is not null)
         {
             double[] low = [0.6, 0.6, 0.6, 0.4, 0.5, 0.7, 0.5, 0.6, 0.5, 0.4], high = [Wide(start.Main[^1]), 1.4, Wide(start.Peaking[0]), 1.6, 1.8, 1.4, 1.5, 1.4, 2, 1.8];
-            if (Polish(inp, id, v => s with { Board = With(start, v) }, at, low, high, needed, [lo, (lo + hi) / 2, hi], messages) is not { } polished) return null;
+            if (Polish(inp, id, v => s with { Board = With(start, v) }, at, low, high, needed, [lo, (lo + hi) / 2, hi],
+                state?["tuned"] is not null && !TuneStep.Stale(inp, p4, state) ? 1.05 : 1.5, messages) is not { } polished) return null;
             (before, after) = polished;
         }
 
@@ -166,14 +167,14 @@ internal static class BoardStep
     private readonly record struct OnModel(double F, double Eff, double Tone, double Peak);
 
     /// <summary>The combiner's lines and the input's lag moved for the worst of the band on the transistor model: the peak power first, then the efficiency with
-    /// the signal. Each round simulates all its trial boards in one run, side by side. Null when stopped or failed, with its message.</summary>
+    /// the signal. The drive runs up to <paramref name="most"/> of the source's: a tuned one is deep in compression at 1 already. Each round simulates all its trial boards in one run, side by side. Null when stopped or failed, with its message.</summary>
     private static (OnModel[] Before, OnModel[] After)? Polish(Inputs inp, JsonNode? id, Func<double[], PackagedSpec> board, double[] at, double[] low, double[] high, double peak,
-        double[] fs, JsonArray messages)
+        double[] fs, double most, JsonArray messages)
     {
         int[] moved = [.. Enumerable.Range(0, Out), Out + In - 1];
         double Lo(int k) => k < Out ? low[k] : 0.5;
         double Hi(int k) => k < Out ? high[k] : 1.6;
-        OnModel[][]? Run(IReadOnlyList<double[]> boards, double step = 0.225)
+        OnModel[][]? Run(IReadOnlyList<double[]> boards, bool fine = false)
         {
             var texts = new List<string>();
             foreach (var x in boards)
@@ -181,29 +182,33 @@ internal static class BoardStep
                 if (PackagedPlacement.Cells(board(x)).FirstOrDefault(c => c.Name.EndsWith("_board_driveup", StringComparison.Ordinal)) is not { } bench) return null;
                 texts.Add(bench.Cnl);
             }
-            if (Together(texts, fs, step) is not { } cnl)
+            if (Together(texts, fs, fine ? 0.05 : 0.15, most, fine ? 0.05 : (most - 0.15) / 6) is not { } cnl)
             {
                 // a longer or shorter way round has other corners, so these boards are not one netlist: each on its own
                 if (boards.Count == 1) { messages.Add(Designer.Msg("error", "Design board: the board's bench could not be read.")); return null; }
                 var each = new List<OnModel[]>();
-                foreach (var x in boards) if (Run([x], step) is { } one) each.Add(one[0]); else return null;
+                foreach (var x in boards) if (Run([x], fine) is { } one) each.Add(one[0]); else return null;
                 return [.. each];
             }
-            if (TuneStep.Run(inp, id, cnl, "doherty-board-model", messages, "Design board") is not { } npy) return null;
+            if (TuneStep.Run(inp, id, cnl, "doherty-board-model", messages, "Design board", partial: true) is not { } npy) return null;
             var (p, shape) = npy.Reals("Pout_W");
             var (dc, _) = npy.Reals("Pdc_W");
             int nd = shape[^1];
             return [.. Enumerable.Range(0, boards.Count).Select(c => fs.Select((f, i) =>
             {
                 var (pw, pd) = (p[((c * fs.Length + i) * nd)..((c * fs.Length + i + 1) * nd)], dc[((c * fs.Length + i) * nd)..((c * fs.Length + i + 1) * nd)]);
+                // a drive that did not converge is left out; a board with too few left is no better than one that gives nothing
+                var good = Enumerable.Range(0, nd).Where(j => double.IsFinite(pw[j]) && double.IsFinite(pd[j])).ToArray();
+                if (good.Length < 3) return new OnModel(f, 0, 0, 1);
+                (pw, pd) = ([.. good.Select(j => pw[j])], [.. good.Select(j => pd[j])]);
                 return new OnModel(f, 100 * TuneStep.Averaged(pw, pd, inp.AveragePower, inp.Distribution),
                     100 * TuneStep.AtPower(pw, [.. pw.Zip(pd, (a, b) => b > 0 ? a / b : 0)], inp.AveragePower), pw.Max());
             }).ToArray())];
         }
         double[] now = [.. at], at0 = [.. at];
-        // a tenth of a dB of peak power is worth about a point of efficiency until there is enough of it
+        // a tenth of a dB of peak power is worth a few points of efficiency until there is enough of it: it is what the board was asked for
         double goal = Dbm(peak) + 0.15;
-        double[] Miss(OnModel[] m, double[] x) => [.. m.Select(q => (66 - q.Eff) / 10), .. m.Select(q => Math.Max(0, goal - Dbm(q.Peak)) * 2.5), .. moved.Select(k => 0.1 * (x[k] - at0[k]))];
+        double[] Miss(OnModel[] m, double[] x) => [.. m.Select(q => (66 - q.Eff) / 10), .. m.Select(q => Math.Max(0, goal - Dbm(q.Peak)) * 6), .. moved.Select(k => 0.1 * (x[k] - at0[k]))];
         double Cost(double[] r) => r.Sum(v => v * v);
 
         Designer.Say("The board on the model", 0.75);
@@ -232,11 +237,11 @@ internal static class BoardStep
         now.CopyTo(at, 0);
         // the trials' coarse drives miss the efficiency's peak near the average power: what is told is simulated once more in fine ones
         Designer.Say("The board on the model, before and after", 0.97);
-        return Run([at0, now], 0.05) is { } told ? (told[0], told[1]) : null;
+        return Run([at0, now], true) is { } told ? (told[0], told[1]) : null;
     }
 
     /// <summary>Netlists that differ only in numbers as one, its variable <c>cand</c> picking whose numbers it takes, swept around the band and the drive.</summary>
-    private static string? Together(IReadOnlyList<string> texts, double[] fs, double step)
+    private static string? Together(IReadOnlyList<string> texts, double[] fs, double first, double most, double step)
     {
         var lines = texts.Select(t => t.Split('\n')).ToArray();
         if (lines.Any(l => l.Length != lines[0].Length)) return null;
@@ -247,8 +252,8 @@ internal static class BoardStep
             if (line.StartsWith("analysis SWF", StringComparison.Ordinal))
                 line = $"analysis SWC type=parametric_sweep Var=cand Start=0 Stop={lines.Length - 1} Step=1 Inner=SWF\n"
                      + $"analysis SWF type=parametric_sweep Var=RFfreq Start={F(fs[0], "R")} Stop={F(fs[^1], "R")} Step={F((fs[^1] - fs[0]) / (fs.Length - 1), "R")} Inner=SWD";
-            else if (line.StartsWith("analysis SWD", StringComparison.Ordinal)) line = $"analysis SWD type=parametric_sweep Var=vn Start={(step < 0.1 ? "0.05" : "0.15")} Stop=1.5 Step={F(step, "R")} Inner=HB1";
-            else if (line.StartsWith("analysis HB1", StringComparison.Ordinal)) line = "analysis HB1 type=hb Tone=RFfreq MaxHarm=4 FFTOverSample=4 Tol=1e-6 DriveStepping=IfNecessary";
+            else if (line.StartsWith("analysis SWD", StringComparison.Ordinal)) line = $"analysis SWD type=parametric_sweep Var=vn Start={F(first, "R")} Stop={F(most, "R")} Step={F(step, "R")} Inner=HB1";
+            else if (line.StartsWith("analysis HB1", StringComparison.Ordinal)) line = "analysis HB1 type=hb Tone=RFfreq MaxHarm=4 FFTOverSample=4 Tol=1e-6 DriveStepping=IfNecessary MaxIter=40";
             else if (line.StartsWith("RFfreq", StringComparison.Ordinal)) line += "\ncand=0";
             else if (!line.StartsWith(';') && lines.Any(l => l[i] != line))
             {

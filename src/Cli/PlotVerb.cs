@@ -191,6 +191,8 @@ internal static class PlotVerb
 
         /// <summary><c>--fill</c>: the plot takes the picture's own shape and all of it, its lettering at the size it has on screen.</summary>
         public bool                 Fill;
+        /// <summary><c>--text-scale</c>: the lettering against its usual size, for a small plot among others.</summary>
+        public double               TextScale = 1;
 
         // The legend (R-dfr26-6-2): off, in the plot box's corner, or in a band under the plot.
         public LegendPlacement      Legend;
@@ -348,7 +350,7 @@ internal static class PlotVerb
         // beside it) and the bound --data, which is how `render --data` binds the same file.
         var request = new RenderDataDisplay.Request(
             o.Output, format, [o.Result, .. sources.Keys], Tab: null, PlotIndex: null, AllTabs: false,
-            o.Width, o.Height, o.Scale, o.Transparent, o.Dark, o.OutlineText, Verb: "plot", Margin: o.Fill ? 4 : null);
+            o.Width, o.Height, o.Scale, o.Transparent, o.Dark, o.OutlineText, Verb: "plot", Margin: o.Fill ? 4 : null, TextScale: o.TextScale);
 
         return RenderDataDisplay.Draw(o.Result, config, request, reportKind: "result");
     }
@@ -362,7 +364,7 @@ internal static class PlotVerb
             "                     [--x lo:hi] [--y lo:hi] [--y2 lo:hi]\n" +
             "                     [--axis x|x2|y|y2|y3|y4:range=lo:hi,step=n,minor=0-20,color=#rrggbb|plot|trace,label=T]\n" +
             "                               x and y also take scale=log; x2 takes at=top|bottom, width=% and offset=%\n" +
-            "                     [--size WxH [--fill]] [--scale n | --dpi n] [--variant light|dark]\n" +
+            "                     [--size WxH [--fill]] [--text-scale n] [--scale n | --dpi n] [--variant light|dark]\n" +
             "                     [--background opaque|transparent] [--write-cdd out.cdd]\n" +
             "                     [--outline-text] (svg: text as glyph outlines, so no viewer substitutes a font)\n" +
             "                     [--radial linear|db] [--db-floor -40] [--db-ring 10]\n" +
@@ -468,6 +470,10 @@ internal static class PlotVerb
                     continue;
 
                 case "--fill": o.Fill = true; continue;
+                case "--text-scale" when i + 1 < args.Length:
+                    if (!double.TryParse(args[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out o.TextScale) || o.TextScale is not (>= 0.5 and <= 3))
+                        return JsonRun.Fail(CliDiagnostics.PlotBadTextScale(args[i]));
+                    continue;
                 case "--size" when i + 1 < args.Length:
                 {
                     var parts = args[++i].Split('x', 'X');

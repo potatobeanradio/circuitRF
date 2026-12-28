@@ -843,6 +843,14 @@ which. Take them one at a time:
 - **A sweep measured at the probe tips needs `TwoPorts` pads** and `ReferencePlane` `probe`. A small-signal gain that
   misses by decibels at a mismatched load is almost always the plane.
 
+**Equations written by hand**
+
+- **An `if` makes a model equation several times slower to simulate.** Write the same curve with `min` and `max` where it can be: `log(1+exp(min(x,30)))+max(x-30,0)` in place of
+  `if(x>30,x,log(1+exp(min(x,30))))` gives the same answer.
+- **Give the gate diode an end.** An exponential left to run gives tens of amperes per millimeter a few tenths of a volt past turn-on, and a hard-driven harmonic balance run fails to converge there. Go over to a straight
+  line where the gate's own series resistance would take over, near 0.05 A/mm: `Is*(exp(min(v,V1)/Vn)-1+exp(V1/Vn)*max(v-V1,0)/Vn)`.
+- **Plot Cgd against Vds and Cgs against Vgs.** Cgd falls as Vds rises, and Cgs rises as the channel turns on. A model that does the opposite reads low in gain at the operating bias.
+
 ## Checklist {#checklist}
 
 - The I–V covers the circuit's whole Vgs and Vds swing, gate forward conduction included.

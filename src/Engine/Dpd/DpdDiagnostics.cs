@@ -67,6 +67,10 @@ public static class DpdDiagnostics
         "DPD '{analysis}': {model} has {terms} terms, more than {limit}; lower K or M, use DDR or MDDR, or prune with Prune=omp.",
         ("analysis", analysis), ("model", model), ("terms", terms), ("limit", limit));
 
+    public static Diagnostic BasebandNotFound(string analysis, string name) => Diagnostic.Create(
+        "dpd.baseband.not-found", DiagnosticSeverity.Error,
+        "DPD '{analysis}': Baseband={name} names no IProbe.", ("analysis", analysis), ("name", name));
+
     public static Diagnostic NodeANotFound(string analysis, string name) => Diagnostic.Create(
         "dpd.node-a.not-found", DiagnosticSeverity.Error,
         "DPD '{analysis}': NodeA={name} names no IProbe or labeled net.", ("analysis", analysis), ("name", name));

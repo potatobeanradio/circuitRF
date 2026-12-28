@@ -246,7 +246,7 @@ internal static class CircuitStep
             // on its board, the correction is asked at the band's two edges and its middle
             if (kind == "dpd" && spec.Packaged is not null && Networks.PackagedPlan(inp, Designer.HeavyNow!, id) is { } on
                 && PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, on, spec)).FirstOrDefault(c => c.Name.EndsWith("_board_dpd", StringComparison.Ordinal)) is { } corrected)
-                return DpdBand(id, inp, spec, corrected, [p4.Spec.Low, (p4.Spec.Low + p4.Spec.High) / 2, p4.Spec.High], messages);
+                return DpdBand(id, inp, spec, corrected, inp.DpdAt == "Centre" ? [(p4.Spec.Low + p4.Spec.High) / 2] : [p4.Spec.Low, (p4.Spec.Low + p4.Spec.High) / 2, p4.Spec.High], messages);
             cells = Placement.Cells(spec);
             if (kind == "pkg_driveup")
             {
@@ -341,14 +341,14 @@ internal static class CircuitStep
     /// <summary>L3 and L4 (DOH-15): the DPD analysis's two states, no DPD and DPD, at the stated output power, with the
     /// conditions they were run under, kept in the state as <c>run15</c> for the Linearized step, the ledger and the
     /// scoreboard.</summary>
-    private static JsonObject? DpdBand(JsonNode? id, Inputs inp, PlaceSpec spec, PlacedCell bench, double[] fs, JsonArray messages)
+    internal static JsonObject? DpdBand(JsonNode? id, Inputs inp, PlaceSpec spec, PlacedCell bench, double[] fs, JsonArray messages)
     {
         var runs = new JsonArray();
         JsonObject? middle = null;
         for (int i = 0; i < fs.Length; i++)
         {
             Designer.Say($"DPD on the board, {F(fs[i] / 1e6, "0")} MHz: {i + 1} of {fs.Length}", (double)i / fs.Length);
-            string cnl = System.Text.RegularExpressions.Regex.Replace(bench.Cnl, @"(?m)^RFfreq=.*$", $"RFfreq={F(fs[i], "R")}");
+            string cnl = System.Text.RegularExpressions.Regex.Replace(BasebandBench.Probed(bench.Cnl), @"(?m)^RFfreq=.*$", $"RFfreq={F(fs[i], "R")}");
             string stem = $"{bench.Name}_{F(fs[i] / 1e6, "0")}";
             File.WriteAllText(Path.Combine(Designer.Staging!, stem + ".cnl"), cnl);
             var call = new JsonObject { ["call"] = "simulate", ["cnl"] = stem + ".cnl", ["analysis"] = "DPD1" };
@@ -357,7 +357,7 @@ internal static class CircuitStep
             if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"DPD at {F(fs[i] / 1e6, "0")} MHz: {err}")); return null; }
             string result = (string)reply["result"]!;
             var npy = new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging!, result));
-            var one = (JsonObject)Dpd(inp, spec, npy, stem, messages, fs[i])["run15"]!;
+            var one = (JsonObject)Dpd(inp, spec, npy, stem, messages, fs[i])["run15"]!.DeepClone();   // out of the object it came in
             if (i == fs.Length / 2) middle = (JsonObject)one.DeepClone();
             // the spectra against the most of either, at offsets from the carrier
             var (psd, shape) = npy.Reals("PSD");
@@ -368,10 +368,32 @@ internal static class CircuitStep
             one["offset"] = new JsonArray([.. at.Select(f => (JsonNode)Math.Round((f - centre) / 1e6, 4))]);
             one["before"] = Curve(0);
             one["after"] = Curve(1);
+            if (BasebandOf(npy) is { } seen) one["baseband"] = seen;
             runs.Add(one);
         }
         middle!["runs"] = runs;
+        middle["design"] = DesignOf(bench.Cnl);
         return new JsonObject { ["run15"] = middle };
+    }
+
+    /// <summary>The amplifier in a DPD bench as a short key, whatever the signal, the correction and the folder: a run belongs to the design it was made on.</summary>
+    public static string DesignOf(string cnl) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n',
+        cnl.Split('\n').Where(l => !System.Text.RegularExpressions.Regex.IsMatch(l, @"^(;|analysis|measure|MOD_Source|RFfreq|technology)"))
+           .Select(l => System.Text.RegularExpressions.Regex.Replace(l, "File=\"[^\"]*[/\\\\]", "File=\""))))))[..16];
+
+    /// <summary>What the envelope run met round DC with the correction on, |V/I| at each drain over MHz; null where the current said nothing.</summary>
+    private static JsonObject? BasebandOf(Npy npy)
+    {
+        if (npy.Names.FirstOrDefault(n => n == "Zbb" || n.EndsWith(".Zbb", StringComparison.Ordinal)) is not { } cube) return null;
+        double[] f = npy.Last(cube);
+        var z = npy.Complexes(cube);
+        int pads = BasebandBench.Drains.Length, states = z.Length / (pads * f.Length);
+        int[] keep = [.. Enumerable.Range(0, f.Length).Where(k => Enumerable.Range(0, pads).Any(p => double.IsFinite(z[((states - 1) * pads + p) * f.Length + k].Real)))];
+        if (keep.Length == 0) return null;
+        var seen = new JsonObject { ["mhz"] = new JsonArray([.. keep.Select(k => (JsonNode)Math.Round(f[k] / 1e6, 4))]) };
+        for (int p = 0; p < pads; p++)
+            seen[BasebandBench.Drains[p]] = new JsonArray([.. keep.Select(k => z[((states - 1) * pads + p) * f.Length + k].Magnitude is var m && double.IsFinite(m) ? (JsonNode?)Math.Round(m, 4) : null)]);
+        return seen;
     }
 
     private static JsonObject Dpd(Inputs inp, PlaceSpec spec, Npy npy, string bench, JsonArray messages, double? at = null)
@@ -382,6 +404,7 @@ internal static class CircuitStep
         var de = Vals("DE_pct");
         var aclr = Vals("ACLR");
         var evm = Vals("EVM_pct");
+        var gain = Vals("Gt_dB");
         int ns = pout.Length;
         var states = new JsonArray();
         for (int k = 0; k < ns; k++)
@@ -393,12 +416,12 @@ internal static class CircuitStep
             states.Add(new JsonObject
             {
                 ["name"] = k == 0 ? "L3 no DPD" : "L4 DPD", ["poutDbm"] = pout[k], ["de"] = k < de.Length ? de[k] : double.NaN,
-                ["acpr1"] = acpr, ["evm"] = ev,
+                ["acpr1"] = acpr, ["evm"] = ev, ["gain"] = k < gain.Length && double.IsFinite(gain[k]) ? gain[k] : null,
             });
         }
         var d = spec.Dpd!;
         string cond = $"{F((at ?? spec.Problem.Centre) / 1e6, "0")} MHz, {F(d.PoutDbm, "0.0")} dBm; NR 20 MHz 64QAM, CFR {F(d.CfrDb, "0.#")} dB\n"
-                      + $"{d.Model} K9 M4, {d.Iterations} iteration{(d.Iterations == 1 ? "" : "s")}, {F(d.RecordS * 1e3, "0.#")} ms; {(at is null ? "1 Ω H2 short (assumed)" : "on the board, from its connector")}";
+                      + $"{d.Model} K{d.Order} M{d.Memory}, {d.Iterations} iteration{(d.Iterations == 1 ? "" : "s")}, {F(d.RecordS * 1e3, "0.#")} ms; {(at is null ? "1 Ω H2 short (assumed)" : "on the board, from its connector")}";
         messages.Add(Designer.Msg("info", $"DPD run by circuitRF ({bench})."));
         return new JsonObject { ["run15"] = new JsonObject { ["f"] = at ?? spec.Problem.Centre, ["states"] = states, ["conditions"] = cond } };
     }

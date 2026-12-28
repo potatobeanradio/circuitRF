@@ -158,6 +158,7 @@ internal static class Render
         public string?      Drawing;
         public string?      Units;
         public readonly List<string> Hide = [], Focus = [];
+        public string?      Heat;
         // brief-em3d-92 D5 — name=percent overrides of a .c3d's objects' transparency, for this picture only.
         public List<string> Transparency = new();
         // Designer feedback round 11 — which of a .c3d's embedded setups the picture is drawn through.
@@ -441,6 +442,7 @@ internal static class Render
                 case "--view-dir" when i + 1 < args.Length: o.ViewDir = args[++i]; continue;
                 case "--region"   when i + 1 < args.Length: o.Region = args[++i];  continue;
                 case "--no-mirror": o.NoMirror = true; continue;
+                case "--heat" when i + 1 < args.Length: o.Heat = args[++i]; continue;
                 case "--focus" when i + 1 < args.Length: o.Focus.AddRange(SplitList(args[++i])); continue;
                 case "--filled":    o.Filled = true;   continue;
                 case "--drawing" when i + 1 < args.Length: o.Drawing = args[++i]; continue;
@@ -716,7 +718,7 @@ internal static class Render
             Field = o.Field, ListFields = o.ListFields, Phase = o.Phase, Mip = o.Mip, NoLegend = o.NoLegend, NoThin = o.NoThin,
             Labels = o.Labels, Tight = o.Tight, Smooth = o.Smooth, Axes = o.Axes, ScaleBar = o.ScaleBar,
             ViewDir = o.ViewDir, Region = o.Region, NoMirror = o.NoMirror, Transparency = o.Transparency,
-            Filled = o.Filled, Colors = o.LayerColors, Hide = o.Hide, Focus = o.Focus,
+            Filled = o.Filled, Colors = o.LayerColors, Hide = o.Hide, Focus = o.Focus, Heat = o.Heat,
             Setup = o.Setup, OutputStated = o.Output is not null,
             Realistic = o.Realistic, LookSet = o.LookSet, Supersample = o.Supersample ?? CircuitRF.Render.Scene3D.Look.PictureResample.DefaultFactor,
         };
@@ -726,7 +728,7 @@ internal static class Render
     private static string? FieldOptionNamed(Options o)
         => o.Field is not null ? "--field" : o.ListFields ? "--list-fields" : o.Phase is not null ? "--phase"
          : o.Mip is not null ? "--mip" : o.NoLegend ? "--no-legend" : o.NoThin ? "--no-thin" : o.Labels ? "--labels" : o.Tight ? "--tight" : o.Smooth ? "--smooth"
-         : o.ViewDir is not null ? "--view-dir" : o.Region is not null ? "--region" : o.NoMirror ? "--no-mirror" : o.Filled ? "--filled" : o.Hide.Count > 0 ? "--hide" : o.Focus.Count > 0 ? "--focus" : null;
+         : o.ViewDir is not null ? "--view-dir" : o.Region is not null ? "--region" : o.NoMirror ? "--no-mirror" : o.Filled ? "--filled" : o.Hide.Count > 0 ? "--hide" : o.Focus.Count > 0 ? "--focus" : o.Heat is not null ? "--heat" : null;
 
     /// <summary>
     /// The options that mean something for a DRAWING and nothing for a data display, named rather

@@ -45,10 +45,14 @@ internal static class ReportStep
         double[] fs = [lo, (lo + hi) / 2, hi];
         var slides = new JsonArray();
         var open = new List<string>();
-        void Slide(string title, string? takeaway, double[] columns, params JsonObject?[] items) => slides.Add(new JsonObject
+        // a DPD run of another design says nothing of this one
+        bool otherDesign = state["run15"]?["runs"] is JsonArray { Count: > 0 } && cells.FirstOrDefault(c => c.Name == board + "_dpd") is { } dpdBench && (string?)state["run15"]!["design"] != CircuitStep.DesignOf(dpdBench.Cnl);
+        if (otherDesign) { state = state.DeepClone(); ((JsonObject)state).Remove("run15"); }
+        void Slide(string title, string? takeaway, double[] columns, params JsonObject?[] items) => slides.Add(Page(title, takeaway, columns, items));
+        static JsonObject Page(string title, string? takeaway, double[] columns, params JsonObject?[] items) => new()
         {
             ["title"] = title, ["takeaway"] = takeaway, ["columns"] = new JsonArray([.. columns.Select(c => (JsonNode)c)]), ["items"] = new JsonArray([.. items.Where(i => i is not null).Select(i => (JsonNode)i!)]),
-        });
+        };
 
         // ── the drive-up: the board's bench, or the packaged amplifier's where there is no board ──
         if (Drives(inp, id, cells.First(c => c.Name == (onBoard ? board : product) + "_driveup").Cnl, fs, messages) is not { } run) return;
@@ -89,16 +93,38 @@ internal static class ReportStep
             new[] { "Package", inp.Package, "" }, new[] { "Shunt blocking capacitor", $"{F(inp.Cshunt * 1e12, "0")} pF", "each device" },
             new[] { "Baseband", $"{F(inp.DecC * 1e9, "0.#")} nF", $"{F(inp.DecR, "0.##")} Ω in series" },
         };
-        if (onBoard) made.Add(["Gate feed", "quarter-wave line", $"{F(inp.BiasC * 1e12, "0.#")} pF, then {F(inp.GateFeedR, "0.#")} Ω"]);
+        if (onBoard) made.Add(["Gate feed", "quarter-wave line", $"{F(inp.GateFeedR, "0.#")} Ω, then {F(inp.BiasC * 1e12, "0.#")} pF"]);
         Slide("What it is", $"{F(p4.Design.Main.Mm, "0")} + {F(p4.Design.Peaking.Mm, "0")} mm of gate width in {inp.Package}" + (onBoard ? ", on a board with its splitter and combiner." : "."), [1, 1],
             Item(0, "Parts", Table(["", "Value", ""], made)),
             Item(1, "Bond wires", Table(["Array", "Wires", "Diameter"], [.. inp.Wires.Select(w => new[] { $"{PackagedPlacement.WireGroup(w.Array.Split(' ')[0], w.Array.EndsWith("shunt") ? "D2" : "D1")}, {w.Array}", $"{w.Count}", $"{F(w.Mil, "0.#")} mil" })])),
             Item(1, "Input match", Table(["Device", "Capacitor", "Wires"], [.. inp.InParts.Select(w => new[] { Designer.Cap(w.Device), $"{F(w.C * 1e12, "0.#")} pF", $"{w.Count} × {F(w.Mil, "0.#")} mil" })])));
 
+        // ── the models under every number ──
+        ReportModels.Transistor? fet = null;
+        if (models && inp.Model is { Length: > 0 } modelFile)
+            try { fet = ReportModels.Transistor.Read(Path.IsPathRooted(modelFile) ? modelFile : Path.Combine(workspace, modelFile)); }
+            catch (Exception e) when (e is IOException or FormatException or System.Text.Json.JsonException or InvalidDataException or UnauthorizedAccessException) { open.Add($"The transistor model's own description was not read: {e.Message}"); }
+        bool lagOn = fet is { HasTraps: true } && ReportModels.On(cells, "DrainLag") && ReportModels.On(cells, "GateLag"), corrected = state?["run15"]?["runs"] is JsonArray { Count: > 0 };
+        string dies = $"Off: dies held at {F(inp.DieTempC, "0")} °C";
+        Slide("Models", fet is null ? "Level 1 transistors: no model was given." : $"{fet.Name}; trapping {(fet.HasTraps ? lagOn ? "on" : "off" : "is not in the model")}, self-heating off.", [1],
+            Item(0, "What each part is calculated from", Table(["Part", "Model", "Type"],
+            [
+                ["Transistors", fet?.Name ?? "level 1", fet is null ? "Piecewise-linear current with a knee, constant capacitances" : fet.Kind + $"; scaled to {F(p4.Design.Main.Mm, "0")} and {F(p4.Design.Peaking.Mm, "0")} mm by fingers"],
+                ["Bond wires", "wBond", "Partial inductances from each wire's shape, with every mutual; no EM solve"],
+                .. onBoard ? new[] { new[] { "Board lines", "microstrip lines, steps, bends, tees", "Closed-form equations with loss and dispersion; no EM solve" } } : [],
+                ["Capacitors, resistors", "lumped", "Ideal value with the series resistance and inductance the design states"],
+                ["Wire and trace temperature", "equations", "One-dimensional conduction, from harmonic-balance currents; no 3D FEM solve"],
+            ])),
+            fet is null ? null : Item(0, "Memory effects in the transistor model", Table(["Effect", "In the model", "Power, efficiency and gain slides", corrected ? "DPD slide" : "DPD slide (not run)"],
+            [
+                ["Trapping", fet.Traps, !fet.HasTraps ? "—" : lagOn ? "On, settled at each drive level" : "Off", !fet.HasTraps ? "—" : lagOn ? "On, followed in time" : "Off"],
+                ["Self-heating", fet.HasHeat ? "thermal network" : "none in the model", dies, dies],
+            ])));
+
         // ── pictures ──
         const string Unseen = "Mould compound,airbox,ports";
         string units = inp.DrawingUnits is "mil" or "um" or "mm" ? inp.DrawingUnits : (string?)inp.PcbTechnology?["displayUnit"] switch { "mil" or "inch" => "mil", "um" => "um", _ => "mm" };
-        string[] Solid(string c3d) => ["render", c3d, "--filled", "--iso", "--hide", Unseen, .. Dielectrics(inp).SelectMany(m => new[] { "--layer-colors", $"{m}={BoardColor}" })];
+        string[] Solid(string c3d, params string[] from) => ["render", c3d, "--filled", .. from.Length > 0 ? from : ["--iso"], "--hide", Unseen, .. Dielectrics(inp).SelectMany(m => new[] { "--layer-colors", $"{m}={BoardColor}" })];
         string[] Sheet(string clay, string sheet) => ["render", clay, "--drawing", sheet, "--units", units];
         if (File(product, "layout", ".clay") is { } flat)
             Slide("Package", "The flange runs under the whole package; the dies and capacitors stand on it.", [1, 1],
@@ -175,11 +201,38 @@ internal static class ReportStep
         if (onBoard && Small(inp, id, cells.First(c => c.Name == board + "_driveup").Cnl, f0, messages) is { } small)
         {
             var (low, weak) = (small.F.Zip(small.Mu).Where(m => m.First < 0.5 * f0).Min(m => m.Second), small.F.Zip(small.Mu).Where(m => m.Second < 1).Select(m => m.First).ToArray());
+            // μ below 1 alone does not oscillate: the other port's termination has to reflect enough to close the loop
+            const double Most = 20;
+            string hold = small.Vswr >= Most ? $"No oscillation with both ports at {F(Most, "0")}:1 VSWR at once, at any phase." : $"No oscillation with both ports at up to {F(small.Vswr, "0.0")}:1 VSWR at once, at any phase and frequency.";
+            if (small.Vswr < 3) open.Add($"The board can oscillate with both ports above {F(small.Vswr, "0.0")}:1 VSWR.");
             Slide("Stability of the board", weak.Length == 0 ? "Unconditionally stable from 10 MHz to twice the band." : $"μ below 1 from {F(weak.Min() / 1e9, "0.00")} to {F(weak.Max() / 1e9, "0.00")} GHz; {(low >= 1 ? "stable" : "not stable")} below half the band.", [1, 1],
                 Picture(0, "S-parameters, dB", ["plot", small.File, "--freq-unit", "GHz", "--trace", "cube=S21", "--trace", "cube=S11", "--trace", "cube=S22", "--y", "-30:20"]),
                 Picture(1, "μ and μ′ at the board's connectors", ["plot", small.File, "--freq-unit", "GHz", "--trace", "cube=mu,label=μ (load),color=red", "--trace", "cube=mup,label=μ′ (source),color=blue", "--ylabel", "μ", "--axis", "y:range=0:3,step=0.5", "--legend", "below"]),
-                Text(0, null, "Small signal, both devices at their own bias, dies cool."));
+                Text(0, null, "Small signal, both devices at their own bias, dies cool."), Text(1, null, hold));
             if (weak.Length > 0) open.Add($"μ is below 1 from {F(weak.Min() / 1e9, "0.00")} to {F(weak.Max() / 1e9, "0.00")} GHz at the board's connectors.");
+        }
+
+        // ── what the transistors see round DC ──
+        if (models && onBoard && Baseband(inp, id, cells.First(c => c.Name == board + "_driveup").Cnl, product, f0, average, At(sweeps[1].Pout, sweeps[1].Gain, average), state, messages) is { } bb)
+        {
+            string tones = $"Equal, {F(Dbm(average), "0.0")} dBm average together, round {Mhz(f0)} MHz, {F(bb.Spacings[0] / 1e6, "0")} to {F(bb.Spacings[^1] / 1e6, "0")} MHz apart; voltage over current at the difference frequency.";
+            string carrier = bb.Envelope is { } e ? $" The same ratio from the circuit envelope run of the DPD at {Mhz(e)} MHz." : "";
+            string Low(Curve c) => c.Below1 is { } b ? $"below 1 Ω to {Mhz(b)} MHz" : "below 1 Ω throughout";
+            // the figure a designer looks for first, and nothing else
+            string First(Curve main, Curve peaking) => $"{(main.First is { } m ? Mhz(m.F) : "none")} / {(peaking.First is { } p ? Mhz(p.F) : "none")} MHz";
+            string Head(string name, Curve c) => c.First is { } p ? $"{name}: {F(p.Ohms, p.Ohms < 10 ? "0.0" : "0")} Ω at {Mhz(p.F)} MHz" : name;
+            var page = Page("Baseband impedance", $"First resonance, main / peaking: drain {First(bb.Out[0], bb.Out[1])}, gate {First(bb.Out[2], bb.Out[3])}", [1, 1],
+                Picture(0, Head("Main drain", bb.Out[0]), bb.Plot(0)), Picture(1, Head("Main gate", bb.Out[2]), bb.Plot(2)),
+                Picture(0, Head("Peaking drain", bb.Out[1]), bb.Plot(1)), Picture(1, Head("Peaking gate", bb.Out[3]), bb.Plot(3)));
+            page["large"] = true;
+            slides.Add(page);
+            Slide("Baseband impedance: values and conditions", $"Main drain {Low(bb.Out[0])}, peaking drain {Low(bb.Out[1])}.", [1, 1],
+                Item(0, "At the dies, transistors out", bb.Table(bb.Out)), Item(1, "At the package leads, coaxial probe", bb.Table(bb.Lead)),
+                Text(0, "Transistors out", "Looking from the die's pads into the wires, package and board, both dies removed, small signal. The first resonance is read here: the lowest peak that stands a quarter above the dip after it."),
+                Text(0, "Transistors in", "The same place with both dies there at their own bias."),
+                Text(1, "Coaxial probe", "At one lead at a time, between package and board, with the supplies on and no RF. The bond wires stand between it and the die, so its peaks are not the die's."),
+                Text(0, "Two tones", tones + " It includes what the other die's current adds, and is left out where the die's own current makes under half of the voltage. Drains only."),
+                carrier.Length > 0 ? Text(1, "Modulated signal", carrier.Trim() + " Drains only.") : null);
         }
 
         // ── heat ──
@@ -187,13 +240,34 @@ internal static class ReportStep
         {
             double hottest = heat.Wires.Max(w => w.Over.Max());
             bool cool = hottest <= inp.WireLimit;
+            double[][] powers = [.. sweeps.Select(w => w.Pout)];
+            double[] swept = [.. sweeps.Select(w => w.F)];
+            string wireModel = $"Equations, not FEM: heat flow in one dimension along each wire. The heat is each wire's own current from harmonic balance, DC and harmonics, with resistance rising with temperature. Feet held at {F(PackagedPlacement.PadTempC, "0")} °C{(cells.Any(c => c.Cnl.Contains(" MouldK=", StringComparison.Ordinal)) ? "; the mould compound cools them too" : "")}.",
+                   traceModel = $"Equations, not FEM: at each place on a line, its conductor and dielectric loss from harmonic balance against conduction through the laminate to {F(inp.DieTempC, "0")} °C. Heat does not spread between lines.",
+                   signalText = $"{F(Dbm(average), "0.0")} dBm average modulated signal, {F(inp.Distribution.PaprDb, "0.0")} dB peak to average; ";
+            if (ReportModels.Profiles(npy, ReportModels.Wires, swept, powers, PackagedPlacement.PadTempC, average, inp.Distribution, l => l[(l.LastIndexOf(':') + 1)..]) is { } wiresAlong && File(product, "3d", ".c3d") is { } inside)
+            {
+                bool Output(string w) => w.StartsWith("MD", StringComparison.Ordinal) || w.StartsWith("PD", StringComparison.Ordinal);
+                string temps = ReportModels.Write("doherty-report-wires.json", "Wire temperature, °C", "wires", wiresAlong);
+                string[] Zoom(char k) => [.. Solid(inside), "--margin", "0.01", "--heat", temps, "--focus", string.Join(',', wiresAlong.Names.Where(Output).Select(w => w[..w.IndexOf('/')]).Distinct().Where(a => a[0] == k))];
+                Slide("Bond wire temperature", $"Hottest: {wiresAlong.Names[wiresAlong.Hottest][..wiresAlong.Names[wiresAlong.Hottest].IndexOf('/')]}, {F(wiresAlong.Max, "0")} °C; limit {F(inp.WireLimit, "0")} °C.", [1, 1],
+                    Picture(0, "Main, output wires", Zoom('M')), Picture(1, "Peaking, output wires", Zoom('P')),
+                    Text(0, "Temperature model", wireModel), Text(1, "Signal", signalText + $"{Mhz(wiresAlong.F)} MHz, the hottest of {fs.Length}."));
+            }
+            if (onBoard && File(board, "3d", ".c3d") is { } outside
+                && ReportModels.Profiles(npy, ReportModels.Traces, swept, powers, inp.DieTempC, average, inp.Distribution, l => l[(l.IndexOf(".XB.", StringComparison.Ordinal) is var i and >= 0 ? i + 4 : 0)..]) is { } tracesAlong)
+            {
+                Slide("Board trace temperature", $"Hottest: {Trace(tracesAlong.Names[tracesAlong.Hottest][(tracesAlong.Names[tracesAlong.Hottest].LastIndexOf('.') + 1)..])}, {F(tracesAlong.Max, "0")} °C, {F(tracesAlong.Max - inp.DieTempC, "0")} °C above the board.", [1],
+                    Picture(0, null, [.. Solid(outside, "--view-dir", "top"), "--margin", "0.01", "--heat", ReportModels.Write("doherty-report-traces.json", "Trace temperature, °C", "traces", tracesAlong)]),
+                    Text(0, "Temperature model", traceModel + " A bend adds the extra heat of its inside corner, spread by the copper. Tees take their neighbours' temperature. Part pads are drawn plain."), Text(0, "Signal", signalText + $"{Mhz(tracesAlong.F)} MHz, the hottest of {fs.Length}."));
+            }
             JsonObject Heated(IEnumerable<(string Name, double[] Over, double Tone)> all) => Table(["", .. fs.Select(f => $"{Mhz(f)} MHz"), $"CW {F(Dbm(average), "0.0")} dBm"], [.. all.Select(w => (string[])[w.Name, .. w.Over.Select(v => F(v, "0")), F(w.Tone, "0")])]);
             Slide("Bond wire and trace heating", $"Hottest wire {F(hottest, "0")} °C under the modulated signal, {F(Dbm(average), "0.0")} dBm average; limit {F(inp.WireLimit, "0")} °C" + (heat.Traces.Count > 0 ? $"; hottest trace {F(heat.Traces.Max(w => w.Over.Max()) - inp.DieTempC, "0")} °C above the board." : "."), [1, 1],
                 Item(0, "Bond wires, hottest point, °C", Heated(heat.Wires)),
                 heat.Traces.Count > 0 ? Item(1, "Warmest traces, °C", Heated(heat.Traces.Take(6))) : null,
                 Text(1, "Under what signal", $"The MHz columns are for the modulated signal: {F(Dbm(average), "0.0")} dBm average, {F(inp.Distribution.PaprDb, "0.0")} dB peak to average, {F(Dbm(average) + inp.Distribution.PaprDb, "0.0")} dBm peak, a clipped Rayleigh envelope. "
                     + $"The CW column is one unmodulated tone held at {F(Dbm(average), "0.0")} dBm, the hottest of the {fs.Length} frequencies."),
-                Text(1, "How", "Harmonic balance on one tone gives the steady temperature at each drive level; those are then averaged over the signal's envelope. It is not a circuit envelope simulation."),
+                Text(1, "Temperature model", "Wires and traces: one-dimensional conduction equations at each harmonic-balance drive level, then averaged over the signal's envelope. No 3D FEM thermal solve, no circuit envelope, and the heat does not change the circuit."),
                 Text(1, "Held at", $"Pads {F(PackagedPlacement.PadTempC, "0")} °C, board {F(inp.DieTempC, "0")} °C. Wires cool through their feet and the mould compound where there is some."
                     + (heat.Runaway.Length > 0 ? $" At full power on one tone {string.Join(" and ", heat.Runaway)} would run away; the signal is there too briefly." : "")));
             if (!cool) open.Add($"A bond wire reaches {F(hottest, "0")} °C, over the {F(inp.WireLimit, "0")} °C limit.");
@@ -205,26 +279,31 @@ internal static class ReportStep
         {
             var pictures = new List<JsonObject?>();
             var rows = new List<string[]>();
+            var estimates = new List<string>();
             double worst = double.NegativeInfinity;
             int n = 0;
             foreach (var r in runs.OfType<JsonObject>())
             {
                 double[] D(string key) => [.. ((JsonArray)r[key]!).Select(v => (double)v!)];
                 string at = Mhz((double)r["f"]!), file = Path.Combine(Designer.Staging, $"doherty-report-dpd{n}.npy");
-                Npy.Write(file, "Offset", "MHz", D("offset"), ("Before", D("before")), ("After", D("after")));
-                pictures.Add(Picture(n, $"{at} MHz", ["plot", file, "--trace", "cube=Before,label=Before DPD", "--trace", "cube=After,label=After DPD", "--xlabel", "Offset, MHz", "--y", "-80:5"]));
+                Npy.Write(file, "freq", "Hz", [.. D("offset").Select(o => 1e6 * o)], ("Before", D("before")), ("After", D("after")));
+                pictures.Add(Picture(n, $"{at} MHz", ["plot", file, "--freq-unit", "MHz", "--trace", "cube=Before,label=Before DPD,color=red", "--trace", "cube=After,label=After DPD,color=blue", "--xlabel", "Offset, MHz", "--ylabel", "Spectrum, dB", "--y", "-80:5", "--legend", "below"]));
                 var st = ((JsonArray)r["states"]!).OfType<JsonObject>().ToArray();
                 double V(int i, string key) => (double?)st[i][key] ?? double.NaN;
-                rows.Add([at, F(V(1, "poutDbm"), "0.0"), F(V(1, "de"), "0.0"), F(V(0, "acpr1"), "0.0"), F(V(1, "acpr1"), "0.0"), F(V(0, "evm"), "0.0"), F(V(1, "evm"), "0.0")]);
+                string G(int i) => st[i]["gain"] is { } g ? F((double)g, "0.0") : "—";
+                rows.Add([at, F(V(1, "poutDbm"), "0.0"), G(0), G(1), F(V(1, "de"), "0.0"), F(V(0, "acpr1"), "0.0"), F(V(1, "acpr1"), "0.0"), F(V(0, "evm"), "0.0"), F(V(1, "evm"), "0.0")]);
                 worst = Math.Max(worst, V(1, "acpr1"));
+                int near = Array.IndexOf(fs, fs.MinBy(x => Math.Abs(x - (double)r["f"]!)));
+                if (Math.Abs(fs[near] - (double)r["f"]!) < 1e6) estimates.Add($"{F(over[near], "0.0")} % at {at} MHz");
                 n++;
             }
             string goal = worst <= inp.AclrDbc ? "meets" : "misses";
             Slide("Digital predistortion", $"Worst ACLR {F(worst, "0.0")} dBc after correction, which {goal} {F(inp.AclrDbc, "0")} dBc.", [.. Enumerable.Repeat(1.0, n)],
-                [.. pictures, Item(0, null, Table(["MHz", "Pout dBm", "Drain eff. %", "ACLR before", "ACLR after", "EVM before %", "EVM after %"], rows)), Text(n > 1 ? 1 : 0, null, (string?)state["run15"]!["conditions"] ?? "")]);
+                [.. pictures, Item(0, null, Table(["MHz", "Pout dBm", "Gain before dB", "Gain after dB", "Drain eff. %", "ACLR before", "ACLR after", "EVM before %", "EVM after %"], rows)), Text(n > 1 ? 1 : 0, null, (string?)state["run15"]!["conditions"] ?? ""),
+                    estimates.Count > 0 ? Text(0, null, $"Drain efficiency here is the envelope run's, with its own signal and the traps followed in time. The result slide's {string.Join(" and ", estimates)} is an estimate: one-tone results averaged over a clipped Rayleigh envelope.") : null]);
             if (goal == "misses") open.Add($"ACLR after DPD is {F(worst - inp.AclrDbc, "0.0")} dB short of {F(inp.AclrDbc, "0")} dBc.");
         }
-        else open.Add("DPD has not been run (Run DPD on the Linearized step), so there are no spectra here.");
+        else open.Add(otherDesign ? "The design changed since DPD was run: run it again for spectra." : "DPD has not been run (Run DPD on the Linearized step), so there are no spectra here.");
 
         Slide("Assumptions and open items", null, [1, 1],
             Bullets(0, "Open", open.Count > 0 ? open : ["None."]),
@@ -292,7 +371,7 @@ internal static class ReportStep
     }
 
     /// <summary>The board between its connectors, small signal, from its drive-up bench; its S in dB and μ, written for the plots.</summary>
-    private static (double[] F, double[] Mu, string File)? Small(Inputs inp, JsonNode? id, string cnl, double f0, JsonArray messages)
+    private static (double[] F, double[] Mu, double Vswr, string File)? Small(Inputs inp, JsonNode? id, string cnl, double f0, JsonArray messages)
     {
         Designer.Say("Report: the board's stability", 0.5);
         var (lines, amp) = (new List<string>(), "");
@@ -310,7 +389,93 @@ internal static class ReportStep
         string file = Path.Combine(Designer.Staging!, "doherty-report-board.npy");
         double[] Db(int i, int j) => [.. s.Select(m => 20 * Math.Log10(m[i, j].Magnitude))];
         Npy.Write(file, "freq", "Hz", f, ("S11", Db(0, 0)), ("S21", Db(1, 0)), ("S22", Db(1, 1)), ("mu", mu), ("mup", mup));
-        return (f, mu, file);
+        return (f, mu, TuneStep.Withstands(s), file);
+    }
+
+    /// <summary>|Z| over frequency at one place.</summary>
+    private sealed record Curve(string Name, double[] F, double[] Ohms)
+    {
+        public (double F, double Ohms) Peak
+        {
+            get
+            {
+                // a peak is higher than both ends of the sweep's rise to it; a plain rise with frequency has none, and its top is said
+                int at = Enumerable.Range(1, F.Length - 2).Where(i => Ohms[i] > Ohms[i - 1] && Ohms[i] >= Ohms[i + 1]).OrderByDescending(i => Ohms[i]).FirstOrDefault(F.Length - 1);
+                return (F[at], Ohms[at]);
+            }
+        }
+        /// <summary>The first resonance: the lowest peak that stands a quarter above the dip that follows it, so that a shoulder is not one.</summary>
+        public (double F, double Ohms)? First
+        {
+            get
+            {
+                int top = 0;
+                double dip = double.PositiveInfinity;
+                for (int i = 1; i < F.Length; i++)
+                {
+                    if (Ohms[i] > Ohms[top]) (top, dip) = (i, double.PositiveInfinity);
+                    else dip = Math.Min(dip, Ohms[i]);
+                    if (top > 0 && Ohms[top] >= 1.25 * dip) return (F[top], Ohms[top]);
+                }
+                return null;
+            }
+        }
+        public double? Below1 => Array.FindIndex(Ohms, z => z > 1) is var i && i > 0 ? F[i - 1] : null;
+        public double Value(double f) => Ohms[Enumerable.Range(0, F.Length).MinBy(i => Math.Abs(F[i] - f))];
+    }
+
+    private sealed record BasebandRuns(Curve[] Out, Curve[] In, Curve[] Lead, Curve[] Tones, double[] Spacings, Curve[]? Signal, double? Envelope)
+    {
+        private static string[] Argv(IEnumerable<(string Label, string Color, Curve C)> traces)
+        {
+            var argv = new List<string>();
+            foreach (var (label, color, c) in traces)
+            {
+                if (c.Ohms.Count(double.IsFinite) < 2) continue;
+                string file = Path.Combine(Designer.Staging!, $"doherty-report-bb-{c.Name}.npy");
+                Npy.Write(file, "freq", "Hz", c.F, ("Z", c.Ohms));   // a point left out breaks the line there
+                if (argv.Count == 0) argv.AddRange(["plot", file]);
+                argv.AddRange(["--trace", $"file={file},cube=Z,label={label},color={color}"]);
+            }
+            // from zero, to the round number over the highest
+            double most = traces.Max(q => q.C.Ohms.Where(double.IsFinite).DefaultIfEmpty(1).Max()), step = new[] { 1.0, 2, 5, 10, 20, 50, 100 }.FirstOrDefault(s => most / s <= 6, 200);
+            return [.. argv, "--freq-unit", "MHz", "--xlabel", "Frequency, MHz", "--ylabel", "|Z|, Ω", "--axis", "x:range=1:1000,scale=log", "--axis", $"y:range=0:{F(Math.Ceiling(most / step) * step, "0")},step={F(step, "0")}", "--legend", "below", "--text-scale", "1.6"];
+        }
+        public string[] Plot(int pad) => Argv([("Transistors out", "blue", Out[pad]), ("Transistors in", "gray", In[pad]), ("Coax probe", "orange", Lead[pad]), .. pad < Tones.Length ? new[] { ("Two tones", "red", Tones[pad]) } : [], .. pad < Tones.Length && Signal is { } s ? new[] { ("Modulated signal", "green", s[pad]) } : []]);
+        public JsonObject Table(Curve[] at) => ReportStep.Table(["|Z|, Ω", "20 MHz", "60 MHz", "100 MHz", "200 MHz", "Highest"], [.. new[] { "Main drain", "Peaking drain", "Main gate", "Peaking gate" }.Select((n, i) =>
+            (string[])[n, .. new[] { 2e7, 6e7, 1e8, 2e8 }.Select(f => F(at[i].Value(f), at[i].Value(f) < 10 ? "0.0" : "0")), $"{F(at[i].Peak.Ohms, at[i].Peak.Ohms < 10 ? "0.0" : "0")} at {Mhz(at[i].Peak.F)} MHz"])]);
+    }
+
+    /// <summary>The board's baseband at the dies and at the package's leads; the envelope's only where a DPD run has left it.</summary>
+    private static BasebandRuns? Baseband(Inputs inp, JsonNode? id, string bench, string package, double f0, double average, double gainDb, JsonNode? state, JsonArray messages)
+    {
+        const double From = 1e6, To = 1e9;
+        const int N = 601;
+        Designer.Say("Report: baseband impedance", 0.6);
+        double[] f = [.. Enumerable.Range(0, N).Select(i => From * Math.Pow(To / From, i / (N - 1.0)))];
+        Curve[]? Network(bool devices, int ports, params string[] names)
+        {
+            if (TuneStep.Run(inp, id, BasebandBench.Network(bench, package, devices, From, To, N), $"doherty-report-bb{(devices ? "in" : "out")}", messages, "Report") is not { } npy) return null;
+            var z = npy.SMatrix("S", ports).S.Select(BasebandBench.Open).ToArray();
+            return [.. names.Select((n, i) => new Curve(n, f, [.. z.Select(v => v[i])]))];
+        }
+        if (Network(false, 4, [.. BasebandBench.Pads.Select(p => "out" + p)]) is not { } outer) return null;
+        if (Network(true, 8, [.. BasebandBench.Pads.Select(p => "in" + p), .. BasebandBench.Pads.Select(p => "lead" + p)]) is not { } inner) return null;
+
+        double[] spacings = [1e6, 2e6, 5e6, 1e7, 2e7, 3e7, 4e7, 5e7, 6e7, 8e7, 1e8, 1.2e8, 1.4e8, 1.6e8, 1.8e8, 2e8, 2.2e8, 2.4e8, 2.6e8, 2.8e8, 3e8, 3.5e8, 4e8, 4.5e8, 5e8, 5.5e8, 6e8, 6.5e8, 7e8, 7.5e8, 8e8, 8.8e8, 1e9];
+        // each tone at half the input the average needs, from 50 Ω
+        double emf = Math.Sqrt(8 * 50 * average / Math.Pow(10, gainDb / 10) / 2);
+        if (TuneStep.Run(inp, id, BasebandBench.TwoTone(bench, package, emf, spacings), "doherty-report-bbtones", messages, "Report", partial: true) is not { } two) return null;
+        var tones = BasebandBench.Drains.Select((p, i) =>
+        {
+            var (v, c) = (two.Complexes($"Vb_{p}"), two.Complexes($"Ib_{p}"));
+            return new Curve("tones" + p, spacings, [.. spacings.Select((s, k) => outer[i].Value(s) * c[k].Magnitude >= 0.5 * v[k].Magnitude ? (v[k] / c[k]).Magnitude : double.NaN)]);
+        }).ToArray();
+
+        var run = (state?["run15"]?["runs"] as JsonArray)?.OfType<JsonObject>().Where(r => r["baseband"] is JsonObject).MinBy(r => Math.Abs((double)r["f"]! - f0));
+        Curve[]? signal = run?["baseband"] is JsonObject b
+            ? [.. BasebandBench.Drains.Select(p => new Curve("signal" + p, [.. ((JsonArray)b["mhz"]!).Select(x => 1e6 * (double)x!)], [.. ((JsonArray)b[p]!).Select(x => (double?)x ?? double.NaN)]))] : null;
+        return new BasebandRuns(outer, inner[..4], inner[4..], tones, spacings, signal, signal is null ? null : (double)run!["f"]!);
     }
 
     /// <summary>Each array's and each trace's temperature over the signal, °C, one per frequency; the warmest traces first, and the arrays with no
@@ -333,7 +498,7 @@ internal static class ReportStep
         string Known(string label) => Arrays.FirstOrDefault(a => label.EndsWith(":" + a.Array, StringComparison.Ordinal)) is { What: { } what } known ? $"{known.Array}, {what}" : label;
         List<(string, double[], double)> traces = npy.Has("TraceTemp") ? [.. Of("TraceTemp", inp.DieTempC).Select(t => (Name: Trace(t.Label[(t.Label.LastIndexOf('.') + 1)..]), t.Over, t.Tone))
             .GroupBy(t => t.Name).Select(g => (g.Key, g.MaxBy(t => t.Over.Max()).Over, g.Max(t => t.Tone))).OrderByDescending(t => t.Over.Max())] : [];
-        return ([.. wires.Select(w => (Known(w.Label), w.Over, w.Tone))], traces, [.. wires.Where(w => w.Runs).Select(w => $"the {Known(w.Label).ToLowerInvariant()} wires")]);
+        return ([.. wires.Select(w => (Known(w.Label), w.Over, w.Tone))], traces, [.. wires.Where(w => w.Runs).Select(w => $"the {Known(w.Label)} wires")]);
     }
 
     /// <summary>What a line of the board or the product is, from the name its cell gives it.</summary>
@@ -346,7 +511,8 @@ internal static class ReportStep
             ("TLS", $"Drain supply, {k}"), ("TLV", $"Bias, {k}"), ("TLB", "Gate bias quarter wave"), ("TLQ", $"Input quarter wave, {k}"), ("TLR", $"Input, {k}"), ("TLI", "Input, 50 Ω"),
             ("TS", $"Splitter to {k}"), ("PD", "Splitter"), ("TLM", "Main output"), ("TLP", "Peaking output"),
         ];
-        return known.FirstOrDefault(q => name.StartsWith(q.Start, StringComparison.Ordinal)).What ?? name;
+        string? what = known.FirstOrDefault(q => name.StartsWith(q.Start, StringComparison.Ordinal)).What;
+        return what is null ? name : System.Text.RegularExpressions.Regex.IsMatch(name, @"B\d*$") ? $"{what}, bend" : what;
     }
 
     /// <summary>A quantity where the output reaches a power, drive rising.</summary>

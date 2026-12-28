@@ -93,7 +93,7 @@ public static class PackageCall
     /// lead at its height over the flange's underside, less the flange.</summary>
     private static double LeadTopMm(PackageBody b) => (double)(b.Family == PackageFamily.Ceramic
         ? PackageBody.FrameHeightMm + b.LeadTMm
-        : b.LeadZMm + b.LeadTMm / 2 - b.SlugTMm);
+        : b.LeadZMm + b.LeadTMm - b.SlugTMm);
 
     private static JsonArray Pair((double X, double Y) mm) => new(mm.X * 1e-3, mm.Y * 1e-3);
 

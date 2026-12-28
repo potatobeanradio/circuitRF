@@ -36202,3 +36202,15 @@ Gate: `ThickDieCutPortTests.AnEmitterShortOfItsStatedGround_LandsOnATabOfIt`.
 - **The flattened netlist is the wrong source for a parts list**: a composed transistor is a dozen parts there. The list reads the design layer's instances.
 
 Open: the `Doherty Packaged` example's wires have to be placed again to end on top of the dies.
+
+## A die's ports in a packaged 3D view follow the die
+
+The 3D view of a packaged product is a live instance of its layout, so a die, a capacitor, a pad or a bond wire edited in the layout is edited there too, and wire ends stay on
+the pads they stand on. The lumped ports on the die and capacitor pads were the exception: plain rectangles written once at Place, so a moved die left its ports behind.
+They carry a link to the part's pin now (`C3dPortSource.Pin`), are reported stale like a port label's, and *Update Ports from Layout* moves them. A view placed before the link
+is matched by the port's name (`XM1.D`). Only the plan position follows: the sheet's height stays as it was made.
+
+## A plugin's `simulate` can take a run that did not converge everywhere
+
+`"partial": true` returns the result of an exit code 2, with NaN where it did not converge, and says `partial: true`. Without it the call is an error as before, now with the message that
+speaks of convergence instead of whichever warning came first. A tool that sweeps drives past what an amplifier reaches needs the rest of the sweep more than it needs a refusal.

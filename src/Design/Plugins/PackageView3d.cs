@@ -169,23 +169,22 @@ public static class PackageView3d
         double per = C3dLowering.Metres(1, doc.DbuPerMicron);
         long D(double m) => (long)Math.Round(m / per, MidpointRounding.AwayFromZero);
         int number = doc.Ports.SelectMany(C3dPorts.Numbers).DefaultIfEmpty(0).Max();
-        string dir = Path.GetDirectoryName(clayPath)!;
-        foreach (var part in InsideParts.Find(layout.Instances, dir, tech, [pkg], layout.DbuPerMicron).Where(f => f.Package is not null))
-            foreach (var pin in part.Cell.Pins)
+        string layoutInstance = doc.Instances.First(i => i.View == C3dInstanceView.Layout).Name;
+        foreach (var at in PartPinSheet.Of(layout, clayPath, tech, [pkg]))
+        {
+            var here = metal.Where(m => Inside(m, at.X * per, at.Y * per)).OrderBy(m => m.Box.Z1).ToList();
+            if (here.Count < 2 || here[^1].Box.Z0 <= here[^2].Box.Z1) { notes.Add($"3D view: no port on {at.Pin}, which has no metal over the flange."); continue; }
+            long lo = D(here[^2].Box.Z1), hi = D(here[^1].Box.Z0);
+            var port = new C3dPort
             {
-                var (c, s) = LayoutAngle.CosSin(part.Inst.RotationDegrees);
-                double mx = part.Inst.MirrorX ? -1 : 1, x = part.Inst.X + pin.X * mx * c - pin.Y * s, y = part.Inst.Y + pin.X * mx * s + pin.Y * c;
-                double turn = pin.OutwardDeg * Math.PI / 180, ox = Math.Cos(turn) * mx, oy = Math.Sin(turn);
-                bool facesX = Math.Abs(ox * c - oy * s) > Math.Abs(ox * s + oy * c);
-                var here = metal.Where(m => Inside(m, x * per, y * per)).OrderBy(m => m.Box.Z1).ToList();
-                if (here.Count < 2 || here[^1].Box.Z0 <= here[^2].Box.Z1) { notes.Add($"3D view: no port on {part.Path} {pin.Name}, which has no metal over the flange."); continue; }
-                long lo = D(here[^2].Box.Z1), hi = D(here[^1].Box.Z0), across = (long)Math.Round(facesX ? y : x) - pin.WidthDbu / 2;
-                doc.Ports.Add(new C3dPort
-                {
-                    Number = ++number, Name = $"{part.Path}.{pin.Name}", Kind = Em3dPortKind.Lumped, Plane = facesX ? C3dPlane.YZ : C3dPlane.XZ,
-                    Offset = (long)Math.Round(facesX ? x : y), Rect = new C3dRect { Min = new C3dPoint2(across, lo), Size = new C3dPoint2(pin.WidthDbu, hi - lo) },
-                });
-            }
+                Number = ++number, Name = at.Pin, Kind = Em3dPortKind.Lumped, Plane = at.Plane,
+                Offset = at.Offset, Rect = new C3dRect { Min = new C3dPoint2(at.Across, lo), Size = new C3dPoint2(at.Width, hi - lo) },
+            };
+            // the link: Update Ports from Layout moves the port with its part
+            port.FromLayout = C3dPortSource.Of(layoutInstance, 0, port);
+            port.FromLayout.Pin = at.Pin;
+            doc.Ports.Add(port);
+        }
     }
 
     private static (LayoutView Layout, Technology? Tech, PlacedPackage? Package) Read(string clayPath, string package)

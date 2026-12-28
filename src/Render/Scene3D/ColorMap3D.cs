@@ -33,6 +33,12 @@ public sealed class ColorMap3D
         (0.4f, 0x93, 0x26, 0x67), (0.5f, 0xbc, 0x37, 0x54), (0.6f, 0xdd, 0x51, 0x3a), (0.7f, 0xf3, 0x77, 0x1a),
         (0.8f, 0xfc, 0xa5, 0x0a), (0.9f, 0xf6, 0xd7, 0x46), (1.0f, 0xfc, 0xff, 0xa4));
 
+    /// <summary>Blue through green and yellow to red: a temperature picture on white paper, where neither end may look like the page or like
+    /// a part's own shade (<c>render --heat</c>).</summary>
+    public static ColorMap3D Heat { get; } = new("heat",
+        (0.0f, 0x1f, 0x3f, 0xb4), (0.15f, 0x1f, 0x77, 0xe0), (0.3f, 0x12, 0xb5, 0xcb), (0.45f, 0x2c, 0xb0, 0x4a),
+        (0.6f, 0xb9, 0xd4, 0x1f), (0.72f, 0xff, 0xd0, 0x00), (0.86f, 0xf9, 0x73, 0x06), (1.0f, 0xc4, 0x0a, 0x1a));
+
     public static IReadOnlyList<ColorMap3D> All { get; } = [Viridis, CoolWarm, Inferno];
 
     /// <summary>The map a field quantity is painted with — the 3D view's and `render --field`'s one rule (brief-em3d-84):

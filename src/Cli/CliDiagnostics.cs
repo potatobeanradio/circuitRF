@@ -3674,7 +3674,9 @@ internal static class CliDiagnostics
     public static Diagnostic RenderDrawing(string why) => Diagnostic.Create("render.drawing", DiagnosticSeverity.Error, "render --drawing: {why}", ("why", why));
 
     public static Diagnostic RenderHideNeedsFilled() => Diagnostic.Create("render.hide.needs-filled", DiagnosticSeverity.Error,
-        "render: --hide and --focus belong to a --filled picture of a .c3d; use them with --filled.");
+        "render: --hide, --focus and --heat belong to a --filled picture of a .c3d; use them with --filled.");
+    public static Diagnostic RenderHeatUnreadable(string path, string why) => Diagnostic.Create("render.heat.unreadable", DiagnosticSeverity.Error,
+        "render: --heat '{path}' cannot be drawn: {why}.", ("path", path), ("why", why));
     public static Diagnostic RenderHideUnknown(string name, string names) => Diagnostic.Create("render.hide.unknown", DiagnosticSeverity.Error,
         "render: --hide or --focus names nothing here: '{name}'. An object's name, or one of {names}.", ("name", name), ("names", names));
 
@@ -4104,6 +4106,10 @@ internal static class CliDiagnostics
     public static Diagnostic PlotTitleSizeMalformed(string value) => Diagnostic.Create(
         "plot.title-size.malformed", DiagnosticSeverity.Error,
         "plot: --title-size '{value}' is not a percentage from 30 to 200 (100 is the ordinary size).", ("value", value));
+
+    public static Diagnostic PlotBadTextScale(string value) => Diagnostic.Create(
+        "plot.text-scale.malformed", DiagnosticSeverity.Error,
+        "plot: --text-scale '{value}' is not a number from 0.5 to 3 (1 is the ordinary size).", ("value", value));
 
     public static Diagnostic PlotLegendMalformed(string value) => Diagnostic.Create(
         "plot.legend.malformed", DiagnosticSeverity.Error,

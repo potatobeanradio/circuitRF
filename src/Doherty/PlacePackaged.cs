@@ -118,6 +118,8 @@ public sealed record PackagedSpec
     /// <summary>The package's bias leads, and so their board lines and ports: "bent" beside the drain's, or "straight" out of its ends.</summary>
     public string BiasLeads { get; init; } = "bent";
     public double Loop { get; init; } = 0.3e-3;
+    /// <summary>How far the wires from the gate lead to the input match rise over the lead, m.</summary>
+    public double LeadLoop { get; init; } = 0.3e-3;
     /// <summary>Make physical's loop heights by array ("main series", "peaking shunt", …), m; an array not named here
     /// takes <see cref="Loop"/>.</summary>
     public IReadOnlyDictionary<string, double> Loops { get; init; } = new Dictionary<string, double>();
@@ -308,11 +310,11 @@ public static class PackagedPlacement
                 for (int i = 0; i < n; i++)
                 {
                     var (x0, y0, z0, x1, y1, z1) = foot(i, n);
-                    double zt = Math.Max(z0, z1) + loop, dy = y1 - y0, dx = x1 - x0;
+                    double zt = Math.Max(z0, z1) + loop;
                     wires.Add(new JsonObject
                     {
                         ["DiameterNm"] = Nm(dia), ["Material"] = "Gold",
-                        ["Points"] = new JsonArray(Pt(x0, y0, z0), Pt(x0 + dx / 4, y0 + dy / 4, zt), Pt(x0 + 3 * dx / 4, y0 + 3 * dy / 4, zt), Pt(x1, y1, z1)),
+                        ["Points"] = new JsonArray([.. BondLoop.Arch((x0, y0, z0), (x1, y1, z1), zt).Select(p => (JsonNode)Pt(p.X, p.Y, p.Z))]),
                     });
                 }
                 arrays.Add(new JsonObject { ["Name"] = name, ["Wires"] = wires });
@@ -359,6 +361,7 @@ public static class PackagedPlacement
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine(two ? $"  {ciCell}:CI{T} {from} {at}" : $"  {ciCell}:CI{T} {at}");
                 place.Add(Pose($"CI{T}", ci.X, ci.Y, sign > 0 ? 0 : 180));
+                loop = s.LeadLoop;
                 Array(WireGroup(t, "G1"), from, Net(gate, true), gc, gd, (i, n) => Straight(ci.X + ((i + 0.5) / n - 0.5) * (ci.W - 2 * DieMargin), ci.Y - sign * foot, s.DieTop, ge.Y, pk.LeadTop), gc);
                 loop = LoopOf("gate");
                 PerDie(WireGroup(t, "G2"), $"g{t}", at, gc, gd, padG, s.DieTop, ci.Y + sign * foot, s.DieTop, j => Share(OnDie(gc, j), 0).Series);
@@ -646,7 +649,7 @@ public static class PackagedPlacement
         }
         b.AppendLine($"{prod}:XP {string.Join(" ", pins.Select(x => x.ToLowerInvariant()))} F=RFfreq Heat=0");
         b.AppendLine($"{nm}_comb:XC node out\nIProbe:IOUT out o2\nR:RL o2 0 R={N(((StarNetwork)ps.Problem.Network).Termination.R)}");
-        b.AppendLine("analysis HB1 type=hb Tone=RFfreq MaxHarm=4 FFTOverSample=4 Tol=1e-6 DriveStepping=IfNecessary");
+        b.AppendLine("analysis HB1 type=hb Tone=RFfreq MaxHarm=4 FFTOverSample=4 Tol=1e-6 DriveStepping=IfNecessary MaxIter=40");
         string Sweep(string name, string var, IReadOnlyList<double> v, string inner) =>
             $"analysis {name} type=parametric_sweep Var={var} Start={N(v[0])} Stop={N(v[^1])} Step={N(v.Count > 1 ? (v[^1] - v[0]) / (v.Count - 1) : 1)} Inner={inner}";
         b.AppendLine(Sweep("SWD", "vn", drives, "HB1"));

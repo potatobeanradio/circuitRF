@@ -335,11 +335,20 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 ? "The simulation was stopped."
                 : $"The simulation did not finish within {Describe(budget!.Value)}, so it was stopped. A run this long belongs behind an action.",
                 messages);
-        if (run.ExitCode != 0)
-            return Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
-                         ?? $"circuitRF {verb} failed (exit code {run.ExitCode}).", messages);
+        // 2: some points did not converge, and the rest are written with NaN at those. A call that says partial takes them.
+        bool partial = run.ExitCode == 2 && call["partial"] is JsonValue pv && pv.TryGetValue(out bool wanted2) && wanted2 && File.Exists(npy);
+        if (run.ExitCode != 0 && !partial)
+        {
+            // with no error among them, a run that did not converge is explained by the message that says so, not by whichever warning came first
+            string?[] said = [.. messages.OfType<JsonObject>().Select(m => Text(m, "text")).Where(t => t is not null)];
+            return Error(messages.OfType<JsonObject>().Where(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+                         ?? (run.ExitCode == 2
+                             ? said.FirstOrDefault(t => t!.Contains("converge", StringComparison.OrdinalIgnoreCase) || t.Contains("stopped", StringComparison.OrdinalIgnoreCase)) ?? $"{top.Name} did not converge at every point."
+                             : said.FirstOrDefault() ?? $"circuitRF {verb} failed (exit code {run.ExitCode})."), messages);
+        }
 
         var reply = new JsonObject { ["result"] = npy };
+        if (partial) reply["partial"] = true;
         if (touchstone && Outputs(run.Document, "touchstone").FirstOrDefault() is { } snp) reply["touchstone"] = snp;
         reply["cubes"] = Cubes(run.Document);
         reply["messages"] = messages;

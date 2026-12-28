@@ -331,6 +331,10 @@ public class PluginHostServicesTests
             "Vdc:V1 in 0 Vdc=1\nR:R1 in out R=1 kOhm\nC:C1 out 0 C=1 nF\nSDD:X1 out 0 I[1,0]=-1e-3*_v1^3\n" +
             "analysis TR1 type=tran Stop=4e-6 Step=20e-9 InitialState=zero\n");
         Assert.Contains("the run stopped there", (string?)(await Call(session, new JsonObject { ["call"] = "simulate", ["cnl"] = "stop.cnl" }))["error"] ?? "(no error)");
+        // asked for what there is, it gives the part before that
+        var part = await Call(session, new JsonObject { ["call"] = "simulate", ["cnl"] = "stop.cnl", ["partial"] = true });
+        Assert.True((bool?)part["partial"], part["error"]?.ToString());
+        Assert.True(File.Exists((string?)part["result"]));
     }
 
     /// <summary><c>unsaved</c> is the window's list at the moment it is asked, and says when there is no window to ask.</summary>

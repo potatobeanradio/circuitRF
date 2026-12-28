@@ -31,11 +31,10 @@ public sealed record BoardSpec
     public double OutputCap { get; init; } = 33e-12;
     public double SupplyCap { get; init; } = 10e-6;
     public double SupplyBypass { get; init; } = 12e-12;
-    /// <summary>The gates' bias line, a quarter wave of thin line, and the capacitor that shorts its far end at the carrier.</summary>
+    /// <summary>The gates' bias line, a quarter wave of thin line, and the bypass capacitor behind its resistor.</summary>
     public required Strip GateFeed { get; init; }
     public double GateShort { get; init; } = 12e-12;
-    /// <summary>Between that capacitor and the supply, Ω: 2 and up keep the gates stable below 1 GHz, and each ohm costs about 0.2 dB of peak power to the
-    /// gates' own current.</summary>
+    /// <summary>Between the line and that capacitor, Ω: the line turns it into a high impedance in band, and either side of the band it damps the gates.</summary>
     public double GateDamp { get; init; } = 2;
 }
 
@@ -179,7 +178,7 @@ public static class DohertyBoard
         {
             string from = s.Peaking.Count > 1 ? $"p{s.Peaking.Count - 1}" : "out_p";
             // to the tee's branch, its length counted to the edge of the line it meets
-            double dx = node - x, up = my - arm - py, want = s.Peaking[^1].Length - 0.5e-3, spare = want - dx - up, least = 1.5 * wp;
+            double dx = node - x, up = my - arm - py, want = s.Peaking[^1].Length - 0.5e-3, spare = want - dx - up, least = 2.25 * wp;   // half of it holds two bends' halves, and a little line between
             if (dx < 1.2 * wp) notes.Add("The peaking lines are longer than the main's, so the board cannot bring them to the node.");
             if (spare < least) spare = spare > least / 2 ? least : 0;
             double got = spare > 0 ? a.Path("TPN", from, "pn", wp, x, py, true, dx / 2, -spare / 2, dx / 2, up + spare / 2) : a.Path("TPN", from, "pn", wp, x, py, true, dx, up);
@@ -220,15 +219,15 @@ public static class DohertyBoard
             a.Put($"MLIN:TLR{t} q{n} u{n} W={Mm(s.Runs[k].Width)} L={Mm(s.Runs[k].Length)}", $"TLR{t}", q, gy, 180);
             a.Put($"MLIN:TLQ{t} u{n} s{n} W={Mm(s.Gates[k].Width)} L={Mm(s.Gates[k].Length)}", $"TLQ{t}", q - s.Runs[k].Length, gy, 180);
             back[k] = q - s.Runs[k].Length - s.Gates[k].Length;
-            // the gate bias: a quarter wave of thin line off the lead's own, up and back beside the match, with a capacitor to ground at its far end that
-            // is a short at the carrier; then a resistor, which the carrier never sees, against the ring of the line and the gate's capacitance near 200 MHz
+            // the gate bias: a quarter wave of thin line off the lead's own, up and back beside the match, a resistor, then a capacitor to ground. The
+            // line turns the resistor into a high impedance in band; either side of it, and against the ring of the line and the gate's capacitance, it damps the gate
             double out1 = k == 0 ? 1 : -1, by = gy + out1 * s.GateWidths[k] / 2, wf = s.GateFeed.Width, rise = Math.Min(4e-3, s.GateFeed.Length / 3);
             a.Path($"TLB{t}", g, $"vr{n}", wf, gx + wf / 2 + 0.2e-3, by, false, out1 * rise, -(s.GateFeed.Length - rise));
             double vx = gx + wf / 2 + 0.2e-3 - (s.GateFeed.Length - rise), vy = by + out1 * rise;
-            Shunt(a, $"CV{t}", $"vr{n}", "C", s.GateShort, vx + 0.9e-3, vy + out1 * wf / 2, out1, "0603");         // clear of the resistor's body
             vx = Series(a, $"R:RG{t} vr{n} vb{n} R={Placement.N(s.GateDamp)}", $"RG{t}", vx, vy, 180, "0603");
             a.Put($"MLIN:TLV{t} vb{n} VG{t} W=1.6 mm L=9 mm", $"TLV{t}", vx, vy, 180);
-            Shunt(a, $"CW{t}", $"vb{n}", "C", s.SupplyCap, vx - 3e-3, vy + out1 * 0.8e-3, out1, "1210");
+            Shunt(a, $"CV{t}", $"vb{n}", "C", s.GateShort, vx - 0.9e-3, vy + out1 * 0.8e-3, out1, "0603");         // clear of the resistor's body
+            Shunt(a, $"CW{t}", $"vb{n}", "C", s.SupplyCap, vx - 3.4e-3, vy + out1 * 0.8e-3, out1, "1210");
         }
         var (_, gm) = pin("IN_M");
         var (_, gp) = pin("IN_P");

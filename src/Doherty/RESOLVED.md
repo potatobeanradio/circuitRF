@@ -1,5 +1,51 @@
 # `src/Doherty` — findings
 
+## Gain, and the resonances of a device in its package (2026-12-27)
+
+- **Where the gain went.** 13.9 dB was left of a main path at average power. The coupling between the gate and drain wires cost 2.3 dB (39 pH between G1 and D1 acts, through gm/Cgs, as
+  several ohms in series with a gate that has a few tenths), and the die model much of the rest: its Cgd rose with drain voltage where a real one falls. Check Cgd(Vds) and Cgs(Vgs) of a
+  model before believing a gain.
+- **K is the same behind any lossless match**, so a resonance only moves the frequency at which the feedback is presented to a load that regenerates. Only loss (gate R, the feed's R)
+  raises μ. The two resonances decide where that loss has to work.
+- **G2 moves the input resonance**: the gate's capacitance, the G2 wires and the input capacitor in a loop. With 20 to 27 pF against a 24 mm gate, 0.76 nH puts it under the band, where μ in band falls to
+  0.3; 0.05 nH puts it at 5.7 GHz with 18 dB available; 0.4 to 0.5 nH with enough gate R holds μ above 1 in band with 23 dB. The tuned design has 0.40 nH and 21 pF.
+- **The coupling that decides stability is G1's.** With the wires from the gate lead to the input capacitor uncoupled from the drain's, μ at the board's connectors stayed above 1 from 10 MHz to 6 GHz at
+  the same gain; with them coupled it fell to −0.7 at 2.4 and 2.6 GHz, and |S22| reached 1.4. No match undoes it, and gate R alone costs dB for tenths. Uncoupling G2 instead made it worse: its part of the
+  feedback opposes G1's. Moving the input capacitor 1 mm toward the gate lead, with G1 0.17 mm and D1 0.33 mm over the leads and 0.85 Ω in a 24 mm gate, gave a least μ of about 0.5, and no gain at either port for
+  a 2:1 source or a 3:1 load, at the same 15 dB. `gateLoop` and `drainLoop` are the two heights.
+- **Run DPD needs hours, and an action had ten minutes.** The manifest now sets `timeouts.action` to eight; without it the host stops the envelope with a message that reads like a failure to converge.
+- **μ below 1 is not oscillation.** It says one port can reflect more than it gets for some passive termination of the other. The loop closes only when that times the first port's own termination reaches 1.
+  `TuneStep.Withstands` searches both terminations together and gives the VSWR both ports can see at once; a board with a least μ of −0.14 at 2.96 GHz still stood 6:1 on both. The report states that number beside μ.
+- **μ at the package leads does not show it.** The combiner is a near short to the main path at 2.4 GHz when the peaking device is off. Judge the board, by the worst reflection for the mismatch it will meet.
+- **Lowering the output resonance to 1.9 GHz cost 15 points of efficiency and 2 dB of peak power.** D2 grew by moving its capacitor out, and D1, which spans it, grew from 0.86 to 1.08 nH.
+- **Left to choose freely, a search on μ alone took a 3.6 pF input capacitor**, a sixth of the gate's own, and lost 1 to 2 dB of gain with it. Tune keeps to 20 to 35 pF for the main and 30 to 50 pF for the peaking device (less for a small gate) and
+  weighs gain against μ.
+- **The G2 inductance and the output resonance a user typed were not used.** The first was worked out from the match whatever was typed, giving 2 mm loops across a 0.6 mm gap; the second
+  stopped at the resonance Optimize would have picked.
+- **The designed wire was not the drawn wire**: a three-point loop against the layout's seven-point arch, 10 to 20 % apart in inductance. Both are `BondLoop.Arch` now.
+- **Tune laid its drive out for 9 dB of gain.** With 16 dB the top of the sweep was 7 dB past the peak, where harmonic balance spent minutes a point, and the tuning ran out of time. It measures the
+  gain with little drive first.
+- **Design board swept 3.5 dB past the tuned drive**, which is 6 dB into compression already, and lost its ten minutes to points that did not converge. It stops at 1.05 of a tuned drive and passes over a point
+  that fails. Two causes. The die model's gate diode ran
+  exponentially to 60 A/mm; linear from 0.06 A/mm it no longer throws the solver off. And 10 Ω in the gate feed: the gate's rectified current dragged the main bias from −3.4 V to −5.1 V, with a fold in the drive-up at
+  0.61 of full drive where no solution follows from the one before. At 2 Ω there is none.
+- **One wrong peaking phase took five times as long as a right one**, and an `if` in a die model's equation four times: such an equation is walked as a tree at every sample instead of run as a program.
+  A softplus written with `min` and `max` gives the same numbers.
+- **Tune weighed efficiency alone, and biased the peaking device 0.4 to 1.5 V too far off.** On one design, −6.4 V against −5.4 V was a point of efficiency for 2 dB of gain at the average. It holds a stated gain now
+  (`tuneGain`).
+- **A sweep point that does not converge failed the whole tuning**, at a phase it would never have chosen. `simulate` takes `partial`, and such a point is passed over.
+
+## Baseband impedance in the design review (2026-12-27)
+
+- **What a die sees round DC is read four ways** (`BasebandBench`): from its pads with the transistors out, the same with them in, voltage over current of two tones at their
+  difference frequency, and the same ratio from the DPD's envelope run where one was made. The circuit outside the dies is linear, so the two-tone voltages equal the
+  transistors-out impedance matrix times the two-tone currents, to 1e-9 on the placed board.
+- **A voltage over a current is only an impedance where the die's own current makes the voltage.** The peaking gate draws under 1 mA round DC at average power and read 9 Ω
+  at 25 MHz where the network is 2.7 Ω: the rest came from the other die. The report takes the ratio at the drains only, and leaves such points out there. The drive is not what
+  spoils it: the source has nothing at the difference frequency.
+- **A probe at the lead is not the die.** The bond wires are between: 39 Ω at 221 MHz at the main gate lead, 53 Ω at 266 MHz at the die.
+- **A netlist copied out of its workspace runs on the default board**, with a note a line and no error: 0.2 dB of gain where the amplifier has 12.
+
 ## Packaged design with the nonlinear model (2026-12-27)
 
 - **The first 2.54 mm of each output line was counted twice**, once on the product's board and once in the output network: about 130 W where the bare amplifier made 700 W.
@@ -386,3 +432,14 @@ friendly report says so rather than giving 0 %.
   range, so the sections' shares are chosen away from there.
 - LVS reports opens on the placed board that are not there: a package lead soldered over the 2 mil gap to its line is not counted as joining them, and a part tapped partway along a
   line stands at the line's end in the schematic.
+
+## Temperatures drawn on the wires and the board, and what the report says of its models
+
+- **The wire and trace temperatures were already solved at places along each length and only the hottest was kept.** Harmonic balance now gives the profiles
+  (`WireTempAlong`, `TraceTempAlong`), and `render --heat` paints them, so the report's heat maps need no thermal solve.
+- **The report names the temperature model on the slides that use it**, wires and traces separately, so a 3D thermal source can replace either without the text lying.
+- **DVR is the DPD bench's model.** With the traps on, a Doherty's gain bends where the peaking device turns on; a low-order polynomial left most of it, and straight pieces
+  over amplitude zones follow it. A Data file keeps the model it was saved with.
+- **Envelope drain efficiency reads above the efficiency weighted from one tone.** Of about 4 points at one design, 2 were the signal (the output's peak to average ratio is less than
+  the input's), 1 was the harmonic count (3 against 6), and the rest was not traced. The report says which is which.
+- **A Greek Ω lower-cased is ω**: do not lower-case a label that may hold a unit.

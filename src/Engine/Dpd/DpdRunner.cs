@@ -41,6 +41,9 @@ public static class DpdRunner
         /// <summary>Case 2: node A's voltage (record rate) and its residual against the u asked for (dB).</summary>
         public Complex[]? VA { get; init; }
         public double ResidualDb { get; init; } = double.NaN;
+        /// <summary>The Baseband key's places round DC in this run, and their sample rate.</summary>
+        public (Complex[] V, Complex[] I)[]? Baseband { get; init; }
+        public double BasebandRate { get; init; }
     }
 
     /// <summary>One line for the run plan (CircuitEvaluation.DescribePlanned).</summary>
@@ -215,7 +218,8 @@ public static class DpdRunner
             note?.Invoke($"DPD '{a.Name}': impairments on - TX {(tx.Any ? "yes" : "no")}, ORx {(orx.Any ? "yes" : "no")}" +
                          (tx.IqGainDb != 0 || tx.IqPhaseDeg != 0 ? $", TX image rejection {DpdImpairments.ImageRejectionDb(tx.IqGainDb, tx.IqPhaseDeg):0.0} dB" : ""));
 
-        string nodeA = a.Get("NodeA").Trim();
+        string nodeA = a.Get("NodeA").Trim(), baseband = a.Get("Baseband").Trim();
+        DpdBaseband.Place[]? places = null;
         DpdPathCompensator? comp = null;
         Complex[]? tried = null;                                           // a drive whose peaks a harder trial already covered
         bool Tried(Complex[] u) => tried is not null && u.AsSpan().SequenceEqual(tried);
@@ -375,8 +379,10 @@ public static class DpdRunner
                     for (int k = 0; k < per; k++) vr[(i0 + k) % per] = vA0[i0 + k];
                     va = Fft.ResamplePeriodic(vr, nRec);
                 }
+                if (baseband.Length > 0 && !lattice) places ??= DpdBaseband.Places(baseband, r.IProbeNames, a.Name);
                 return new PlantCall(yr, pw, pdc, skip)
                 {
+                    Baseband = places is null ? null : DpdBaseband.Record(r, places, i0, per), BasebandRate = 1 / r.StepS,
                     Call = ic, Lo = lo, VA = va,
                     ResidualDb = va is null || comp is null ? double.NaN : DpdPathCompensator.ResidualDb(uIn, va),
                 };
@@ -705,6 +711,8 @@ public static class DpdRunner
                 }
             ds.Add("Image_dBc", new DataCube([stateAxis, carrierAxis], img.ToArray()) { Unit = "dBc" });
         }
+        if (places is not null && s0.Baseband is { } b0 && s1.Baseband is { } b1) DpdBaseband.Add(ds, stateAxis, places, [b0, b1], s0.BasebandRate);
+        else if (baseband.Length > 0) note?.Invoke($"DPD '{a.Name}': Baseband is not reported for carriers in two tone groups");
         if (iqc is not null) ds.Add("__DpdIqCorrectorIrr_dB", DataCube.Scalar(iqc.ImageRejectionDb));
         if (carriers.Count == 2)
         {

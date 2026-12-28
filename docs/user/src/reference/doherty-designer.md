@@ -258,12 +258,16 @@ schematic's values. **Keep in step** pushes changes as you go when no conflict i
 lengths in harmonic balance with your transistor model. Run it again after a change to the package, the wires or the gate feed. Once it has run,
 the Scoreboard and the efficiency ledger show what the model gives on the board in place of the evaluator's estimate.
 
-**Gate feed.** On the board each gate is biased through a quarter-wave line with a capacitor at its far end that is a short in band. **Gate feed R** follows it and steadies the gates below
-1 GHz. Each ohm costs a little peak power (about 0.2 dB on a 24 + 50 mm design), because the gates draw current at full drive. 2 to 5 Ω is usual.
+**Gate feed.** On the board each gate is biased through a quarter-wave line that ends in **Gate feed R** and then its bypass capacitor. The line turns the resistor into a high impedance in
+band, and below and above the band it damps the gates, where a T-matched GaN device is least stable. More ohms steady it further and cost gain in band; 2 to 8 Ω is usual. If the
+gates draw current at full drive, each ohm also costs a little peak power.
 
 **Report**, on the Scoreboard step, simulates the placed design and writes a design review as a PDF in the workspace: the result against the goals, the package and board in 2D and 3D, each
-device's S, Z, μ and μ′ at the package leads, efficiency and gain over drive, stability, wire and trace temperatures, and the spectra if DPD has been run. Every picture is vector, and
+device's S, Z, μ and μ′ at the package leads, efficiency and gain over drive, stability, wire and trace temperatures, and the spectra if DPD has been run. Two pages give the baseband impedance, as |Z| from 1 MHz to 1 GHz, at each die's drain and gate, with the first resonance of each. Every picture is vector, and
 each says what it leaves out. It gives efficiency twice: on one tone at the average power, and averaged over the signal, which is lower.
+
+Low and flat is what the baseband should be; a sharp peak limits the video bandwidth. Each plot has the impedance with the transistors out, with them in, and as a coaxial probe
+at the package lead reads it. The drains also have the voltage over the current of two tones at their difference frequency, and the same from the modulated signal if DPD has been run.
 
 It also holds the drawings the part is built from. **Die attach** shows the package with every die and capacitor numbered, sized and placed from the package's centre, and no wires.
 **Wire bonding** shows the same package with only the wires dimensioned, and a side view of each loop. Lists of the dies, the wire groups and every wire follow, then the board's
@@ -282,7 +286,7 @@ The efficiency an amplifier is bought on, at four levels:
 | **L1** | The signal on the CW efficiency curve: Σ weight · Pout / Σ weight · Pdc over the signal's power distribution |
 | **L2** | A perfect linearizer with the peak clipped where it passes P3dB; the clip is judged against the ACLR and EVM limits with the clipping table |
 | **L3** | The placed circuit in Envelope, without DPD |
-| **L4** | The same with DPD (**Run DPD**: memory polynomial, generalised, or memoryless; 1 to 3 iterations) |
+| **L4** | The same with DPD (**Run DPD**: DVR by default, or memory polynomial, generalised, memoryless; 1 to 3 iterations) |
 
 L1 and L2 are given at the specified average and at the highest average that meets the limits. L3 and L4 run at the
 centre frequency and the specified average, and take minutes. With a board, **Run DPD** runs on it at the low, middle and high
@@ -365,6 +369,66 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
 - **The two paths join on the board.** A combiner inside a DFN is not designed.
 - **EM is not run from a button.** Place writes the packaged product's 3D view with a driven setup; run it yourself.
 - A value kept from the schematic is pinned, not taken back into the design's inputs.
+
+## Common pitfalls {#pitfalls}
+
+For anyone, or any agent, setting up the runs by hand.
+
+**Files**
+
+- **Run a netlist from inside its workspace.** A `.cnl` copied elsewhere does not find the board technology and runs on the default board (1.6 mm, Er 4.4) without an error. Check with
+  `circuitrf explain <file>`.
+- **Replace a parameter, do not add it twice**, and check its spelling. An unknown name on a part is ignored.
+
+**Efficiency: four numbers that are all right**
+
+| Number | What it is |
+|---|---|
+| One tone at the average power | One drive level of the sweep. The highest |
+| Over the signal | The one-tone sweep averaged over a clipped Rayleigh envelope. The lowest |
+| Envelope | The modulated signal itself, with the traps followed in time |
+| Worst across the band | Any of these at its worst frequency, usually an edge |
+
+- Compare them at one frequency, one average power and one peak to average ratio. The amplifier compresses the peaks, so the output's ratio is less than the input's.
+- An envelope run usually keeps 3 harmonics and a sweep 5 or more. That alone can move drain efficiency by a point.
+
+**Gain and stability**
+
+- **Gain at the average is the main device's path gain less the split** (3 dB at 1:1), less the board and the mismatch. If it is low, read the main device's own gain at the package first.
+- **Check the die model.** Cgd should fall as drain voltage rises and Cgs should rise as the channel turns on. A fit that does the opposite loses several dB.
+- **The peaking gate bias trades gain for efficiency.** Biased further off, the peaking device comes on later: a point or two more efficiency, two or three dB less gain at the average. *Gain, at least* tells Tune
+  how much gain to hold.
+- **Give the peaking device its share of the drive.** A split near the ratio of the peripheries flattens AM-AM. The main device's gain falls by what the split takes from it.
+- **G2 and the input capacitor place the input resonance; D2 places the output one** (*Output resonance*). Use a 20 to 35 pF capacitor (30 to 50 pF for a larger peaking device) and move G2. Too much G2 puts the
+  resonance under the band and μ in band falls well below 1. Very little puts it far above, which is steady and gives up several dB of gain. Search between, with the gate R that holds μ above 1 in band.
+- **Keep the gate feed's resistor near 2 Ω.** At high drive the gate rectifies, and its current through this resistor pulls the bias down. At 10 Ω one main device went from −3.4 V to −5.1 V, the amplifier jumped
+  between two states near its peak, and harmonic balance stopped converging there. At 2 Ω it is smooth, with 0.8 dB more peak power.
+- **Keep G1 away from the drain wires.** The coupling from G1 to the drain wires is the feedback that makes a packaged device unstable just above the band, and no matching removes it. Widen *Die to input capacitor*
+  so the capacitor sits near the gate lead and G1 is short, and lower *G1 loop over lead* and *D1 loop over lead* as far as bonding allows. Add gate R after that, not before.
+- **μ below 1 is a warning, not an oscillation.** The report also gives the VSWR both ports can see at once, at any phase, before the amplifier can oscillate. Judge the design by that number.
+- **Judge stability at the board's connectors**, not only at the package leads: the combiner and the splitter bring reactances the 50 Ω picture of one device does not have.
+- **Do not chase the output resonance with a longer D2.** It moves the blocking capacitor out, D1 has to reach over it, and its extra inductance costs efficiency and peak power.
+- **Keep G1 and D1 low.** They couple across the die, and the coupling costs gain.
+- **A lossless match does not change K.** If μ stays below 1, add gate R.
+- **μ above 1 in band is not enough.** Read it from a few hundred MHz to twice the band, one device at a time, at the package leads.
+
+**Temperature and traps**
+
+- `Heat=0` turns self-heating off and holds the dies at `temp`. The benches do this, so give the hot die's temperature, not the room's.
+- Traps are on unless the part says `DrainLag=no` or `GateLag=no`. Their release can take milliseconds, far longer than the signal you simulate.
+- Two-tone harmonic balance with traps on may not converge. Use the envelope, or turn the traps off for that run and say so.
+- Wire and trace temperatures are equations, not a 3D thermal solve. They come from the circuit's currents and do not change the circuit.
+
+**DPD**
+
+- **Try 20 to 50 µs before the full record.** The log shows *retaken* steps and the time left. A run that retakes most of its steps will not get better by waiting.
+- **DVR first, two iterations.** Traps and a Doherty's turn-on bend the gain where a low-order polynomial cannot follow. One iteration leaves part of the correction undone.
+- **Leave room at the peak.** DPD can only raise a peak the amplifier still has power for. If the peaks sit at saturation, use more crest factor reduction or less average power.
+- **"Envelope segments disagree at their seams"** means the segments started with different memory. Give a longer `Warmup`, or run fewer segments.
+
+**Baseband impedance**
+
+- Drive the drain with a current and read the voltage. At the gate, with RF drive on, voltage over current is not the network's impedance; use the small-signal probe.
 
 ## The same thing from the command line {#headless}
 

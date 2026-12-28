@@ -106,6 +106,9 @@ internal sealed partial class Npy
     /// <summary>The values along a cube's last axis.</summary>
     public double[] Last(string cube) => [.. _meta[cube]!["axes"]!.AsArray()[^1]!["values"]!.AsArray().Select(v => (double)v!)];
 
+    /// <summary>The names along the axis before a cube's last.</summary>
+    public string[] Rows(string cube) => [.. _meta[cube]!["axes"]!.AsArray()[^2]!["labels"]!.AsArray().Select(l => (string)l!)];
+
     /// <summary>The names along a cube's last axis.</summary>
     public string[] Labels(string cube) => [.. _meta[cube]!["axes"]!.AsArray()[^1]!["labels"]!.AsArray().Select(l => (string)l!)];
 

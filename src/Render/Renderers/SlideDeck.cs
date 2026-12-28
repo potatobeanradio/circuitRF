@@ -27,8 +27,9 @@ public sealed record SlideDeck
 }
 
 /// <summary>One slide: a title, the one sentence it is there to say, and its items in columns.</summary>
+/// <param name="Large">The takeaway is a figure to be read at a glance, and is set larger.</param>
 /// <param name="Columns">Each column's share of the width; one full-width column when absent.</param>
-public sealed record Slide(string Title, string? Takeaway = null, IReadOnlyList<double>? Columns = null, IReadOnlyList<SlideItem>? Items = null);
+public sealed record Slide(string Title, string? Takeaway = null, IReadOnlyList<double>? Columns = null, IReadOnlyList<SlideItem>? Items = null, bool Large = false);
 
 /// <summary>One thing on a slide; exactly one of its kinds.</summary>
 public sealed record SlideItem
@@ -114,7 +115,7 @@ public static class SlideDeckDocument
         using var muted = Fill(Muted);
         using var rule = Stroke(Rule, 0.7f);
         using var title = Font(SkiaFonts.PlexSemiBold, 22);
-        using var say = Font(SkiaFonts.PlexRegular, 12.5f);
+        using var say = Font(s.Large ? SkiaFonts.PlexSemiBold : SkiaFonts.PlexRegular, s.Large ? 18 : 12.5f);
         using var small = Font(SkiaFonts.PlexRegular, 8.5f);
         c.DrawRect(0, 0, W, H, white);
         c.DrawRect(0, 0, 7, H, accent);

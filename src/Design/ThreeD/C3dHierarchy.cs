@@ -97,7 +97,11 @@ public sealed record C3dSetupCopied(string Name, string Cem, bool FromPlanar, IR
 
 /// <summary>One placed layout's port label, translated into the <c>.c3d</c>'s frame: the instance, the label's own port
 /// number, and the record it makes (its <see cref="C3dPort.Number"/> the label's number until a clash renumbers it).</summary>
-public sealed record C3dLayoutPort(string Instance, int LayoutNumber, C3dPort Port);
+public sealed record C3dLayoutPort(string Instance, int LayoutNumber, C3dPort Port)
+{
+    /// <summary>The part's pin it is on, <c>XM1.D</c>; null for a port label.</summary>
+    public string? Pin { get; init; }
+}
 
 /// <summary>
 /// brief-port-width-planar-and-c3d R-pw1-4/5 — a <c>.c3d</c>'s ports as its instanced layouts state them now: every
@@ -1297,6 +1301,7 @@ public static class C3dHierarchy
             var memory = layoutsInMemory?.GetValueOrDefault(Path.GetFullPath(clay));
             try { view = memory ?? LayoutPersistence.LoadFromFile(clay); }
             catch (Exception e) { leftOut.Add($"{inst.Name}: '{clay}' cannot be read ({e.Message})"); continue; }
+            if (inst.Placement.IsDefault && view.DbuPerMicron == doc.DbuPerMicron) PadPorts(doc, inst.Name, view, clay, workspaceCws, cache, ports);
             if (!view.Shapes.OfType<LabelShape>().Any(l => l.IsPort)) continue;
 
             var mine = new Dictionary<int, C3dPort>();
@@ -1337,6 +1342,31 @@ public static class C3dHierarchy
         return new C3dLayoutPorts(ports, leftOut, notes);
     }
 
+    /// <summary>The part's pin a record is on: its link's, or, for a lumped record made before the link existed, its name's.</summary>
+    private static string? PinOf(C3dPort record) => record.FromLayout is { } src ? src.Pin
+        : record.Kind == Em3dPortKind.Lumped && record.Cylinder is null && record.Terminals is null && record.Name.Contains('.') ? record.Name : null;
+
+    /// <summary>The records of <paramref name="doc"/> on a part's pad, where the part's pins are in <paramref name="view"/> now. The heights are the
+    /// record's: a part moved along what it stands on keeps them.</summary>
+    private static void PadPorts(C3dDocument doc, string instance, LayoutView view, string clay, string? workspaceCws, TechnologyCache cache, List<C3dLayoutPort> ports)
+    {
+        var records = doc.Ports.Where(p => PinOf(p) is not null && (p.FromLayout is null || p.FromLayout.Instance == instance)).ToList();
+        if (records.Count == 0) return;
+        var (tech, _) = TechnologyResolver.ResolveForDocument(view.TechRef, clay, workspaceCws, cache);
+        if (tech.Tech is not { } t) return;
+        var pins = PartPinSheet.Of(view, clay, t).ToDictionary(p => p.Pin, StringComparer.Ordinal);
+        foreach (var record in records)
+        {
+            if (!pins.TryGetValue(PinOf(record)!, out var at)) continue;
+            var (bottom, height) = record.FromLayout?.Taken is { } taken ? (taken.Min.V, taken.Size.V) : (record.Rect.Min.V, record.Rect.Size.V);
+            ports.Add(new C3dLayoutPort(instance, 0, new C3dPort
+            {
+                Kind = record.Kind, Plane = at.Plane, Offset = at.Offset, Z0 = record.Z0,
+                Rect = new C3dRect { Min = new C3dPoint2(at.Across, bottom), Size = new C3dPoint2(at.Width, height) },
+            }) { Pin = at.Pin });
+        }
+    }
+
     /// <summary>
     /// The layout label a record stands for, among those not yet <paramref name="claimed"/>: by its
     /// <see cref="C3dPort.FromLayout"/> link when it has one (so a renumbered record, or one from a second instance that
@@ -1352,9 +1382,10 @@ public static class C3dHierarchy
     {
         if (record.Cylinder is not null || record.Terminals is not null) return null;
         bool Free(C3dLayoutPort x) => claimed is null || !claimed.Contains(x);
+        if (PinOf(record) is { } pin && translated.Ports.FirstOrDefault(x => Free(x) && x.Pin == pin && (record.FromLayout is null || x.Instance == record.FromLayout.Instance)) is { } pad) return pad;
         if (record.FromLayout is { } src)
-            return translated.Ports.FirstOrDefault(x => Free(x) && x.Instance == src.Instance && x.LayoutNumber == src.Port);
-        return translated.Ports.FirstOrDefault(x => Free(x) && x.LayoutNumber == record.Number &&
+            return src.Pin is not null ? null : translated.Ports.FirstOrDefault(x => Free(x) && x.Pin is null && x.Instance == src.Instance && x.LayoutNumber == src.Port);
+        return translated.Ports.FirstOrDefault(x => Free(x) && x.Pin is null && x.LayoutNumber == record.Number &&
                                                     x.Port.Plane == record.Plane && x.Port.Offset == record.Offset);
     }
 
@@ -1464,6 +1495,7 @@ public static class C3dHierarchy
             var taken = record.FromLayout?.Taken;
             double wasDeembed = record.FromLayout?.DeembedUm ?? 0;
             record.FromLayout = C3dPortSource.Of(now.Instance, now.LayoutNumber, now.Port);
+            record.FromLayout.Pin = now.Pin;
             // A wave or wall port still at the distance its label gave it follows the label's; one set here keeps its own.
             bool redistanced = FollowsDeembed(record, wasDeembed, record.FromLayout.DeembedUm);
             if (redistanced)
@@ -1499,7 +1531,7 @@ public static class C3dHierarchy
 
         var used = C3dPorts.UsedNumbers(doc).ToHashSet();
         var added = new List<(C3dLayoutPort, int)>();
-        foreach (var label in translated.Ports.Where(x => !claimed.Contains(x)))
+        foreach (var label in translated.Ports.Where(x => x.Pin is null && !claimed.Contains(x)))
         {
             int n = label.LayoutNumber;
             if (used.Contains(n)) { n = 1; while (used.Contains(n)) n++; }

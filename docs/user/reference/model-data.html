@@ -1068,6 +1068,14 @@ bias beside it. A sweep at a matched source separates the two.</li>
 <li><strong>A sweep measured at the probe tips needs <code>TwoPorts</code> pads</strong> and <code>ReferencePlane</code> <code>probe</code>. A small-signal gain that
 misses by decibels at a mismatched load is almost always the plane.</li>
 </ul>
+<p><strong>Equations written by hand</strong></p>
+<ul>
+<li><strong>An <code>if</code> makes a model equation several times slower to simulate.</strong> Write the same curve with <code>min</code> and <code>max</code> where it can be: <code>log(1+exp(min(x,30)))+max(x-30,0)</code> in place of
+<code>if(x&gt;30,x,log(1+exp(min(x,30))))</code> gives the same answer.</li>
+<li><strong>Give the gate diode an end.</strong> An exponential left to run gives tens of amperes per millimeter a few tenths of a volt past turn-on, and a hard-driven harmonic balance run fails to converge there. Go over to a straight
+line where the gate's own series resistance would take over, near 0.05 A/mm: <code>Is*(exp(min(v,V1)/Vn)-1+exp(V1/Vn)*max(v-V1,0)/Vn)</code>.</li>
+<li><strong>Plot Cgd against Vds and Cgs against Vgs.</strong> Cgd falls as Vds rises, and Cgs rises as the channel turns on. A model that does the opposite reads low in gain at the operating bias.</li>
+</ul>
 <h2 id="checklist">Checklist</h2>
 <ul>
 <li>The I–V covers the circuit's whole Vgs and Vds swing, gate forward conduction included.</li>

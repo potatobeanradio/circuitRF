@@ -253,21 +253,21 @@ public static partial class EmEvaluation
         var rotated = doc.Ports.Where(p => p.Angle != 0 && p.FromLayout is not null).ToList();
         if (translated.LeftOut.Count == 0 && rotated.Count == 0) return null;
         var saved = C3dHierarchy.PortsFromLayouts(doc, c3dPath, target.CwsPath, cache);
-        static string Key(string instance, int number) => instance + "\u0001" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        static string Key(string instance, int number, string? pin) => instance + "\u0001" + (pin ?? number.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var now = new Dictionary<string, C3dPort>(StringComparer.Ordinal);
-        foreach (var p in translated.Ports) now.TryAdd(Key(p.Instance, p.LayoutNumber), p.Port);
+        foreach (var p in translated.Ports) now.TryAdd(Key(p.Instance, p.LayoutNumber, p.Pin), p.Port);
         var before = new Dictionary<string, C3dPort>(StringComparer.Ordinal);
-        foreach (var p in saved.Ports) before.TryAdd(Key(p.Instance, p.LayoutNumber), p.Port);
+        foreach (var p in saved.Ports) before.TryAdd(Key(p.Instance, p.LayoutNumber, p.Pin), p.Port);
 
         var reasons = new List<string>();
-        var lost = saved.Ports.Where(p => !now.ContainsKey(Key(p.Instance, p.LayoutNumber)))
-                              .Select(p => $"{p.Instance}'s label {p.LayoutNumber}").ToList();
+        var lost = saved.Ports.Where(p => !now.ContainsKey(Key(p.Instance, p.LayoutNumber, p.Pin)))
+                              .Select(p => p.Pin is { } pin ? $"{p.Instance}'s pad {pin}" : $"{p.Instance}'s label {p.LayoutNumber}").ToList();
         if (lost.Count > 0)
             reasons.Add($"port {(lost.Count == 1 ? "label" : "labels")} {string.Join(", ", lost)} could not be placed " +
                         $"({string.Join("; ", translated.LeftOut)})");
         foreach (var p in rotated)
         {
-            string k = Key(p.FromLayout!.Instance, p.FromLayout.Port);
+            string k = Key(p.FromLayout!.Instance, p.FromLayout.Port, p.FromLayout.Pin);
             if (now.TryGetValue(k, out var here) && before.TryGetValue(k, out var there) &&
                 !(here.Plane == there.Plane && here.Offset == there.Offset && here.Rect.Min == there.Rect.Min && here.Rect.Size == there.Rect.Size))
                 reasons.Add($"port {p.Number} is rotated in the 3D view, so it stays where it is drawn while {p.FromLayout.Instance}'s " +

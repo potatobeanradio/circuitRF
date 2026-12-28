@@ -153,6 +153,19 @@ public sealed class ThreeDPictureDataTests : IDisposable
     }
 
     [Fact]
+    public void Temperatures_ArePaintedAlongTheWireTheyName_AndAnUnknownNameIsRefused()
+    {
+        string file = Path.Combine(_root, "t.json");
+        File.WriteAllText(file, """{"wires": {"wire": [60, 100, 60]}}""");
+        var (fields, legend, refusal) = CircuitRF.Cli.RenderHeat.Load(file, Scene.Problem, null);
+        Assert.Null(refusal);
+        Assert.NotNull(legend);
+        Assert.Single(fields);
+        File.WriteAllText(file, """{"wires": {"MD9/1": [60, 100, 60]}}""");
+        Assert.Contains("MD9/1", CircuitRF.Cli.RenderHeat.Load(file, Scene.Problem, null).Refusal);
+    }
+
+    [Fact]
     public void ADamagedObject_IsRefused()
     {
         string json = ThreeDPictureData.Build(Scene, [Em3dPictureData.ViewOf(Picture(Em3dProjection.Standard(Em3dStandardView.Top)), null)], true).Json;

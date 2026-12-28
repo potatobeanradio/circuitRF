@@ -47,7 +47,7 @@ internal static class RenderDataDisplay
         /// <summary><c>--outline-text</c> (svg only, refused on the others before this is reached).</summary>
         bool         OutlineText = false,
         /// <summary>Which verb asked, for the warning a family left as text produces.</summary>
-        string       Verb = "render", float? Margin = null,
+        string       Verb = "render", float? Margin = null, double TextScale = 1,
         /// <summary><c>--marker</c>: markers moved for this render only, before links resolve (brief-ddl-1 R-ddl1-10).</summary>
         IReadOnlyList<string>? Markers = null,
         /// <summary><c>--control</c>: display controls set for this render only, before links resolve (brief-ddl-5
@@ -207,6 +207,8 @@ internal static class RenderDataDisplay
                     var plot = PlotConfigLoader.LoadPlot(pc, sources!);
                     plot.LabelColumnsOutside = true;   // as the window's container does: the graph area keeps its size
                     PlotConfigLoader.ResolveDerived(plot, sources!);
+                    plot.Axes.FontSizeTicks *= req.TextScale;
+                    plot.Axes.FontSizeLabel *= req.TextScale;
                     loaded[(ti, pi)] = plot;
                     tabPlots.Add(plot);
                 }

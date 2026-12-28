@@ -26,6 +26,7 @@ public sealed record PackageInput(bool Ipd, int Pads, double CGate, double Lser,
     /// (not zero) is kept; the rest follow from it.</summary>
     /// <param name="at">Where the match resonates when that is not <paramref name="f"/>, Hz: above it, the gate is still inductive and below its
     /// peak at <paramref name="f"/>. The impedances are the ones at <paramref name="f"/>.</param>
+    /// <param name="lser">The series L of a match that has one; of one that has not, the gate wires' inductance.</param>
     /// <param name="wireL">The gate wires' inductance where it is known, H; null takes the one the match wants.</param>
     public static PackageInput Size(double rin, double cgs, double target, bool ipd, int pads, double f, double? wireL = null, double cGate = 0, double lser = 0, double cLead = 0, double at = 0)
     {
@@ -35,7 +36,7 @@ public sealed record PackageInput(bool Ipd, int Pads, double CGate, double Lser,
         static double Up(double r, double t) => t > r ? Math.Sqrt(r * (t - r)) : 0;
         static double Across(Complex z, double w) => z.Imaginary > 0 ? z.Imaginary / (w * (z.Real * z.Real + z.Imaginary * z.Imaginary)) : 0;
         static Complex Shunt(Complex z, double c, double w) => 1 / (1 / z + new Complex(0, w * c));
-        double wanted = (xc + Up(rin, series ? Math.Sqrt(rin * target) : target)) / w, l = wireL ?? wanted;
+        double wanted = !series && lser > 0 ? lser : (xc + Up(rin, series ? Math.Sqrt(rin * target) : target)) / w, l = wireL ?? wanted;
         var z = new Complex(rin, w * l - xc);
         double c1 = cGate > 0 ? cGate : Across(z, w);
         z = Shunt(z, c1, w);

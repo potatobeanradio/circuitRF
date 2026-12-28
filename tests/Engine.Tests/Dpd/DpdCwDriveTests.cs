@@ -80,4 +80,27 @@ public class DpdCwDriveTests
         var a = new DpdAnalysis("DPD1");
         Assert.Equal("cw", a.Get("DriveBy")); Assert.Equal("", a.Get("KnownGain")); Assert.Equal("0.5", a.Get("PoutTol"));
     }
+
+    /// <summary>Baseband: voltage over current through 0.5 Ω and 2 nH is that impedance where there is current, and nothing where there is none or where
+    /// the voltage is somebody else's.</summary>
+    [Fact]
+    public void Baseband_IsTheImpedance_WhereTheCurrentSaysSo()
+    {
+        const double rate = 256e6; const int n = 1 << 15;
+        var rng = new Random(2); var i = new Complex[n]; var v = new Complex[n]; var other = new Complex[n];
+        for (int k = 1; k < n / 8; k++)                                                            // lines from DC to 32 MHz
+        {
+            double f = k * rate / n, a = 2 * Math.PI * rng.NextDouble(), b = 2 * Math.PI * rng.NextDouble();
+            var c = Complex.FromPolarCoordinates(1, a);
+            var z = new Complex(0.5, 2 * Math.PI * f * 2e-9);
+            i[k] = c; i[n - k] = Complex.Conjugate(c); v[k] = z * c; v[n - k] = Complex.Conjugate(v[k]);
+            other[k] = Complex.FromPolarCoordinates(5, b); other[n - k] = Complex.Conjugate(other[k]);
+        }
+        RfCore.Signals.Fft.Transform(i, inverse: true); RfCore.Signals.Fft.Transform(v, inverse: true); RfCore.Signals.Fft.Transform(other, inverse: true);
+        var (freq, got) = DpdBaseband.Impedance(v, i, rate);
+        for (int k = 0; k < freq.Length; k++)
+            if (freq[k] < 30e6) Assert.Equal(0, (got[k] - new Complex(0.5, 2 * Math.PI * freq[k] * 2e-9)).Magnitude, 0.02);
+            else if (freq[k] > 40e6) Assert.True(double.IsNaN(got[k].Real));
+        Assert.All(DpdBaseband.Impedance(other, i, rate).Z, z => Assert.True(double.IsNaN(z.Real)));
+    }
 }

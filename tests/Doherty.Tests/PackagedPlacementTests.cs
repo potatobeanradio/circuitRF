@@ -85,6 +85,8 @@ public sealed class PackagedPlacementTests
         var m = PackageInput.Size(12.5 / 18, 21.6e-12, 5, ipd, pads, F0);
         Assert.InRange(m.At.Real, 4.7, 5.3);
         Assert.InRange(m.At.Imaginary, -0.3, 0.3);
+        // an inductance typed for a match with no series L of its own is the gate wires'
+        if (!(ipd && pads == 2)) Assert.Equal(0.14e-9, PackageInput.Size(12.5 / 18, 21.6e-12, 5, ipd, pads, F0, cGate: 22e-12, lser: 0.14e-9).Wanted);
         var cells = PackagedPlacement.Cells(Spec([m, m]));
         var arrays = Arrays(cells.Single(c => c.Role == "product"));
         var (lead, gate) = (End(arrays["MG1"][0]!, 0), End(arrays["MG2"][0]!, -1));
@@ -93,6 +95,21 @@ public sealed class PackagedPlacementTests
         Assert.Equal(pads, clay["Pins"]!.AsArray().Count);
         // the path the input is designed through has it too
         Assert.Contains(ipd ? "DA_ipd_main:CIM" : "DA_cin_main:CIM", PackagedPlacement.PathBench(Spec([m, m]), 2e9, 2.2e9, 3).Cnl);
+    }
+
+    /// <summary>The height asked for over the gate lead is G1's alone: G2 and the drain's wires keep theirs.</summary>
+    [Fact]
+    public void TheGateLeadsLoopHeight_MovesOnlyItsWires()
+    {
+        var m = PackageInput.Size(12.5 / 18, 21.6e-12, 5, false, 1, F0);
+        double[] Crests(double loop)
+        {
+            var arrays = Arrays(PackagedPlacement.Cells(Spec([m, m]) with { LeadLoop = loop }).Single(c => c.Role == "product"));
+            return [.. new[] { "MG1", "MG2", "MD1" }.Select(a => arrays[a][0]!["Points"]!.AsArray().Max(q => (double)q![2]!) * 1e-9)];
+        }
+        var (high, low) = (Crests(0.4e-3), Crests(0.2e-3));
+        Assert.Equal(0.2e-3, high[0] - low[0], 6);
+        Assert.Equal(high[1..], low[1..]);
     }
 
     /// <summary>The board's pieces meet: each line is a whole number of micrometres long, an even number wide and starts on one, so two that share an

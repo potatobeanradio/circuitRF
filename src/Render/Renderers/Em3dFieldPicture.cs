@@ -37,6 +37,9 @@ public sealed record Em3dPictureField(string Name, FieldVertex[] Vertices, Field
     /// <summary>The plot's Transparency, percent; null or 0 is opaque.</summary>
     public int? Transparency { get; init; }
 
+    /// <summary>The colours, when they are not the quantity's own (<see cref="ColorMap3D.For"/>).</summary>
+    public ColorMap3D? Map { get; init; }
+
     /// <summary>The objects the plot stands in for: the view does not draw them while it shows.</summary>
     public IReadOnlyCollection<string> Covered { get; init; } = [];
 
@@ -121,7 +124,7 @@ public static class Em3dFieldBands
                 for (int i = 1; i + 1 < kept.Count; i++) Keep(kept[0], kept[i], kept[i + 1], 0);
             }, ct);
 
-            var map = ColorMap3D.For(f.Quantity);
+            var map = f.Map ?? ColorMap3D.For(f.Quantity);
             byte alpha = Alpha(f);
             bool nested = alpha == 255;
             var bands = new List<Em3dFieldBand>();

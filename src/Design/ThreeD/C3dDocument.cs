@@ -1117,6 +1117,11 @@ public sealed class C3dPortSource
     public string Instance { get; set; } = "";
     public int    Port     { get; set; }
 
+    /// <summary>For a port on a part's pad, the part and its pin as the layout names them (<c>XM1.D</c>): the port follows the part.
+    /// Null for a port label's.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Pin { get; set; }
+
     /// <summary>
     /// The sheet the label translated to when the record was taken from it (New 3D View from Layout, Update Ports from
     /// Layout). A record whose link has one is stale only when the LABEL has changed since — a Width or Use edge width edit on

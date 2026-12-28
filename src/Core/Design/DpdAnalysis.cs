@@ -117,6 +117,7 @@ public sealed class DpdAnalysis(string name) : Analysis(name)
         new("SweepModels", "MP,GMP,DDR", "Sweep: model families, comma separated (MP, GMP, DDR, MDDR, DVR, Volterra, MVolterra, Memoryless)."),
         new("SweepK", "3,5,7,9", "Sweep: orders K, comma separated."),
         new("SweepM", "1,2,3,4", "Sweep: memory depths M, comma separated."),
+        new("Baseband", "", "IProbes in series with a device's pads, first node at the circuit, separated by commas (a + joins one device's several pads): the impedance round DC the signal meets there, V/I, as Zbb."),
         new("Verify", "0", "Sweep: the best N Pareto-front candidates are each learned again in the loop (circuit runs) for their ACPR, EVM and NMSE."),
     ];
 
@@ -138,7 +139,7 @@ public sealed class DpdAnalysis(string name) : Analysis(name)
     {
         "Envelope", "Source", "Output", "NodeA", "NodeAComp", "MultiBand", "SubBand", "Bands", "Plant", "Model", "NnHidden", "OddOnly", "Learning",
         "IlcFit", "Solver", "Prune", "Gain", "Drive", "DriveBy", "CompRef", "PaprRef", "RefBandLimit", "IqCorrector", "TxZoh", "TxPhaseNoise", "LoShared",
-        "OrxPhaseNoise", "Sweep", "SweepModels", "SweepK", "SweepM",
+        "OrxPhaseNoise", "Sweep", "SweepModels", "SweepK", "SweepM", "Baseband",
     };
 
     private static readonly string[] Words = ["auto", "off", "full", "env"];
