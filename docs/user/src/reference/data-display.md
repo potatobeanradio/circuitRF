@@ -20,6 +20,7 @@ that reopens exactly as you left it.
 <li><a href="#trace-card">The trace card</a></li>
 <li><a href="#shorthand">The spec shorthand</a></li>
 <li><a href="#families">Families of curves</a></li>
+<li><a href="#eye-diagram">Eye diagrams</a></li>
 <li><a href="#versus">Plotting against another quantity</a></li>
 <li><a href="#axes">Axes and limits</a></li>
 <li><a href="#markers">Markers</a></li>
@@ -292,6 +293,33 @@ frequency as X. When a re-run adds a sweep, the card keeps the roles you had and
 the family if the card has none, so a drive sweep wrapped in a frequency sweep draws one curve per
 frequency without a click. A bare name typed in the spec box on three or more axes is read the same
 way.
+
+## Eye diagrams {#eye-diagram}
+
+On a rectangular plot, type `eye(waveform, ui, phase)` in the trace card's spec box. For a 32 GBd
+transient with a node named `out`, try either of these traces.
+
+```text
+eye(TR1.V[:, "out"], 31.25ps, 0)
+eye(TR1.V[:, "out"], 31.25ps, 2.5ps)
+```
+
+Use the **symbol** interval for the UI, for both NRZ and PAM4. At 32 GBd it is 31.25 ps. The second
+trace starts each window 2.5 ps later. Enter both durations in seconds or add `s`, `ms`, `us`, `ns`,
+`ps` or `fs`. The UI must be positive. The phase can be negative.
+
+The X axis reads **Eye phase (UI)** from 0 to 2. A window starts at `phase + k × ui` for each integer
+`k` that fits two whole UIs inside the recording. Adjacent windows overlap by one UI. Each draws as
+a separate curve with its own sample times, so the end of one window never joins the start of the
+next. A boundary between samples uses linear interpolation. The trace keeps the original amplitude
+and offset.
+
+Select one real waveform with a strictly increasing `time` axis in seconds and finite samples. Pin
+every other axis. Use a linear X axis to include zero. Narrow the time slice if the selection exceeds
+2,000 windows or 500,000 plotted points.
+
+Use `eye()` on a Data Display trace. A saved `.cdd` keeps the expression and its timing. The command
+line's `plot --trace` cannot create an eye diagram. The overlay does not estimate bit error rate.
 
 ## Plotting against another quantity {#versus}
 
