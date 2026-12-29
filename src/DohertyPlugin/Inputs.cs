@@ -96,7 +96,10 @@ internal sealed class Inputs
     // phase 5 (DOH-12)
     public string PlaceName = "Doherty";
     public bool KeepInStep;
-    public string Bench = "Drive-up";
+    public string Bench = "Drive-up", EmHow = "Split";
+    public bool EmWires = true, EmRibbon;
+    /// <summary>The frequency the 3D elements are sized at, Hz.</summary>
+    public double EmMesh = 3e9;
     // phase 6 (DOH-15): the DPD bench's learning iterations and linearizer model
     public int DpdIter = 1;
     public string DpdModel = "DVR", DpdAt = "Band";
@@ -329,7 +332,7 @@ internal sealed class Inputs
         o.RfLimit = R(p, "rfLimit", 30);
         o.JMatch = S(p, "jMatch", o.JMatch); o.JBetween = R(p, "jBetween", 0.7); o.JHold = R(p, "jHold", 0); o.JMaxDrive = R(p, "jMaxDrive", 10);
         o.Splitter = S(p, "splitter", o.Splitter); o.Smt = S(p, "smt", o.Smt); o.TwoDrives = B(p, "twoDrives", false); o.BiasScale = R(p, "biasScale", 1); o.VtSigma = R(p, "vtSigma", 0.1); o.EtBias = R(p, "etBias", 0);
-        o.PlaceName = S(p, "placeName", o.PlaceName); o.KeepInStep = B(p, "keepInStep", false); o.Bench = S(p, "bench", o.Bench);
+        o.PlaceName = S(p, "placeName", o.PlaceName); o.KeepInStep = B(p, "keepInStep", false); o.Bench = S(p, "bench", o.Bench); o.EmHow = S(p, "emHow", o.EmHow); o.EmWires = B(p, "emWires", true); o.EmRibbon = B(p, "emRibbon", false); o.EmMesh = Q(p, "emMesh", o.EmMesh);
         o.DpdIter = Math.Clamp((int)R(p, "dpdIter", 1), 1, 3); o.DpdModel = S(p, "dpdModel", o.DpdModel); o.DpdAt = S(p, "dpdAt", o.DpdAt);
         o.BiasLines = (int)R(p, "biasLines", 2); o.BiasZ = Q(p, "biasZ", 30); o.BiasMain = R(p, "biasMain", 90); o.BiasPeak = R(p, "biasPeak", 90);
         o.BiasFree = B(p, "biasFree", false); o.BiasC = Q(p, "biasC", 12e-12); o.BiasCL = Q(p, "biasCL", 0); o.FeedW = Q(p, "feedW", 0.5e-3);

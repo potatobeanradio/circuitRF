@@ -62,6 +62,7 @@ internal static class CircuitStep
         var placed = new JsonObject { ["type"] = "placed", ["id"] = id?.DeepClone() };
         IReadOnlyList<PlacedCell> cells;
         var notes = new JsonArray();
+        JsonObject? drawn = null;
         try
         {
             var spec = Spec(inp, p4, q);
@@ -76,7 +77,10 @@ internal static class CircuitStep
                 if (BoardStep.Stale(Networks.Board(inp, p4, spec), spec.PackagedSplitter, state)) notes.Add(Designer.Msg("warning", "The design changed since Design board: the board is placed as cut, not trimmed. Design board again."));
                 if (plan.Misfit is { } misfit) notes.Add(Designer.Msg("warning", $"Packaged: {misfit}."));
                 var pkgCells = PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, spec, staging));
-                cells = [.. cells, .. pkgCells];
+                drawn = EmStep.Drawn(pkgCells, Name(inp));
+                // on the 3D results, once there are some of the design as it is now
+                var onEm = EmStep.Placed(inp, pkgCells, new JsonObject { ["em3d"] = state?["em3d"]?.DeepClone(), ["p12"] = new JsonObject { ["folder"] = (string?)state?["p12"]?["folder"] ?? Name(inp), ["drawn"] = drawn.DeepClone() } });
+                cells = [.. cells, .. pkgCells, .. onEm];
                 foreach (string say in pkgCells.SelectMany(c => c.Notes)) notes.Add(Designer.Msg("warning", say));
                 notes.Add(Designer.Msg("info", $"{(plan.Frame.Laminate ? "On a laminate" : "Packaged")} as {pkgCells.First(c => c.Role == "product").Name}, wired in {pkgCells.First(c => c.Role == "amplifier").Name}, in {plan.Frame.Type}: {DieTechnology.Of(inp, null).Said}, {(plan.Frame.Laminate ? "a short line at each device; the laminate, its pinout and what else goes on it are yours to finish" : $"board lines as wide as the leads' lands, {inp.PortKind} ports in 3D")}; "
                     + (q.Package is null ? "input match to the bare gate (Design input again to match through the package)." : $"input matched through the package; the bare amplifier {spec.Name} is matched to the bare gate.")));
@@ -109,7 +113,7 @@ internal static class CircuitStep
             $"Placed {cells.Count} cells; {(Path.GetFileName(ModelStep.Placed(inp, 1, 1)?[0].File) is { } used ? $"{used} in the package, level-1 devices beside it" : "level-1 devices")}, {Drives(inp, q)}. Open {Name(inp)}_driveup to simulate."));
         placed["messages"] = notes;
         var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
-        merged["p12"] = new JsonObject { ["name"] = Name(inp), ["folder"] = Name(inp), ["written"] = Written(Blocks(cells)), ["conflicts"] = new JsonArray() };
+        merged["p12"] = new JsonObject { ["name"] = Name(inp), ["folder"] = Name(inp), ["written"] = Written(Blocks(cells)), ["conflicts"] = new JsonArray(), ["drawn"] = drawn };
         placed["state"] = merged;
         return placed;
     }

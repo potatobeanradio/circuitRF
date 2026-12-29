@@ -312,6 +312,64 @@ The wire groups are named by device, then wire: **M** main, **P** peaking. **G1*
 **D1** runs from the drain to its lead, **D2** is the shunt L, and **D3** the second wires of a T match. **B1** and **B2** are the baseband capacitor's wires and the bias lead's. So MG2 is
 the main device's G2. With several dies in a device, `_1`, `_2` follow.
 
+## 3D EM {#em3d}
+
+A second simulation of the same amplifier, for more accuracy than line models give: the board, the package and its bond wires are solved in 3D, and the Doherty is simulated again on the
+result, beside the one on line models. The line-model simulation stays as it is, and is what the other steps use. It needs a package, a designed board and a 3D solver; the one chosen
+in **Settings ▸ Solvers** is used.
+
+1. **Place** the design. Its 3D views are made then, ready to solve.
+2. **Run 3D EM.** The solves run one at a time, then the Doherty is simulated on line models and on the 3D result. **Stop** ends it.
+3. **Place** again. It adds `<name>_em`, the schematic on the 3D results, and `<name>_em_driveup`, its bench. The dies, the capacitors in the package and the chip parts are in it as
+   components, each on its own port, so you can change one and simulate without solving again.
+
+| Setting | What it does |
+|---|---|
+| **Solve: Split** | Three smaller solves: the package with its wires, the input board and the output board, joined at the edge of the board's opening. Each needs less memory. Coupling between the two sides of the board, other than through the package, is left out |
+| **Solve: One solve** | Board, package and wires as one piece. Nothing is left out at the joins. It needs the most memory and time |
+| **Mesh at** | The frequency the mesh is sized for, 3 GHz to begin with. Raise it for a finer mesh. Place again after changing it |
+| **Model bond wires as ribbon** | Off to begin with: the wires are solved round, as they are. On solves each one as a flat ribbon, which takes far less memory. Turn it on for a package with many wires. Place again after changing it |
+
+The sweep always runs from 0 Hz to the fifth harmonic of the band's top, whatever the mesh frequency, so that harmonic balance has every harmonic it uses, and the bias a real DC path.
+
+**What to look at.** The table compares peak power, efficiency at peak and at back-off, and gain. The **Loads** tab shows what each transistor's channel sees in both, with the VSWR between them:
+1.00 is the same load. The loads say what to change; the efficiency only says that something moved.
+
+**To get the performance back**, press **Rematch on 3D**. It trims the board's lines, the input capacitors and the drains' wire loops on the transistor models with the solved package in place, and allows for what the
+board's own solves add. The loop heights it finds are simulated with the wire model first, so they are heights that can be bonded; the message lists them.
+Then **Place** and **Run 3D EM** again. With new loops the package is solved again as well as the board. Repeat if it is still short. It needs a *Split* solve.
+
+Clear **Resize drain wires** to keep the package as it is: only the board changes then, which solves in seconds. A board alone gets back part of what the package lost, mostly peak power.
+
+After a rematch the line models read worse than before it, because the wires and the board now make up for what only 3D sees. Judge the design by the 3D results from then on.
+
+You can also change the geometry yourself and go round the same way. Only what changed is solved.
+
+- **Main load too reactive at f0**: the lines act longer or shorter than their models. Change the drain line's length first, then the shunt wires (D2).
+- **Load right at f0 and wrong at 2f0**: the drain line's width steps and the combining tee. Lines several millimetres wide are not one-dimensional above about 4 GHz, and this is where line models and 3D differ most.
+- **Gain low, loads good**: look at the input side, at the gate wires (G1, G2) and the input resonance.
+
+**Good to know**
+
+- **Turn on *Model bond wires as ribbon* for a package with many wires.** One with a hundred or more round wires could not be meshed at all on a 16 GB computer; as ribbons it took 9 GB. A ribbon has the round wire's inductance
+  and its resistance at 0 Hz; its RF resistance is within about 10 % in a close row of wires and 35 % in an open one.
+- **The package with its wires is what moves most.** Expect the Doherty to be detuned on the first 3D run: 2 to 3 dB of peak power and gain is common. Most of it is mismatch, not loss.
+- **The drain wires come first when efficiency is short.** The drain match inside the package transforms a few ohms with a high Q, so a change of 5 to 10 % in one loop, or in the coupling between the lead wires and the shunt
+  capacitor's wires, can double the load the die sees. The board cannot undo that over the whole band; the loops can.
+- **Loops have a range**, 0.1 to 2 mm high. If a loop is already at 2 mm and needs to be longer, use fewer wires in that row or move its capacitor further away, then design again.
+- **Gate and drain wires couple more in 3D** than the wire model says, because the current also runs down through the dies. It costs gain rather than power. Room between the input and the output wires is what lowers it.
+- **Pad capacitance is counted twice.** The solve sees each chip capacitor's own plate, 0.3 to 2 pF in a typical design, and the capacitor's value includes it as well. It costs about 0.1 dB. For an exact
+  number, take the plate's capacitance off the value on the `_em` schematic.
+- **Ribbon wires get a mesh region of their own**, one over each amplifier's wires from the input capacitor to the shunt capacitor, so the coupling from G2 to D2 is in it. At the default size
+  a row still reads 6 to 7 % less inductance than a fine mesh gives. For a finer one, draw a smaller-sized mesh region over the wires in the package's 3D view.
+- **Loss of a wire row**: 3D includes the resistance of the ground return under the wires and of the leads, which the wire model leaves out, so it reads a little higher.
+- **Memory follows the mesh, not the sweep.** If the solver says it needs more memory than there is, lower *Mesh at* or use *Split* before anything else. EMerge's iterative solver needs less memory, but with this many ports it was
+  far too slow to sweep a package.
+- **Do not go below 2 GHz for the mesh.** Lines and pads hold the mesh fine near the metal; what gets coarse is the air and the substrate between them, which the fifth harmonic needs.
+- **Close other large programs, and do not build or simulate beside a solve.** circuitRF stops a solver that reaches this computer's memory, and nothing is written then.
+- **Set `L` and `C` to 0 on the schematic's Package** if you wire a 3D result up yourself: the leads are already in it. The `_em` schematic has no Package part, so there is nothing to set.
+- **A layout edited by hand** is solved as it stands in *One solve*. In *Split* the two board halves are layouts of their own, so edit those.
+
 ## Review {#review}
 
 A look at the design before the report, in about half a minute. **Simulate** runs the packaged design on its board and lists each result against its goal, green, yellow, orange or red.
@@ -429,7 +487,6 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
 - **An MMIC gets no die layout.** Its networks are ideal lines and lumped parts.
 - **A module is a start.** Its splitter and input matches are cells of their own with their own layouts, not yet on the module's laminate.
 - **The two paths join on the board.** A combiner inside a DFN is not designed.
-- **EM is not run from a button.** Place writes the packaged product's 3D view with a driven setup; run it yourself.
 - A value kept from the schematic is pinned, not taken back into the design's inputs.
 
 ## Common pitfalls {#pitfalls}

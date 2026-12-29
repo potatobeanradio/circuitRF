@@ -746,6 +746,7 @@ public static class C3dProblemAssembly
             SolidDensities = sar is null ? new Dictionary<string, double>() : SolidDensities(e, solids),
             ArtworkBarrels = Em3dGenerator.ArtworkBarrels(solids, e.Origins),
         };
+        problem = Em3dGenerator.BondWires(problem, setup, notes);
         if (Em3dGenerator.MeshFrequencyNote(problem, setup) is { } meshedAt) notes.Add(meshedAt);
         notes.AddRange(Em3dThinMetalLoss.NotesForRun(problem, setup));
         // brief-dfr35-1 R-dfr35-1-7 — what is known to stop Gmsh, as a layout's run says it.

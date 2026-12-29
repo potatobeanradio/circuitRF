@@ -496,7 +496,7 @@ internal static class Networks
         return new PackagedSpec
         {
             Artwork = artwork, ChipSize = inp.Smt == "none" ? null : inp.Smt, LineLength = plan.Frame.Laminate ? 1e-3 : ProductLine, LineWidth = plan.Frame.Laminate ? Laminate.LineWidth(inp) : 0.2e-3,
-            Place = spec, PadTempC = inp.PadTempC, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads, LeadLoop = inp.GateLoop,
+            Place = spec, PadTempC = inp.PadTempC, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Em = EmStep.Plan(inp, p4), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads, LeadLoop = inp.GateLoop,
             Wires = inp.Wires.Select(w => (w.Array, w.Count, w.Mil)).Concat(inp.InParts.Select(r => ($"{r.Device} gate", r.Count, r.Mil))).Concat(inp.Gate2f0.Select(r => ($"{r.Device} 2f0", r.Count, r.Mil)))
                 .GroupBy(w => w.Item1).ToDictionary(g => g.Key, g => (g.First().Item2, g.First().Item3 * 25.4e-6)),
             Board = Board(inp, p4, spec) is { } cut && spec.PackagedSplitter is { } fed ? BoardStep.Trimmed(cut, fed, state) : null, UnderLead = plan.Frame.Laminate ? 0 : UnderLead(), GateWidth = GateLine(inp), InputMatch = InputMatch(inp, p4, state), Gate2f0 = [.. Devices.Select(d => Trap(inp, p4.Design, d) is { } t ? new GateTrap(t.C) : null)], DrainLines = plan.Frame.Laminate ? [] : DrainLines(inp, p4.Design),
@@ -728,6 +728,7 @@ internal static class Networks
                     kept["p4"] = P4(with, r, held);
                     phys["shape"] = Shape(with);
                     kept["p4phys"] = phys.DeepClone();
+                    kept["emLoops"] = null;
                 }
             }
             messages.Add(Designer.Msg("info", $"Searched {inp.Starts} starts: worst η {F(100 * r.Best.WorstEfficiency, "0")} %, {r.Succeeded} within a point."));
@@ -950,7 +951,8 @@ internal static class Networks
     /// coupling between them. The evaluator then takes the self values; coupling between the paths is shown, not evaluated.
     /// </summary>
     /// <param name="design">Part of Optimize: the series wires are what the die plan gives, and only the shunt and gate wires are sized.</param>
-    public static JsonObject? Physical(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonObject set, JsonArray messages, bool design = false, bool gatesOnly = false)
+    public static JsonObject? Physical(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonObject set, JsonArray messages, bool design = false, bool gatesOnly = false,
+        IReadOnlyDictionary<string, double>? grow = null)
     {
         if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Simulate wires runs inside circuitRF.")); return null; }
         if (_pkg?.Inside is not { } inside) { messages.Add(Designer.Msg("error", "Simulate wires needs a package type.")); return null; }
@@ -1059,14 +1061,34 @@ internal static class Networks
         }
         // Make physical: each array's loop height is sized to the network's inductance, within 0.1 to 2 mm, by a secant on
         // the coupled solve. An array that cannot reach it stays at the nearest end and says so.
-        const double LoopMin = 0.1e-3, LoopMax = 2e-3;
         Build([]);
         // while designing, the series wires are as short as their clearances allow and the network is fitted to them
         bool Free(int k) => design && (gatesOnly ? !OnGate(names[k]) : names[k].EndsWith("series", StringComparison.Ordinal));
-        var kept = gatesOnly ? Loops(p4, state) : [];
+        var kept = gatesOnly || grow is not null ? Loops(p4, state) : [];
         var target = names.Select(Old).ToArray();
         var hk = names.Select((_, k) => kept.TryGetValue(names[k], out double was) && was > 0 ? was : Free(k) ? inp.DrainLoop : Loop).ToArray();
         if (Solve(hk) is not { } sol) return null;
+        if (grow is not null)
+        {
+            // the loops as they are, some of them longer or shorter by what is asked, H; to a hundredth of a millimetre
+            var (was, from, last) = (sol.L, hk, (H: hk, sol.L));
+            double Miss(int k) => was[k] + grow.GetValueOrDefault(names[k]) - sol.L[k];
+            for (int it = 0; it < 6 && Enumerable.Range(0, hk.Length).Any(k => grow.ContainsKey(names[k]) && Math.Abs(Miss(k)) > 0.005 * was[k]); it++)
+            {
+                var to = hk.Select((v, k) => !grow.ContainsKey(names[k]) ? v : Math.Round(Math.Clamp(v + Miss(k)
+                    / (Math.Abs(v - last.H[k]) > 1e-6 && (sol.L[k] - last.L[k]) / (v - last.H[k]) is > 0 and var slope ? slope : 0.6 * sol.L[k] / (v + Loop)), LoopMin, LoopMax) * 1e5) / 1e5).ToArray();
+                if (to.SequenceEqual(hk)) break;
+                last = (hk, sol.L);
+                hk = to;
+                if (Solve(hk) is not { } s) return null;
+                sol = s;
+            }
+            return new JsonObject
+            {
+                ["loops"] = new JsonObject(names.Select((v, k) => KeyValuePair.Create(v, (JsonNode?)hk[k]))), ["was"] = new JsonObject(names.Select((v, k) => KeyValuePair.Create(v, (JsonNode?)from[k]))),
+                ["grown"] = new JsonObject(names.Select((v, k) => KeyValuePair.Create(v, (JsonNode?)(sol.L[k] - was[k])))),
+            };
+        }
         var hPrev = hk.Select((v, k) => Free(k) ? v : v * 2).ToArray();
         if (Solve(hPrev) is not { } solPrev) return null;
         (sol, solPrev) = (solPrev, sol); (hk, hPrev) = (hPrev, hk);   // the files on disk are the last solve's
@@ -1177,6 +1199,7 @@ internal static class Networks
         if (!design) messages.Add(Designer.Msg("info", $"Wires made physical: one wBond of {n} arrays, {pkgType}."));
         return new JsonObject
         {
+            ["emLoops"] = null,     // a rematch's loops were for the wires before
             ["p4phys"] = new JsonObject
             {
                 ["shape"] = Shape(p4.Spec), ["names"] = Designer.Strings(names), ["L"] = new JsonArray([.. l.Select(v => (JsonNode)JsonValue.Create(v))]),
@@ -1224,16 +1247,26 @@ internal static class Networks
         return avg;
     }
 
+    /// <summary>The lowest and the highest a wire's loop is made, m.</summary>
+    public const double LoopMin = 0.1e-3, LoopMax = 2e-3;
+
     /// <summary>Make physical's loop height for each array of this shape (m), which packaged Place draws the wires with
     /// (DOH-13); empty when it has not run.</summary>
-    public static Dictionary<string, double> Loops(Phase4 p, JsonNode? state)
+    /// <param name="rematched">With the drain loops a rematch on 3D made. Without: what the input was matched for, which a rematch leaves as it is.</param>
+    public static Dictionary<string, double> Loops(Phase4 p, JsonNode? state, bool rematched = true)
     {
         var d = new Dictionary<string, double>();
         if (state?["p4phys"] is JsonObject ph && (string?)ph["shape"] == Shape(p.Spec) && ph["rows"] is JsonArray r)
             foreach (var row in r.OfType<JsonArray>())
                 if ((string?)row[0] is { } name && double.TryParse((string?)row[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double mm)) d[name] = mm * 1e-3;
+        // what a rematch on 3D made of them
+        if (rematched && d.Count > 0 && state?["emLoops"] is JsonObject em && (string?)em["shape"] == Shape(p.Spec))
+            foreach (var (name, v) in (JsonObject)em["loops"]!) if (d.ContainsKey(name)) d[name] = (double)v!;
         return d;
     }
+
+    /// <summary>A rematch's loops as the state keeps them, for <see cref="Loops"/>.</summary>
+    public static JsonObject Kept(Phase4 p, JsonNode loops) => new() { ["shape"] = Shape(p.Spec), ["loops"] = loops.DeepClone() };
 
     /// <summary>The physical wires' table: old and new inductance and the strongest coupling of each array.</summary>
     public static JsonObject PhysTable(JsonNode? state, Phase4 p)
@@ -1241,10 +1274,12 @@ internal static class Networks
         var rows = new List<string[]>();
         if (state?["p4phys"] is JsonObject ph && (string?)ph["shape"] == Shape(p.Spec) && ph["rows"] is JsonArray r)
             rows.AddRange(r.OfType<JsonArray>().Select(a => a.Select(x => (string?)x ?? "").ToArray()));
+        var loops = Loops(p, state);
+        foreach (var row in rows) if (loops.TryGetValue(row[0], out double now) && F(now * 1e3, "0.00") is var mm && mm != row[2]) row[2] = $"{row[2]} → {mm} on 3D";
         return Designer.Table(["Array", "Length mm", "Loop mm", "Network nH", "wBond nH", "Strongest k"], ["", "", "", "", "", ""], [.. rows]);
     }
 
-    private static Complex[,] ZFromS(Complex[] s, int n, double z0)
+    public static Complex[,] ZFromS(Complex[] s, int n, double z0)
     {
         // Z = z0 (I + S)(I − S)⁻¹, by Gauss-Jordan on (I − S)ᵀ: Zᵀ = (I − S)⁻ᵀ (I + S)ᵀ z0
         var a = new Complex[n, 2 * n];

@@ -467,6 +467,15 @@ public static class DohertyBoard
         };
     }
 
+    /// <summary>The board's <c>derive</c> with its 3D view set up to be solved: a port on every pad inside the package and across every chip part.</summary>
+    internal static string In3D(string derive, EmPlan plan, double centre, IEnumerable<string> chips)
+    {
+        var o = JsonNode.Parse(derive)!.AsObject();
+        o["ports3d"] = "pads";
+        o["em"] = EmBlocks.Setup(plan, centre, chips, "XMin", "XMax", "YMin", "YMax", "ZMax");
+        return o.ToJsonString();
+    }
+
     /// <summary>A chip part in a line that runs along <paramref name="turn"/> (0 or 180), from the line's end at x: where the line goes on.</summary>
     private static double Series(Artwork a, string line, string name, double x, double y, double turn, string chip)
     {

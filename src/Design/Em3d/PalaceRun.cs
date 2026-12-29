@@ -1437,6 +1437,12 @@ public static class PalaceRun
         catch (Exception e) { return new(-1, false, e.Message, []); }
         if (p is null) return new(-1, false, "the operating system started nothing", []);
         Stamp($"{Path.GetFileName(exe)} started.");
+        // a signal that ends circuitRF alone (a job manager, a closed terminal) would leave the solver running with its memory; nothing here
+        // cancels the signal, so circuitRF still ends as it would
+        void Ending(System.Runtime.InteropServices.PosixSignalContext _) => Stop(p);
+        using var interrupted = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGINT, Ending);
+        using var terminated = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, Ending);
+        using var hungUp = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGHUP, Ending);
 
         bool watchMemory = watch is not null && sampleMemory;
         long? Ceiling() => watch?.CeilingLifted?.Invoke() == true ? null : watch?.CeilingBytes;

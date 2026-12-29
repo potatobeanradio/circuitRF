@@ -922,6 +922,10 @@ public sealed class EmSetup
     /// has that thickness on its faces on Palace and EMerge, so its resistance levels off at the DC value. On unless a setup says otherwise.</summary>
     public bool ThinMetalCorrection { get; set; } = true;
 
+    /// <summary>What a Palace or EMerge run makes of the bond wires: their own section, or upright ribbons of the same inductance, which mesh into far
+    /// fewer elements. Part of the geometry, so a change makes an earlier result stale. <c>BondWires</c>, written only for Ribbon.</summary>
+    public Em3dBondWires BondWires { get; set; }
+
     /// <summary>PWL-3 — whether a 3D run calibrates its wall ports with line standards (on), or publishes the raw S at each gap in
     /// the port's Z0 (off, for comparison). <c>CalibrateWallPorts</c>, written only when off.</summary>
     public bool CalibrateWallPorts { get; set; } = true;
@@ -1291,6 +1295,7 @@ public sealed class EmSetup
         MeshFrequencyGHz       = MeshFrequencyGHz,
         RobustMeshing          = RobustMeshing,
         ThinMetalCorrection    = ThinMetalCorrection,
+        BondWires              = BondWires,
         CalibrateWallPorts     = CalibrateWallPorts,
         Conductors             = Conductors,
         ReferenceInputPowerDbm = ReferenceInputPowerDbm,

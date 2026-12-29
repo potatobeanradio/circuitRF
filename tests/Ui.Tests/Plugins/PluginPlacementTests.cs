@@ -52,6 +52,25 @@ public class PluginPlacementTests
         Assert.False(Directory.Exists(Path.Combine(ws.Root, "divider")));
     }
 
+    /// <summary>A plugin simulates a workspace's result and places a schematic on it: the block keeps naming the workspace's file, not one in the
+    /// staging folder, which is gone after the session.</summary>
+    [Fact]
+    public void AnSnPFileOfTheWorkspaceStaysTheWorkspaces()
+    {
+        string ws = PluginTestKit.NewScratch(), staging = PluginTestKit.NewScratch();
+        File.WriteAllText(Path.Combine(ws, ".cws"), "{}");
+        Directory.CreateDirectory(Path.Combine(ws, "results"));
+        File.WriteAllText(Path.Combine(ws, "results", "a b.s2p"), "# GHz S RI R 50\n1 0 0 1 0 1 0 0 0\n");
+        string cnl = Path.Combine(staging, "em.cnl");
+        File.WriteAllText(cnl, "define em (A B)\n  SnP:S1 A B NumPorts=2 File=\"results/a b.s2p\"\nend em\n");
+
+        var (manifest, _) = PluginManifestReader.ReadFile(Path.Combine(PluginTestKit.ExamplesRoot, "hello", "plugin.json"));
+        var result = PluginPlacement.Place(new PluginPlacementRequest(ws, manifest!, new PluginPlacedCell("em", [cnl]), []));
+
+        Assert.True(result.Outcome == PluginPlacementOutcome.Placed, string.Join("\n", result.Refusals));
+        Assert.Contains("\\u0022results/a b.s2p\\u0022", File.ReadAllText(Path.Combine(ws, "em", "schematic", "em.csch")));
+    }
+
     [Fact]
     public void AnInvalidStagedSchematicIsRefusedWithTheValidatorsSentenceAndWritesNothing()
     {

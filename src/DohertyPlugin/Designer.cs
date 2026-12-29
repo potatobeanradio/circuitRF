@@ -112,6 +112,8 @@ internal static class Designer
             "board" => BoardStep.Act(inp, h, msg["id"], state, messages),
             "tune" => TuneStep.Act(inp, h, msg["id"], state, set, messages),
             "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
+            "rematch" => BoardStep.Act(inp, h, msg["id"], state, messages, onEm: true),
+            "runEm" => EmStep.Act(inp, h, msg["id"], state, messages),
             "designInput" => DesignInput(inp, h, msg["id"], state, set, messages),
             "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" or "runDpd" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
@@ -209,6 +211,7 @@ internal static class Designer
         CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
         LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
         ReviewStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
+        EmStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
         // what there is nothing to draw for yet is said to be empty, so its tab is greyed
         foreach (string later in LaterViews) if (!views.ContainsKey(later)) views[later] = null;
         BoardStep.Judge(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!);
@@ -602,7 +605,7 @@ internal static class Designer
 
     /// <summary>The views a step makes only once it has something to show.</summary>
     private static readonly string[] LaterViews = ["level2", "level2ph", "baseband", "inSmith", "inBias", "drvSmith", "hbDrive", "hbMap",
-        "rvLoad0", "rvLoad1", "rvLoad2", "rvGate0", "rvGate1", "rvPhase", "rvPaths", "rvWhole", "rvBase", "rvPcb"];
+        "rvLoad0", "rvLoad1", "rvLoad2", "rvGate0", "rvGate1", "rvPhase", "rvPaths", "rvWhole", "rvBase", "rvPcb", "emEff", "emGain", "emLoad0", "emLoad1", "emLoad2"];
 
     // ── the scoreboard: the design against its specification ───────────────────
 

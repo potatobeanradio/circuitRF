@@ -253,7 +253,8 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
         if (outside is not null) return Error(Capital(outside));
         string ext = Path.GetExtension(path!).ToLowerInvariant();
         if (ext is ".cem" or ".c3d" && !fromButton) return Error(EmRefused);
-        if (ext is ".cem" or ".c3d") return Em(path!, call, budget, ct);
+        // a view the plugin placed is solved where it stands, so its results are the ones the application shows
+        if (ext is ".cem" or ".c3d") return Document(named) is { } view ? Em(view, call, budget, ct) : Error($"{named} is not in the staging folder or the workspace.");
         if (ext != ".cnl") return Error($"simulate runs a staged .cnl; {Path.GetFileName(path)} is not one.");
         if (!File.Exists(path)) return Error($"{named} is not in the staging folder.");
         if (verbs is null) return Error("This circuitRF cannot simulate for a plugin here.");
@@ -525,12 +526,11 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
         catch (ArgumentException e) { return Error(e.Message); }
     }
 
-    /// <summary>X5 (DOH-12): an EM run from a button — <c>circuitRF em</c> on a staged <c>.cem</c> or <c>.c3d</c>
+    /// <summary>X5 (DOH-12): an EM run from a button — <c>circuitRF em</c> on a <c>.cem</c> or <c>.c3d</c>, staged or in the workspace
     /// (<c>setup</c> names an embedded one), or its dry run with <c>dryRun</c>. Results are written where the verb writes
     /// them; the reply carries the verb's report.</summary>
     private JsonObject Em(string path, JsonObject call, TimeSpan? budget, CancellationToken ct)
     {
-        if (!File.Exists(path)) return Error($"{Path.GetFileName(path)} is not in the staging folder.");
         if (verbs is null) return Error("This circuitRF cannot simulate for a plugin here.");
         var argv = new List<string> { "em", path };
         if (Text(call, "setup") is { } setup) argv.AddRange(["--setup", setup]);
@@ -544,7 +544,9 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
         if (run.ExitCode != 0)
             return Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
                          ?? $"circuitRF em failed (exit code {run.ExitCode}).", messages);
-        return new JsonObject { ["report"] = run.Document?.DeepClone(), ["messages"] = messages };
+        var reply = new JsonObject { ["report"] = run.Document?.DeepClone(), ["messages"] = messages };
+        if (Outputs(run.Document, "touchstone").FirstOrDefault() is { } file) reply["touchstone"] = file;
+        return reply;
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────

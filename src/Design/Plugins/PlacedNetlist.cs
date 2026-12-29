@@ -76,7 +76,8 @@ public static class PlacedNetlist
     /// <param name="note">A line of text for the sheet, above the drawing, or null.</param>
     public static PlacedNetlistDrawing Draw(string cnlPath, string cellName, string workspaceDir, string schematicDir, string? stagedName = null, string? note = null, PlacedArrangement? arrange = null)
     {
-        var (lib, tb) = CnlReader.ReadFile(Path.GetFullPath(cnlPath));
+        string full = Path.GetFullPath(cnlPath), dir = Path.GetDirectoryName(full)!;
+        var (lib, tb) = new CnlReader().Read(Located(File.ReadAllText(full), dir, workspaceDir), "tb", dir);
         var own = lib.Cells.FirstOrDefault(c => c.Name.Equals(cellName, StringComparison.Ordinal))
                   ?? (stagedName is null ? null : lib.Cells.FirstOrDefault(c => c.Name.Equals(stagedName, StringComparison.Ordinal)));
         return Noted(Draw(lib, tb, own, cellName, workspaceDir, schematicDir, arrange), note);
@@ -135,6 +136,16 @@ public static class PlacedNetlist
 
         return new(model, BoxSymbol(tb.Name, ports, arrange?.Sides), own.Parameters, []);
     }
+
+    /// <summary>A staged netlist's text with each relative <c>File</c> the staging folder does not hold and the workspace does named whole: a
+    /// relative path of a plugin's netlist is a file it staged, or else one of the workspace, as when it simulates one.</summary>
+    internal static string Located(string text, string stagingDir, string workspaceDir)
+        => System.Text.RegularExpressions.Regex.Replace(text, "\\bFile=\"([^\"\r\n]+)\"", m =>
+        {
+            string named = m.Groups[1].Value;
+            return Path.IsPathRooted(named) || File.Exists(Path.Combine(stagingDir, named)) || Path.GetFullPath(Path.Combine(workspaceDir, named)) is var whole && !File.Exists(whole)
+                ? m.Value : $"File=\"{whole.Replace('\\', '/')}\"";
+        });
 
     /// <summary>A netlist's text with each quoted whole path of a file in the workspace named from <paramref name="cellDir"/> instead, so a
     /// workspace that is moved keeps its files.</summary>

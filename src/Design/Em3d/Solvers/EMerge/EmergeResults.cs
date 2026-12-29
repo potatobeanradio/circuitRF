@@ -335,7 +335,9 @@ public static class EmergeResults
                 : $"{EmProvenanceStamp.PortPrefixNumbered}{p.Number}: '{Ascii(p.Name)}' from '{Ascii(p.NegativeObject)}' " +
                   $"to '{Ascii(p.PositiveObject)}', " +
                   // PWL-5 — a wall port says what its numbers are, as Palace's header does
-                  (p.Wall is not null ? Em3dWallCalibration.SnpPortWords(p, setup.CalibrateWallPorts) : $"lumped, {R(p.Z0.Real)} Ohm"));
+                  (p.Kind == Em3dPortKind.Wave
+                      ? $"wave (mode 1), renormalised from the mode's own impedance to {R(p.Z0.Real)} Ohm; reference plane {R(p.ReferencePlane.ShiftM * 1e6)} um into the structure from the port face"
+                  : p.Wall is not null ? Em3dWallCalibration.SnpPortWords(p, setup.CalibrateWallPorts) : $"lumped, {R(p.Z0.Real)} Ohm"));
         lines.AddRange(wallLines ?? []);
         if (Em3dModePorts.SnpLine(problem.Ports) is { } modeLine) lines.Add(modeLine);     // brief-hzn-11 R-hzn11-4
         lines.AddRange(Em3dPortMap.HeaderLines(problem.Ports, data));

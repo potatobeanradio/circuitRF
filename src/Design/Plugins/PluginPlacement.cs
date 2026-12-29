@@ -322,7 +322,7 @@ public static class PluginPlacement
                     LayoutPersistence.SaveToFile(target, placed);
                 }
                 else if (ext.Equals(".cnl", StringComparison.OrdinalIgnoreCase))
-                    File.WriteAllText(target, PlacedNetlist.FromCell(File.ReadAllText(staged), request.WorkspaceDir, home));
+                    File.WriteAllText(target, PlacedNetlist.FromCell(PlacedNetlist.Located(File.ReadAllText(staged), Path.GetDirectoryName(staged)!, request.WorkspaceDir), request.WorkspaceDir, home));
                 else
                     File.Copy(staged, target, overwrite: true);
                 written.Add(target);

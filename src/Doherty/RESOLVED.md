@@ -523,3 +523,27 @@ friendly report says so rather than giving 0 %.
 - **The gate source has a small dip near 2f0 without a capacitor too.** It is coupled across from the other path, so the dip is named only for a gate that has one.
 - **Its wires take room from G2 on the gate pad.** G2 keeps its inductance with fewer wires in lower loops. `FitWires` gives the resonator up to half of the pad first and G2 the rest.
 - **A design saved before it has the same keys.** The keys of the package paths and of the tuning name the resonator only where it is on.
+
+## The Doherty on 3D EM blocks
+
+- **Three solves, joined at the edge of the board's opening** (`EmBlocks`): the package with its wires, and the board's input and output sides. The package's wave ports have their reference
+  planes there and each half board's lead lines end there. *One solve* is the placed board as it is, with a port on every bond pad (`ports3d: "pads"`).
+- **Every part is a port.** A chip's port is the board with its pads open, so the chip goes from its port to ground in the circuit. The product and the board keep their names and instances, so everything the
+  Review step reads from the bench on line models it reads from the one on EM.
+- **On a packaged two-way design at 2.1 GHz, swept from 0 Hz to 10.9 GHz and meshed at 3 GHz**: package 40,400 tetrahedra, 19 ports, 223 s, 7.6 GB; input side 14,200, 21 ports, 20 s, 2.8 GB; output side
+  11,300, 12 ports, 10 s, 1.8 GB. The package meshed at 10.7 GHz needs 110,000 and does not fit in 16 GB with the direct solver; the iterative one had not finished one frequency in three minutes.
+- **The package's sweep cannot step as finely as the board's.** The first point above 0 Hz is where EMerge has to find the wave ports' modes, and at 55 MHz it finds none. An eighth of the band's centre works.
+- **A result left by a run that was stopped after it is used** when it is newer than the drawings it was made from, so stopping during the circuit simulation does not cost the solves.
+- **The drain loops are what a rematch has to move.** With only the board free, a design kept its peak power and lost back-off efficiency. Swapping blocks of the package's Y matrix between the wire model and the solve put the
+  loss in the drain block alone: about 2 dB of peak power and 10 points at peak on line-model boards. The loops themselves agreed within 5 % and their coupling differed by 45 to 60 pH, yet the main die's load moved by
+  a VSWR of 2 at peak and 3 at back-off, because the match transforms about 3 Ω with a Q above 5.
+- **A solved block's loops are resized with three inductors beside it** (`EmBlocks.Resized`): the change of the pair's inverse inductance matrix, between the die's pad, the lead and the shunt capacitor. Some are negative.
+  Each has 10 mΩ, or the shorts across the block's own wires make the matrix singular at DC.
+- **Matching the die's load to the design's does not find the loops.** It raised efficiency at peak and lost 2 dB at the band's top, since the paths then no longer add in phase. They are searched on the transistor
+  model, like the board.
+- **The wires are searched alone first.** Moved together with a board that sits where its layout gains a corner, every step was refused and nothing moved.
+- **What it gave**, solved again in 3D over 2.11 to 2.17 GHz, against a rematch of the board alone: back-off efficiency 62 to 69 % from 47 to 58 %, peak 56.7 to 57.1 dBm from 56.4 to 56.8, gain at back-off 9.2 to 10.6 dB
+  from 7.9 to 8.8. The lead wires went to the lowest loop there is and the main shunt wires from 2.0 to 1.6 mm.
+- **The input match's key leaves a rematch's loops out.** Keyed on them, the packaged input read as designed for another package, the board dropped out of Place without a word, and 3D EM said there was no board.
+- **Pad capacitance counted twice is small.** Taking each chip's plate off the solve gave 0.1 dB and one to three points at back-off.
+- **Half boards need the lines' edges meshed** (`EmPlan.BoardHeight`): at 2.6 mm elements on 0.5 mm lines the S matrix was up to 3.4 % active; at 1.6 times the dielectric's height, 0.7 %.

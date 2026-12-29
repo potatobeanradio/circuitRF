@@ -706,6 +706,10 @@ from the layout, and the 3D view made from the layout. What could not be done is
 (`PlacedDerivation` in `src/Design/Plugins`); the written cell stays. At `apiVersion` 5, **`ports3d`: `"wave"` or `"wall"`** gives the 3D view
 its board ports: each board line runs to the edge as wide as the lead's land, the port stands on that edge, and its reference plane is moved in to the edge of the board's
 cutout. A lumped port stands on each bond pad of the dies and capacitors, from the flange's top. The board stands on a carrier with a pocket for the package (`PackageView3d`).
+**`ports3d`: `"pads"`** is for a board holding a cell with a package in it: a lumped port stands on each bond pad of the parts in that package, named by the
+path (`XP/XM1.D`).
+**`em`: `{…}`** holds a setup's own fields (`em-setup`'s `Frequency`, `MeshFrequencyGHz`, `AirBox`, `ComponentPorts`, `BondWires`, …), joined into every setup of the
+3D view that was made, one level deep, so a face of the air box can be stated without the others. A field no setup has is a warning, and the view stays.
 **`turn`: `{"<instance>": degrees}`** turns a part from how the schematic draws it, counter-clockwise, and what is connected to it is laid out from there.
 **`frame`: `"layout"`** says `place` and the wires are in the layout's own frame, for parts on a board or laminate with no package between; a `.clay` staged with the
 cell is then the artwork they are put on.
@@ -753,8 +757,9 @@ process** through `src/Cli/PluginVerbs.cs`, with the isolation `serve` gives a t
   (`package` names its type as `name` for the same reason).
 - **A number is any JSON number**: an in-process call holding an integer (`count: 12`) reads as 12, never as absent.
 - **`cpwg` has a ground plane below and `cpw` has none**: the CPWG and CPW components.
-- **`simulate` refuses EM** (`model=em` anywhere in the chain, a `.cem` or a `.c3d`) with "EM runs are placed and run by
-  the user", **and loadpull and pursuit** for the same reason: a plugin update must not start a run measured in minutes.
+- **`simulate` on a `.cem` or a `.c3d` runs EM, from a button only.** The file is staged, or is one in the workspace, such as a 3D view the plugin placed;
+  its results are then where the application writes them. The reply has `report`, and `touchstone`: the result's path. From an update it is refused, as is `model=em`
+  anywhere in the chain, with "EM runs are placed and run by the user", **and loadpull and pursuit** for the same reason: a plugin update must not start a run measured in minutes.
   `sparam` and `dc` take no analysis name, so the analysis must be the file's first of its kind; stage another in a file
   of its own.
 - **Deadlines and cancel.** A `simulate` is given nine tenths of its request's manifest deadline (an `update`'s 30 s, an

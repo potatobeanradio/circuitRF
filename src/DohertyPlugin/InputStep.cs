@@ -49,7 +49,7 @@ internal static class InputStep
         F(inp.JHold, "R"), F(inp.JMaxDrive, "R"));
 
     /// <summary>What the packaged gate paths depend on: the design, the package, the dies and the wires.</summary>
-    private static string PkgKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4.Design) + "|" + string.Join(",", Networks.Loops(p4, state).Select(kv => $"{kv.Key}:{F(kv.Value, "R")}")) + "|" + string.Join(",", Networks.DrainLines(inp, p4.Design).Select(l => F(l.Width, "R")));
+    private static string PkgKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4.Design) + "|" + string.Join(",", Networks.Loops(p4, state, rematched: false).Select(kv => $"{kv.Key}:{F(kv.Value, "R")}")) + "|" + string.Join(",", Networks.DrainLines(inp, p4.Design).Select(l => F(l.Width, "R")));
 
     internal static string TuneKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4, state) + p4.Design.NodeLoad(p4.Design.Centre).ToString(CultureInfo.InvariantCulture);
 

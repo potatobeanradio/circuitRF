@@ -352,6 +352,14 @@
     { "name": "dpdIter",  "label": "Iterations", "kind": "int", "default": 1, "min": 1, "max": 3, "chars": 3 },
     { "name": "dpdModel", "label": "Model",      "kind": "choice", "options": ["DVR", "MP", "GMP", "Memoryless"], "default": "DVR" },
     { "name": "dpdAt",    "label": "At",         "kind": "choice", "options": ["Band", "Centre"], "default": "Band", "tip": "Band: both edges and the middle, three runs. Centre: one run" },
+    { "name": "emHow",    "label": "Solve",      "kind": "choice", "options": ["Split", "One solve"], "default": "Split", "tip": "Split: package, input board, output board. One solve: everything together, needs more memory" },
+    { "name": "emMesh",   "label": "Mesh at",    "kind": "quantity", "unit": "Hz", "default": "3 GHz", "min": "1 GHz", "max": "40 GHz", "chars": 7, "tip": "Higher: finer, more memory. The sweep always reaches the 5th harmonic. Place after changing it" },
+    { "name": "emRibbon", "label": "Model bond wires as ribbon", "kind": "bool", "default": false, "tip": "Solves each wire as a flat ribbon: far less memory. Place after changing it" },
+    { "name": "emWires",  "label": "Resize drain wires", "kind": "bool", "default": true, "tip": "Rematch also changes the loop heights of the drain wires; the package is then solved again" },
+    { "name": "emInfo",   "label": "3D EM", "kind": "readout" },
+    { "name": "emBlocks", "label": "Solves", "kind": "readout" },
+    { "name": "emTable",  "label": "Circuit and 3D EM", "kind": "readout" },
+    { "name": "emLoads",  "label": "Loads", "kind": "readout" },
     { "name": "reviewInfo", "label": "Review", "kind": "readout" },
     { "name": "review", "label": "Review", "kind": "readout", "tips": {"Combiner": "Quarter turns from each intrinsic drain to the node, main/peaking", "Each path's stability": "Loss at the input that would make it unconditionally stable"} },
     { "name": "gateTable", "label": "From each gate pad back into the source, transistors out", "kind": "readout" },
@@ -729,6 +737,20 @@
                   ]
                 },
                 {
+                  "id": "em3d",
+                  "title": "3D EM",
+                  "shows": "3D EM",
+                  "column": [
+                    {"row": [{"param": "emHow"}, {"param": "emMesh"}, {"param": "emRibbon"}]},
+                    {"button": "Run 3D EM", "action": "runEm", "tip": "Solves what has changed with the solver chosen in Settings, one at a time, then simulates the Doherty on it"},
+                    {"row": [{"button": "Rematch on 3D", "action": "rematch", "tip": "Trims the board and the drain wires on the solved package. Then Place and Run 3D EM"}, {"param": "emWires"}]},
+                    {"readout": "emInfo", "as": "text"},
+                    {"readout": "emBlocks", "as": "table"},
+                    {"readout": "emTable", "as": "table"},
+                    {"messages": true}
+                  ]
+                },
+                {
                   "id": "review",
                   "title": "Review",
                   "shows": "Review",
@@ -792,6 +814,17 @@
                 {"title": "Driver loads", "view": "drvSmith", "kind": "smith", "icon": "driverLoads"},
                 {"title": "HB drive-up", "view": "hbDrive", "kind": "plot", "icon": "hbDrive"},
                 {"title": "HB map", "view": "hbMap", "kind": "plot", "icon": "hbMap"},
+                {
+                  "title": "3D EM",
+                  "icon": "review",
+                  "tabs": [
+                    {"title": "Power", "split": "horizontal", "sizes": [1, 1], "children": [{"view": "emEff", "kind": "plot"}, {"view": "emGain", "kind": "plot"}]},
+                    {"title": "Loads", "split": "vertical", "sizes": [3, 2], "children": [
+                      {"split": "horizontal", "sizes": [1, 1, 1], "children": [{"view": "emLoad0", "kind": "smith"}, {"view": "emLoad1", "kind": "smith"}, {"view": "emLoad2", "kind": "smith"}]},
+                      {"readout": "emLoads", "as": "table"}
+                    ]}
+                  ]
+                },
                 {
                   "title": "Review",
                   "icon": "review",

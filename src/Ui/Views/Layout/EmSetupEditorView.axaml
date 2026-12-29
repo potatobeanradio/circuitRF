@@ -1223,6 +1223,10 @@
                               IsVisible="{Binding ViewModel.ShowThinMetalCorrection}"
                               IsChecked="{Binding ViewModel.ThinMetalCorrection}"
                               ToolTip.Tip="{x:Static em:EmSetupEditorViewModel.ThinMetalCorrectionTip}"/>
+                    <CheckBox Name="RibbonWiresCheck" Content="Model bond wires as ribbon" Margin="0,4,0,0"
+                              IsVisible="{Binding ViewModel.ShowThinMetalCorrection}"
+                              IsChecked="{Binding ViewModel.RibbonWires}"
+                              ToolTip.Tip="{x:Static em:EmSetupEditorViewModel.RibbonWiresTip}"/>
                     <!-- A driven setup's mesh, sized somewhere other than the sweep's top: staged text, committed on Enter or lost focus. -->
                     <Grid Name="MeshFrequency3DRow" ColumnDefinitions="Auto,Auto,Auto" Margin="0,6,0,0"
                           IsVisible="{Binding ViewModel.ShowMeshFrequency3D}"

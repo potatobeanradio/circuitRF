@@ -1898,6 +1898,16 @@ Each row's detail is in its brief's Findings (`docs/briefs/brief-doh-<n>-*.md`).
 | DOH-15 | §9.2's three-band design: peak and L1 at every frequency to the note's digit. L4 on the placed B3 + B1 design at 1979 MHz and 100 W: ACPR1 −36.7 dBc after one DPD iteration (−45 not met), EVM 2.25 %, drain efficiency 51.2 % (52.2 % without DPD) |
 | DOH-16 | The packaged example (B3 + B1 in CER-780S-4-2, wires 24/2/36/2): at most 27.3 W (29 %, at 0.8 of full drive) at 1987.5 MHz in HB of the placed design and 37.6 to 136 W at the band's other four frequencies, with its staged runs on the workspace's board, against 540 W with the network's own wire values. Make physical: main series 0.29 nH against 0.05 nH wanted, peaking series 0.22 against 0.05 nH, peaking shunt 1.19 against 2.12 nH. The MMIC example (n78, 5 W average, 28 V GaN, chain with no wires or leads): 38.8 W and 65 % at 3550 MHz at full drive, 27.3 to 38.8 W peak and 59 to 63 % at 8 dB below peak over the band, against 32 W designed. The module example (B41, 8 W average, 28 V GaN, with driver; lead 0.224 nH per path): lineup 63.3 W and 51 % from one supply at 2593 MHz, 35 to 38 % at 8 dB below peak; the Doherty alone 51.8 W, 49 % |
 
+### 13.2 3D EM
+
+The **3D EM** step simulates the placed design a second time on its solved metal, beside the line models, which every other step keeps using. Place writes what is solved: the product's
+view, the board's, and the board's two sides as cells of their own (`EmBlocks.Sides`), each with its setup (`derive.em`): 0 Hz to the fifth harmonic, the mesh sized at a frequency
+of its own, bond wires round or, where asked, as ribbons. *Split* solves three and joins them at the edge of the board's opening; *One solve* solves the board as placed. `EmBlocks.On` puts the results into the bench in place of
+the metal, with every die, capacitor and chip on its own port, so the readings of §9.2 are unchanged. A solve is kept until its drawings change. `src/Doherty/RESOLVED.md` has the sizes measured.
+
+**Rematch on 3D** moves the board's lines, the input capacitors and the four drain loops on the solved package (`EmBlocks.Resized`), the loops first by themselves. wBond then turns each change of inductance into a
+loop height, kept in the state as `emLoops` over the heights *Simulate wires* found, and dropped when the wires are designed again. With *Resize drain wires* off only the board moves and the package's solve is kept.
+
 ---
 
 ## 14. Verification

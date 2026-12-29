@@ -18,13 +18,14 @@ internal static partial class ReviewStep
 
     /// <summary>A simulation of <paramref name="cnl"/>, or the result of the same one made earlier in this session: the same text, with none of the
     /// files it reads written since.</summary>
-    internal static Npy? Run(Inputs inp, JsonNode? id, string cnl, string stem, JsonArray messages)
+    /// <param name="partial">Drives that did not converge are left out, as NaN, instead of failing the run.</param>
+    internal static Npy? Run(Inputs inp, JsonNode? id, string cnl, string stem, JsonArray messages, bool partial = false)
     {
         string At(string file) => Path.GetFullPath(file, Designer.Workspace ?? Designer.Staging!);
         var stamps = Files().Matches(cnl).Select(m => m.Groups[1].Value).Append(inp.PcbTech).Where(f => f.Length > 0).Distinct().Select(f => $"{f}|{File.GetLastWriteTimeUtc(At(f)).Ticks}");
-        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cnl + "\n" + string.Join('\n', stamps))));
+        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cnl + "\n" + partial + string.Join('\n', stamps))));
         if (_runs.TryGetValue(key, out var made)) { Designer.OnBar([]); return made; }
-        if (TuneStep.Run(inp, id, cnl, stem, messages, "Simulate") is not { } npy) return null;
+        if (TuneStep.Run(inp, id, cnl, stem, messages, "Simulate", partial) is not { } npy) return null;
         if (_runs.Count >= 24) _runs.Clear();
         return _runs[key] = npy;
     }
@@ -32,12 +33,12 @@ internal static partial class ReviewStep
     // ── what is worked out, for the page and for the report ────────────────────
 
     /// <summary>The main device's loadline with the peaking device off and near full power, and the peaking device's near full power; null with why.</summary>
-    internal static (Loadlines.State[]? States, string? Why) States(Inputs inp, JsonNode? id, string cnl, double[] fs, double from, double to, JsonArray messages)
+    internal static (Loadlines.State[]? States, string? Why) States(Inputs inp, JsonNode? id, string cnl, double[] fs, double from, double to, JsonArray messages, bool partial = false)
     {
         double most = from + 0.78 * (to - from);
         Designer.Stage("Loadlines", from, most);
         if (Loadlines.Bench(cnl, fs[fs.Length / 2]) is not { } bench) return (null, "Loadlines need fitted transistor models (.cmodel) for both devices.");
-        if (Run(inp, id, bench, "doherty-report-drives", messages) is not { } drives) return (null, null);
+        if (Run(inp, id, bench, "doherty-report-drives", messages, partial) is not { } drives) return (null, null);
         try
         {
             var (off, full) = Loadlines.Pick(drives);

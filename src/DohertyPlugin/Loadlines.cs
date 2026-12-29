@@ -36,9 +36,12 @@ internal static partial class Loadlines
     public static string? Bench(string cnl, double f0) => Fet().Matches(cnl).Select(m => m.Groups[1].Value).Distinct().Count() < 2 ? null
         : With(cnl, f0, 5, "analysis SWD type=parametric_sweep Var=vn Start=0.05 Stop=1.6 Step=0.025 Inner=HB1");
 
-    /// <summary>The bench at those two drives only, over the band.</summary>
+    // drives from the one to the other: each starts from the solution before, and one jump between them does not always converge
+    private const int Walk = 8;
+
+    /// <summary>The bench from the one drive to the other, over the band.</summary>
     public static string Bench(string cnl, double[] fs, double off, double full) => With(cnl, fs[fs.Length / 2], Harmonics,
-        $"analysis SWD type=parametric_sweep Var=vn Start={N(off)} Stop={N(full)} Step={N(full - off)} Inner=HB1",
+        $"analysis SWD type=parametric_sweep Var=vn Start={N(off)} Stop={N(full)} Step={N((full - off) / Walk)} Inner=HB1",
         $"analysis SWF type=parametric_sweep Var=RFfreq Start={N(fs[0])} Stop={N(fs[^1])} Step={N((fs[^1] - fs[0]) / (fs.Length - 1))} Inner=SWD");
 
     /// <summary>The combining tee with a probe in each device's arm.</summary>
@@ -86,8 +89,9 @@ internal static partial class Loadlines
             return [.. Enumerable.Range(0, Harmonics + 1).Select(k => npy.At("V", point, Name(net), k) - npy.At("V", point, Name("si"), k))];
         }
         double[] Wave(Complex[] h) => [.. Enumerable.Range(0, Samples).Select(s => h[0].Real + Enumerable.Range(1, Harmonics).Sum(k => (h[k] * Complex.FromPolarCoordinates(1, 2 * Math.PI * k * s / Samples)).Real))];
-        // a point of the run: the frequency, then the drive
-        static int At(int f, bool full) => 2 * f + (full ? 1 : 0);
+        // a point of the run: the frequency, then the drive, the first or the last
+        int drives = pout.Length / bands;
+        int At(int f, bool full) => drives * f + (full ? drives - 1 : 0);
         (string Die, bool Full)[] states = [("M", false), ("M", true), ("P", true)];
         double most = states.Max(q => Wave(Between(At(bands / 2, q.Full), q.Die, "di")).Max());
         double[] grid = [.. Enumerable.Range(0, (int)Math.Ceiling(most / 10) * 10 + 1).Select(v => (double)v)];

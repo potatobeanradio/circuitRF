@@ -126,6 +126,8 @@ public sealed record PackagedSpec
     public BoardSpec? Board { get; init; }
     /// <summary>The product ends at its leads, with no board on them: the package's own reference plane.</summary>
     public bool AtLeads { get; init; }
+    /// <summary>What a 3D EM run solves: the 3D views are then set up for it, and the board has its two sides as cells of their own where it is solved in parts.</summary>
+    public EmPlan? Em { get; init; }
     /// <summary>What the product's 3D view is fed by: <c>wave</c> or <c>wall</c> ports at the board's edge.</summary>
     public string PortKind { get; init; } = "wave";
 
@@ -551,6 +553,8 @@ public static class PackagedPlacement
         // where the board around it (OnBoard) takes it to stand: its gate lines start at x = 0
         if (!pk.Laminate && pk.LandEnds.Count > 0)
             derive["at"] = new JsonObject { ["PKG1"] = string.Create(CultureInfo.InvariantCulture, $"{(s.LineLength - pk.LandEnds.Values.Min(l => l.Y)) * 1e3:0.####}mm,0mm") };
+        // its fed edges and its flange keep the walls the view gives them
+        if (s.Em is not null && !pk.Laminate && s.PortKind is "wave" or "wall") derive["em"] = EmBlocks.Setup(s.Em!, p.Centre, [], "YMin", "YMax", "ZMax");
         if (probe) return (cells, cnl.ToString(), pins);
         IEnumerable<string> PartsOf(string t) => place.Select(x => x[..x.IndexOf('=')]).Where(x => x.StartsWith("X" + t, StringComparison.Ordinal) || x.Length == 3 && x[2..] == t);
         cells.Add(new PlacedCell(prod, "product", cnl.ToString(), new Dictionary<string, string>())
@@ -755,7 +759,9 @@ public static class PackagedPlacement
         }
         var notes = new List<string>();
         var cell = DohertyBoard.Cell(name, prod, prodCnl, pins, Pin, board, split, ps.Models is not null, notes);
-        yield return cell with { Notes = notes };
+        yield return cell with { Notes = notes, Derive = s.Em is { } em ? DohertyBoard.In3D(cell.Derive!, em, split.Centre, EmBlocks.Chips(cell.Cnl, name)) : cell.Derive };
+        if (s.Em is { } parts)
+            foreach (var side in EmBlocks.Sides(ps.Name, cell, prod, s.LineLength + s.UnderLead, parts, split.Centre)) yield return side;
         // the supplies, which are not on the board: a choke onto each connection
         var b = new StringBuilder(cell.Cnl);
         b.AppendLine($"define {amp} (RF OUT VDD VGMAIN VGPEAK)");

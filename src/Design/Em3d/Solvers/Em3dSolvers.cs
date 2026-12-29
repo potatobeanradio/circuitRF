@@ -82,8 +82,11 @@ public static class Em3dSolvers
         return All.ToDictionary(d => d.Id, d => d.Tools.All(t => found[t]));
     }
 
+    /// <summary>The 3D solver the user prefers (Settings ▸ Solvers), or null where none is stored. The application fills it, as it does each program's path.</summary>
+    public static Func<Em3dSolverId?>? Preferred { get; set; }
+
     /// <summary>
-    /// brief-icp-10 — the solver a new 3D setup takes when nobody has chosen one: the first installed of EMerge, Palace and
+    /// brief-icp-10 — the solver a new 3D setup takes when none was named: the one preferred in Settings, else the first installed of EMerge, Palace and
     /// openEMS, else EMerge (a setup with nothing installed says so when run). EMerge leads (owner, 2026-12-10): it is the
     /// easiest to install on every platform, and Settings ▸ Solvers lists it first. A user who installed only one solver was
     /// once handed a setup on another that refused to run. Probes each program once, so a caller with a window calls it off
@@ -91,6 +94,7 @@ public static class Em3dSolvers
     /// </summary>
     public static Em3dSolverChoice DefaultInstalled()
     {
+        if (Preferred?.Invoke() is { } chosen) return chosen;
         var installed = Installed();
         foreach (var id in new[] { EmergeSolver.Id, PalaceSolver.Id, OpenEmsSolver.Id })
             if (installed.TryGetValue(id, out bool yes) && yes) return id;
