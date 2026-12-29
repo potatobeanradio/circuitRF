@@ -149,11 +149,16 @@ public static partial class SubstrateResolver
 
         // Sum the intervening dielectric thickness; thickness-weight εr/tanδ across it (exact for
         // the common single-dielectric case, an averaging simplification for a multi-dielectric span).
-        long hDbu = 0;
+        // On a board, a conductor between the two is open under the line, or the line would not reach the plane named:
+        // the board is pressed level, with resin where that metal was, so its thickness counts in h too. A die's
+        // dielectrics are laid over its metals, and a film is only where its resistor is: neither leaves anything.
+        bool pressed = Footprints.LandPatternLayers.IsBoardTechnology(technology);
+        long hDbu = 0, opened = 0;
         double weightedEpsr = 0, weightedTanD = 0;
         for (int i = spanFrom + 1; i < spanTo; i++)
         {
             var layer = layers[i];
+            if (pressed && layer is { Kind: StackupKind.Conductor, Films: null or { Count: 0 } }) opened += layer.ThicknessDbu;
             if (layer.Kind != StackupKind.Dielectric) continue;
             hDbu += layer.ThicknessDbu;
             weightedEpsr += layer.Epsr * layer.ThicknessDbu;
@@ -166,7 +171,7 @@ public static partial class SubstrateResolver
                 $"no positive-thickness dielectric found between '{signal.Name}' and '{ground.Name}' in technology '{technology.Name}'"), warn);
         }
 
-        double h = DbuToMeters(hDbu, FallbackDbuPerMicron);
+        double h = DbuToMeters(hDbu + opened, FallbackDbuPerMicron);
         double er = weightedEpsr / hDbu;
 
         // GI2 R-gi2-4's rule, on the third consumer of a stackup. Both EM extractors already refuse a

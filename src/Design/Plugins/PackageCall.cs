@@ -81,6 +81,17 @@ public static class PackageCall
                     ["toCutout"] = (l.End is SmtSide.Left or SmtSide.Right ? Math.Abs(x) - (double)openX * 1e-3 : Math.Abs(y) - (double)openY * 1e-3) };
             })]);
         }
+        else if (SmtPackageTable.Find(type.Name) is { } smt)
+        {
+            // a package soldered on lands of its own: where each land's outer edge is, which a board line starts from
+            const double dbu = 1e-6 / LayoutUnits.DefaultDbuPerMicron;
+            reply["padLands"] = new JsonArray([.. PackageLandPattern.For(smt, DensityLevel.Nominal, LayoutUnits.DefaultDbuPerMicron).Lands.Select(l =>
+            {
+                double cx = (l.X1 + l.X2) / 2.0 * dbu, cy = (l.Y1 + l.Y2) / 2.0 * dbu;
+                var (x, y) = l.Side switch { SmtSide.Right => (l.X2 * dbu, cy), SmtSide.Left => (l.X1 * dbu, cy), SmtSide.Bottom => (cx, l.Y1 * dbu), _ => (cx, l.Y2 * dbu) };
+                return (JsonNode)new JsonObject { ["name"] = l.Pin, ["x"] = x, ["y"] = y };
+            })]);
+        }
         if (call["parts"] is JsonArray parts)
         {
             var rects = parts.Select((p, i) => Part(p, i)).ToList();
@@ -97,10 +108,10 @@ public static class PackageCall
     }
 
     /// <summary>The top of a lead's inner end above the surface a die stands on: a ceramic lead on its frame; a molded
-    /// lead at its height over the flange's underside, less the flange.</summary>
+    /// lead at its height over the package's underside, less the flange or the pad: level with the pad where there are no leads.</summary>
     private static double LeadTopMm(PackageBody b) => (double)(b.Family == PackageFamily.Ceramic
         ? PackageBody.FrameHeightMm + b.LeadTMm
-        : b.LeadZMm + b.LeadTMm - b.SlugTMm);
+        : b.LeadZMm + b.LeadTMm - b.PadTopMm);
 
     private static JsonArray Pair((double X, double Y) mm) => new(mm.X * 1e-3, mm.Y * 1e-3);
 

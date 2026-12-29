@@ -134,8 +134,10 @@ Every time and memory figure below was **measured once**, on an Apple M4 with 10
 Palace together; a memory figure is Palace's own peak over all its processes. Your machine will differ.
 
 
-**`check`** on this workspace reports no error and one warning: the die's port labels carry no area for the
-design rules to check. That is expected — a placed cell's own ports are never used; the package's are.
+**`check`** on this workspace reports no error and four warnings, all expected. Two say that a cell's schematic
+declares no analysis: the Bench does. Two say that the bonding tool has 103 µm beside the die where bond wires `w1`
+and `w2` land, and needs 135 µm. The 135 µm is circuitRF's starting value; set your assembly house's own in the
+assembly rule file.
 
 ## Driven: S-parameters through the package
 

@@ -12,22 +12,25 @@ namespace CircuitRF.Cli;
 internal static class RenderSheet
 {
     /// <summary>The sheet's drawing, or a sentence saying why there is none.</summary>
-    internal static (Action<SKCanvas>? Draw, string? Refusal) Of(string sheet, LayoutView view, string clayPath, Technology? tech, SheetUnit? unit, float w, float h, IReadOnlyList<(string Ref, string Label)>? planes = null)
+    internal static (Action<SKCanvas>? Draw, string? Refusal) Of(string sheet, LayoutView view, string clayPath, Technology? tech, SheetUnit? unit, float w, float h, IReadOnlyList<(string Ref, string Label)>? planes = null, int turn = 0)
     {
         var schematic = SchematicBeside(clayPath);
         if (BoardDrawing.Sheets.Contains(sheet))
         {
+            if (turn != 0) return (null, "--turn is for a package's sheets; a board's is drawn as it is laid out.");
             var (board, why) = BoardPlan.Of(view, clayPath, tech, schematic is null ? null : CircuitSource.LoadSchematic(schematic).Model, unit);
             if (board is not null && planes is { Count: > 0 })
             {
                 if (planes.FirstOrDefault(p => board.PlaneOf(p.Ref) is null).Ref is { } none) return (null, $"the board has no line '{none}' to put a plane on.");
                 board = board with { Planes = planes };
             }
+            if (board is not null && sheet == "metal-density") board = board with { Metals = MetalDensity.Of(view, clayPath, tech!, board) };
             return board is null ? (null, why) : (c => BoardDrawing.Draw(c, board, sheet, w, h), null);
         }
         if (!AssemblyDrawing.Sheets.Contains(sheet))
             return (null, $"there is no sheet '{sheet}'; a package has {string.Join(", ", AssemblyDrawing.Sheets)}, and a board has {string.Join(", ", BoardDrawing.Sheets)}.");
         var (plan, refusal) = AssemblyPlan.Of(view, clayPath, tech, What(schematic), unit);
+        for (int i = 0; i < turn && plan is not null; i += 90) plan = plan.Turned();
         return plan is null ? (null, refusal) : (c => AssemblyDrawing.Draw(c, plan, sheet, w, h), null);
     }
 

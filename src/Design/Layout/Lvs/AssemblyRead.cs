@@ -147,7 +147,8 @@ internal static class AssemblyRead
     /// <para><b>A foot declares no layer, so the lookup does not ask for one.</b> A wire endpoint
     /// carries a z HEIGHT, which is not a drawing layer and cannot be turned into one without a
     /// stackup model this brief explicitly does not build. Any-layer is the honest question for a
-    /// bond foot, and it is the only place in the extraction that asks it.</para>
+    /// bond foot, and it is the only place in the extraction that asks it. Of several, the foot is on the
+    /// highest in the stackup: a land always has a ground under it, and a wire is bonded from above.</para>
     /// </remarks>
     /// <param name="wbonds">What <see cref="Resolve"/> found.</param>
     /// <param name="pieces">The root's partition — a die's INTERNALS are already out of it
@@ -158,7 +159,7 @@ internal static class AssemblyRead
         IReadOnlyList<AssemblyWBond> wbonds, CopperPieces pieces, int dbuPerMicron,
         string document, LayoutRead.NetTable nets, List<LvsDevice> devices,
         List<LvsPadGeometry> padGeometry, List<Diagnostic> notes, LvsGeometryNaming naming,
-        PackageInsides insides, LayoutReadBodies bodies)
+        PackageInsides insides, LayoutReadBodies bodies, Technology? tech)
     {
         foreach (var wbond in wbonds)
         {
@@ -208,7 +209,7 @@ internal static class AssemblyRead
                             continue;
                         }
 
-                        int index = pieces.IndexAt(x, y, layer: null);
+                        int index = PackageInsides.HighestAt(pieces, tech, x, y);
                         int piece = index < 0 ? -1 : pieces.NetOfPiece(index);
 
                         // Recorded either way, exactly as a pad is: a foot on nothing needs a

@@ -3606,13 +3606,14 @@ static int PrintHelp()
     Console.WriteLine("  --layers a,b            layout only — render only these");
     Console.WriteLine("  --hide-layers a,b       layout only — render everything except these");
     Console.WriteLine("  --drawing <sheet>       a .clay as a dimensioned sheet: a package's package,");
-    Console.WriteLine("                          package-on-board, die-attach, wire-bond, wire-loops, package-bom,");
+    Console.WriteLine("                          package-on-board, die-attach, wire-bond, wire-loops, package-side, package-bom,");
     Console.WriteLine("                          wire-table, wire-list;");
     Console.WriteLine("                          a board's board, board-lines, board-planes, line-list,");
-    Console.WriteLine("                          board-bom");
+    Console.WriteLine("                          board-bom, metal-density");
     Console.WriteLine("  --plane <line>=<name>   board-planes only, repeatable: mark a reference plane at");
     Console.WriteLine("                          the end of that line nearer the package, or nearer");
     Console.WriteLine("                          another part with <line>@<ref>=<name>");
+    Console.WriteLine("  --turn 90|180|270       turn a package's sheet counter-clockwise, its dimensions with it");
     Console.WriteLine("  --units mil|um|mm       what the sheet is in; default the technology's");
     Console.WriteLine("  --detail full|screen|<px>  full (default) pins exact stored geometry;");
     Console.WriteLine("                          screen engages the LOD tiers as a canvas would");

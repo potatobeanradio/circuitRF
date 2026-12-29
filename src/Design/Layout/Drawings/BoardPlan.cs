@@ -15,11 +15,20 @@ public sealed record BoardLine(string Ref, double WidthMm, double LengthMm, MmBo
 public sealed record BoardPart(BomEntry Entry, MmBox Box);
 
 /// <param name="Copper">The top side's copper, each region's rings.</param>
-/// <param name="Vias">Every drilled hole.</param>
+/// <param name="Vias">Every drilled hole; a bar via is in <see cref="Bars"/> instead.</param>
 /// <param name="Laminate">What the board is made of, as its technology says.</param>
 public sealed record BoardPlan(string Name, MmBox Outline, IReadOnlyList<(double X, double Y)[]> Edge, IReadOnlyList<MmBox> Openings, IReadOnlyList<(double X, double Y)[][]> Copper,
                                IReadOnlyList<MmBox> Vias, IReadOnlyList<BoardLine> Lines, IReadOnlyList<BoardPart> Parts, IReadOnlyList<(string Ref, string Cell, string Name)> Packages, string Laminate)
 {
+    /// <summary>The bar vias: rectangles of solid copper, each as it is drawn, not a hole of the same size.</summary>
+    public IReadOnlyList<MmBox> Bars { get; init; } = [];
+
+    /// <summary>The coverage of each metal, for the sheet that shows it; empty until it is asked for.</summary>
+    public IReadOnlyList<MetalLevel> Metals { get; init; } = [];
+
+    /// <summary>The layout's own coordinates of the corner every other number is counted from, mm.</summary>
+    public (double X, double Y) Origin { get; init; }
+
     /// <summary>What the sheets write lengths in.</summary>
     public SheetUnit Unit { get; init; } = SheetUnit.Mm;
 
@@ -70,7 +79,8 @@ public sealed record BoardPlan(string Name, MmBox Outline, IReadOnlyList<(double
         var flat = EmGeometry.Flatten(view, clayPath, tech).Shapes.Where(s => s is not (LabelShape or BitmapShape)).ToList();
         var copper = flat.Where(s => top.Contains(s.Layer))
                          .Select(s => ViaLanding.PathsOf(s).Select(r => r.Select(q => At(q.X, q.Y)).ToArray()).ToArray()).ToList();
-        var vias = flat.Where(s => drill.Contains(s.Layer)).Select(s => Box(ViaLanding.PathsOf(s).SelectMany(r => r).Select(q => At(q.X, q.Y)))).ToList();
+        MmBox[] Holes(bool bars) => [.. flat.Where(s => drill.Contains(s.Layer) && s is RectShape == bars).Select(s => Box(ViaLanding.PathsOf(s).SelectMany(r => r).Select(q => At(q.X, q.Y))))];
+        var vias = Holes(bars: false);
 
         var byRef = view.Instances.Where(i => i.SchematicId is { Length: > 0 }).GroupBy(i => i.SchematicId!).ToDictionary(g => g.Key, g => g.First());
         var lines = new List<BoardLine>();
@@ -83,6 +93,6 @@ public sealed record BoardPlan(string Name, MmBox Outline, IReadOnlyList<(double
         var core = tech.Stackup?.Layers.Where(l => l.Kind == StackupKind.Dielectric).ToList() ?? [];
         string made_ = string.Join(" + ", core.Select(l => $"{l.Name} {unit.Of(l.ThicknessDbu * mm)} {unit.Name}"))
                      + (conductors.Count > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $", {conductors.Count} × {unit.Of(conductors[0].ThicknessDbu * mm)} {unit.Name} copper") : "");
-        return (new BoardPlan(name, Box([At(all.X0, all.Y0), At(all.X1, all.Y1)]), [.. board.Regions.Select(r => r.Outer.Select(q => At(q.X, q.Y)).ToArray())], openings, copper, vias, lines, parts, packages, made_) { Unit = unit, Placed = byRef.ToDictionary(p => p.Key, p => Placed(p.Value)) }, null);
+        return (new BoardPlan(name, Box([At(all.X0, all.Y0), At(all.X1, all.Y1)]), [.. board.Regions.Select(r => r.Outer.Select(q => At(q.X, q.Y)).ToArray())], openings, copper, vias, lines, parts, packages, made_) { Origin = (x0 * mm, y0 * mm), Unit = unit, Bars = [.. Holes(bars: true).Distinct()], Placed = byRef.ToDictionary(p => p.Key, p => Placed(p.Value)) }, null);
     }
 }

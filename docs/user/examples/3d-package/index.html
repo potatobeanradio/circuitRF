@@ -221,8 +221,10 @@ by metal and asks the mesh for none of it.</p>
 <p>Every time and memory figure below was <strong>measured once</strong>, on an Apple M4 with 10 cores and 16 GB, running macOS
 27.0, Palace 0.18.1 on 10 processes, and Gmsh 4.15.2. A time is the wall clock for the whole run, Gmsh and
 Palace together; a memory figure is Palace's own peak over all its processes. Your machine will differ.</p>
-<p><strong><code>check</code></strong> on this workspace reports no error and one warning: the die's port labels carry no area for the
-design rules to check. That is expected — a placed cell's own ports are never used; the package's are.</p>
+<p><strong><code>check</code></strong> on this workspace reports no error and four warnings, all expected. Two say that a cell's schematic
+declares no analysis: the Bench does. Two say that the bonding tool has 103 µm beside the die where bond wires <code>w1</code>
+and <code>w2</code> land, and needs 135 µm. The 135 µm is circuitRF's starting value; set your assembly house's own in the
+assembly rule file.</p>
 <h2 id="driven-s-parameters-through-the-package">Driven: S-parameters through the package</h2>
 <p>Palace, 2–30 GHz, 1,121 points: <strong>4 min 46 s</strong>, peak <strong>6.4 GB</strong>. |S21| is <strong>−0.41 dB</strong> at the band centre, 16 GHz.
 At 22.15 GHz it falls to <strong>−5.35 dB</strong>: a notch about 50 MHz wide. That notch is the lid's cavity mode below — the

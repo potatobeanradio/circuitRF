@@ -37,8 +37,8 @@ public sealed class Em3dPackageExampleTests(ITestOutputHelper output) : IDisposa
 
     // ── 1. check ────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary><c>check</c> on the workspace, as a process: no error, and its one warning is DRC's note that the die's
-    /// port labels carry no area, which the README explains.</summary>
+    /// <summary><c>check</c> on the workspace, as a process: no error, and only the warnings the README
+    /// explains: a cell with no analysis of its own, and the bonding tool's room beside the die.</summary>
     [Fact]
     public void Gate1_CheckIsClean()
     {
@@ -47,7 +47,7 @@ public sealed class Em3dPackageExampleTests(ITestOutputHelper output) : IDisposa
         // A cell's schematic declares no analysis: the Bench does.
         // The die is GaAs: its Metal1 shares the board's layer number, and is not the board's top copper. It is a chip in its own
         // technology, checked in its own cell, so the board's check neither checks it nor asks for a layer mapping.
-        Assert.All(warnings, w => Assert.Matches("carry no manufacturable area|no analysis will dispatch", w));
+        Assert.All(warnings, w => Assert.Matches("no analysis will dispatch|the bonding tool has 103 µm", w));
     }
 
     /// <summary>The same on a fresh copy, which has no generated cells: the package the 3D view solves is still found, so it is

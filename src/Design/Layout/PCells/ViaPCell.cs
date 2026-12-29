@@ -7,7 +7,8 @@ namespace CircuitRF.Design.Layout.PCells;
 /// its pin and connects.
 ///
 /// <para><b>No pads on the layers between</b> (the brief's D4): only the two conductors the via joins
-/// get copper. <b>No plane either</b>: the ground planes a via passes are the stackup's, drawn once
+/// get copper. The exception is a build-up with no via through several levels: there the drawn via is one on each level,
+/// one below the other, and each lands on a pad. <b>No plane either</b>: the ground planes a via passes are the stackup's, drawn once
 /// for every line and via that returns through them by <see cref="GroundPourPlanner"/>, which cuts
 /// this via's <c>Antipad</c> out of each one it passes (the brief's D1, as this round's pour settled
 /// it). A plane patch per via would overlap its neighbours' and the lines'.</para>
@@ -76,6 +77,15 @@ public static class ViaPCell
                          ?? technology?.Stackup.Layers.FirstOrDefault(l => l.Kind == StackupKind.Via && l.DrawingLayers.Count > 0)?.DrawingLayers[0]
                          ?? FallbackDrillLayer;
 
+        // The drills: one through the span, or one on each level of a build-up, whose vias land on a pad on every metal between.
+        LayerKey[] drills = [drillLayer], between = [];
+        if (r.Span is { Stack: { Count: > 0 } stack } && stack.All(q => q.Entry.DrawingLayers.Count > 0 && q.Lands.DrawingLayers.Count > 0))
+        {
+            drills = [.. stack.Select(q => q.Entry.DrawingLayers[0])];
+            between = [.. stack.SkipLast(1).Select(q => q.Lands.DrawingLayers[0])];
+        }
+        LayerKey[] metals = [fromLayer, .. between, .. toLayer != fromLayer ? new[] { toLayer } : []];      // the landing pad last: LVS reads a VIAGND's plane under it
+
         var shapes = new List<LayoutShape>();
         if (r.IsRectangular)
         {
@@ -83,16 +93,15 @@ public static class ViaPCell
             // the planar and 3D EM read a region on a via layer as a barrel of that cross-section. Each pad is the drill
             // grown by the pad's margin over a round drill.
             long slot = PCellUnits.MetresToDbu(r.Slot, dbuPerMicron), margin = (pad - drill) / 2;
-            shapes.Add(new RectShape { Layer = drillLayer, X1 = -slot / 2, Y1 = -drill / 2, X2 = slot - slot / 2, Y2 = drill - drill / 2 });
-            foreach (var layer in toLayer != fromLayer ? new[] { fromLayer, toLayer } : [fromLayer])
+            foreach (var level in drills) shapes.Add(new RectShape { Layer = level, X1 = -slot / 2, Y1 = -drill / 2, X2 = slot - slot / 2, Y2 = drill - drill / 2 });
+            foreach (var layer in metals)
                 shapes.Add(new RectShape { Layer = layer, X1 = -slot / 2 - margin, Y1 = -drill / 2 - margin,
                                            X2 = slot - slot / 2 + margin, Y2 = drill - drill / 2 + margin });
         }
         else
         {
-            shapes.Add(new ViaShape { Layer = drillLayer, X = 0, Y = 0, PadSize = pad, DrillSize = drill });
-            shapes.Add(new CircleShape { Layer = fromLayer, Cx = 0, Cy = 0, R = pad / 2 });
-            if (toLayer != fromLayer) shapes.Add(new CircleShape { Layer = toLayer, Cx = 0, Cy = 0, R = pad / 2 });
+            foreach (var level in drills) shapes.Add(new ViaShape { Layer = level, X = 0, Y = 0, PadSize = pad, DrillSize = drill });
+            foreach (var layer in metals) shapes.Add(new CircleShape { Layer = layer, Cx = 0, Cy = 0, R = pad / 2 });
         }
 
         var pins = new List<PCellPin> { new("A", 0, 0, fromLayer, pad, 0.0) };

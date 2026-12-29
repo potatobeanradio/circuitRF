@@ -2900,6 +2900,9 @@ you check an override landed — a colour change is the one thing a picture alon
 | `--no-metadata` | `.svg` and `.pdf` of a layout, schematic or 3D view: leave out the drawing's data (below). |
 | `--component-ports <setup.cem>` | A `.clay` only: draw that EM setup's component ports and cut cell instances as the EM panel marks them on the open layout — each port at its face, each cut instance hatched, each pin's class. The setup must be this layout's; another layout's is refused. |
 | `--solver-geometry` | With `--component-ports`: also draw the geometry that setup's run hands the solver, over the layout. |
+| `--drawing <sheet>` | A `.clay` only: a dimensioned drawing or a parts list of a package or a board instead of the plain picture. `--units mil`, `um` or `mm` sets its units, and a sheet that does not exist is a refusal listing the ones that do. |
+| `--turn 90`, `180` or `270` | With `--drawing`, on a package's sheet: turn the drawing counter-clockwise, its dimensions and tables with it. |
+| `--plane <line>=<name>` | With `--drawing board-planes`: draw a reference plane, with that name, at the end of a line. Repeat it for more planes. |
 
 **`--outline-text` is for an SVG that leaves circuitRF.** By default an SVG's labels are live text that
 names IBM Plex Sans. A browser, vector editor or animation tool that does not have that font installed

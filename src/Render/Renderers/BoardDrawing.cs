@@ -10,7 +10,7 @@ namespace CircuitRF.Render;
 
 public static class BoardDrawing
 {
-    public static readonly IReadOnlyList<string> Sheets = ["board", "board-lines", "board-planes", "line-list", "board-bom"];
+    public static readonly IReadOnlyList<string> Sheets = ["board", "board-lines", "board-planes", "line-list", "board-bom", "metal-density"];
 
     /// <summary>Draws one sheet over a page of that size; false where there is no such sheet.</summary>
     public static bool Draw(SKCanvas c, BoardPlan plan, string sheet, float w, float h)
@@ -23,8 +23,47 @@ public static class BoardDrawing
             case "board-planes": Planes(c, plan, w, h); return true;
             case "line-list": AssemblyDrawing.Fit(c, LineList(plan), w, h); return true;
             case "board-bom": AssemblyDrawing.Fit(c, Bom(plan), w, h); return true;
+            case "metal-density": Density(c, plan, w, h); return true;
             default: return false;
         }
+    }
+
+    private static readonly SKColor TooMuch = new(0xc9, 0x2a, 0x2a), TooLittle = new(0x1c, 0x5f, 0xc4);
+
+    /// <summary>Every metal on its own small board with the windows outside its rule outlined, red for too much and blue for too little, and under them what each covers.</summary>
+    private static void Density(SKCanvas c, BoardPlan plan, float w, float h)
+    {
+        var metals = plan.Metals.Where(m => !m.Via).ToList();
+        if (metals.Count == 0) return;
+        int across = metals.Count <= 3 ? metals.Count : (metals.Count + 1) / 2, down = (metals.Count + across - 1) / across;
+        float table = h * 0.42f, cell = w / across, tall = (h - table) / down;
+        for (int i = 0; i < metals.Count; i++)
+        {
+            var m = metals[i];
+            c.Save();
+            c.Translate(i % across * cell, i / across * tall);
+            using (var s = Sheet(c, plan, cell, tall, 8, 8, 18, 4))
+            {
+                foreach (var edge in plan.Edge) s.Shape(edge, Laminate, Ink, 0.6f);
+                s.Area([[.. m.Copper]], Flange, null);
+                foreach (var (b, much) in m.Out) s.Shape(Rect(b.X0, b.Y0, b.X1, b.Y1), (much ? TooMuch : TooLittle).WithAlpha(26), much ? TooMuch : TooLittle, 0.4f);
+                s.Say(m.Name, cell / 2, 13, bold: true, patch: false);
+            }
+            c.Restore();
+        }
+        c.Save();
+        c.Translate(0, h - table + 6);
+        AssemblyDrawing.Fit(c, DensityTable(plan), w, table - 6);
+        c.Restore();
+    }
+
+    /// <summary>What each metal covers of the board, and in a window; of the vias only the first, their windows say nothing.</summary>
+    public static SlideTable DensityTable(BoardPlan plan)
+    {
+        static string P(double v) => double.IsFinite(v) ? string.Create(CultureInfo.InvariantCulture, $"{100 * v:0.#} %") : "";
+        return new SlideTable(["Level", "Whole", "Window, mm", "Least", "Most", "Limits", ""],
+            [.. plan.Metals.Select(m => m.Via ? new[] { m.Name, P(m.Whole), "", "", "", "", "" } : [m.Name, P(m.Whole), m.WindowMm.ToString("0.##", CultureInfo.InvariantCulture), P(m.Least), P(m.Most),
+                m.Min is null && m.Max is null ? "none set" : $"{(m.Min is { } lo ? P(lo) : "0 %")} to {(m.Max is { } hi ? P(hi) : "100 %")}", m.Min is null && m.Max is null ? "" : m.Out.Count == 0 ? "within" : $"{m.Out.Count(o => !o.High)} low, {m.Out.Count(o => o.High)} high"])]);
     }
 
     /// <summary>What the board takes: itself, its packages and every fitted part, like parts on one row.</summary>
@@ -37,10 +76,10 @@ public static class BoardDrawing
         return new SlideTable(["Item", "Qty", "Ref", "Part", "Value", "Size"], rows);
     }
 
-    private static string What(string? type) => type switch { "C" => "Chip capacitor", "R" => "Chip resistor", "L" => "Chip inductor", null => "", _ => type };
+    private static string What(string? type) => type switch { "C" or "SRLC" or "SRC" or "SLC" => "Chip capacitor", "R" => "Chip resistor", "L" or "SRL" => "Chip inductor", null => "", _ => type };
 
-    private static string Value(string? type, string? v) => type is "C" or "R" or "L" && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
-        ? SheetValue.Of(x, type switch { "C" => "F", "L" => "H", _ => "Ω" }) : v ?? "";
+    private static string Value(string? type, string? v) => What(type) is var what && what.StartsWith("Chip ", StringComparison.Ordinal) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+        ? SheetValue.Of(x, what switch { "Chip capacitor" => "F", "Chip inductor" => "H", _ => "Ω" }) : v ?? "";
 
     // smt:0603@N is an 0603 in its nominal land pattern
     private static string Size(string? footprint)
@@ -65,6 +104,7 @@ public static class BoardDrawing
         foreach (var edge in plan.Edge) s.Shape(edge, Laminate, Ink, 0.9f);
         foreach (var shape in plan.Copper) foreach (var ring in shape) s.Shape(ring, copper, null);
         foreach (var o in plan.Openings) s.Shape(Rect(o.X0, o.Y0, o.X1, o.Y1), SKColors.White, Ink, 0.8f);
+        foreach (var b in plan.Bars) s.Shape(Rect(b.X0, b.Y0, b.X1, b.Y1), Flange, Muted, 0.3f);
         foreach (var v in plan.Vias) s.Shape(Enumerable.Range(0, 16).Select(i => (v.Cx + v.W / 2 * Math.Cos(i * Math.PI / 8), v.Cy + v.H / 2 * Math.Sin(i * Math.PI / 8))), SKColors.White, Muted, 0.3f);
     }
 

@@ -2680,13 +2680,16 @@ rasterisers' coverage differs at an edge), at least 99 % of pixels must be withi
 | | `die-attach` | every die and capacitor: number, size, centre from the package's centre. No wire |
 | | `wire-bond` | the same parts, with only the wires dimensioned: rows of feet, pitch, count |
 | | `wire-loops` | each kind of wire from the side: span, loop, foot to pad and die edges |
+| | `package-side` | the whole package from the side and from the front, the bonding tool at the feet, and each group's loop and reach past the die |
 | | `package-bom`, `wire-table`, `wire-list` | parts; wire groups; both feet of every wire |
 | Board that places the package | `package` | the same picture on the whole board; a long board lies along the page, input at the left |
 | Board | `board`, `board-lines` | outline, opening and part centres; every line named, with its size where there is room |
 | | `board-planes` | the board plain, with a reference plane at each `--plane <line>=<name>`: at the end of that line nearer the package, or nearer another part with `<line>@<ref>=<name>`, named past the board's edge |
 | | `line-list`, `board-bom` | lines; parts by value and size |
+| | `metal-density` | each metal's coverage of the board and in its `Density` rule's window (2 mm without one), the windows outside the limits marked; the vias' coverage. The numbers are the design-rule check's |
 
 - **Two assembly sheets, because two people use them.** Dies are attached first, by someone who needs no wire on the page.
+- **`--turn 90|180|270` turns a package's sheet counter-clockwise**, places, sizes and tables with the picture: a leadless package laid out with its gates at the left is drawn with them at the bottom. A board's sheet is never turned.
 - **Units are the technology's `DefaultDisplayUnit`** unless `--units` says otherwise. Wire diameter is always in mils.
 - **Leads are cut square a little past the body**, and an empty stretch is drawn shorter between broken lines. The sheet says both.
 - **A wire group is marked with its own name** where every name is six characters or fewer and no two are alike; otherwise with a letter.

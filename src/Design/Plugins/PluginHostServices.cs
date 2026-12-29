@@ -259,8 +259,9 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
         if (!File.Exists(path)) return Error($"{named} is not in the staging folder.");
         if (verbs is null) return Error("This circuitRF cannot simulate for a plugin here.");
 
+        // read, not yet bound: the technology its lines and vias name their layers in is given to it below
         TestBench tb;
-        try { (_, tb) = CnlTechnologyBinding.ReadFile(path!, out _); }
+        try { (_, tb) = CircuitRF.Core.Netlist.CnlReader.ReadFile(path!, "tb"); }
         catch (Exception e) when (e is not OutOfMemoryException) { return Error($"{Path.GetFileName(path)} could not be read: {e.Message}"); }
 
         // DOH-16: the staging folder lies in no workspace, so a staged line resolved no technology and took the

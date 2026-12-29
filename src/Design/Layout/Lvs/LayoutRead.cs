@@ -498,7 +498,7 @@ public static class LayoutRead
         // byte for byte as it was, and a design that places no wBond passes through untouched.
         if (wbonds is { Count: > 0 })
             AssemblyRead.Emit(
-                wbonds, pieces, view.DbuPerMicron, document, nets, devices, padGeometry, notes, naming, insides, bodies);
+                wbonds, pieces, view.DbuPerMicron, document, nets, devices, padGeometry, notes, naming, insides, bodies, tech);
         insides.EmitBumps(nets, devices, padGeometry, document, view.DbuPerMicron);
 
         // ── R-lvs9-5d: a pathological design costs a message, not a hang ───────────────────────

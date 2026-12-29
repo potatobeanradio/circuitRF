@@ -278,7 +278,9 @@ public sealed record PdnSchematicNets(
     internal static string? ValueOf(EditableComponent? component)
     {
         if (component is null) return null;
-        foreach (var p in component.LabelParameters())
+        // a series part draws its R first: a capacitor's own value is its C and an inductor's its L, not the ESR in front of it
+        string? own = component.TypeLabelText() switch { "SRLC" or "SRC" or "SLC" => "C", "SRL" => "L", _ => null };
+        foreach (var p in component.LabelParameters().OrderByDescending(p => p.Name == own))
         {
             if (p.Expression is not { Length: > 0 } expression) continue;
             return p.Unit is { Length: > 0 } unit ? $"{expression} {unit}" : expression;

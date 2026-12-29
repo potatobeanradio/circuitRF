@@ -190,6 +190,23 @@ public class DrcAreaDensityNetTests
         Assert.Equal(1000, v.Marker.MaxY - v.Marker.MinY);
     }
 
+    /// <summary>
+    /// Windows that overlap are one place, said with its range, and the strip along the far edge is measured though the
+    /// extent is not a whole number of steps: the bare corner here lies in it.
+    /// </summary>
+    [Fact]
+    public void Density_IsOneFindingToAPlace_AndReachesTheFarEdge()
+    {
+        var shapes = new List<LayoutShape> { Rect(M1, 0, 0, 5400, 1000), Rect(M1, 5400, 0, 5450, 100) };
+
+        var v = Assert.Single(DrcEngine.Run(shapes, Tech(new DrcRule
+        {
+            Name = "d", Kind = DrcRuleKind.Density, Layer = M1, WindowDbu = 1000, MinRatio = 0.96, 
+        })).Violations);
+        Assert.Equal(5450, v.Marker.MaxX);
+        Assert.Equal("95.5 % metal, at least 96 %", v.MeasuredText);
+    }
+
     // ── D4: net extraction ──────────────────────────────────────────────────────────────────────
 
     /// <summary>

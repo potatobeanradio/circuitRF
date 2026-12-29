@@ -116,7 +116,7 @@ public static class PluginPlacement
     }
 
     /// <summary>Every reason the staged files cannot be placed, each naming its file; empty when they can.</summary>
-    public static IReadOnlyList<string> Validate(PluginPlacedCell cell)
+    public static IReadOnlyList<string> Validate(PluginPlacedCell cell, string? workspaceDir = null)
     {
         var why = new List<string>();
         if (cell.Files.Count == 0 && cell.LayoutView is null) why.Add("The plugin placed a cell with no files.");
@@ -145,7 +145,7 @@ public static class PluginPlacement
                 if (CellViewFileValidator.DescribeDefect(file, view) is { } defect) why.Add($"{name}: {defect}");
                 continue;
             }
-            if (ext.Equals(".cnl", StringComparison.OrdinalIgnoreCase)) { if (NetlistDefect(file) is { } d) why.Add($"{name}: {d}"); continue; }
+            if (ext.Equals(".cnl", StringComparison.OrdinalIgnoreCase)) { if (NetlistDefect(file, cell, workspaceDir) is { } d) why.Add($"{name}: {d}"); continue; }
             if (ext.Equals(".cem", StringComparison.OrdinalIgnoreCase))
             {
                 // A .cem may name the cell's layout VIEW as the .clay it will be beside it (§5.3): that file is written
@@ -164,7 +164,7 @@ public static class PluginPlacement
 
         // 1. Validate. The plugin's own errors first: it knows best why its output is wrong.
         var refusals = request.PluginMessages.Where(m => m.IsError).Select(m => m.Text).ToList();
-        refusals.AddRange(Validate(cell));
+        refusals.AddRange(Validate(cell, request.WorkspaceDir));
         if (cell.LayoutView is { } lv && request.Layout is null)
             refusals.Add($"The plugin placed its {lv} view as the layout, and there is no {lv} layout view to place.");
         else if (request.Layout is { Problem: { } lp }) refusals.Add(lp);
@@ -529,12 +529,19 @@ public static class PluginPlacement
     }
 
     /// <summary>A <c>.cnl</c> must read and elaborate — <c>check</c>'s two questions of a netlist, in counting mode so
-    /// nothing is solved.</summary>
-    private static string? NetlistDefect(string path)
+    /// nothing is solved. The staging folder lies in no workspace, so a layer a line or a via names is looked up in the technology the
+    /// cell will be placed on: its own, else the workspace's. One staged beside it is read once it is in the workspace, with its materials.</summary>
+    private static string? NetlistDefect(string path, PluginPlacedCell cell, string? workspaceDir)
     {
         try
         {
-            var (lib, tb) = CnlTechnologyBinding.ReadFile(path);
+            string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+            var (lib, tb) = CircuitRF.Core.Netlist.CnlReader.ReadFile(path, "tb");
+            if (tb.Technology is not { Length: > 0 } && workspaceDir is not null)
+                tb.Technology = cell.Technology is { Length: > 0 } own ? File.Exists(Path.Combine(dir, own)) ? null : PluginTechnologies.PathOf(own, workspaceDir, dir)
+                    : CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(workspaceDir) is { } cws
+                    ? TechnologyResolver.ResolveForDocument(null, null, cws, new TechnologyCache()).Resolution.ResolvedPath : null;
+            CnlTechnologyBinding.Bind(lib, tb, dir);
             using (Layout.Em.ParametricEm.EmEvaluationScope.Begin(countOnly: true))
             using (new CircuitRF.Core.Elaboration.Elaborator(lib) { BaseDirectory = Path.GetDirectoryName(Path.GetFullPath(path)) }.Elaborate(tb)) { }
             return null;

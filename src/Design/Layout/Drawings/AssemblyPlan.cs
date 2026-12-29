@@ -79,6 +79,31 @@ public sealed record AssemblyPlan(string Name, PackageBody Package, IReadOnlyLis
     public IReadOnlyList<(double X, double Y)[][]> Board { get; init; } = [];
     public IReadOnlyList<(double X, double Y)[][]> Copper { get; init; } = [];
 
+    /// <summary>All of it a quarter turn counter-clockwise: what stood at the left is at the bottom. Places, sizes and turns are then the drawing's, so
+    /// a sheet's dimensions and its tables agree with its picture.</summary>
+    public AssemblyPlan Turned()
+    {
+        static (double, double)[] Ring((double X, double Y)[] r) => [.. r.Select(q => (-q.Y, q.X))];
+        static MmBox Box(MmBox b) => new(-b.Y1, b.X0, -b.Y0, b.X1);
+        static (decimal, decimal)[] Edge(IEnumerable<(decimal X, decimal Y)> r) => [.. r.Select(q => (-q.Y, q.X))];
+        var p = Package;
+        var body = p with
+        {
+            BodyXMm = p.BodyYMm, BodyYMm = p.BodyXMm, SlugXMm = p.SlugYMm, SlugYMm = p.SlugXMm, WindowMm = (p.WindowMm.Y, p.WindowMm.X), CavityMm = (p.CavityMm.Y, p.CavityMm.X), Pad = p.Pad is { } pad ? Edge(pad) : null,
+            Leads = [.. p.Leads.Select(l => l with { Side = Next(l.Side), End = Next(l.End), CentreMm = l.Side is SmtSide.Left or SmtSide.Right ? -l.CentreMm : l.CentreMm, Plan = Edge(l.Plan), Bond = Edge(l.Bond) })],
+        };
+        var parts = Parts.ToDictionary(q => q.Item, q => q with { Box = Box(q.Box), Turn = (q.Turn + 90) % 360, Pads = [.. q.Pads.Select(a => a with { Box = Box(a.Box) })] });
+        AssemblyFoot Foot(AssemblyFoot f) => f with { Part = f.Part is { } on ? parts[on.Item] : null, Pad = f.Pad is { } metal ? Box(metal) : null };
+        return this with
+        {
+            Package = body, Parts = [.. Parts.Select(q => parts[q.Item])],
+            Wires = [.. Wires.Select(a => a with { From = Foot(a.From), To = Foot(a.To), Wires = [.. a.Wires.Select(w => w.Select(q => (-q.Y, q.X, q.Z)).ToArray())] })],
+            Board = [.. Board.Select(a => a.Select(Ring).ToArray())], Copper = [.. Copper.Select(a => a.Select(Ring).ToArray())],
+        };
+
+        static SmtSide Next(SmtSide s) => s switch { SmtSide.Left => SmtSide.Bottom, SmtSide.Bottom => SmtSide.Right, SmtSide.Right => SmtSide.Top, _ => SmtSide.Left };
+    }
+
     /// <summary>Reads the first package <paramref name="view"/> places and what stands inside it, or says why there is no drawing.</summary>
     /// <param name="what">What a part is, by its reference.</param>
     /// <param name="unit">Null for the technology's own.</param>

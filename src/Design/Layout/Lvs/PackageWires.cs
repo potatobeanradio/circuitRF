@@ -525,6 +525,16 @@ internal sealed class PackageInsides
         return pieces.IndexAt(x, y, layer: null);
     }
 
+    /// <summary>The highest piece at a point of the board: what a wire bonded from above lands on, whatever grounds are under it.</summary>
+    internal static int HighestAt(CopperPieces pieces, Technology? tech, long x, long y)
+    {
+        foreach (var layer in tech?.Stackup.Layers ?? [])
+            if (layer.Kind == StackupKind.Conductor)
+                foreach (var key in layer.DrawingLayers)
+                    if (pieces.IndexAt(x, y, key) is var piece and >= 0) return piece;
+        return pieces.IndexAt(x, y, layer: null);
+    }
+
     /// <summary>What a foot over a package lands on. False: nothing of a package is here, and the foot is the board's to place.</summary>
     /// <param name="net">The net it reached, or -1 for a foot on a part's bare top.</param>
     /// <param name="elsewhere">The spot it is on, when that package is inside a cell.</param>

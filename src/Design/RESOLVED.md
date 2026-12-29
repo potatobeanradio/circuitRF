@@ -1,5 +1,21 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A density rule missed the far edge, reported one place many times, and said "needs 0mm" (2026-12-29)
+
+- Windows step by half a side from one corner, so up to half a window along the far edges was never measured. The last window is now flush with the edge (`DrcEngine.DensityWindows`).
+- Windows overlap by half, so one bare corner was several findings. Failing windows that overlap or meet are now one, with the range measured in them as `MeasuredText`. Too little and too much are never joined.
+- `render --drawing metal-density` and the check read the same windows, so a drawing cannot disagree with Check Design Rules.
+- The board drawings drew every via as an ellipse in its box, which made a bar via look pinched. A rectangle on a via layer is now drawn as one, in copper (`BoardPlan.Bars`).
+
+## A via through several levels of a build-up was drawn on the first level only (2026-12-29)
+
+`ResolveViaSpan` looks for one via entry that covers both conductors. A build-up has none: each level has its own. The PCell then drew a drill on the first via layer of the technology,
+whatever the span, so a VIA from Metal 3 to Metal 5 had its drill between Metal 1 and Metal 2. LVS did not see it, because a via part's pins are joined by the part.
+
+- `ResolvedViaSpan.Stack` names the via of each level where no single one spans, and `ViaPCell` draws one on each, with a pad on each metal between. The barrel takes its metal and fill from the first.
+- A generated cell is kept by its parameters: a workspace made before this keeps the old drawing until its `.generated-cells` are made again.
+- **A wire's foot in LVS is on the highest metal at its point** (`PackageInsides.HighestAt`). It was on the first piece found there, which on a board of several planes could be a ground under the land.
+
 ## A bond wire through a die was reported by nothing (2026-12-29)
 
 A module was drawn with every loop inside its die. Its feet were right: resolution sets each foot on its pad (`Em3dWires.Resolve`) and leaves the loop where the `.wBond` has it, so a loop
@@ -11,6 +27,11 @@ drawn for a pad 100 µm lower goes through the die in 3D, while the file alone l
 - **What encloses a foot is not an obstacle** (a mould, a glob top), and air built after an insulator is a hole in it: a ceramic package's lid is one block with the cavity in it, and was reported 1.4 mm deep at first.
 - **No rule for a low loop.** The height a loop must have is a house's (`loop_height`). What a low loop does wrong is touch the die or leave the tool no room at the far foot, and both are found.
 - **Wires of one array are held to the tool's tip only.** At the full cone and gap every array there is would be reported; their pitch is a rule of its own (`foot_pitch`).
+
+## A plugin's circuit that names technology layers was refused (2026-12-29)
+
+A plugin places or simulates a netlist it writes. A `VIA` in it that names its layers (`FromLayer`, `ToLayer`) was refused in both, because the netlist was read before any technology was known to it. Placing now checks the
+staged netlist against the technology of the cells it will become, and `simulate` reads it unbound and binds it to the technology the call names (`PluginPlacement`, `PluginHostServices`).
 
 ## The partial points of an EM sweep were labelled with port 1's reference only (issue #155, 2026-12-28)
 
@@ -36234,3 +36255,11 @@ is matched by the port's name (`XM1.D`). Only the plan position follows: the she
 
 `"partial": true` returns the result of an exit code 2, with NaN where it did not converge, and says `partial: true`. Without it the call is an error as before, now with the message that
 speaks of convergence instead of whichever warning came first. A tool that sweeps drives past what an amplifier reaches needs the rest of the sweep more than it needs a refusal.
+
+## A line over an opened metal is as high as the board is there
+
+A microstrip that names a plane past another metal (`GroundReference` to the fourth metal, the second and third open under the line) took the sum of the dielectrics for its height and
+left the opened metals' own thickness out: 0.220 mm where the board has 0.256 mm. The impedance came out low, and the trace too cool, since the same height is its way for the heat. A
+field solve of the cross-section with the opening agrees with the greater height. `SubstrateResolver` counts those metals now, **on a board only** (`LandPatternLayers.IsBoardTechnology`):
+a board is pressed level, resin filling the place of the metal. On a die a dielectric is laid over the metals and follows them, so nothing is left where a metal is absent, and the sum
+of the dielectrics is right. A level that carries resistive films is left out on any stack. Test: `SubstrateResolverTests.AMetalOpenUnderTheLineCountsInTheHeight`.

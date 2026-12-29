@@ -203,6 +203,15 @@ public class SubstrateResolverTests
         return tech;
     }
 
+    /// <summary>A line that reaches past a metal has that metal open under it: resin fills its place, so the height is the distance.</summary>
+    [Fact]
+    public void AMetalOpenUnderTheLineCountsInTheHeight()
+    {
+        var tech = MirroredFourLayer(false);
+        tech.Stackup.Layers[0].DrawingLayers.Add(new LayerKey(1, 0));      // copper on a laminate: a board
+        Assert.Equal(2 * 203.2e-6 + 17.5e-6, SubstrateResolver.ResolveElectrical(tech, new PCellLayerSelection("Plane", "Bottom")).Substrate!.HeightMeters, 9);
+    }
+
     [Fact]
     public void GroundAboveTheSignal_IsTheSameMicrostripMirrored_NotARefusal()
     {

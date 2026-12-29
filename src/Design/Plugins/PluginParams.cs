@@ -420,6 +420,14 @@ public static class PluginParams
             .Where(p => IsTouchstone(p) || p.EndsWith(".npy", StringComparison.OrdinalIgnoreCase))
             .Select(p => Path.GetRelativePath(workspaceDir, p).Replace('\\', '/')).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
 
+    /// <summary>What is wrong with a technology file that did not load, as it is said after the refusal; empty without a file.</summary>
+    private static string Why(string? file)
+    {
+        if (file is null || !File.Exists(file)) return "";
+        try { TechPersistence.LoadFromFile(file); return ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or FormatException or NotSupportedException) { return ": " + e.Message.TrimEnd('.'); }
+    }
+
     private static (JsonNode?, string?) Technology(string t, PluginParamContext ctx, PluginParam p)
     {
         Technology? tech;
@@ -434,7 +442,7 @@ public static class PluginParams
             if (ctx.WorkspaceDir is null) return (null, "there is no workspace to take a technology from.");
             tech = TechnologyResolver.LoadForPath(full = Path.GetFullPath(t, ctx.WorkspaceDir));
         }
-        if (tech is null) return (null, $"{t} is not a technology circuitRF can read.");
+        if (tech is null) return (null, $"{t} is not a technology circuitRF can read{Why(full)}.");
         return (new JsonObject
         {
             ["id"]           = tech.Name,

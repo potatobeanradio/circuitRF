@@ -59,6 +59,9 @@ public sealed record ResolvedViaSpan(
     double? PadMeters,
     double? SlotMeters = null)
 {
+    /// <summary>Where no one via spans From to To: the via of each level in turn, top first, and the conductor it lands on. Empty otherwise.</summary>
+    public IReadOnlyList<(StackupLayer Entry, StackupLayer Lands)> Stack { get; init; } = [];
+
     /// <summary>The drawing layer the barrel is drawn on — the via entry's, when there is one.</summary>
     public LayerKey? DrillLayer => ViaEntry is { DrawingLayers.Count: > 0 } e ? e.DrawingLayers[0] : null;
 }
@@ -151,7 +154,9 @@ public static partial class SubstrateResolver
             if (entry is null || bottom - top < drillHi - drillLo)
                 (entry, drillLo, drillHi) = (e, top, bottom);
         }
-        if (entry is null)
+        // A build-up has no single drill through several of its levels: what joins them there is one via on each, one below the other.
+        var stack = entry is null ? Stacked(technology, lo, hi) : [];
+        if (stack.Count == 0 && entry is null)
             warn.Add($"no via layer in technology '{technology.Name}' spans '{from.Name}' to '{to.Name}'; " +
                      "the barrel is taken as exactly that span, with no stub");
 
@@ -173,6 +178,7 @@ public static partial class SubstrateResolver
         var stubTo = Stub(iTo, beyondIsBelow: downward);
         var stubFrom = Stub(iFrom, beyondIsBelow: !downward);
 
+        if (entry is null && stack.Count > 0) entry = stack[0].Entry;      // the barrel's metal and fill
         double sigma = entry is { SigmaSm: > 0 } ? entry.SigmaSm : from.SigmaSm > 0 ? from.SigmaSm : CopperSigma;
         bool solid = entry?.Fill == ViaFillKind.Solid;
         bool platingDefaulted = entry?.WallThicknessDbu is not > 0;
@@ -189,9 +195,23 @@ public static partial class SubstrateResolver
         double? drill = technology.DefaultViaDrillDbu > 0 ? DbuToMeters(technology.DefaultViaDrillDbu, FallbackDbuPerMicron) : null;
         double? pad = technology.DefaultViaPadDbu > 0 ? DbuToMeters(technology.DefaultViaPadDbu, FallbackDbuPerMicron) : null;
 
-        return (new ResolvedViaSpan(from, to, entry, h, planes, stubTo, stubFrom, sigma, solid, plating,
+        return (new ResolvedViaSpan(from, to, stack.Count > 0 ? null : entry, h, planes, stubTo, stubFrom, sigma, solid, plating,
             platingDefaulted, erMax, tDiel, erDiel, drill, pad,
-            technology.DefaultViaSlotDbu > 0 ? DbuToMeters(technology.DefaultViaSlotDbu, FallbackDbuPerMicron) : null), null, warn);
+            technology.DefaultViaSlotDbu > 0 ? DbuToMeters(technology.DefaultViaSlotDbu, FallbackDbuPerMicron) : null)
+            { Stack = [.. stack.Select(q => (q.Entry, layers[q.Bottom]))] }, null, warn);
+    }
+
+    /// <summary>The vias that lead from one conductor to another below it one level at a time, each starting where the last ends; none where a level has no via.</summary>
+    private static List<(StackupLayer Entry, int Bottom)> Stacked(Technology technology, int lo, int hi)
+    {
+        var stack = new List<(StackupLayer, int)>();
+        for (int at = lo; at < hi;)
+        {
+            var next = ViaEntries(technology).Where(e => e.Top == at && e.Bottom <= hi).OrderByDescending(e => e.Bottom).FirstOrDefault();
+            if (next.Entry is null) return [];
+            stack.Add((next.Entry, at = next.Bottom));
+        }
+        return stack;
     }
 
     /// <summary>Every via entry with the stackup indices of the two conductors it joins, top first. An

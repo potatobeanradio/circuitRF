@@ -12,9 +12,9 @@ namespace CircuitRF.Render;
 public static class AssemblyDrawing
 {
     /// <summary>The sheets, in the order a part is built: <c>die-attach</c> has the dies and no wire on it, <c>wire-bond</c> the dies as they then stand and
-    /// only the wires dimensioned, and <c>wire-loops</c> each wire group from the side. <c>package</c> is the whole on its board with nothing dimensioned, and the
+    /// only the wires dimensioned, and <c>wire-loops</c> each wire group from the side, <c>package-side</c> all of them over the dies with the bonding tool at their feet. <c>package</c> is the whole on its board with nothing dimensioned, and the
     /// other three are lists.</summary>
-    public static readonly IReadOnlyList<string> Sheets = ["package", "package-on-board", "die-attach", "wire-bond", "wire-loops", "package-bom", "wire-table", "wire-list"];
+    public static readonly IReadOnlyList<string> Sheets = ["package", "package-on-board", "die-attach", "wire-bond", "wire-loops", "package-side", "package-bom", "wire-table", "wire-list"];
 
     /// <summary>Draws one sheet over a page of that size; false where there is no such sheet.</summary>
     public static bool Draw(SKCanvas c, AssemblyPlan plan, string sheet, float w, float h)
@@ -27,6 +27,7 @@ public static class AssemblyDrawing
             case "die-attach": DieAttach(c, plan, w, h); return true;
             case "wire-bond": WireBond(c, plan, w, h); return true;
             case "wire-loops": Sections(c, plan, w, h); return true;
+            case "package-side": AssemblySideDrawing.Draw(c, plan, Wires, w, h); return true;
             case "package-bom": Fit(c, Bom(plan), w, h); return true;
             case "wire-table": Fit(c, Bonds(plan), w, h); return true;
             case "wire-list": Fit(c, Feet(plan), w, h); return true;

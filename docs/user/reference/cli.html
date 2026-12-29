@@ -3855,6 +3855,18 @@ you check an override landed — a colour change is the one thing a picture alon
 <td><code>--solver-geometry</code></td>
 <td>With <code>--component-ports</code>: also draw the geometry that setup's run hands the solver, over the layout.</td>
 </tr>
+<tr>
+<td><code>--drawing &lt;sheet&gt;</code></td>
+<td>A <code>.clay</code> only: a dimensioned drawing or a parts list of a package or a board instead of the plain picture. <code>--units mil</code>, <code>um</code> or <code>mm</code> sets its units, and a sheet that does not exist is a refusal listing the ones that do.</td>
+</tr>
+<tr>
+<td><code>--turn 90</code>, <code>180</code> or <code>270</code></td>
+<td>With <code>--drawing</code>, on a package's sheet: turn the drawing counter-clockwise, its dimensions and tables with it.</td>
+</tr>
+<tr>
+<td><code>--plane &lt;line&gt;=&lt;name&gt;</code></td>
+<td>With <code>--drawing board-planes</code>: draw a reference plane, with that name, at the end of a line. Repeat it for more planes.</td>
+</tr>
 </tbody>
 </table>
 <p><strong><code>--outline-text</code> is for an SVG that leaves circuitRF.</strong> By default an SVG's labels are live text that

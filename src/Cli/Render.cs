@@ -159,6 +159,7 @@ internal static class Render
         public string?      Drawing;
         public string?      Units;
         public readonly List<(string Ref, string Label)> Planes = [];
+        public string? Turn;
         public readonly List<string> Hide = [], Focus = [];
         public string?      Heat;
         // brief-em3d-92 D5 — name=percent overrides of a .c3d's objects' transparency, for this picture only.
@@ -225,6 +226,7 @@ internal static class Render
         // asked two incompatible questions gets the same answer whether or not the file parses.
         if (ViewportRefusal(o) is { } viewportRefusal) return viewportRefusal;
 
+        if (o.Turn is { } turned && (o.Drawing is null || turned is not ("0" or "90" or "180" or "270"))) return JsonRun.Fail(CliDiagnostics.RenderDrawing("--turn takes 0, 90, 180 or 270, for a --drawing sheet."));
         if (o.Planes.Count > 0 && o.Drawing != "board-planes") return JsonRun.Fail(CliDiagnostics.RenderDrawing("--plane marks a --drawing board-planes sheet."));
         if (o.Units is not null && o.Drawing is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing("--units is what a --drawing sheet is dimensioned in."));
         if (o.Drawing is not null && Path.GetExtension(o.Path).ToLowerInvariant() is ".cdd" or ".c3d") return JsonRun.Fail(CliDiagnostics.RenderDrawing("its sheets are of a layout."));
@@ -452,6 +454,7 @@ internal static class Render
                 case "--filled":    o.Filled = true;   continue;
                 case "--drawing" when i + 1 < args.Length: o.Drawing = args[++i]; continue;
                 case "--units" when i + 1 < args.Length: o.Units = args[++i]; continue;
+                case "--turn" when i + 1 < args.Length: o.Turn = args[++i]; continue;
                 case "--plane" when i + 1 < args.Length: { string[] q = args[++i].Split('=', 2); o.Planes.Add((q[0], q[^1])); continue; }
                 case "--hide" when i + 1 < args.Length: o.Hide.AddRange(SplitList(args[++i])); continue;
                 // brief-em3d-92 — repeatable and comma-separated, as --layer-colors is.
@@ -836,7 +839,7 @@ internal static class Render
         {
             var unit = o.Units is { } u ? SheetUnit.Find(u) : null;
             if (o.Units is not null && unit is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing($"--units takes mil, um or mm, got '{o.Units}'."));
-            var (drawSheet, noSheet) = RenderSheet.Of(sheet, view, full, tech, unit, o.Width, o.Height, o.Planes);
+            var (drawSheet, noSheet) = RenderSheet.Of(sheet, view, full, tech, unit, o.Width, o.Height, o.Planes, int.Parse(o.Turn ?? "0"));
             if (drawSheet is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing(noSheet!));
             Progress("draw");
             float scale = (float)o.Scale;

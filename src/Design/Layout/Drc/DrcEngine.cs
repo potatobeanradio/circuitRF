@@ -1039,52 +1039,56 @@ public static class DrcEngine
         if (rule.WindowDbu is not > 0) return;                 // validation reports this
         if (rule.MinRatio is null && rule.MaxRatio is null) return;
 
-        long window = rule.WindowDbu.Value;
-        long step = Math.Max(1, (long)(window * DensityStepFraction));
+        var seen = DensityWindows(region, rule.WindowDbu.Value).ToList();
+        Judge([.. seen.Where(q => rule.MinRatio is { } lo && q.Ratio < lo)], rule.MinRatio, "at least");
+        Judge([.. seen.Where(q => rule.MaxRatio is { } hi && q.Ratio > hi)], rule.MaxRatio, "at most");
 
+        // The marker is the WINDOW, not the metal in it — the user has to add or remove fill
+        // across that whole area, and highlighting the existing metal would point at the
+        // shapes that are already correct. Windows that overlap or meet are one place to
+        // work on, so they are one finding with its range; half-overlapping windows would
+        // otherwise report every such place several times.
+        void Judge(List<(Paths64 Box, double Ratio)> wrong, double? limit, string word)
+        {
+            if (wrong.Count == 0) return;
+            foreach (var place in Clipper.Union([.. wrong.SelectMany(q => q.Box)], FillRule.NonZero).Where(p => Clipper.Area(p) > 0))
+            {
+                var here = wrong.Where(q => Clipper.PointInPolygon(new Point64((q.Box[0][0].X + q.Box[0][2].X) / 2, (q.Box[0][0].Y + q.Box[0][2].Y) / 2), place) != PointInPolygonResult.IsOutside).Select(q => q.Ratio).ToList();
+                string from = Percent(here.Min()), to = Percent(here.Max());
+                into.Add(Make(rule, [place], netA: null, netB: null) with { MeasuredText = $"{(from == to ? from : $"{from} to {to}")} % metal, {word} {Percent(limit!.Value)} %" });
+            }
+        }
+        static string Percent(double ratio) => (100 * ratio).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The covered fraction of every window over <paramref name="region"/>'s own extent, a window half a side on from the last and the last one flush
+    /// with the far edge. What the rule judges and what the metal-density sheet shows, so the two cannot differ. Empty past the ceiling on samples.
+    /// </summary>
+    internal static IEnumerable<(Paths64 Box, double Ratio)> DensityWindows(Paths64 region, long window)
+    {
         // The design's own extent, not the window's: density is asked of the area a design occupies.
         var extent = DrcRegions.BoundsOf(region);
-        if (extent.IsEmpty) return;
+        if (extent.IsEmpty || window <= 0) yield break;
 
         // A window is never sampled past the edge of the artwork. Letting the grid run off the end
         // measures blank space beyond the design as low density and reports a violation all the way
         // around the boundary — which is not a density problem, it is the absence of a die outline.
         // Where the design is smaller than one window, one window covering it is the honest answer.
-        long spanX = extent.MaxX - extent.MinX;
-        long spanY = extent.MaxY - extent.MinY;
-        long cols = spanX <= window ? 1 : (spanX - window) / step + 1;
-        long rows = spanY <= window ? 1 : (spanY - window) / step + 1;
-        if (cols * rows > MaxDensityWindows) return;
-
-        double windowArea = (double)window * window;
+        long step = Math.Max(1, (long)(window * DensityStepFraction));
+        long Count(long span) => span <= window ? 1 : (span - window + step - 1) / step + 1;
+        long cols = Count(extent.MaxX - extent.MinX), rows = Count(extent.MaxY - extent.MinY);
+        if (cols * rows > MaxDensityWindows) yield break;
 
         for (long iy = 0; iy < rows; iy++)
-        {
-            long y0 = extent.MinY + iy * step;
-
             for (long ix = 0; ix < cols; ix++)
             {
-                long x0 = extent.MinX + ix * step;
-
-                Paths64 box =
-                [[
-                    new Point64(x0, y0), new Point64(x0 + window, y0),
-                    new Point64(x0 + window, y0 + window), new Point64(x0, y0 + window),
-                ]];
-
+                long x0 = Math.Max(extent.MinX, Math.Min(extent.MinX + ix * step, extent.MaxX - window));
+                long y0 = Math.Max(extent.MinY, Math.Min(extent.MinY + iy * step, extent.MaxY - window));
+                Paths64 box = [[new Point64(x0, y0), new Point64(x0 + window, y0), new Point64(x0 + window, y0 + window), new Point64(x0, y0 + window)]];
                 var inside = Clipper.BooleanOp(ClipType.Intersection, region, box, LayoutClipper.Rule);
-                double ratio = DrcRegionEval.AreaOfComponent(inside) / windowArea;
-
-                bool low  = rule.MinRatio is { } lo && ratio < lo;
-                bool high = rule.MaxRatio is { } hi && ratio > hi;
-                if (!low && !high) continue;
-
-                // The marker is the WINDOW, not the metal in it — the user has to add or remove fill
-                // across that whole area, and highlighting the existing metal would point at the
-                // shapes that are already correct.
-                into.Add(Make(rule, box, netA: null, netB: null));
+                yield return (box, DrcRegionEval.AreaOfComponent(inside) / ((double)window * window));
             }
-        }
     }
 
     /// <summary>Total signed area of a path set.</summary>
