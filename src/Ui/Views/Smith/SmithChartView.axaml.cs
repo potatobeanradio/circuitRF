@@ -53,7 +53,7 @@ public partial class SmithChartView : UserControl
 
         // A theme change is a different event from a theme VARIANT change, and this view paints its
         // chart from the variant — see SyncPlotTheme.
-        ActualThemeVariantChanged += (_, _) => SyncPlotTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncPlotTheme);
 
         // LayoutUpdated rather than SizeChanged: the chart pane can MOVE without resizing — a
         // splitter drag on the generator column does exactly that — and a marker info box that

@@ -36,7 +36,7 @@ public sealed class HarmonicaThemeTests(ITestOutputHelper output)
         // .ccolor interchange for free."
         // 22 was the count before R-h9a-7 (brief-harmonicarf-r1a) added Harmonica.Messages and
         // Harmonica.ProgressBar for brief 1C to consume.
-        Assert.Equal(24, HarmonicaAppearanceBridge.Roles.Count);
+        Assert.Equal(25, HarmonicaAppearanceBridge.Roles.Count);   // the last added is Harmonica.Panel
         foreach (string role in HarmonicaAppearanceBridge.Roles)
             Assert.Contains(role, ColorRole.All);
 
@@ -62,15 +62,12 @@ public sealed class HarmonicaThemeTests(ITestOutputHelper output)
         }
     }
 
-    // ── §7.9.2 / §7.9.3 verbatim ─────────────────────────────────────────────
+    // ── harmonicaRF's first palette lives on as the Matrix theme's dark variant ──
 
-    // R-h9a-6 (brief-harmonicarf-r1a, 2026-08-12) revises six of the original §7.9.2 dark values —
-    // ReadoutText/AxisText/Isoline/GainTrace/DcivFamily/MarkerBand1 (below, separately) all moved to
-    // a pure (0,255,0). AxisLine, GridLine/SmithGrid, and IsolineLabel are UNCHANGED — this table
-    // states the revised set verbatim, not the original §7.9.2 text.
+    // Background, Messages and ProgressBar are Matrix's own: the first ground is Harmonica.Panel there, and the other two were too dim to read.
     public static TheoryData<string, byte, byte, byte, byte> DarkTable => new()
     {
-        { ColorRole.HarmonicaBackground,         6,  12,   8, 255 },
+        { ColorRole.HarmonicaPanel,              6,  12,   8, 255 },
         { ColorRole.HarmonicaAxisLine,           0, 255,  65, 255 },
         { ColorRole.HarmonicaAxisText,           0, 255,   0, 255 },
         { ColorRole.HarmonicaReadoutText,        0, 255,   0, 255 },
@@ -87,90 +84,32 @@ public sealed class HarmonicaThemeTests(ITestOutputHelper output)
         { ColorRole.HarmonicaOperatingCursor,    0, 255,  65, 255 },
         { ColorRole.HarmonicaReachableRegion,    0, 255,  65,  40 },
         { ColorRole.HarmonicaEditChrome,         0, 255,  65, 255 },
-        { ColorRole.HarmonicaMessages,           0,  90,  30, 255 },
-        { ColorRole.HarmonicaProgressBar,        0,  90,  30, 255 },
-    };
-
-    // R-h9a-6 revises MarkerBand1 (below, separately) for LIGHT only — every other role in this table
-    // is the original §7.9.3 text, unchanged.
-    public static TheoryData<string, byte, byte, byte, byte> LightTable => new()
-    {
-        { ColorRole.HarmonicaBackground,       246, 250, 246, 255 },
-        { ColorRole.HarmonicaAxisLine,           0, 110,  40, 255 },
-        { ColorRole.HarmonicaAxisText,           0, 110,  40, 255 },
-        { ColorRole.HarmonicaReadoutText,        0, 110,  40, 255 },
-        { ColorRole.HarmonicaGridLine,         170, 205, 180, 255 },
-        { ColorRole.HarmonicaSmithGrid,        170, 205, 180, 255 },
-        { ColorRole.HarmonicaIsoline,            0, 110,  40, 255 },
-        { ColorRole.HarmonicaIsolineLabel,       0, 110,  40, 255 },
-        { ColorRole.HarmonicaGainTrace,          0, 110,  40, 255 },
-        { ColorRole.HarmonicaDcivFamily,        40, 140,  70, 255 },
-        { ColorRole.HarmonicaLoadline,         190,  30,  30, 255 },
-        { ColorRole.HarmonicaEfficiencyTrace,  190,  30,  30, 255 },
-        { ColorRole.HarmonicaGridPoint,         60, 150,  90, 255 },
-        { ColorRole.HarmonicaGridPointDropped, 150, 150, 150, 255 },
-        { ColorRole.HarmonicaOperatingCursor,    0, 110,  40, 255 },
-        { ColorRole.HarmonicaReachableRegion,    0, 110,  40,  40 },
-        { ColorRole.HarmonicaEditChrome,         0, 110,  40, 255 },
-        { ColorRole.HarmonicaMessages,         170, 205, 180, 255 },
-        { ColorRole.HarmonicaProgressBar,      170, 205, 180, 255 },
     };
 
     [Theory, MemberData(nameof(DarkTable))]
-    public void BuiltInDark_MatchesSection792Verbatim(string role, byte r, byte g, byte b, byte a)
-        => Assert.Equal(new Rgba(r, g, b, a), ColorTheme.BuiltIn.Resolve(role, ColorVariant.Dark));
+    public void MatrixDark_IsHarmonicasFirstPalette(string role, byte r, byte g, byte b, byte a)
+        => Assert.Equal(new Rgba(r, g, b, a), ThemeResolver.Resolve("Matrix").Resolve(role, ColorVariant.Dark));
 
-    [Theory, MemberData(nameof(LightTable))]
-    public void BuiltInLight_MatchesSection793Verbatim(string role, byte r, byte g, byte b, byte a)
-        => Assert.Equal(new Rgba(r, g, b, a), ColorTheme.BuiltIn.Resolve(role, ColorVariant.Light));
-
-    [Fact]
-    public void RedIsReserved_ToTheLoadlineAndTheEfficiencyTraceOnly()
+    /// <summary>§7.9.2: one colour means "this is the quantity you are engineering". Spending it anywhere else weakens it.</summary>
+    [Theory]
+    [InlineData("Default"), InlineData("Matrix")]
+    public void TheLoadlineAndTheEfficiencyTrace_ShareAColourNothingElseHas(string name)
     {
-        // §7.9.2: "Only the loadline and the efficiency trace are red. That reservation is the
-        // point — red means 'this is the quantity you are engineering', and spending it anywhere
-        // else weakens it." This test is what stops that eroding one role at a time.
-        var allowed = new HashSet<string>(StringComparer.Ordinal)
-        {
-            ColorRole.HarmonicaLoadline,
-            ColorRole.HarmonicaEfficiencyTrace,
-        };
-
-        static bool ReadsAsRed(Rgba c) => c.R > 140 && c.R > c.G * 2 && c.R > c.B * 2;
-
-        var found = new List<string>();
+        var theme = ThemeResolver.Resolve(name);
         foreach (var variant in new[] { ColorVariant.Light, ColorVariant.Dark })
-        foreach (string role in HarmonicaAppearanceBridge.Roles)
         {
-            // The band cycle is a harmonic-identity convention, not part of the green/red scheme —
-            // 2f₀ is pastel red by §4.2 and is deliberately exempt.
-            if (ColorRole.HarmonicaMarkerBands.Contains(role)) continue;
-
-            var c = ColorTheme.BuiltIn.Resolve(role, variant);
-            if (!ReadsAsRed(c)) continue;
-            found.Add(role);
-            Assert.True(allowed.Contains(role),
-                $"{role} ({variant}) reads as red ({c.R},{c.G},{c.B}) — §7.9.2 reserves red for " +
-                "the loadline and the efficiency trace only.");
+            var reserved = theme.Resolve(ColorRole.HarmonicaLoadline, variant);
+            Assert.Equal([ColorRole.HarmonicaLoadline, ColorRole.HarmonicaEfficiencyTrace],
+                HarmonicaAppearanceBridge.Roles.Where(r => theme.Resolve(r, variant) == reserved));
         }
-
-        // Non-vacuity: a predicate that never fires would pass this test against ANY palette. It
-        // must actually detect the two roles that ARE red, in both variants.
-        Assert.Equal(4, found.Count);
-        Assert.Equal(2, found.Count(r => r == ColorRole.HarmonicaLoadline));
-        Assert.Equal(2, found.Count(r => r == ColorRole.HarmonicaEfficiencyTrace));
     }
 
     [Fact]
     public void MarkerBandCycle_IsIdenticalInBothVariants_AndWrapsEveryFiveBands()
     {
         // §7.9.2: "the five-colour cycle is a harmonic-identity convention, not a theme choice, so
-        // it survives a theme switch untouched." — R-h9a-6 (brief-harmonicarf-r1a, 2026-08-12) makes
-        // MarkerBand1 a DELIBERATE exception: dark moved to a fully-saturated (0,255,0) that would be
-        // illegible on a light canvas, so light needed its own distinct, brighter/more-saturated
-        // green (0,200,83) — asserted explicitly below, non-vacuously, so this can't silently pass
-        // because BOTH happened to change to the same value. Bands 2-5 are still identical in both
-        // variants, exactly as before.
+        // it survives a theme switch untouched." Band 1 is the exception: a green bright enough for a
+        // dark canvas is illegible on a light one.
         foreach (string role in ColorRole.HarmonicaMarkerBands)
         {
             if (role == ColorRole.HarmonicaMarkerBand1) continue;
@@ -180,10 +119,6 @@ public sealed class HarmonicaThemeTests(ITestOutputHelper output)
 
         Assert.NotEqual(ColorTheme.BuiltIn.Resolve(ColorRole.HarmonicaMarkerBand1, ColorVariant.Light),
                          ColorTheme.BuiltIn.Resolve(ColorRole.HarmonicaMarkerBand1, ColorVariant.Dark));
-        Assert.Equal(new Rgba(0, 255, 0),
-                     ColorTheme.BuiltIn.Resolve(ColorRole.HarmonicaMarkerBand1, ColorVariant.Dark));
-        Assert.Equal(new Rgba(0, 200, 83),
-                     ColorTheme.BuiltIn.Resolve(ColorRole.HarmonicaMarkerBand1, ColorVariant.Light));
 
         // §4.2: "6f₀+ | the five-colour cycle repeats".
         Assert.Equal(ColorRole.HarmonicaMarkerBand1, ColorRole.HarmonicaMarkerBand(1));
@@ -215,7 +150,7 @@ public sealed class HarmonicaThemeTests(ITestOutputHelper output)
         Assert.Equal(new SkiaSharp.SKColor(1, 2, 3, 4), t.Loadline);
 
         // And the built-in projection is untouched by it.
-        Assert.Equal(new SkiaSharp.SKColor(190, 30, 30, 255), HarmonicaRenderTheme.Light.Loadline);
+        Assert.Equal(new SkiaSharp.SKColor(164, 63, 129, 255), HarmonicaRenderTheme.Light.Loadline);
     }
 
     [Fact]
@@ -354,18 +289,16 @@ public sealed class HarmonicaThemeTests(ITestOutputHelper output)
     public void Tier3_ResetAll_RestoresExactlyTheDesignNoteTables()
     {
         // "Reset all colours to defaults" (§7.9.4) is an EMPTY appearance — nothing stated, so
-        // everything resolves to the built-in table. Asserted against the literal §7.9.2/§7.9.3
-        // values, not against ColorTheme.BuiltIn (which would be circular).
+        // everything resolves to the built-in table. Asserted against literal values, not against
+        // ColorTheme.BuiltIn (which would be circular).
         var reset = HarmonicaAppearanceBridge.ToColorTheme(CharmAppearance.Default, out var rejected);
         Assert.Empty(rejected);
 
-        Assert.Equal(new Rgba(  6,  12,   8), reset.Resolve(ColorRole.HarmonicaBackground,      ColorVariant.Dark));
-        Assert.Equal(new Rgba(  0, 255,  65), reset.Resolve(ColorRole.HarmonicaAxisLine,        ColorVariant.Dark));
-        Assert.Equal(new Rgba(255,  48,  48), reset.Resolve(ColorRole.HarmonicaLoadline,        ColorVariant.Dark));
-        Assert.Equal(new Rgba(  0, 255,  65,  40), reset.Resolve(ColorRole.HarmonicaReachableRegion, ColorVariant.Dark));
-        Assert.Equal(new Rgba(246, 250, 246), reset.Resolve(ColorRole.HarmonicaBackground,      ColorVariant.Light));
-        Assert.Equal(new Rgba(190,  30,  30), reset.Resolve(ColorRole.HarmonicaEfficiencyTrace, ColorVariant.Light));
-        Assert.Equal(new Rgba(170, 205, 180), reset.Resolve(ColorRole.HarmonicaSmithGrid,       ColorVariant.Light));
+        Assert.Equal(new Rgba( 23,  23,  23), reset.Resolve(ColorRole.HarmonicaBackground,      ColorVariant.Dark));
+        Assert.Equal(new Rgba(230, 132, 192), reset.Resolve(ColorRole.HarmonicaLoadline,        ColorVariant.Dark));
+        Assert.Equal(new Rgba(130, 145, 240, 40), reset.Resolve(ColorRole.HarmonicaReachableRegion, ColorVariant.Dark));
+        Assert.Equal(new Rgba(242, 242, 242), reset.Resolve(ColorRole.HarmonicaBackground,      ColorVariant.Light));
+        Assert.Equal(new Rgba(164,  63, 129), reset.Resolve(ColorRole.HarmonicaEfficiencyTrace, ColorVariant.Light));
     }
 
     [Fact]

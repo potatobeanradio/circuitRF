@@ -1,0 +1,944 @@
+{
+  "format_version": 1,
+  "name": "Matrix",
+  "light": {
+    "Harmonica.AxisLine": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 255
+    },
+    "Harmonica.AxisText": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 255
+    },
+    "Harmonica.Background": {
+      "r": 234,
+      "g": 242,
+      "b": 235,
+      "a": 255
+    },
+    "Harmonica.DcivFamily": {
+      "r": 40,
+      "g": 140,
+      "b": 70,
+      "a": 255
+    },
+    "Harmonica.EditChrome": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 255
+    },
+    "Harmonica.EfficiencyTrace": {
+      "r": 190,
+      "g": 30,
+      "b": 30,
+      "a": 255
+    },
+    "Harmonica.GainTrace": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 255
+    },
+    "Harmonica.GridLine": {
+      "r": 170,
+      "g": 205,
+      "b": 180,
+      "a": 255
+    },
+    "Harmonica.GridPoint": {
+      "r": 60,
+      "g": 150,
+      "b": 90,
+      "a": 255
+    },
+    "Harmonica.GridPointDropped": {
+      "r": 150,
+      "g": 150,
+      "b": 150,
+      "a": 255
+    },
+    "Harmonica.Isoline": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 255
+    },
+    "Harmonica.IsolineLabel": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 255
+    },
+    "Harmonica.Loadline": {
+      "r": 190,
+      "g": 30,
+      "b": 30,
+      "a": 255
+    },
+    "Harmonica.MarkerBand1": {
+      "r": 0,
+      "g": 200,
+      "b": 83,
+      "a": 255
+    },
+    "Harmonica.MarkerBand2": {
+      "r": 232,
+      "g": 106,
+      "b": 106,
+      "a": 255
+    },
+    "Harmonica.MarkerBand3": {
+      "r": 214,
+      "g": 178,
+      "b": 54,
+      "a": 255
+    },
+    "Harmonica.MarkerBand4": {
+      "r": 108,
+      "g": 152,
+      "b": 226,
+      "a": 255
+    },
+    "Harmonica.MarkerBand5": {
+      "r": 166,
+      "g": 124,
+      "b": 214,
+      "a": 255
+    },
+    "Harmonica.Messages": {
+      "r": 79,
+      "g": 122,
+      "b": 92,
+      "a": 255
+    },
+    "Harmonica.OperatingCursor": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 255
+    },
+    "Harmonica.Panel": {
+      "r": 250,
+      "g": 253,
+      "b": 250,
+      "a": 255
+    },
+    "Harmonica.ProgressBar": {
+      "r": 60,
+      "g": 150,
+      "b": 90,
+      "a": 255
+    },
+    "Harmonica.ReachableRegion": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 40
+    },
+    "Harmonica.ReadoutText": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 255
+    },
+    "Harmonica.SmithGrid": {
+      "r": 170,
+      "g": 205,
+      "b": 180,
+      "a": 255
+    },
+    "Layout.Background": {
+      "r": 244,
+      "g": 249,
+      "b": 244,
+      "a": 255
+    },
+    "Layout.CursorIndicator": {
+      "r": 190,
+      "g": 30,
+      "b": 30,
+      "a": 255
+    },
+    "Layout.GridMajor": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 96
+    },
+    "Layout.GridMinor": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 48
+    },
+    "Layout.RulerAnnotationLine": {
+      "r": 0,
+      "g": 64,
+      "b": 28,
+      "a": 255
+    },
+    "Layout.RulerAnnotationText": {
+      "r": 0,
+      "g": 64,
+      "b": 28,
+      "a": 255
+    },
+    "Layout.RulerBackground": {
+      "r": 221,
+      "g": 234,
+      "b": 223,
+      "a": 255
+    },
+    "Layout.RulerText": {
+      "r": 30,
+      "g": 77,
+      "b": 46,
+      "a": 255
+    },
+    "Layout.RulerTick": {
+      "r": 92,
+      "g": 140,
+      "b": 108,
+      "a": 255
+    },
+    "Layout.Selection": {
+      "r": 0,
+      "g": 128,
+      "b": 58,
+      "a": 255
+    },
+    "Match.Absorbed": {
+      "r": 11,
+      "g": 46,
+      "b": 22,
+      "a": 105
+    },
+    "Match.Bracket": {
+      "r": 0,
+      "g": 128,
+      "b": 58,
+      "a": 255
+    },
+    "Match.Negative": {
+      "r": 190,
+      "g": 30,
+      "b": 30,
+      "a": 255
+    },
+    "Plot.Background": {
+      "r": 252,
+      "g": 254,
+      "b": 252,
+      "a": 255
+    },
+    "Plot.Grid": {
+      "r": 169,
+      "g": 205,
+      "b": 179,
+      "a": 255
+    },
+    "Plot.GridMinor": {
+      "r": 211,
+      "g": 230,
+      "b": 216,
+      "a": 255
+    },
+    "Plot.Ink": {
+      "r": 30,
+      "g": 77,
+      "b": 46,
+      "a": 255
+    },
+    "Plot.Page": {
+      "r": 242,
+      "g": 248,
+      "b": 243,
+      "a": 255
+    },
+    "Rail.LegendBackground": {
+      "r": 250,
+      "g": 253,
+      "b": 250,
+      "a": 255
+    },
+    "Rail.LegendInk": {
+      "r": 30,
+      "g": 77,
+      "b": 46,
+      "a": 255
+    },
+    "Schematic.Background": {
+      "r": 247,
+      "g": 251,
+      "b": 247,
+      "a": 255
+    },
+    "Schematic.ComponentNameText": {
+      "r": 76,
+      "g": 156,
+      "b": 104,
+      "a": 255
+    },
+    "Schematic.ConnectedPin": {
+      "r": 43,
+      "g": 143,
+      "b": 80,
+      "a": 255
+    },
+    "Schematic.Grid": {
+      "r": 0,
+      "g": 110,
+      "b": 40,
+      "a": 50
+    },
+    "Schematic.InstanceNameText": {
+      "r": 0,
+      "g": 122,
+      "b": 51,
+      "a": 255
+    },
+    "Schematic.NodeLabelText": {
+      "r": 0,
+      "g": 64,
+      "b": 28,
+      "a": 255
+    },
+    "Schematic.OpticalPin": {
+      "r": 31,
+      "g": 111,
+      "b": 196,
+      "a": 255
+    },
+    "Schematic.ParameterNameText": {
+      "r": 11,
+      "g": 46,
+      "b": 22,
+      "a": 255
+    },
+    "Schematic.SymbolLine": {
+      "r": 0,
+      "g": 87,
+      "b": 42,
+      "a": 255
+    },
+    "Schematic.SymbolPlus": {
+      "r": 190,
+      "g": 30,
+      "b": 30,
+      "a": 255
+    },
+    "Schematic.Wire": {
+      "r": 30,
+      "g": 158,
+      "b": 74,
+      "a": 255
+    },
+    "Schematic.WireJunctionDot": {
+      "r": 0,
+      "g": 87,
+      "b": 42,
+      "a": 255
+    },
+    "Schematic.WireRouting": {
+      "r": 30,
+      "g": 158,
+      "b": 74,
+      "a": 255
+    },
+    "Smith.AdmittanceGrid": {
+      "r": 208,
+      "g": 138,
+      "b": 138,
+      "a": 255
+    },
+    "Smith.ImpedanceGrid": {
+      "r": 156,
+      "g": 196,
+      "b": 168,
+      "a": 255
+    },
+    "Stackup.Background": {
+      "r": 244,
+      "g": 249,
+      "b": 244,
+      "a": 255
+    },
+    "Stackup.BandEdge": {
+      "r": 46,
+      "g": 110,
+      "b": 68,
+      "a": 90
+    },
+    "Stackup.DielectricFill": {
+      "r": 90,
+      "g": 150,
+      "b": 112,
+      "a": 60
+    },
+    "Stackup.DragGhost": {
+      "r": 0,
+      "g": 128,
+      "b": 58,
+      "a": 90
+    },
+    "Stackup.GroundAccent": {
+      "r": 31,
+      "g": 111,
+      "b": 196,
+      "a": 255
+    },
+    "Stackup.LabelInk": {
+      "r": 30,
+      "g": 77,
+      "b": 46,
+      "a": 255
+    },
+    "System.Warning": {
+      "r": 184,
+      "g": 105,
+      "b": 11,
+      "a": 255
+    },
+    "Ui.Accent": {
+      "r": 0,
+      "g": 128,
+      "b": 58,
+      "a": 255
+    },
+    "Ui.Card": {
+      "r": 250,
+      "g": 253,
+      "b": 250,
+      "a": 255
+    },
+    "Ui.Field": {
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+    },
+    "Ui.Sidebar": {
+      "r": 221,
+      "g": 234,
+      "b": 223,
+      "a": 255
+    },
+    "Ui.Text": {
+      "r": 11,
+      "g": 46,
+      "b": 22,
+      "a": 255
+    },
+    "Ui.Window": {
+      "r": 234,
+      "g": 242,
+      "b": 235,
+      "a": 255
+    },
+    "wBond.Envelope": {
+      "r": 30,
+      "g": 158,
+      "b": 74,
+      "a": 52
+    },
+    "wBond.Selected": {
+      "r": 11,
+      "g": 46,
+      "b": 22,
+      "a": 255
+    },
+    "wBond.Wire": {
+      "r": 30,
+      "g": 158,
+      "b": 74,
+      "a": 255
+    },
+    "wBond.WireStart": {
+      "r": 0,
+      "g": 87,
+      "b": 42,
+      "a": 255
+    },
+    "wBond.WireVertex": {
+      "r": 0,
+      "g": 122,
+      "b": 51,
+      "a": 255
+    }
+  },
+  "dark": {
+    "Harmonica.AxisLine": {
+      "r": 0,
+      "g": 255,
+      "b": 65,
+      "a": 255
+    },
+    "Harmonica.AxisText": {
+      "r": 0,
+      "g": 255,
+      "b": 0,
+      "a": 255
+    },
+    "Harmonica.Background": {
+      "r": 10,
+      "g": 16,
+      "b": 12,
+      "a": 255
+    },
+    "Harmonica.DcivFamily": {
+      "r": 0,
+      "g": 255,
+      "b": 0,
+      "a": 255
+    },
+    "Harmonica.EditChrome": {
+      "r": 0,
+      "g": 255,
+      "b": 65,
+      "a": 255
+    },
+    "Harmonica.EfficiencyTrace": {
+      "r": 255,
+      "g": 48,
+      "b": 48,
+      "a": 255
+    },
+    "Harmonica.GainTrace": {
+      "r": 0,
+      "g": 255,
+      "b": 0,
+      "a": 255
+    },
+    "Harmonica.GridLine": {
+      "r": 0,
+      "g": 90,
+      "b": 30,
+      "a": 255
+    },
+    "Harmonica.GridPoint": {
+      "r": 0,
+      "g": 160,
+      "b": 50,
+      "a": 255
+    },
+    "Harmonica.GridPointDropped": {
+      "r": 120,
+      "g": 120,
+      "b": 120,
+      "a": 255
+    },
+    "Harmonica.Isoline": {
+      "r": 0,
+      "g": 255,
+      "b": 0,
+      "a": 255
+    },
+    "Harmonica.IsolineLabel": {
+      "r": 0,
+      "g": 255,
+      "b": 65,
+      "a": 255
+    },
+    "Harmonica.Loadline": {
+      "r": 255,
+      "g": 48,
+      "b": 48,
+      "a": 255
+    },
+    "Harmonica.MarkerBand1": {
+      "r": 0,
+      "g": 255,
+      "b": 0,
+      "a": 255
+    },
+    "Harmonica.MarkerBand2": {
+      "r": 232,
+      "g": 106,
+      "b": 106,
+      "a": 255
+    },
+    "Harmonica.MarkerBand3": {
+      "r": 214,
+      "g": 178,
+      "b": 54,
+      "a": 255
+    },
+    "Harmonica.MarkerBand4": {
+      "r": 108,
+      "g": 152,
+      "b": 226,
+      "a": 255
+    },
+    "Harmonica.MarkerBand5": {
+      "r": 166,
+      "g": 124,
+      "b": 214,
+      "a": 255
+    },
+    "Harmonica.Messages": {
+      "r": 47,
+      "g": 158,
+      "b": 80,
+      "a": 255
+    },
+    "Harmonica.OperatingCursor": {
+      "r": 0,
+      "g": 255,
+      "b": 65,
+      "a": 255
+    },
+    "Harmonica.Panel": {
+      "r": 6,
+      "g": 12,
+      "b": 8,
+      "a": 255
+    },
+    "Harmonica.ProgressBar": {
+      "r": 0,
+      "g": 160,
+      "b": 50,
+      "a": 255
+    },
+    "Harmonica.ReachableRegion": {
+      "r": 0,
+      "g": 255,
+      "b": 65,
+      "a": 40
+    },
+    "Harmonica.ReadoutText": {
+      "r": 0,
+      "g": 255,
+      "b": 0,
+      "a": 255
+    },
+    "Harmonica.SmithGrid": {
+      "r": 0,
+      "g": 90,
+      "b": 30,
+      "a": 255
+    },
+    "Layout.Background": {
+      "r": 6,
+      "g": 12,
+      "b": 8,
+      "a": 255
+    },
+    "Layout.CursorIndicator": {
+      "r": 255,
+      "g": 70,
+      "b": 70,
+      "a": 255
+    },
+    "Layout.GridMajor": {
+      "r": 0,
+      "g": 200,
+      "b": 75,
+      "a": 100
+    },
+    "Layout.GridMinor": {
+      "r": 0,
+      "g": 160,
+      "b": 60,
+      "a": 55
+    },
+    "Layout.RulerAnnotationLine": {
+      "r": 180,
+      "g": 255,
+      "b": 200,
+      "a": 255
+    },
+    "Layout.RulerAnnotationText": {
+      "r": 180,
+      "g": 255,
+      "b": 200,
+      "a": 255
+    },
+    "Layout.RulerBackground": {
+      "r": 15,
+      "g": 24,
+      "b": 17,
+      "a": 255
+    },
+    "Layout.RulerText": {
+      "r": 143,
+      "g": 224,
+      "b": 164,
+      "a": 255
+    },
+    "Layout.RulerTick": {
+      "r": 47,
+      "g": 168,
+      "b": 90,
+      "a": 255
+    },
+    "Layout.Selection": {
+      "r": 230,
+      "g": 255,
+      "b": 235,
+      "a": 255
+    },
+    "Match.Absorbed": {
+      "r": 168,
+      "g": 232,
+      "b": 182,
+      "a": 100
+    },
+    "Match.Bracket": {
+      "r": 0,
+      "g": 255,
+      "b": 65,
+      "a": 255
+    },
+    "Match.Negative": {
+      "r": 255,
+      "g": 80,
+      "b": 80,
+      "a": 255
+    },
+    "Plot.Background": {
+      "r": 6,
+      "g": 12,
+      "b": 8,
+      "a": 255
+    },
+    "Plot.Grid": {
+      "r": 0,
+      "g": 100,
+      "b": 31,
+      "a": 255
+    },
+    "Plot.GridMinor": {
+      "r": 0,
+      "g": 58,
+      "b": 19,
+      "a": 255
+    },
+    "Plot.Ink": {
+      "r": 60,
+      "g": 230,
+      "b": 103,
+      "a": 255
+    },
+    "Plot.Page": {
+      "r": 7,
+      "g": 13,
+      "b": 9,
+      "a": 255
+    },
+    "Rail.LegendBackground": {
+      "r": 19,
+      "g": 29,
+      "b": 22,
+      "a": 255
+    },
+    "Rail.LegendInk": {
+      "r": 196,
+      "g": 245,
+      "b": 206,
+      "a": 255
+    },
+    "Schematic.Background": {
+      "r": 6,
+      "g": 12,
+      "b": 8,
+      "a": 255
+    },
+    "Schematic.ComponentNameText": {
+      "r": 47,
+      "g": 168,
+      "b": 90,
+      "a": 255
+    },
+    "Schematic.ConnectedPin": {
+      "r": 51,
+      "g": 217,
+      "b": 107,
+      "a": 255
+    },
+    "Schematic.Grid": {
+      "r": 0,
+      "g": 130,
+      "b": 50,
+      "a": 80
+    },
+    "Schematic.InstanceNameText": {
+      "r": 125,
+      "g": 255,
+      "b": 155,
+      "a": 255
+    },
+    "Schematic.NodeLabelText": {
+      "r": 230,
+      "g": 255,
+      "b": 235,
+      "a": 255
+    },
+    "Schematic.OpticalPin": {
+      "r": 90,
+      "g": 169,
+      "b": 255,
+      "a": 255
+    },
+    "Schematic.ParameterNameText": {
+      "r": 168,
+      "g": 232,
+      "b": 182,
+      "a": 255
+    },
+    "Schematic.SymbolLine": {
+      "r": 0,
+      "g": 255,
+      "b": 65,
+      "a": 255
+    },
+    "Schematic.SymbolPlus": {
+      "r": 255,
+      "g": 70,
+      "b": 70,
+      "a": 255
+    },
+    "Schematic.Wire": {
+      "r": 0,
+      "g": 180,
+      "b": 60,
+      "a": 255
+    },
+    "Schematic.WireJunctionDot": {
+      "r": 0,
+      "g": 255,
+      "b": 65,
+      "a": 255
+    },
+    "Schematic.WireRouting": {
+      "r": 0,
+      "g": 180,
+      "b": 60,
+      "a": 255
+    },
+    "Smith.AdmittanceGrid": {
+      "r": 140,
+      "g": 42,
+      "b": 42,
+      "a": 255
+    },
+    "Smith.ImpedanceGrid": {
+      "r": 0,
+      "g": 110,
+      "b": 38,
+      "a": 255
+    },
+    "Stackup.Background": {
+      "r": 10,
+      "g": 16,
+      "b": 12,
+      "a": 255
+    },
+    "Stackup.BandEdge": {
+      "r": 90,
+      "g": 200,
+      "b": 125,
+      "a": 110
+    },
+    "Stackup.DielectricFill": {
+      "r": 60,
+      "g": 160,
+      "b": 95,
+      "a": 60
+    },
+    "Stackup.DragGhost": {
+      "r": 0,
+      "g": 255,
+      "b": 65,
+      "a": 90
+    },
+    "Stackup.GroundAccent": {
+      "r": 90,
+      "g": 169,
+      "b": 255,
+      "a": 255
+    },
+    "Stackup.LabelInk": {
+      "r": 168,
+      "g": 232,
+      "b": 182,
+      "a": 255
+    },
+    "System.Warning": {
+      "r": 240,
+      "g": 180,
+      "b": 60,
+      "a": 255
+    },
+    "Ui.Accent": {
+      "r": 0,
+      "g": 145,
+      "b": 58,
+      "a": 255
+    },
+    "Ui.Card": {
+      "r": 19,
+      "g": 29,
+      "b": 22,
+      "a": 255
+    },
+    "Ui.Field": {
+      "r": 7,
+      "g": 13,
+      "b": 9,
+      "a": 255
+    },
+    "Ui.Sidebar": {
+      "r": 15,
+      "g": 24,
+      "b": 17,
+      "a": 255
+    },
+    "Ui.Text": {
+      "r": 196,
+      "g": 245,
+      "b": 206,
+      "a": 255
+    },
+    "Ui.Window": {
+      "r": 12,
+      "g": 19,
+      "b": 14,
+      "a": 255
+    },
+    "wBond.Envelope": {
+      "r": 0,
+      "g": 200,
+      "b": 75,
+      "a": 60
+    },
+    "wBond.Selected": {
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+    },
+    "wBond.Wire": {
+      "r": 0,
+      "g": 200,
+      "b": 75,
+      "a": 255
+    },
+    "wBond.WireStart": {
+      "r": 0,
+      "g": 122,
+      "b": 45,
+      "a": 255
+    },
+    "wBond.WireVertex": {
+      "r": 180,
+      "g": 255,
+      "b": 200,
+      "a": 255
+    }
+  }
+}

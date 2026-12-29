@@ -89,6 +89,9 @@ public static class HarmonicaPanelRenderer
     /// </summary>
     private const double TitleBottomPaddingFraction = 0.005;
 
+    /// <summary>Above row 1, a fraction of the panel's shorter side like every other term of the band.</summary>
+    private const double TitleTopPaddingFraction = 0.018;
+
     /// <summary>
     /// R-h9b-4 — how much of the panel's height the two title rows reserve, in PIXELS, given the row
     /// font size above. Computed from the actual font metrics rather than a fixed fraction, so a very
@@ -116,7 +119,8 @@ public static class HarmonicaPanelRenderer
         double row = Math.Max(7.0, m * TitleRowFontFraction * TitleFontShrink * TitleSizeR3C);
         double padding = m * TitleBottomPaddingFraction;
         // 1.3× line-height per row (ascender/descender headroom) plus the named bottom padding.
-        return row * 1.3 + row * 1.3 + padding;
+        // The top term keeps row 1 off the edge of the panel's card.
+        return m * TitleTopPaddingFraction + row * 1.3 + row * 1.3 + padding;
     }
 
     /// <summary>
@@ -325,7 +329,7 @@ public static class HarmonicaPanelRenderer
         var layerAKey = new LayerAKey(chartSize, themeKey, d.Title, d.Subtitle, showIsoLineLabels,
                                       d.Contours, d.Levels, offscreenMatrix);
 
-        var imgA = cache.GetOrRenderLayerA(layerAKey, pixelSize, offscreenMatrix, theme.Background, offscreen =>
+        var imgA = cache.GetOrRenderLayerA(layerAKey, pixelSize, offscreenMatrix, theme.Panel, offscreen =>
         {
             // The SAME translate/scale/translate the uncached path applies live, baked into the
             // raster instead — a future non-zero AnnulusHeadroom stays correct without touching this.
@@ -392,12 +396,12 @@ public static class HarmonicaPanelRenderer
     /// an unrelated theme change, which is cheap and rare — far cheaper than two field lists silently
     /// drifting apart.</summary>
     private readonly record struct BackdropThemeKey(
-        SKColor Background, SKColor AxisLine, SKColor AxisText, SKColor GridLine, SKColor SmithGrid,
+        SKColor Panel, SKColor AxisLine, SKColor AxisText, SKColor GridLine, SKColor SmithGrid,
         SKColor Isoline, double IsoAlphaFloor, double IsoAlphaExponent,
         SKColor GridPoint, SKColor GridPointDropped, bool DarkMode)
     {
         public static BackdropThemeKey From(HarmonicaRenderTheme t, bool darkMode) => new(
-            t.Background, t.AxisLine, t.AxisText, t.GridLine, t.SmithGrid,
+            t.Panel, t.AxisLine, t.AxisText, t.GridLine, t.SmithGrid,
             t.Isoline, t.IsoAlphaFloor, t.IsoAlphaExponent,
             t.GridPoint, t.GridPointDropped, darkMode);
     }
@@ -700,7 +704,7 @@ public static class HarmonicaPanelRenderer
 
             byte a = AlphaOf(poly.Level);
             labelPaint!.Color = theme.Isoline.WithAlpha(ScaleAlpha(theme.Isoline.Alpha, a));
-            bgPaint!.Color    = theme.Background.WithAlpha(ScaleAlpha(theme.Background.Alpha, a));
+            bgPaint!.Color    = theme.Panel.WithAlpha(ScaleAlpha(theme.Panel.Alpha, a));
             bgStroke!.Color   = new SKColor(0, 0, 0, ScaleAlpha(120, a));
 
             ContourRenderer.DrawIsoLineLabel(
@@ -801,7 +805,7 @@ public static class HarmonicaPanelRenderer
             var band = theme.MarkerBand(m.Band);
             // "reduced saturation" — pulled toward the background so a glyph reads as secondary to
             // its marker without losing which band it belongs to.
-            var c = Desaturate(band, theme.Background, 0.45);
+            var c = Desaturate(band, theme.Panel, 0.45);
 
             // R8C §4.2 — fully opaque; only the desaturation toward the background (above) marks the
             // glyph as secondary now, not a reduced alpha.
@@ -1057,7 +1061,7 @@ public static class HarmonicaPanelRenderer
         using var paint = new SKPaint { Color = theme.AxisText.WithAlpha(190), IsAntialias = true };
         string text = d.PlaneLabel;
         float tw = font.MeasureText(text);
-        canvas.DrawText(text, (float)size.W - tw - 6f, (float)(ts + 4f), SKTextAlign.Left, font, paint);
+        canvas.DrawText(text, (float)size.W - tw - 14f, (float)(ts + 10f), SKTextAlign.Left, font, paint);
     }
 
     // ── §7.4 — the power-sweep panel ─────────────────────────────────────────

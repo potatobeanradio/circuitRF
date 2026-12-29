@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SkiaSharp;
 
 namespace CircuitRF.Render;
@@ -422,12 +423,23 @@ public static class StackupRenderer
         canvas.DrawRect(glyph, stroke);
     }
 
+    private static SKColor InkOn(SKColor fill, StackupRenderTheme theme)
+    {
+        double a = fill.Alpha / 255.0;
+        double Light(SKColor c) => 0.299 * c.Red + 0.587 * c.Green + 0.114 * c.Blue;
+        double ground = a * Light(fill) + (1 - a) * Light(theme.Background);
+        return Math.Abs(Light(theme.LabelInk) - ground) > Math.Abs(Light(theme.OnBandInk) - ground) ? theme.LabelInk : theme.OnBandInk;
+    }
+
     private static void DrawLabels(SKCanvas canvas, StackupScene scene, StackupRenderTheme theme)
     {
         var fonts = new Dictionary<StackupLabelStyle, SKFont>();
         try
         {
             using var ink = new SKPaint { IsAntialias = true };
+            // A dielectric's fill is the theme's, not the technology's, and may be dark: its name takes whichever ink reads on it.
+            var themedInk = InkOn(theme.DielectricFill, theme);
+            var themed = scene.Bands.Where(b => b.Fill is null).Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
             foreach (var label in scene.Labels)
             {
                 if (!fonts.TryGetValue(label.Style, out var font))
@@ -438,7 +450,7 @@ public static class StackupRenderer
                     // A band's name sits on metal whose colour is the technology's and is identical
                     // in both variants, so it takes fixed dark ink rather than the theme's
                     // foreground — which would vanish into copper in the dark variant.
-                    StackupLabelStyle.BandName => theme.OnBandInk,
+                    StackupLabelStyle.BandName => themed.Contains(label.LayerName) ? themedInk : theme.OnBandInk,
                     // …and the same name AFTER it moved off its band takes the theme's, because it
                     // is on the pane now and not on the metal. Same face, different ink.
                     StackupLabelStyle.ColumnName => theme.LabelInk,

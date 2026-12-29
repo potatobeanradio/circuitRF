@@ -39,7 +39,11 @@ public class MessageLevelToColorConverter : IValueConverter
     private static readonly SolidColorBrush ErrorBrush   = new(Color.FromRgb(0xE5, 0x39, 0x35));  // red
     private static readonly SolidColorBrush WarningBrush = new(Color.FromRgb(0xF5, 0x7C, 0x00));  // amber
     private static readonly SolidColorBrush SuccessBrush = new(Color.FromRgb(0x2E, 0x7D, 0x32));  // green
-    private static readonly SolidColorBrush InfoBrush    = new(Color.FromRgb(0x01, 0x57, 0x9B));  // blue
+    private static readonly Color InfoBlue = Color.FromRgb(0x01, 0x57, 0x9B);
+    private static readonly SolidColorBrush InfoBrush    = new(InfoBlue);
+
+    /// <summary>The information icon in a theme's own accent, or blue where the theme states none. One brush, so rows already shown follow.</summary>
+    internal static void SetInfo(Color? accent) => InfoBrush.Color = accent ?? InfoBlue;
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         => value is MessageLevel level

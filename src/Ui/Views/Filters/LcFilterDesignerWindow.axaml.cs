@@ -99,7 +99,7 @@ public partial class LcFilterDesignerWindow : Window, ICrfMenuWindow
         if (magnitude is not null)
             magnitude.Overlay = Vm.MagnitudeMask;
         SyncTheme();
-        ActualThemeVariantChanged += (_, _) => SyncTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncTheme);
 
         BindNumericBox(
             "BandFractionBox",

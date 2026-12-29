@@ -137,7 +137,7 @@ public partial class RailRfWindow : Window
 
         // A theme change is a different event from a theme VARIANT change, and this window paints
         // its plot from the variant — see SyncPlotTheme.
-        ActualThemeVariantChanged += (_, _) => SyncPlotTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncPlotTheme);
     }
 
     // ── The results plot ─────────────────────────────────────────────────────────────

@@ -187,6 +187,8 @@ public static class ColorRole
     //     is the quantity you are engineering"; spending it anywhere else weakens it.
 
     public const string HarmonicaBackground       = "Harmonica.Background";
+    /// <summary>The card each plot and each group of settings stands on, over <see cref="HarmonicaBackground"/>.</summary>
+    public const string HarmonicaPanel            = "Harmonica.Panel";
     public const string HarmonicaAxisLine         = "Harmonica.AxisLine";
     public const string HarmonicaAxisText         = "Harmonica.AxisText";
     /// <summary>ALL text in the §7.5 settings/readout strip.</summary>
@@ -401,6 +403,37 @@ public static class ColorRole
     /// reading laid over the chart has to be a different colour from everything else on it.</summary>
     public const string SmithAdmittanceGrid = "Smith.AdmittanceGrid";
 
+    // ── The window chrome and the plots: OPTIONAL roles ─────────────────────────────────────────
+    // A theme that states none of them (Default is one) leaves the chrome on the platform's own look and accent, and the plots on
+    // RenderTheme's greys. They are not in All: All is what every theme resolves, and these resolve to nothing when absent.
+
+    /// <summary>A window's, a toolbar's and a docked panel's ground.</summary>
+    public const string UiWindow  = "Ui.Window";
+    /// <summary>A card on that ground; menus and flyouts too.</summary>
+    public const string UiCard    = "Ui.Card";
+    /// <summary>A dialog's side list.</summary>
+    public const string UiSidebar = "Ui.Sidebar";
+    /// <summary>Inside a text box or a list.</summary>
+    public const string UiField   = "Ui.Field";
+    /// <summary>Text and icons; the quieter text, borders and buttons are this colour at lower opacity.</summary>
+    public const string UiText    = "Ui.Text";
+    /// <summary>Selection, active tab, checked button.</summary>
+    public const string UiAccent  = "Ui.Accent";
+    /// <summary>The Data Display page behind its plots.</summary>
+    public const string PlotPage       = "Plot.Page";
+    public const string PlotBackground = "Plot.Background";
+    public const string PlotGrid       = "Plot.Grid";
+    public const string PlotGridMinor  = "Plot.GridMinor";
+    /// <summary>Axis lines, ticks and labels.</summary>
+    public const string PlotInk        = "Plot.Ink";
+
+    /// <summary>The optional roles, in a consistent order.</summary>
+    public static readonly IReadOnlyList<string> Optional =
+    [
+        UiWindow, UiCard, UiSidebar, UiField, UiText, UiAccent,
+        PlotPage, PlotBackground, PlotGrid, PlotGridMinor, PlotInk,
+    ];
+
     /// <summary>All defined roles in a consistent order (for iteration, UI lists, etc.).</summary>
     public static readonly IReadOnlyList<string> All =
     [
@@ -419,7 +452,7 @@ public static class ColorRole
         LayoutDrcError, LayoutDrcWarning, LayoutDrcWaived, LayoutReviewFinding, LayoutNetHighlight,
         StackupBackground, StackupBandEdge, StackupDielectricFill, StackupGroundAccent,
         StackupLabelInk, StackupOnBandInk, StackupGripper, StackupDragGhost,
-        HarmonicaBackground, HarmonicaAxisLine, HarmonicaAxisText, HarmonicaReadoutText,
+        HarmonicaBackground, HarmonicaPanel, HarmonicaAxisLine, HarmonicaAxisText, HarmonicaReadoutText,
         HarmonicaGridLine, HarmonicaSmithGrid,
         HarmonicaIsoline, HarmonicaIsolineLabel,
         HarmonicaGainTrace, HarmonicaDcivFamily,

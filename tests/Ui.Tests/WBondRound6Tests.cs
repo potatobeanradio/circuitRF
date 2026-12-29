@@ -410,13 +410,13 @@ public class WBondRound6Tests
     /// <summary>
     /// <b>The winning wBond palette IS the default now</b> (owner, 2026-08-17: "copy the colour theme
     /// colours from wBond-Orchid to the default colour theme … then delete wBond-Orchid as an
-    /// option"). One theme ships, and its wire colours are the ones the owner chose.
+    /// option"). Its wire colours are the ones the owner chose.
     /// </summary>
     [Fact]
     public void TheOrchidColours_AreTheDefaultTheme_AndOrchidIsGone()
     {
         Assert.Equal("Default", ThemeResolver.DefaultThemeName);
-        Assert.Equal(["Default"], ThemeResolver.BuiltInThemeNames);
+        Assert.DoesNotContain("wBond-Orchid", ThemeResolver.BuiltInThemeNames);
 
         string dir = Path.Combine(RepoRoot(), "src", "Render", "Assets", "Color");
         Assert.False(File.Exists(Path.Combine(dir, "wBond-Orchid.ccolor")));

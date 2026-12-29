@@ -56,6 +56,8 @@ public sealed class SchematicRenderTheme
         }
 
         bool isLight = variant == ColorVariant.Light;
+        var selection = theme.Stated(ColorRole.UiAccent, variant) is { } accent ? new SKColor(accent.R, accent.G, accent.B)
+                      : isLight ? new SKColor(0, 120, 215) : new SKColor(70, 160, 255);
         return new SchematicRenderTheme
         {
             // ── Themed roles ──────────────────────────────────────────────────
@@ -76,8 +78,8 @@ public sealed class SchematicRenderTheme
 
             // ── Not yet themed — vary by variant ──────────────────────────────
             LodRect          = isLight ? new SKColor( 70,  90, 180, 180) : new SKColor(100, 120, 220, 180),
-            SelectionBox     = isLight ? new SKColor(  0, 120, 215, 255) : new SKColor( 70, 160, 255, 255),
-            SelectionFill    = isLight ? new SKColor(  0, 120, 215,  40) : new SKColor( 70, 160, 255,  50),
+            SelectionBox     = selection.WithAlpha(255),
+            SelectionFill    = selection.WithAlpha((byte)(isLight ? 40 : 50)),
             RubberBandStroke = isLight ? new SKColor(  0, 120, 215, 200) : new SKColor( 70, 160, 255, 200),
             RubberBandFill   = isLight ? new SKColor(  0, 120, 215,  28) : new SKColor( 70, 160, 255,  35),
             GhostBody        = isLight ? new SKColor(  0, 100, 180, 120) : new SKColor( 80, 180, 255, 130),

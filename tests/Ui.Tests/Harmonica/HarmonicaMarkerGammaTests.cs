@@ -27,13 +27,13 @@ public class HarmonicaMarkerGammaTests(ITestOutputHelper output)
     [Theory]
     [InlineData(0.0, 0.0)]
     [InlineData(0.5, 0.2)]
-    public void RoundTrip_WellInsideTheRim_IsExactToNinePlaces(double re, double im)
+    public void RoundTrip_WellInsideTheRim_IsExactToFloatPrecision(double re, double im)
     {
         var gamma = new Complex(re, im);
         var p    = HarmonicaPanelRenderer.GammaToCanvas(gamma, Size);
         var back = HarmonicaPanelRenderer.CanvasToGamma(p, Size);
-        Assert.Equal(gamma.Real,      back.Real,      precision: 9);
-        Assert.Equal(gamma.Imaginary, back.Imaginary, precision: 9);
+        Assert.Equal(gamma.Real,      back.Real,      precision: 6);
+        Assert.Equal(gamma.Imaginary, back.Imaginary, precision: 6);
     }
 
     [Theory]

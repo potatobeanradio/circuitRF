@@ -675,6 +675,10 @@ public partial class SettingsView : Window
         var preset = ThemeResolver.Resolve(active.Name, CurrentWorkspaceDirectory());
         if (!string.Equals(preset.Name, active.Name, StringComparison.OrdinalIgnoreCase))
             return true;  // resolver returned a fallback — name not found in any source
+        foreach (var role in ColorRole.Optional)
+            if (active.Stated(role, ColorVariant.Light) != preset.Stated(role, ColorVariant.Light)
+                || active.Stated(role, ColorVariant.Dark) != preset.Stated(role, ColorVariant.Dark))
+                return true;
         foreach (var role in ColorRole.All)
         {
             if (active.Resolve(role, ColorVariant.Light) != preset.Resolve(role, ColorVariant.Light))
@@ -702,9 +706,11 @@ public partial class SettingsView : Window
         var (light, dark) = theme.GetRoleMaps();
 
         // Copy role maps so we have mutable working copies.
-        _workingLight = ColorRole.All
+        _roles = [.. ColorRole.All, .. ColorRole.Optional.Where(r => theme.Stated(r, ColorVariant.Light) is not null
+                                                                  && theme.Stated(r, ColorVariant.Dark) is not null)];
+        _workingLight = _roles
             .ToDictionary(r => r, r => theme.Resolve(r, ColorVariant.Light));
-        _workingDark = ColorRole.All
+        _workingDark = _roles
             .ToDictionary(r => r, r => theme.Resolve(r, ColorVariant.Dark));
 
         PopulateRoleList();
@@ -732,12 +738,16 @@ public partial class SettingsView : Window
 
     private List<RoleRowModel> _roleRows = [];
 
+    /// <summary>What the loaded theme can be edited in: every role, and the window and plot colours only where it states them. Default states
+    /// none, so the system's accent stays in charge there and in a copy of it.</summary>
+    private IReadOnlyList<string> _roles = ColorRole.All;
+
     private void PopulateRoleList()
     {
         var variant = SelectedVariant;
         var map     = variant == ColorVariant.Dark ? _workingDark : _workingLight;
 
-        _roleRows = ColorRole.All
+        _roleRows = _roles
             .Select(role => new RoleRowModel
             {
                 Role        = role,
@@ -951,7 +961,7 @@ public partial class SettingsView : Window
     private void OnSaveThemeClick(object? sender, RoutedEventArgs e)
     {
         var name = ThemeCombo.SelectedItem as string ?? "Custom";
-        if (name == "Default") name = "Custom";
+        if (ThemeResolver.BuiltInThemeNames.Contains(name, StringComparer.OrdinalIgnoreCase)) name = "Custom";
 
         var theme = new ColorTheme(
             name,

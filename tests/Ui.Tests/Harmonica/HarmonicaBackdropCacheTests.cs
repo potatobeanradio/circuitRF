@@ -54,7 +54,7 @@ public sealed class HarmonicaBackdropCacheTests : IDisposable
     {
         var theme = HarmonicaRenderTheme.Dark;
         using var surface = SKSurface.Create(new SKImageInfo(W, H));
-        surface.Canvas.Clear(theme.Background);
+        surface.Canvas.Clear(theme.Panel);
         HarmonicaPanelRenderer.DrawSmithPanel(surface.Canvas, (W, H), d, theme, darkMode: true,
                                               showGridPoints: true, topmostMarker: null,
                                               cache: cache, deviceScale: deviceScale);
@@ -123,7 +123,7 @@ public sealed class HarmonicaBackdropCacheTests : IDisposable
             var theme = HarmonicaRenderTheme.Dark;
             using var surface = SKSurface.Create(new SKImageInfo(
                 (int)((W + 60) * outerScale), (int)((H + 60) * outerScale)));
-            surface.Canvas.Clear(theme.Background);
+            surface.Canvas.Clear(theme.Panel);
             surface.Canvas.Save();
             surface.Canvas.Scale(outerScale);
             surface.Canvas.Translate(outerTx, outerTy);
@@ -292,13 +292,13 @@ public sealed class HarmonicaBackdropCacheTests : IDisposable
 
         using (var s1 = SKSurface.Create(new SKImageInfo(W, H)))
         {
-            s1.Canvas.Clear(theme.Background);
+            s1.Canvas.Clear(theme.Panel);
             HarmonicaPanelRenderer.DrawSmithPanel(s1.Canvas, (W, H), d, theme, darkMode: true,
                                                   showGridPoints: true, cache: cache);
         }
         using (var s2 = SKSurface.Create(new SKImageInfo(W + 40, H + 20)))
         {
-            s2.Canvas.Clear(theme.Background);
+            s2.Canvas.Clear(theme.Panel);
             HarmonicaPanelRenderer.DrawSmithPanel(s2.Canvas, (W + 40, H + 20), d, theme, darkMode: true,
                                                   showGridPoints: true, cache: cache);
         }

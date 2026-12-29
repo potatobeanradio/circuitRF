@@ -443,18 +443,18 @@ public class WBondRound4Tests
     /// have to agree, in both directions.</para>
     /// </summary>
     [Fact]
-    public void OnlyTheDefaultThemeShips()
+    public void DefaultAndMatrixAreTheThemesThatShip()
     {
         var names = ThemeResolver.DiscoverThemeNames();
 
         foreach (string builtIn in ThemeResolver.BuiltInThemeNames)
             Assert.Contains(builtIn, names, StringComparer.OrdinalIgnoreCase);
 
-        Assert.Equal(["Default"], ThemeResolver.BuiltInThemeNames);
+        Assert.Equal(["Default", "Matrix"], ThemeResolver.BuiltInThemeNames);
         Assert.Equal("Default", ThemeResolver.DefaultThemeName);
 
         string dir = Path.Combine(RepoRoot(), "src", "Render", "Assets", "Color");
-        Assert.Equal(["Default.ccolor"],
+        Assert.Equal(["Default.ccolor", "Matrix.ccolor"],
                      Directory.GetFiles(dir, "*.ccolor").Select(Path.GetFileName).Order());
     }
 

@@ -510,7 +510,10 @@ public partial class DisplayWindowViewModel : ViewModelBase, ITrialSelectionList
 
         UpdateThemeFromSystem();
         if (Application.Current is not null)
+        {
             Application.Current.ActualThemeVariantChanged += (_, _) => UpdateThemeFromSystem();
+            CircuitRF.Ui.Theming.ThemeChrome.Applied += UpdateThemeFromSystem;
+        }
 
         // Capture the initial state so HasUnsavedChanges() returns false for
         // a brand-new window with a default plot but no user changes.

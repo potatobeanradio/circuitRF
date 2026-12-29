@@ -737,12 +737,22 @@ application immediately, so the picture you are judging is the real one.
 |---|---|
 | **Color Theme** | The theme to edit. The list is every theme circuitRF can find; edit a role and the selection reads *Custom* until you save. |
 | **Light / Dark** | Which variant you are editing. A theme holds **both**, so switching here changes the values under the sliders, not the theme. It opens on whichever variant the application is currently rendering. |
-| **Save Theme…** | Writes the current values out as a named theme and makes it the active one. Saving over the shipped `Default` is not possible — it is saved as *Custom* instead, so the shipped palette is always there to go back to. |
+| **Save Theme…** | Writes the current values out as a named theme and makes it the active one. A theme that comes with circuitRF is saved as *Custom* instead, so it is always there to go back to. |
 | **Role list** | Every role, each with a swatch of its current value. Select one to edit it; **double-click** one to open the colour picker instead of using the sliders. |
 | **R / G / B / A sliders** | The selected role's colour, 0–255 per channel. The box at the right of each slider takes a typed number. |
 | **#** | The same colour as hex — `RRGGBB` or `RRGGBBAA`. |
 
 The path under the editor is the role's own name, which is what a `.ccolor` file records.
+
+Two themes come with circuitRF:
+
+- **Default** follows your system: buttons, tabs, check boxes and selected rows take the system's accent
+  colour, and the windows its light or dark look.
+- **Matrix** is green throughout, windows and plots included: phosphor on black in dark, green ink on white
+  in light.
+
+A theme sets the windows and plots with the `Ui.*` and `Plot.*` roles. They are listed only for a theme that
+has them; one without them, such as `Default`, leaves the windows to the system.
 
 <div class="callout note">
 <span class="label">Where a theme is looked for</span>

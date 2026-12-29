@@ -1128,6 +1128,7 @@ public partial class App : Application
 
         // Keep ClipboardRenderPolicy.FollowSystem in sync with the OS variant.
         ThemeService.CurrentVariant = variant;
+        CircuitRF.Ui.Theming.ThemeChrome.Apply(this, ThemeService.Active);
 
         var rgba  = ThemeService.Active.Resolve(ColorRole.SystemWarning, variant);
         var color = Color.FromArgb(rgba.A, rgba.R, rgba.G, rgba.B);

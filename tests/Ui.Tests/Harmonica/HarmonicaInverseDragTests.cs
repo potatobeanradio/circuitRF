@@ -318,7 +318,7 @@ public sealed class HarmonicaInverseDragTests(ITestOutputHelper output)
     public void Tier10_AnActiveExtrinsicMarker_IsDrawnBeyondTheRimWithAHatchedOutline()
     {
         const int Size = 460;
-        var theme = HarmonicaRenderTheme.Dark;
+        var theme = HarmonicaRenderTheme.FromTheme(ThemeResolver.Resolve("Matrix"), ColorVariant.Dark);
         SkiaFonts.TestOverrideTypeface = SKTypeface.Default;
         try
         {

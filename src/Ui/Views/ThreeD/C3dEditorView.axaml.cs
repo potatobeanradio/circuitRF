@@ -42,7 +42,7 @@ public partial class C3dEditorView : UserControl
         // through so the picture being tuned can still be zoomed while the panel is open.
         if (LookButton.Flyout is Avalonia.Controls.Primitives.PopupFlyoutBase look) look.OverlayInputPassThroughElement = ViewportPanel;
         if (MeshPlaneButton.Flyout is Avalonia.Controls.Primitives.PopupFlyoutBase meshPlane) meshPlane.OverlayInputPassThroughElement = ViewportPanel;
-        ActualThemeVariantChanged += (_, _) => SyncPlotTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncPlotTheme);
         // brief-em3d-45 — the typed field sees Tab and Enter before the TextBox (and focus navigation) does; its Esc is
         // the view's (OnViewKeyTunnel).
         FieldInput.AddHandler(KeyDownEvent, OnFieldKey, RoutingStrategies.Tunnel);

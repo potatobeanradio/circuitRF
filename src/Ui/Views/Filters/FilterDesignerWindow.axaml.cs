@@ -21,7 +21,7 @@ public partial class FilterDesignerWindow : Window, ICrfMenuWindow
             this.FindControl<PlotControl>("ResponsePlotControl")?.SetValue(PlotControl.PlotThemeProperty, vm.PlotHost.Theme);
         }
         DataContextChanged += (_, _) => Theme();
-        ActualThemeVariantChanged += (_, _) => Theme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, Theme);
         DataContextChanged += (_, _) => { Watch(); WirePlot(); };
         // closing stops the Designer's background realisations at their next solve
         Closed += (_, _) => { (DataContext as FilterDesignerViewModel)?.Cancel(); Watch(null); _realiseBar?.Stop(); };

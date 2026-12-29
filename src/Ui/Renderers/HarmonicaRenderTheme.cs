@@ -34,6 +34,8 @@ public sealed class HarmonicaRenderTheme
     // ── Themed roles (§7.9.2 / §7.9.3) ────────────────────────────────────────
 
     public SKColor Background       { get; init; }
+    /// <summary>The card a plot and a group of settings stand on.</summary>
+    public SKColor Panel            { get; init; }
     public SKColor AxisLine         { get; init; }
     public SKColor AxisText         { get; init; }
     /// <summary>ALL text in the §7.5 settings/readout strip.</summary>
@@ -131,6 +133,7 @@ public sealed class HarmonicaRenderTheme
         return new HarmonicaRenderTheme
         {
             Background       = SK(ColorRole.HarmonicaBackground),
+            Panel            = SK(ColorRole.HarmonicaPanel),
             AxisLine         = SK(ColorRole.HarmonicaAxisLine),
             AxisText         = SK(ColorRole.HarmonicaAxisText),
             ReadoutText      = SK(ColorRole.HarmonicaReadoutText),
@@ -188,7 +191,7 @@ public sealed class HarmonicaRenderTheme
         MinorGridColor  : GridLine,
         TickColor       : AxisLine,
         TextColor       : AxisText,
-        BackgroundColor : Background,
+        BackgroundColor : Panel,
         BorderColor     : AxisLine,
         DarkMode        : darkMode);
 

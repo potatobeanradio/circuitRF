@@ -353,7 +353,7 @@ public sealed class HarmonicaCanvas : Control
 
             // ONE composer, several consumers: this control and Copy Plot's exporter draw the same
             // picture from the same place, so they cannot disagree about where a panel goes.
-            HarmonicaCanvasRenderer.DrawAll(canvas, Bounds.Width, Bounds.Height, _snap);
+            HarmonicaCanvasRenderer.DrawAll(canvas, Bounds.Width, Bounds.Height, _snap, cards: true);
 
             if (_editing) DrawEditChrome(canvas);
 

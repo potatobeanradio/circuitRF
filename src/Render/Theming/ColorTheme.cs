@@ -41,6 +41,11 @@ public sealed class ColorTheme
         return new Rgba(128, 128, 128);   // guard: built-in should be complete
     }
 
+    /// <summary>What THIS theme states for <paramref name="role"/>, or null: no fallback, which is what an optional role
+    /// (<see cref="ColorRole.Optional"/>) needs.</summary>
+    public Rgba? Stated(string role, ColorVariant variant)
+        => (variant == ColorVariant.Dark ? _dark : _light).TryGetValue(role, out var c) ? c : null;
+
     /// <summary>Exposes the raw role maps so L2 and ColorThemeIo can iterate them.</summary>
     public (IReadOnlyDictionary<string, Rgba> Light, IReadOnlyDictionary<string, Rgba> Dark) GetRoleMaps()
         => (_light, _dark);
@@ -91,44 +96,34 @@ public sealed class ColorTheme
             [ColorRole.LayoutReviewFinding]          = new(165,  60, 200),
             [ColorRole.LayoutNetHighlight]           = new(  0, 140, 150),
 
-            // ── harmonicaRF, LIGHT (harmonicarf.md §7.9.3) ──────────────────────────────────────
-            // "Not a recoloured dark theme: the same STRUCTURE (green primary, red reserved,
-            // low-contrast grid) re-derived for a light ground, with the greens and reds darkened
-            // enough to stay legible on white."
-            [ColorRole.HarmonicaBackground]       = new(246, 250, 246),
-            [ColorRole.HarmonicaAxisLine]         = new(  0, 110,  40),
-            [ColorRole.HarmonicaAxisText]         = new(  0, 110,  40),
-            [ColorRole.HarmonicaReadoutText]      = new(  0, 110,  40),
-            [ColorRole.HarmonicaGridLine]         = new(170, 205, 180),
-            [ColorRole.HarmonicaSmithGrid]        = new(170, 205, 180),
-            [ColorRole.HarmonicaIsoline]          = new(  0, 110,  40),
-            [ColorRole.HarmonicaIsolineLabel]     = new(  0, 110,  40),
-            [ColorRole.HarmonicaGainTrace]        = new(  0, 110,  40),
-            [ColorRole.HarmonicaDcivFamily]       = new( 40, 140,  70),
-            [ColorRole.HarmonicaLoadline]         = new(190,  30,  30),   // reserved red
-            [ColorRole.HarmonicaEfficiencyTrace]  = new(190,  30,  30),   // reserved red
-            [ColorRole.HarmonicaGridPoint]        = new( 60, 150,  90),
-            [ColorRole.HarmonicaGridPointDropped] = new(150, 150, 150),
-            [ColorRole.HarmonicaOperatingCursor]  = new(  0, 110,  40),
-            [ColorRole.HarmonicaReachableRegion]  = new(  0, 110,  40,  40),
-            [ColorRole.HarmonicaEditChrome]       = new(  0, 110,  40),
-            // R-h9a-7: created here for brief 1C (toolbar/readouts) to consume — same defaults as
-            // Harmonica.GridLine/SmithGrid, since a message strip and the grid share the same
-            // deliberately-low-contrast-against-Background tone.
-            [ColorRole.HarmonicaMessages]         = new(170, 205, 180),
-            [ColorRole.HarmonicaProgressBar]      = new(170, 205, 180),
-            // R-h9a-6 (brief-harmonicarf-r1a, 2026-08-12): MarkerBand1 no longer matches the dark
-            // set — dark moved to a saturated (0,255,0) that would be illegible on a light canvas,
-            // so light needed its OWN brighter/more-saturated green, distinguishable from
-            // Harmonica.GridPoint (60,150,90) and Harmonica.Isoline (0,110,40) here in light mode.
-            // (0,200,83) is the well-known "Material Green A700" accent — vivid and saturated enough
-            // to read as "the marker", while its luminance still holds up against the near-white
-            // Harmonica.Background (246,250,246) the other two roles are also judged against.
-            [ColorRole.HarmonicaMarkerBand1]      = new(  0, 200,  83),   // f₀   green (light-only)
-            [ColorRole.HarmonicaMarkerBand2]      = new(232, 106, 106),   // 2f₀  pastel red
-            [ColorRole.HarmonicaMarkerBand3]      = new(214, 178,  54),   // 3f₀  pastel yellow
-            [ColorRole.HarmonicaMarkerBand4]      = new(108, 152, 226),   // 4f₀  pastel blue
-            [ColorRole.HarmonicaMarkerBand5]      = new(166, 124, 214),   // 5f₀  pastel purple
+            // ── harmonicaRF, LIGHT ──────────────────────────────────────────────────────────────────
+            // The schematic's own pair: indigo for the structure and the gain, orchid RESERVED for the loadline and the
+            // efficiency, on the application's window grey and card colour. The phosphor-green look is the Matrix theme.
+            [ColorRole.HarmonicaBackground]          = new(242, 242, 242),
+            [ColorRole.HarmonicaPanel]               = new(252, 252, 252),
+            [ColorRole.HarmonicaAxisLine]            = new(106, 106, 116),
+            [ColorRole.HarmonicaAxisText]            = new( 58,  58,  66),
+            [ColorRole.HarmonicaReadoutText]         = new( 48,  48,  54),
+            [ColorRole.HarmonicaGridLine]            = new(222, 222, 228),
+            [ColorRole.HarmonicaSmithGrid]           = new(198, 198, 208),
+            [ColorRole.HarmonicaIsoline]             = new( 59,  28, 243),
+            [ColorRole.HarmonicaIsolineLabel]        = new( 59,  28, 243),
+            [ColorRole.HarmonicaGainTrace]           = new( 59,  28, 243),
+            [ColorRole.HarmonicaDcivFamily]          = new(106, 142, 246),
+            [ColorRole.HarmonicaLoadline]            = new(164,  63, 129),
+            [ColorRole.HarmonicaEfficiencyTrace]     = new(164,  63, 129),
+            [ColorRole.HarmonicaGridPoint]           = new( 94, 105, 216),
+            [ColorRole.HarmonicaGridPointDropped]    = new(150, 150, 150),
+            [ColorRole.HarmonicaOperatingCursor]     = new(210,  99,  40),
+            [ColorRole.HarmonicaReachableRegion]     = new( 94, 105, 216,  40),
+            [ColorRole.HarmonicaEditChrome]          = new( 94, 105, 216),
+            [ColorRole.HarmonicaMessages]            = new(106, 106, 116),
+            [ColorRole.HarmonicaProgressBar]         = new( 94, 105, 216),
+            [ColorRole.HarmonicaMarkerBand1]         = new( 31, 163,  92),
+            [ColorRole.HarmonicaMarkerBand2]         = new(232, 106, 106),
+            [ColorRole.HarmonicaMarkerBand3]         = new(214, 178,  54),
+            [ColorRole.HarmonicaMarkerBand4]         = new(108, 152, 226),
+            [ColorRole.HarmonicaMarkerBand5]         = new(166, 124, 214),
 
             // ── wBond, LIGHT ────────────────────────────────────────────────────────────────────
             // **The former `wBond-Orchid` palette, folded in on 2026-08-17** (owner). Six alternatives
@@ -230,39 +225,34 @@ public sealed class ColorTheme
             [ColorRole.LayoutReviewFinding]          = new(210, 130, 255),
             [ColorRole.LayoutNetHighlight]           = new( 70, 235, 240),
 
-            // ── harmonicaRF, DARK — the phosphor-green theme (harmonicarf.md §7.9.2) ────────────
-            // "Green is the default for everything textual and structural; red is reserved. Only the
-            // loadline and the efficiency trace are red. That reservation is the point."
-            [ColorRole.HarmonicaBackground]       = new(  6,  12,   8),   // near-black, faint green cast
-            [ColorRole.HarmonicaAxisLine]         = new(  0, 255,  65),   // phosphor green (unchanged)
-            // R-h9a-6 (brief-harmonicarf-r1a, 2026-08-12): these five roles + MarkerBand1 below moved
-            // to a pure, fully-saturated (0,255,0) — the owner's own explicit request. AxisLine,
-            // GridLine/SmithGrid, and IsolineLabel are deliberately NOT in this set and keep their
-            // original phosphor tone (0,255,65) / low-contrast grid tone (0,90,30) unchanged.
-            [ColorRole.HarmonicaAxisText]         = new(  0, 255,   0),
-            [ColorRole.HarmonicaReadoutText]      = new(  0, 255,   0),
-            [ColorRole.HarmonicaGridLine]         = new(  0,  90,  30),   // deliberately low contrast
-            [ColorRole.HarmonicaSmithGrid]        = new(  0,  90,  30),
-            [ColorRole.HarmonicaIsoline]          = new(  0, 255,   0),
-            [ColorRole.HarmonicaIsolineLabel]     = new(  0, 255,  65),
-            [ColorRole.HarmonicaGainTrace]        = new(  0, 255,   0),
-            [ColorRole.HarmonicaDcivFamily]       = new(  0, 255,   0),
-            [ColorRole.HarmonicaLoadline]         = new(255,  48,  48),   // reserved red
-            [ColorRole.HarmonicaEfficiencyTrace]  = new(255,  48,  48),   // reserved red
-            [ColorRole.HarmonicaGridPoint]        = new(  0, 160,  50),
-            [ColorRole.HarmonicaGridPointDropped] = new(120, 120, 120),   // hollow, non-compressing
-            [ColorRole.HarmonicaOperatingCursor]  = new(  0, 255,  65),
-            [ColorRole.HarmonicaReachableRegion]  = new(  0, 255,  65,  40),
-            [ColorRole.HarmonicaEditChrome]       = new(  0, 255,  65),
-            // R-h9a-7: created here for brief 1C (toolbar/readouts) to consume — same defaults as
-            // Harmonica.GridLine/SmithGrid (§ same reasoning as the light map above).
-            [ColorRole.HarmonicaMessages]         = new(  0,  90,  30),
-            [ColorRole.HarmonicaProgressBar]      = new(  0,  90,  30),
-            [ColorRole.HarmonicaMarkerBand1]      = new(  0, 255,   0),
-            [ColorRole.HarmonicaMarkerBand2]      = new(232, 106, 106),
-            [ColorRole.HarmonicaMarkerBand3]      = new(214, 178,  54),
-            [ColorRole.HarmonicaMarkerBand4]      = new(108, 152, 226),
-            [ColorRole.HarmonicaMarkerBand5]      = new(166, 124, 214),
+            // ── harmonicaRF, DARK ──────────────────────────────────────────────────────────────────
+            // The schematic's own pair: indigo for the structure and the gain, orchid RESERVED for the loadline and the
+            // efficiency, on the application's window grey and card colour. The phosphor-green look is the Matrix theme.
+            [ColorRole.HarmonicaBackground]          = new( 23,  23,  23),
+            [ColorRole.HarmonicaPanel]               = new( 36,  36,  38),
+            [ColorRole.HarmonicaAxisLine]            = new(154, 154, 164),
+            [ColorRole.HarmonicaAxisText]            = new(210, 210, 216),
+            [ColorRole.HarmonicaReadoutText]         = new(226, 226, 230),
+            [ColorRole.HarmonicaGridLine]            = new( 56,  56,  62),
+            [ColorRole.HarmonicaSmithGrid]           = new( 80,  80,  90),
+            [ColorRole.HarmonicaIsoline]             = new(138, 120, 255),
+            [ColorRole.HarmonicaIsolineLabel]        = new(138, 120, 255),
+            [ColorRole.HarmonicaGainTrace]           = new(138, 120, 255),
+            [ColorRole.HarmonicaDcivFamily]          = new(111, 143, 224),
+            [ColorRole.HarmonicaLoadline]            = new(230, 132, 192),
+            [ColorRole.HarmonicaEfficiencyTrace]     = new(230, 132, 192),
+            [ColorRole.HarmonicaGridPoint]           = new(130, 145, 240),
+            [ColorRole.HarmonicaGridPointDropped]    = new(120, 120, 120),
+            [ColorRole.HarmonicaOperatingCursor]     = new(245, 140,  75),
+            [ColorRole.HarmonicaReachableRegion]     = new(130, 145, 240,  40),
+            [ColorRole.HarmonicaEditChrome]          = new(130, 145, 240),
+            [ColorRole.HarmonicaMessages]            = new(154, 154, 164),
+            [ColorRole.HarmonicaProgressBar]         = new(130, 145, 240),
+            [ColorRole.HarmonicaMarkerBand1]         = new( 65, 220, 135),
+            [ColorRole.HarmonicaMarkerBand2]         = new(232, 106, 106),
+            [ColorRole.HarmonicaMarkerBand3]         = new(214, 178,  54),
+            [ColorRole.HarmonicaMarkerBand4]         = new(108, 152, 226),
+            [ColorRole.HarmonicaMarkerBand5]         = new(166, 124, 214),
 
             // ── wBond, DARK ─────────────────────────────────────────────────────────────────────
             // The dark half of the same folded-in orchid palette — see the light variant's note. Each

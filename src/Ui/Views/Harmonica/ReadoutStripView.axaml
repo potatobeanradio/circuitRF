@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:hv="using:CircuitRF.Ui.Views.Harmonica"
              mc:Ignorable="d"
              x:Class="CircuitRF.Ui.Views.Harmonica.ReadoutStripView">
 
@@ -66,35 +67,59 @@
     UNSET (not even Transparent) so the overlay's own empty space passes clicks through to whatever
     is under it; only an actual open editor's TextBox is ever hit-testable.
   -->
-  <Panel Margin="6,4">
-      <StackPanel Orientation="Vertical" Spacing="3">
-        <WrapPanel x:Name="Inputs" Orientation="Horizontal"/>
-        <TextBlock x:Name="InputError" FontSize="10" IsVisible="False" TextWrapping="Wrap"/>
-        <WrapPanel x:Name="Items"  Orientation="Horizontal"/>
-        <!-- R9A §3 — the two horizontal rule Border separators were removed here; the owner asked
-             for the LINES to go, not the Spacing="3" gap between chunks. -->
-        <!--
-          R-hui-1 — the owner's revised 2 x 4 chunk grid, (row, column):
-            row 1:  A Settings (spans both rows) · B Operating point · E MXP            · F MXE
-            row 2:  [Settings continues]         · C Terminations   · G Intrinsic VDS · H Intrinsic IDS
-          Settings (Vgs, Idq, Vds, etc.) now occupies BOTH (1,1) and (2,1) — extending down instead of
-          sitting in one row — so it has room to grow (future settings like capacitance) without
-          stretching row 1 taller than the other three chunks there need. Source and Load are merged
-          into ONE chunk (Terminations) at (2,2), freeing the column-1/row-2 slot Settings now spans
-          into. Re-parenting only: every surviving x:Name from the old grid keeps
-          UpdateReadoutColumn's build-once/update-in-place machinery working unchanged.
-        -->
-        <Grid x:Name="Columns" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,Auto,Auto,Auto"
-              RowSpacing="6" ColumnSpacing="16">
-          <StackPanel x:Name="SettingsColumn"       Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Orientation="Vertical" Spacing="1"/>
-          <StackPanel x:Name="OperatingPointColumn" Grid.Row="0" Grid.Column="1" Orientation="Vertical" Spacing="1"/>
-          <StackPanel x:Name="MxpColumn"             Grid.Row="0" Grid.Column="2" Orientation="Vertical" Spacing="1"/>
-          <StackPanel x:Name="MxeColumn"             Grid.Row="0" Grid.Column="3" Orientation="Vertical" Spacing="1"/>
-          <StackPanel x:Name="TerminationsColumn"    Grid.Row="1" Grid.Column="1" Orientation="Vertical" Spacing="1"/>
-          <StackPanel x:Name="IntrinsicVdsColumn"    Grid.Row="1" Grid.Column="2" Orientation="Vertical" Spacing="1"/>
-          <StackPanel x:Name="IntrinsicIdsColumn"    Grid.Row="1" Grid.Column="3" Orientation="Vertical" Spacing="1"/>
-        </Grid>
-      </StackPanel>
+  <!--
+    Each group stands on a card of its own, Harmonica.Panel over Harmonica.Background, as the plots beside it do. The cards' padding
+    and gaps come from SetSpacing: they track the text, so a small window keeps every row. The three settings groups share column 0.
+  -->
+  <UserControl.Styles>
+    <Style Selector="Border.card">
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Margin" Value="0,0,0,1"/>
+    </Style>
+  </UserControl.Styles>
+
+  <Panel x:Name="Root" Margin="4">
+      <DockPanel>
+        <Border x:Name="InputsCard" Classes="card" DockPanel.Dock="Top" IsVisible="False">
+          <WrapPanel x:Name="Inputs" Orientation="Horizontal"/>
+        </Border>
+        <TextBlock x:Name="InputError" DockPanel.Dock="Top" FontSize="10" IsVisible="False" TextWrapping="Wrap"/>
+        <WrapPanel x:Name="Items"  DockPanel.Dock="Top" Orientation="Horizontal"/>
+        <hv:FitDown x:Name="Fit"><Grid x:Name="Columns" ColumnDefinitions="Auto,*,*,*">
+          <Grid x:Name="SettingsStack" Grid.Column="0" RowDefinitions="Auto,Auto,*">
+            <Border Classes="card" Grid.Row="0">
+              <StackPanel>
+                <TextBlock Classes="title" Text="Bias"/>
+                <StackPanel x:Name="SettingsColumn" Orientation="Vertical" Spacing="1"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card" Grid.Row="1">
+              <StackPanel>
+                <TextBlock Classes="title" Text="Analysis"/>
+                <StackPanel x:Name="AnalysisColumn" Orientation="Vertical" Spacing="1"/>
+              </StackPanel>
+            </Border>
+            <Border x:Name="CapacitanceCard" Classes="card" Grid.Row="2">
+              <StackPanel>
+                <TextBlock Classes="title" Text="Device"/>
+                <StackPanel x:Name="CapacitanceColumn" Orientation="Vertical" Spacing="1"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Grid x:Name="Readings" Grid.Column="1" Grid.ColumnSpan="3" RowDefinitions="Auto,*" ColumnDefinitions="*,*,*">
+            <Border Classes="card" Grid.Row="0" Grid.Column="0"><StackPanel x:Name="OperatingPointColumn" Orientation="Vertical" Spacing="1"/></Border>
+            <Border Classes="card" Grid.Row="0" Grid.Column="1"><StackPanel x:Name="MxpColumn"            Orientation="Vertical" Spacing="1"/></Border>
+            <Border Classes="card" Grid.Row="0" Grid.Column="2"><StackPanel x:Name="MxeColumn"            Orientation="Vertical" Spacing="1"/></Border>
+            <Border Classes="card" Grid.Row="1" Grid.Column="0"><StackPanel x:Name="TerminationsColumn"   Orientation="Vertical" Spacing="1"/></Border>
+            <Border Classes="card" Grid.Row="1" Grid.Column="1"><StackPanel x:Name="IntrinsicVdsColumn"   Orientation="Vertical" Spacing="1"/></Border>
+            <Border Classes="card" Grid.Row="1" Grid.Column="2"><StackPanel x:Name="IntrinsicIdsColumn"   Orientation="Vertical" Spacing="1"/></Border>
+          </Grid>
+        </Grid></hv:FitDown>
+      </DockPanel>
       <Canvas x:Name="EditorOverlay"/>
   </Panel>
 </UserControl>

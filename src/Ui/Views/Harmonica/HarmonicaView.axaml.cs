@@ -286,6 +286,7 @@ public partial class HarmonicaView : UserControl
         Readouts.SetInputError(h.InputError, brush, fontSize);
         Readouts.SetItems(h.Frame.Readouts, brush, fontSize,
                           ReadoutFormatFor, OnReadoutFormatChanged, OnReadoutCommitEdit, OnReadoutOpenSetDialog);
+        Readouts.SetCards(ToBrush(h.RenderTheme.Panel), ToBrush(h.RenderTheme.AxisLine.WithAlpha(60)), brush, fontSize);
         PlaceReadoutStrip();
 
         // brief-harmonicarf-r5 §1 — the canvas has no reference to Readouts itself; this is the

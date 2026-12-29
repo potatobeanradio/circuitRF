@@ -42,7 +42,7 @@ public partial class PCellDesignerWindow : Window, ICrfMenuWindow
         }
         DataContextChanged += (_, _) => { Theme(); Watch(); WirePlot(); };
         DesignCanvas.CanvasOverlay = _dimensions;
-        ActualThemeVariantChanged += (_, _) => Theme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, Theme);
 
         DesignCanvas.AddHandler(PointerPressedEvent, OnCanvasPressed, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
         DesignCanvas.AddHandler(PointerReleasedEvent, OnCanvasReleased, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);

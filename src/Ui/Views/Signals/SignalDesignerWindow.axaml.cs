@@ -37,7 +37,7 @@ public partial class SignalDesignerWindow : Window, ICrfMenuWindow
                 WireMarkers(vm);
             }
         };
-        ActualThemeVariantChanged += (_, _) => SyncPlotTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncPlotTheme);
         // A click anywhere on a carrier card - its fields included - selects that carrier for the EVM tab.
         // Tunnelling, so a field that handles the press still selects its card.
         AddHandler(PointerPressedEvent, OnCarrierCardPressed, RoutingStrategies.Tunnel);

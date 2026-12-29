@@ -29,7 +29,7 @@ public partial class PlotsPanelView : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Bind(DataContext as ModelComposerViewModel);
-        ActualThemeVariantChanged += (_, _) => SyncTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncTheme);
         TabStrip.LayoutUpdated += (_, _) => SyncTabs();
         LayoutUpdated += (_, _) => { FitSmith(); SyncContainers(); };
         KeyDown += OnKeyDown;

@@ -54,9 +54,9 @@ public sealed class HarmonicaR3cStripTests(ITestOutputHelper output)
         int idx = axaml.IndexOf($"x:Name=\"{name}\"", StringComparison.Ordinal);
         Assert.True(idx >= 0, $"{name} not found in ReadoutStripView.axaml");
 
-        // The tag containing this x:Name runs from the preceding '<' to the following '/>' or '>'.
-        int tagStart = axaml.LastIndexOf('<', idx);
-        int tagEnd    = axaml.IndexOf('>', idx);
+        // The card around it.
+        int tagStart = axaml.LastIndexOf("<Border", idx, StringComparison.Ordinal);
+        int tagEnd    = axaml.IndexOf('>', tagStart);
         string tag = axaml[tagStart..(tagEnd + 1)];
 
         int row = ReadIntAttribute(tag, "Grid.Row");
@@ -78,20 +78,19 @@ public sealed class HarmonicaR3cStripTests(ITestOutputHelper output)
     {
         string axaml = ReadSource("src", "Ui", "Views", "Harmonica", "ReadoutStripView.axaml");
 
-        // (row, column) — row 1: Settings (spans both rows) · OperatingPoint · MXP · MXE
-        //                 row 2: [Settings continues]        · Terminations  · IntrinsicVDS · IntrinsicIDS
-        // R-hui-1 — Settings spans down into row 2's own column-0 slot, and Source+Load merge into
-        // ONE Terminations chunk at (2,2) — the owner's revised layout.
+        // Each chunk stands on a card, and the card carries the position. The three settings cards are a stack of
+        // their own on the left; the readings are a 2 × 3 grid beside them.
         var expected = new (string Name, int Row, int Column)[]
         {
-            ("SettingsColumn",       0, 0),
-            ("OperatingPointColumn", 0, 1),
-            ("MxpColumn",            0, 2),
-            ("MxeColumn",            0, 3),
-            ("TerminationsColumn",   1, 1),
-            ("IntrinsicVdsColumn",   1, 2),
-            ("IntrinsicIdsColumn",   1, 3),
+            ("OperatingPointColumn", 0, 0),
+            ("MxpColumn",            0, 1),
+            ("MxeColumn",            0, 2),
+            ("TerminationsColumn",   1, 0),
+            ("IntrinsicVdsColumn",   1, 1),
+            ("IntrinsicIdsColumn",   1, 2),
         };
+        Assert.True(axaml.IndexOf("x:Name=\"SettingsColumn\"", StringComparison.Ordinal) < axaml.IndexOf("x:Name=\"AnalysisColumn\"", StringComparison.Ordinal));
+        Assert.True(axaml.IndexOf("x:Name=\"AnalysisColumn\"", StringComparison.Ordinal) < axaml.IndexOf("x:Name=\"CapacitanceColumn\"", StringComparison.Ordinal));
 
         foreach (var (name, row, column) in expected)
         {
@@ -257,11 +256,9 @@ public sealed class HarmonicaR3cStripTests(ITestOutputHelper output)
         Assert.True(mEnd >= 0);
         string body = src[m..mEnd];
 
-        // R7D §3.1 — the shape check now compares against EffectiveSettingsColumnKeys(named) (the
-        // base seven, or the base seven plus Cgs/Cdg/Cds for an SDD DUT) rather than the fixed
-        // 7-key SettingsColumnKeys array directly; the gate the check enforces is unchanged.
-        Assert.Contains("if (SettingsColumn.Children.Count != keys.Length)", body, StringComparison.Ordinal);
-        Assert.Contains("SettingsColumn.Children.Clear();", body, StringComparison.Ordinal);
+        // The three settings cards share the one gate, which compares the row count with the keys THIS document has.
+        Assert.Contains("BuildSettingsRows(host,", body, StringComparison.Ordinal);
+        Assert.Contains("if (host.Children.Count == keys.Length) return;", body, StringComparison.Ordinal);
     }
 
     // ══ §4 — Smith title rows: 85%, named constants, GammaToCanvas/CanvasToGamma still agree ══════
