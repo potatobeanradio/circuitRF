@@ -6,6 +6,17 @@ what the design says.
 
 ---
 
+## `sparam` converts an `.sNp` whose ports differ to one reference (2026-12-28)
+
+This replaces the "nothing is renormalized" of R-aut9-2 below for that one file. The data was written at each port's own reference under an `R` of port 1's, with a comment listing the others.
+circuitRF reads the comment; every other tool reads the `R` and gets a different circuit, with no sign of it. Now an `.sNp` is converted to port 1's resistance
+(`RFNetwork.ToOneRealReference`, the exporter's own power waves), and the file and the console both say so.
+
+The number the older section kept is still true and still worth knowing: a matched 50-to-10 Ω transformer reads about -2.5 dB at 50 Ω, not 0. `-o x.ts` (Touchstone 2.1, `[Reference]`),
+`-o x.npy` and `--json` keep each port's reference and the run's own numbers. The comment is still read from older files.
+
+Unchanged: ports that share one complex reference are still written as they are with the comment, and the Match Designer's export still writes R1 and R2 data and says so in its header.
+
 ## `report`, and pictures shaped for a slide (2026-12-27)
 
 - **`report` draws a deck from pictures it asks `plot` and `render` for**, so a slide holds the vector drawing those verbs write. What a picture hides is written under it from

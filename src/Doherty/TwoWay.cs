@@ -283,7 +283,7 @@ public static class TwoWay
         return cost;
     }
 
-    private static double[] SolveReal(double[,] a, double[] b)
+    internal static double[] SolveReal(double[,] a, double[] b)
     {
         int n = b.Length;
         for (int k = 0; k < n; k++)

@@ -26,7 +26,7 @@ static class PluginPanelSnapshot
     public static int Run(string pluginDir, string state, IReadOnlyDictionary<string, string> sets, string? workspace,
                           bool shiftCheck, double? width, double? height, string output,
                           int? tab = null, double? dragMarker = null, double? dragHandle = null, string? action = null,
-                          string? document = null, int? step = null, string? subWindow = null, (string Name, string Text)? typeInto = null, string? drag = null)
+                          string? document = null, int? step = null, string? subWindow = null, (string Name, string Text)? typeInto = null, string? drag = null, int? subTab = null, string? picture = null)
     {
         var entry = PluginCatalog.Read(pluginDir, PluginSource.Linked);
         if (entry.Manifest is not { } manifest) { Console.Error.WriteLine(string.Join("\n", entry.Diagnostics)); return 1; }
@@ -85,6 +85,18 @@ static class PluginPanelSnapshot
             foreach (var strip in window.GetVisualDescendants().OfType<TabControl>().Take(1)) strip.SelectedIndex = t;
         if (step is { } st && window.StepLists.Count > 0) window.StepLists[0].SelectedIndex = st;
         Settle(window);
+        if (subTab is { } sub && window.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(c => c.IsEffectivelyVisible) is { } inner) { inner.SelectedIndex = sub; Settle(window); }
+        // what Export… writes of the layout or image shown
+        if (picture is not null)
+        {
+            var board = window.Views.Select(v => v.ViewControl).OfType<PluginLayoutViewControl>().First(v => v.IsEffectivelyVisible);
+            var shown = board.Picture()!;
+            var middle = board.Canvas.TranslatePoint(new Point(board.Canvas.Bounds.Width / 2, board.Canvas.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(middle, Avalonia.Input.MouseButton.Right); window.MouseUp(middle, Avalonia.Input.MouseButton.Right); Settle(window);
+            Console.WriteLine("right-click menu: " + (board.Canvas.ContextMenu is { IsOpen: true } menu ? string.Join(", ", menu.Items.OfType<MenuItem>().Select(m => $"{m.Header}{(m.IsEnabled ? "" : " (off)")}")) : "not open"));
+            var format = Path.GetExtension(picture) switch { ".pdf" => CircuitRF.Ui.Capture.WindowCaptureFormat.Pdf, ".png" => CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap, _ => CircuitRF.Ui.Capture.WindowCaptureFormat.Svg };
+            File.WriteAllBytes(picture, CircuitRF.Ui.Capture.PictureCopy.Bytes(shown, format, CircuitRF.Ui.Capture.WindowCaptureSettings.Current())!);
+        }
         if (drag is not null) DragSlider(window, controller, drag);
         if (typeInto is { } ti && !TypeIntoSlider(window, controller, ti.Name, ti.Text)) return 1;
         if (state == "marked")
@@ -165,6 +177,21 @@ static class PluginPanelSnapshot
             // brief-plg-4: a button that makes host calls — the stub's "Simulate in circuitRF" — pressed, and its reply drawn.
             var sent = controller.State.Reply;
             controller.RunAction(action);
+            if (state.StartsWith("running", StringComparison.Ordinal))
+            {
+                // --plugin-state running:0.3: the button's run part way, with the busy bar that far; nothing is kept
+                double past = state.Split(':') is [_, var at] ? double.Parse(at, System.Globalization.CultureInfo.InvariantCulture) : 0;
+                var said = new List<string>();
+                Pump(window, () =>
+                {
+                    if (controller.State.Progress is { } p && $"{p.Fraction:0.000} {p.Text}" is var s && (said.Count == 0 || said[^1] != s)) said.Add(s);
+                    return controller.State.Progress?.Fraction >= past || !ReferenceEquals(controller.State.Reply, sent);
+                }, "the busy bar", 180);
+                Console.Error.WriteLine(string.Join("\n", said));      // stdout is silent while a host call's verb runs
+                if (!ReferenceEquals(controller.State.Reply, sent)) foreach (var m in controller.State.Reply!.Messages) Console.WriteLine($"{m.Severity}: {m.Text}");
+                document = null;
+            }
+            else
             // DOH-6: an action may run simulations through host calls (an extraction), so it gets minutes, not seconds.
             Pump(window, () => !ReferenceEquals(controller.State.Reply, sent) && !controller.State.InFlight, $"the reply to {action}", 900);
             foreach (var m in controller.State.Reply!.Messages) Console.WriteLine($"{m.Severity}: {m.Text}");
@@ -466,7 +493,7 @@ static class PluginPanelSnapshot
         public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, CancellationToken ct = default) => inner.ActionAsync(name, parameters, ct);
         // DOH-3: a document's state reaches the plugin in the states that do not script the reply.
         public Task<PluginOutcome<PluginReply>> UpdateAsync(JsonObject parameters, JsonNode? docState, CancellationToken ct = default)
-            => state == "idle" ? inner.UpdateAsync(parameters, docState, ct) : UpdateAsync(parameters, ct);
+            => state == "idle" || state.StartsWith("running", StringComparison.Ordinal) ? inner.UpdateAsync(parameters, docState, ct) : UpdateAsync(parameters, ct);
         public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, JsonNode? docState, CancellationToken ct = default) => inner.ActionAsync(name, parameters, docState, ct);
         public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, JsonNode? docState, CancellationToken ct = default) => inner.EventAsync(view, kind, fields, parameters, docState, ct);
         public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, CancellationToken ct = default) => inner.EventAsync(view, kind, fields, parameters, ct);

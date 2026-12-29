@@ -1,5 +1,13 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## The partial points of an EM sweep were labelled with port 1's reference only (issue #155, 2026-12-28)
+
+A planar sweep keeps its solved points in `<name>.partial.sNp`. The points are in each port's own reference, and `EmPartialPoints.Writer` wrote them unchanged under port 1's, so with
+unequal port impedances the file of an interrupted run held a different network. The finished run's Touchstone was right: the exporter converts. Both now take their reference from
+`EmPartialPoints.FileReferenceOhms` and convert to it. The 3D solvers write no such file, and their results carry every port's reference.
+
+The first run in a workspace had no `results/` folder until it published, so its partial points failed to write, silently, while the run said they were kept. The writer makes the folder.
+
 ## Replacing a plugin's packaged cell moved its bond wires (2026-12-27)
 
 The wires are drawn in the package's frame and carried into the layout's (`PlacedDerivation.CarryWires`). Update Layout keeps a `.wBond` that is already there, so on Replace the old

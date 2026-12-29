@@ -84,17 +84,43 @@ public static class PackageView3d
         }
         if (fed.Count > 0) EndAirBoxAt(doc, [.. fed.Select(p => (p.Plane == C3dPlane.YZ, p.Offset > (p.Plane == C3dPlane.YZ ? opening.MinX : opening.MinY))).Distinct()], kind);
 
-        PadPorts(doc, metal, layout, clayPath, tech, pkg, notes);
+        PadPorts(doc, metal, PartPinSheet.Of(layout, clayPath, tech, [pkg]), notes);
         return notes;
     }
 
     /// <summary>The same view's carrier alone, for a board that a cell with a package in it stands on, at any depth.</summary>
-    public static string? Seat(C3dDocument doc, string clayPath, string c3dPath)
+    /// <param name="pads">Also a lumped port on each bond pad of the parts in the package, named by the cell's path (<c>XP/XM1.D</c>).</param>
+    public static string? Seat(C3dDocument doc, string clayPath, string c3dPath, bool pads = false, List<string>? notes = null)
     {
         var layout = LayoutPersistence.LoadFromFile(clayPath);
         var (tech, _) = TechnologyResolver.ResolveForDocument(layout.TechRef, clayPath, WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(clayPath)!), new TechnologyCache());
         if (tech.Tech is not { } t || PlacedPackages.Of(layout, clayPath, t).FirstOrDefault(p => p.Body.Cutout) is not { } pkg) return null;
-        return Ground(doc, Metal(doc, clayPath, c3dPath), layout, t, pkg);
+        var metal = Metal(doc, clayPath, c3dPath);
+        if (Ground(doc, metal, layout, t, pkg) is { } no) return no;
+        if (pads) PadPorts(doc, metal, NestedPads(layout, clayPath), notes ??= []);
+        return null;
+    }
+
+    /// <summary>The pads of the parts in a package one level down, where the board has them.</summary>
+    private static IEnumerable<PartPinSheet> NestedPads(LayoutView layout, string clayPath)
+    {
+        string dir = Path.GetDirectoryName(clayPath)!, cws = WorkspaceRootFinder.FindAncestorCws(dir) ?? "";
+        foreach (var inst in layout.Instances)
+        {
+            if (C3dHierarchy.ViewFile(Path.GetFullPath(inst.CellRef, dir), C3dInstanceView.Layout) is not { } under) continue;
+            var cell = LayoutPersistence.LoadFromFile(under);
+            var (tech, _) = TechnologyResolver.ResolveForDocument(cell.TechRef, under, cws.Length > 0 ? cws : null, new TechnologyCache());
+            if (tech.Tech is not { } t || PlacedPackages.Of(cell, under, t) is not { Count: > 0 } packages) continue;
+            var (c, s) = LayoutAngle.CosSin(inst.RotationDegrees);
+            double mx = inst.MirrorX ? -1 : 1;
+            foreach (var p in PartPinSheet.Of(cell, under, t, [.. packages]))
+            {
+                double x = inst.X + p.X * mx * c - p.Y * s, y = inst.Y + p.X * mx * s + p.Y * c;
+                // a quarter turn takes one upright plane to the other
+                bool yz = p.Plane == C3dPlane.YZ == Math.Abs(c) > 0.5;
+                yield return new PartPinSheet($"{inst.SchematicId}/{p.Pin}", x, y, yz ? C3dPlane.YZ : C3dPlane.XZ, (long)Math.Round(yz ? x : y), (long)Math.Round(yz ? y : x) - p.Width / 2, p.Width);
+            }
+        }
     }
 
     /// <summary>The package's flange stands in a pocket of the carrier the board is on: without it neither shares a ground with the other. What stopped
@@ -164,13 +190,13 @@ public static class PackageView3d
 
     /// <summary>A lumped port on each pin of each part standing in the package, numbered on from the lines': an upright sheet as wide as the pad,
     /// from the metal under the part's substrate to the pad's underside.</summary>
-    private static void PadPorts(C3dDocument doc, List<C3dPortContext.Conductor> metal, LayoutView layout, string clayPath, Technology tech, PlacedPackage pkg, List<string> notes)
+    private static void PadPorts(C3dDocument doc, List<C3dPortContext.Conductor> metal, IEnumerable<PartPinSheet> pads, List<string> notes)
     {
         double per = C3dLowering.Metres(1, doc.DbuPerMicron);
         long D(double m) => (long)Math.Round(m / per, MidpointRounding.AwayFromZero);
         int number = doc.Ports.SelectMany(C3dPorts.Numbers).DefaultIfEmpty(0).Max();
         string layoutInstance = doc.Instances.First(i => i.View == C3dInstanceView.Layout).Name;
-        foreach (var at in PartPinSheet.Of(layout, clayPath, tech, [pkg]))
+        foreach (var at in pads)
         {
             var here = metal.Where(m => Inside(m, at.X * per, at.Y * per)).OrderBy(m => m.Box.Z1).ToList();
             if (here.Count < 2 || here[^1].Box.Z0 <= here[^2].Box.Z1) { notes.Add($"3D view: no port on {at.Pin}, which has no metal over the flange."); continue; }

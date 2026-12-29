@@ -1346,7 +1346,7 @@ public partial class MatchDesignerWindow : Window, ICrfMenuWindow
         Bind(_smithPlot,     Vm.SmithContainer);
 
         SyncPlotTheme();
-        ActualThemeVariantChanged += (_, _) => SyncPlotTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncPlotTheme);
 
         // The containers' logical rectangles must equal the PlotControls' real ones, because that is
         // the coordinate space a marker info box is placed and dragged in (see the overlay's own note

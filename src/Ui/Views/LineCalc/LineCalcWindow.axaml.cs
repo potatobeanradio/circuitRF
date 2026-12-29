@@ -44,7 +44,7 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
         DataContextChanged += (_, _) => { ApplyTheme(); WirePlot(); Drawn(); };
         SectionView.SizeChanged += (_, _) => Drawn();
         void Drawn() => Shown?.DrawnAt(SectionView.Bounds.Width, SectionView.Bounds.Height);
-        ActualThemeVariantChanged += (_, _) => ApplyTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, ApplyTheme);
         Closed += (_, _) => { Shown?.Cancel(); Shown?.Leave(); };
     }
 

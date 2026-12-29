@@ -218,6 +218,8 @@ public sealed class TechMaterialsTests(ITestOutputHelper output) : IDisposable
             "CircuitRF.Design.Plugins.PackageView3d",
             // A picture's data lists the stackup it was drawn from, each layer's material by name; no value is picked from it.
             "CircuitRF.Design.PictureData.LayoutPictureData",
+            // The stackup handed to a plugin names each dielectric's material beside its resolved er, tanD and mur.
+            "CircuitRF.Design.Plugins.PluginParams::Stackup",
         ];
 
         var readers = new List<string>();

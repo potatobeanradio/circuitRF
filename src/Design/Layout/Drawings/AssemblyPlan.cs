@@ -230,7 +230,7 @@ public static class SheetValue
     public static string Of(double v, string unit)
     {
         foreach (var (k, prefix) in new[] { (1e6, "M"), (1e3, "k"), (1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p") })
-            if (Math.Abs(v) >= k * 0.99999) return string.Create(CultureInfo.InvariantCulture, $"{v / k:0.###} {prefix}{unit}");
+            if (Math.Abs(v) >= k * 0.99999 || (k == 1e-12 && Math.Abs(v) >= 1e-15)) return string.Create(CultureInfo.InvariantCulture, $"{v / k:0.###} {prefix}{unit}");
         return string.Create(CultureInfo.InvariantCulture, $"{v:0.###e0} {unit}");
     }
 }

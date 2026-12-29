@@ -19,15 +19,28 @@ public static class EmPartialPoints
     public static string Note(string path) =>
         $"Each solved frequency point is written to {path} as the sweep goes on; it is removed when the run finishes.";
 
+    /// <summary>The one real reference a run's Touchstone is written at: port 1's resistance, or 50 when it has none.</summary>
+    public static double FileReferenceOhms(IReadOnlyList<Complex> portZ0s) =>
+        portZ0s.Count > 0 && portZ0s[0].Real > 0 ? portZ0s[0].Real : 50;
+
     /// <summary>A writer for <see cref="Engine.Mom.PlanarSolveSettings.SolvedSoFar"/>: every call replaces the file with the
-    /// points given. A failed write is let go: the points are a convenience, and the run must not stop for one.</summary>
-    public static Action<IReadOnlyList<(double FrequencyHz, Mat<Complex> S)>> Writer(string path, Complex z0) => points =>
+    /// points given. A failed write is let go: the points are a convenience, and the run must not stop for one.
+    /// <paramref name="portZ0s"/> are the references the points are in, one per port. The file states one reference, so the
+    /// points are converted to <see cref="FileReferenceOhms"/> first, as the finished run's Touchstone is.</summary>
+    public static Action<IReadOnlyList<(double FrequencyHz, Mat<Complex> S)>> Writer(string path, IReadOnlyList<Complex> portZ0s) => points =>
     {
         if (points.Count == 0) return;
         try
         {
-            var snp = new SNP([.. points.Select(p => p.FrequencyHz)], [.. points.Select(p => p.S)], MatrixType.S, MatrixFormat.RI, z0);
+            Complex z0 = FileReferenceOhms(portZ0s);
+            Complex[] from = [.. portZ0s], to = [.. portZ0s.Select(_ => z0)];
+            bool convert = from.Any(z => z != z0);
+            var snp = new SNP([.. points.Select(p => p.FrequencyHz)],
+                              [.. points.Select(p => convert ? RFNetwork.SToS(p.S, from, to) : p.S)],
+                              MatrixType.S, MatrixFormat.RI, z0);
             snp.Comments.Add(new CommentEntry(-1, $" Partial: {points.Count} solved point(s) of a run that has not finished."));
+            // A first run's results folder is otherwise made when the run publishes, too late for these.
+            if (Path.GetDirectoryName(path) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
             string temp = path + ".tmp";
             TouchstoneIO.WriteFile(snp, temp);
             File.Move(temp, path, overwrite: true);

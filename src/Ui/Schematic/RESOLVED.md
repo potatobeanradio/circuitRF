@@ -2,6 +2,22 @@
 
 Per-topic notes that don't belong in the standing `CLAUDE.md` file. Newest first.
 
+## Show DC Operating Point wrote nothing inside a placed cell (2026-12-28, issue #154)
+
+The labels were built for the bench's own pins only and stored on the bench's `SchematicViewModel`, so a pushed-in cell had
+none. They could not simply be stored on the cell's view model too: one session serves every tab and every instance showing
+that `.csch`, so X1 would have shown X2's values and a cell opened on its own would have shown somebody's.
+
+- **The tab holds the run** (`DcOpRun` on `SchematicDocument`), and `DcOp` is worked out for the frame on screen from the
+  names pushed through. The canvas takes it from the tab, beside `EditContext`. Only a tab whose own bench was run has one.
+- **Names are the elaborator's**: `ExtractionResult.CellPinNets` keeps each cell's pin nets from the run's extraction, and
+  `DcOperatingPoint.Build` walks the instances as `Elaborator.ResolveNet` does — a port takes the parent's net, any other net
+  the path in front of it. An instance the run left out gives no labels. A port the parent grounds says `0 V`, since nothing
+  drawn in the cell does.
+- **Stale is a time, not a flag**: greyed when any session from the bench down to the frame was edited after the extraction
+  (`SchematicViewModel.LastEdited`). Pop Out retires a session and Push In makes a new one, so the registry carries the time
+  over. An edit made while the run is going now greys its labels; before, the end of the run cleared the mark.
+
 ## A bend's copper came out as the mirror image of its symbol (2026-10-16)
 
 Found by laying out a meander (9 MLIN, 8 MMITER) with Update Layout from Schematic and snapping the

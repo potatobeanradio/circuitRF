@@ -19,9 +19,9 @@ public interface IPluginVerbs
     /// Runs <paramref name="argv"/> exactly as <c>circuitRF &lt;argv&gt; --json --result summary</c> would, with state
     /// of its own, and returns its exit code and its document. Cancelling <paramref name="ct"/> stops the run at its
     /// next work boundary (exit 130). <paramref name="exportDataTo"/>, when given, also writes the run's data set there
-    /// through the exporter <c>-o out.npy</c> writes with.
+    /// through the exporter <c>-o out.npy</c> writes with. <paramref name="progress"/> hears how much of the run is done and how much there is, on the run's thread.
     /// </summary>
-    PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct);
+    PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress = null);
 }
 
 /// <summary>A verb's exit code and its <c>--json</c> document (null only when it wrote none).</summary>
@@ -34,7 +34,7 @@ public sealed record PluginVerbRun(int ExitCode, JsonObject? Document);
 /// objects a parameter of that kind delivers (<see cref="PluginParams.ResolveValue"/>); a line is
 /// <see cref="LineCalculator.ModelSweep"/>, the elaborated part. A source scan holds that shut.
 /// </summary>
-public sealed class PluginHostServices(string stagingDir, string? workspaceDir, IPluginVerbs? verbs)
+public sealed partial class PluginHostServices(string stagingDir, string? workspaceDir, IPluginVerbs? verbs)
 {
     /// <summary>The refusal for an EM analysis or a <c>.cem</c>: a plugin update must not start a run measured in minutes.</summary>
     public const string EmRefused = "EM runs are placed and run by the user.";
@@ -42,7 +42,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EnvelopeRefused = "Envelope runs are started from a button.";
     public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "unsaved", "schematic", "help", "requirements", "report"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "deviceCurrent", "read", "package", "cell", "unsaved", "schematic", "help", "requirements", "report"];
 
     public const string RequirementsRefused = "A plugin's packages are checked and upgraded from a button.";
 
@@ -71,18 +71,21 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     /// <param name="fromButton">The call was made inside an <c>action</c> (a button) — or by a person, as <c>plugin host</c>
     /// is. X5 (DOH-12): only then may <c>simulate</c> start a loadpull or an EM run; an update never does.</param>
     /// <param name="ownWindow">The call was made by a plugin's own window, inside no request.</param>
-    public JsonObject Answer(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton = false, bool ownWindow = false)
+    /// <param name="bar">Where on the busy bar the run is, and what it is doing, for a call that gave its part of the bar.</param>
+    public JsonObject Answer(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton = false, bool ownWindow = false, Action<double, string?>? bar = null)
     {
         string? name = Text(call, "call");
+        var part = Part(call, bar);
         try
         {
-            return name switch
+            var reply = name switch
             {
-                "simulate"  => Simulate(call, budget, ct, fromButton),
+                "simulate"  => Simulate(call, budget, ct, fromButton, part),
                 "resolve"   => Resolve(call, ct),
                 "evaluate"  => Evaluate(call, ct),
                 "lineModel" => LineModel(call),
                 "temperature" => Temperature(call),
+                "deviceCurrent" => DeviceCurrent(call),
                 "read"      => Read(call),
                 "package"   => Package(call),
                 "cell"      => Cell(call),
@@ -90,10 +93,13 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "schematic" => Schematic(call, ct),
                 "help"      => Help(call, fromButton || ownWindow),
                 "requirements" => Requirements(call, ct, fromButton),
-                "report"    => Report(call, ct, fromButton),
+                "report"    => Report(call, ct, fromButton, part),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
             };
+            // a short run says nothing on the way, and its part of the bar is done all the same
+            if (reply["error"] is null) part?.Invoke(1, 1);
+            return reply;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -191,7 +197,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
 
     /// <summary>A deck of slides made into a vector PDF by the <c>report</c> verb and put in the workspace (the staging folder where there is
     /// none): <c>deck</c> as <c>circuitRF report</c> reads it, <c>name</c> the file's name without its extension.</summary>
-    private JsonObject Report(JsonObject call, CancellationToken ct, bool fromButton)
+    private JsonObject Report(JsonObject call, CancellationToken ct, bool fromButton, Action<long, long>? part)
     {
         if (!fromButton) return Error("A report is written from a button.");
         if (verbs is null) return Error("This circuitRF cannot write a report for a plugin here.");
@@ -201,7 +207,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         string json = Path.Combine(stagingDir, name + ".deck.json");
         string pdf = Path.Combine(workspaceDir is not null && Directory.Exists(workspaceDir) ? workspaceDir : stagingDir, name + ".pdf");
         File.WriteAllText(json, deck.ToJsonString());
-        var run = verbs.Run(["report", json, "-o", pdf], null, ct);
+        var run = verbs.Run(["report", json, "-o", pdf], null, ct, part);
         var messages = Diagnostics(run.Document);
         if (run.ExitCode == 130) return Error("The report was stopped.", messages);
         if (run.ExitCode != 0)
@@ -240,14 +246,15 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
 
     // ── simulate ────────────────────────────────────────────────────────────────
 
-    private JsonObject Simulate(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton)
+    private JsonObject Simulate(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton, Action<long, long>? part)
     {
         if (Text(call, "cnl") is not { } named) return Error("simulate names its staged netlist as cnl.");
         var (path, outside) = PluginStaging.Resolve(stagingDir, named);
         if (outside is not null) return Error(Capital(outside));
         string ext = Path.GetExtension(path!).ToLowerInvariant();
         if (ext is ".cem" or ".c3d" && !fromButton) return Error(EmRefused);
-        if (ext is ".cem" or ".c3d") return Em(path!, call, budget, ct);
+        // a view the plugin placed is solved where it stands, so its results are the ones the application shows
+        if (ext is ".cem" or ".c3d") return Document(named) is { } view ? Em(view, call, budget, ct) : Error($"{named} is not in the staging folder or the workspace.");
         if (ext != ".cnl") return Error($"simulate runs a staged .cnl; {Path.GetFileName(path)} is not one.");
         if (!File.Exists(path)) return Error($"{named} is not in the staging folder.");
         if (verbs is null) return Error("This circuitRF cannot simulate for a plugin here.");
@@ -327,7 +334,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (budget is { } b && b > TimeSpan.Zero && b != Timeout.InfiniteTimeSpan) limit.CancelAfter(b);
-        var run = verbs.Run(argv, touchstone ? npy : null, limit.Token);
+        var run = verbs.Run(argv, touchstone ? npy : null, limit.Token, part);
 
         var messages = Diagnostics(run.Document);
         if (run.ExitCode == 130 || (run.ExitCode != 0 && limit.IsCancellationRequested))
@@ -498,6 +505,13 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         catch (ArgumentException e) { return Error(e.Message); }
     }
 
+    /// <summary>A composed FET's channel current along a waveform, and its IV curves with the traps held as the waveform holds them.</summary>
+    private JsonObject DeviceCurrent(JsonObject call)
+    {
+        try { return DeviceCurrentCall.Answer(call, workspaceDir); }
+        catch (Exception e) when (e is ArgumentException or IOException or InvalidOperationException or FormatException or InvalidDataException or UnauthorizedAccessException) { return Error(e.Message); }
+    }
+
     /// <summary>X7 (DOH-12): read a placed cell's named values, or change them where they are still what the plugin
     /// expects — a different value is returned as a conflict and kept. One restore point before any change.</summary>
     private JsonObject Cell(JsonObject call)
@@ -512,12 +526,11 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         catch (ArgumentException e) { return Error(e.Message); }
     }
 
-    /// <summary>X5 (DOH-12): an EM run from a button — <c>circuitRF em</c> on a staged <c>.cem</c> or <c>.c3d</c>
+    /// <summary>X5 (DOH-12): an EM run from a button — <c>circuitRF em</c> on a <c>.cem</c> or <c>.c3d</c>, staged or in the workspace
     /// (<c>setup</c> names an embedded one), or its dry run with <c>dryRun</c>. Results are written where the verb writes
     /// them; the reply carries the verb's report.</summary>
     private JsonObject Em(string path, JsonObject call, TimeSpan? budget, CancellationToken ct)
     {
-        if (!File.Exists(path)) return Error($"{Path.GetFileName(path)} is not in the staging folder.");
         if (verbs is null) return Error("This circuitRF cannot simulate for a plugin here.");
         var argv = new List<string> { "em", path };
         if (Text(call, "setup") is { } setup) argv.AddRange(["--setup", setup]);
@@ -531,7 +544,9 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         if (run.ExitCode != 0)
             return Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
                          ?? $"circuitRF em failed (exit code {run.ExitCode}).", messages);
-        return new JsonObject { ["report"] = run.Document?.DeepClone(), ["messages"] = messages };
+        var reply = new JsonObject { ["report"] = run.Document?.DeepClone(), ["messages"] = messages };
+        if (Outputs(run.Document, "touchstone").FirstOrDefault() is { } file) reply["touchstone"] = file;
+        return reply;
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────

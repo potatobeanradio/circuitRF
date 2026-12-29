@@ -276,7 +276,7 @@ Without the flag, **Settings ▸ Remote ▸ Run on ▸ Circuit simulation** deci
 
 ## `sparam` — S-parameters {#sparam}
 
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf sparam &lt;file.cnl|.csch&gt; [--freq start:stop:step] [--set var=expr] [-o out.sNp]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf sparam &lt;file.cnl|.csch&gt; [--freq start:stop:step] [--set var=expr] [-o out.sNp|out.ts]</code></pre>
 
 ```text
 $ circuitrf sparam hero1.cnl --freq 1GHz:3GHz:1GHz -o hero1.s2p
@@ -288,7 +288,7 @@ Wrote hero1.s2p
 |---|---|
 | `--freq start:stop:step` | Override the sweep. **Omit it and the netlist's own `sparam` analysis is used**, segments and all — which is almost always what you want, because it is the sweep the design was set up with. |
 | `--set <var=expr>` | Override a global variable **before elaboration**, [as `hb` does](#set). Repeatable. Everything written in terms of it re-derives, including the netlist's own sweep. |
-| `-o`, `--output <path>` | Where the result goes, and **its extension picks the format**: `.s1p`…`.s99p` for a Touchstone, or `.npy` / `.mat` / `.ds` / `.txt` for the cubes. Omitted, it is the input file with its extension changed to `.sNp` for the port count found. |
+| `-o`, `--output <path>` | Where the result goes, and **its extension picks the format**: `.s1p`…`.s99p` for a Touchstone, `.ts` for Touchstone 2.1, which keeps each port's own impedance, or `.npy` / `.mat` / `.ds` / `.txt` for the cubes. Omitted, it is the input file with its extension changed to `.sNp` for the port count found. |
 
 There is no stdout table. The port count in the default extension comes from the network, so a
 circuit that grew a port writes `.s3p` without you editing the command. An extension naming no format
@@ -313,12 +313,11 @@ asking it for a Touchstone is refused, naming the spellings that do carry the re
 
 <div class="callout">
 <span class="label">Ports with different reference impedances</span>
-<p>A Touchstone file declares <b>one</b> reference impedance, and circuitRF writes port&nbsp;1's on
-the option line. When the ports differ, the file also carries a header note listing each port's own
-impedance and saying that the data is referenced to <i>those</i> — and circuitRF reads that note back,
-so <code>circuitrf read</code> on the file reports the real per-port references rather than the
-option line repeated. Nothing is renormalized: the numbers are the ones the solve produced. If you
-want the per-port references in a form every tool reads, write <code>.npy</code> instead.</p>
+<p>A <code>.sNp</code> file states <b>one</b> reference impedance for every port. When the ports differ,
+circuitRF converts the data to port&nbsp;1's resistance, and says so. The file is the same circuit, but its
+numbers are not the ones the run prints: a lossless 50-to-10&nbsp;&Omega; transformer reads about
+&minus;2.5&nbsp;dB in S21 at 50&nbsp;&Omega;, not 0&nbsp;dB. To keep each port's own impedance, write
+<code>-o amp.ts</code> (Touchstone&nbsp;2.1) or <code>.npy</code>.</p>
 </div>
 
 ## `dc` — the operating point {#dc}
@@ -3904,6 +3903,7 @@ from. A cube the file does not hold is refused, listing the ones it does.
 | `--title`, `--xlabel`, `--ylabel`, `--y2label` | Custom labels. Omitted, the plot labels itself. |
 | `--title-size <%>` | The title's size, 30 to 200; 100 is the ordinary size. |
 | `--trace …,opacity=0.4` | Fades a trace's line, above 0 and up to 1. |
+| `--trace …,glyph=triangle,glyphsize=5,glyphcolor=red` | Draws a glyph at every point: `circle`, `square`, `diamond`, `triangle`, `plus` or `cross`. |
 | `--x lo:hi`, `--y lo:hi`, `--y2 lo:hi` | Axis windows. An axis you leave out autoscales. Refused on a Smith or Polar chart, whose window is the complex plane. |
 | `--axis <name>:<key>=<value>,…` | One axis of a rectangular plot: `x`, `x2`, `y`, `y2`, `y3` or `y4`. See [below](#plot-axes). Repeatable. |
 | `--size WxH`, `--scale`, `--dpi` | The page. Default 792×612 points — the same page **File ▸ Export** writes. `--scale`/`--dpi` are `.png` only. |

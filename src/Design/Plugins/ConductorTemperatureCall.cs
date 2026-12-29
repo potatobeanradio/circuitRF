@@ -15,7 +15,7 @@ namespace CircuitRF.Design.Plugins;
 public static class ConductorTemperatureCall
 {
     /// <summary>Answers <paramref name="call"/>: <c>wires</c> and <c>traces</c>, each a list (either may be absent). Throws
-    /// <see cref="ConductorTemperatureRefusal"/> for anything it cannot read.</summary>
+    /// <see cref="PluginCallRefusal"/> for anything it cannot read.</summary>
     public static JsonObject Answer(JsonObject call)
     {
         var wires = call["wires"] as JsonArray;
@@ -90,7 +90,7 @@ public static class ConductorTemperatureCall
 
     // ── reading ─────────────────────────────────────────────────────────────────
 
-    private static ConductorTemperatureRefusal Refuse(Diagnostic d) => new(d);
+    private static PluginCallRefusal Refuse(Diagnostic d) => new(d);
 
     /// <summary>The <c>rf</c> list: each entry's <c>freq</c> (Hz), <c>peak</c> current (A) and, for a trace, optional peak
     /// <c>voltage</c> (V).</summary>
@@ -128,7 +128,7 @@ public static class ConductorTemperatureCall
 }
 
 /// <summary>A <c>temperature</c> call that cannot be read, and why.</summary>
-public sealed class ConductorTemperatureRefusal(Diagnostic diagnostic) : ArgumentException(diagnostic.Render())
+public sealed class PluginCallRefusal(Diagnostic diagnostic) : ArgumentException(diagnostic.Render())
 {
     public Diagnostic Diagnostic { get; } = diagnostic;
 }

@@ -33,6 +33,8 @@ internal static class Em3dSolverPathInstaller
         // brief TRN-7 — the transient analysis's ngspice, found by the same machinery
         SolverDiscovery.Ngspice.PreferredCommand = () => AppPreferencesIo.Load().NgspicePath;
         SolverDiscovery.Vacask.PreferredCommand  = () => AppPreferencesIo.Load().VacaskPath;
+        // the solver a view made with no window to ask takes: a plugin's placed cell, the installed CLI
+        Em3dSolvers.Preferred                    = () => EmSolverPreference.ThreeDStated;
         PalaceRun.PreferredMpiLauncher           = () => AppPreferencesIo.Load().Em3dMpiLauncherPath;
         // brief-em3d-26 — Automatic, Native, or one Linux subsystem distribution (Windows).
         SolverDiscovery.Palace.PreferredLocation = () => PalaceLocation.Parse(AppPreferencesIo.Load().Em3dPalaceLocation);

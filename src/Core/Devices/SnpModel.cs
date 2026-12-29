@@ -130,7 +130,8 @@ public sealed class SnpModel : ComponentModel, IReportsWarnings
             throw new FileNotFoundException(
                 $"{who}: Touchstone file not found: '{_filePath}'.", _filePath);
 
-        return _snp = TouchstoneCache.Get(_filePath);
+        // one reference at every port: the stamp, the inverse and the waves below all read the scalar Z0
+        return _snp = TouchstoneCache.GetOneReference(_filePath);
     }
 
     /// <summary>

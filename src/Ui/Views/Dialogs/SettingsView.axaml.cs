@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using CircuitRF.Design.Plugins;
 using CircuitRF.Design.Revision;
+using CircuitRF.Ui.Plugins;
 using CircuitRF.Ui.Revision;
 using CircuitRF.Ui.Layout.Drc;
 using CircuitRF.Ui.Messages;
@@ -48,7 +51,51 @@ public partial class SettingsView : Window
         ("harmonicaRF",      LaunchAction.NewHarmonica),
         ("Smith Chart",      LaunchAction.NewSmithChart),
         ("New 3D Design",    LaunchAction.New3DDesign),
+        ("Line Calculator",  LaunchAction.LineCalculator),
+        ("Model Composer",   LaunchAction.ModelComposer),
     ];
+
+    /// <summary>One line of the Action list. <paramref name="PluginId"/> is set for a plugin's.</summary>
+    internal sealed record LaunchChoice(string Label, LaunchAction Action, string? PluginId = null);
+
+    /// <summary>The Action list: circuitRF's own rows, then every plugin here that has a panel or a window. A chosen plugin
+    /// that is not here any more keeps a line, so the list never shows a choice that is not the saved one.</summary>
+    internal static IReadOnlyList<LaunchChoice> LaunchChoices(IEnumerable<PluginEntry> plugins, string? chosenPlugin)
+    {
+        var rows = LaunchActionRows.Select(r => new LaunchChoice(r.Label, r.Action)).ToList();
+        rows.AddRange(plugins
+            .Where(p => p.Manifest is { Kind: PluginKind.Panel or PluginKind.Window } && PluginHost.UnavailableReason(p) is null)
+            .DistinctBy(p => p.Manifest!.Id).OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(p => new LaunchChoice($"{p.DisplayName} (plugin)", LaunchAction.Plugin, p.Manifest!.Id)));
+        if (chosenPlugin is not null && rows.All(r => r.PluginId != chosenPlugin))
+            rows.Add(new LaunchChoice($"{chosenPlugin} (not installed)", LaunchAction.Plugin, chosenPlugin));
+        return rows;
+    }
+
+    private IReadOnlyList<LaunchChoice> _launchChoices = [];
+
+    /// <summary>The list again, on coming back to General: a plugin may have been installed or removed on its own page meanwhile.</summary>
+    private void RefreshLaunchChoices()
+    {
+        if (_updatingGeneral || _launchChoices.Count == 0) return;
+        _updatingGeneral = true;
+        try { FillLaunchChoices(AppPreferencesIo.Load()); }
+        finally { _updatingGeneral = false; }
+    }
+
+    private void FillLaunchChoices(AppPreferences prefs)
+    {
+        IReadOnlyList<PluginEntry> plugins;
+        try { plugins = PluginHost.Discover(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { plugins = []; }
+
+        var action = prefs.LaunchAction ?? LaunchAction.Welcome;
+        string? plugin = action == LaunchAction.Plugin ? prefs.LaunchPlugin : null;
+        _launchChoices = LaunchChoices(plugins, plugin);
+        LaunchActionCombo.ItemsSource = _launchChoices.Select(r => r.Label).ToArray();
+        int row = _launchChoices.ToList().FindIndex(r => r.Action == action && r.PluginId == plugin);
+        LaunchActionCombo.SelectedIndex = row >= 0 ? row : 0;
+    }
 
     // Snapshot of ThemeService.Active taken on open — restored by Cancel/Revert.
     private ColorTheme _originalTheme;
@@ -167,12 +214,9 @@ public partial class SettingsView : Window
             // Rows are (label, member) pairs in DISPLAY order; the member, never the row index, is
             // what is saved. LaunchAction's ordinals are a FILE FORMAT (see its own remarks), so the
             // enum is only ever appended to — but a row can be shown anywhere, which is how
-            // "Do Nothing" sits directly under "Welcome" while DoNothing is the last member.
-            // SmithWindowTests asserts every member appears exactly once.
-            LaunchActionCombo.ItemsSource = LaunchActionRows.Select(r => r.Label).ToArray();
-            int launchRow = Array.FindIndex(LaunchActionRows,
-                r => r.Action == (prefs.LaunchAction ?? LaunchAction.Welcome));
-            LaunchActionCombo.SelectedIndex = launchRow >= 0 ? launchRow : 0;
+            // "Do Nothing" sits directly under "Welcome" while DoNothing comes late in the enum.
+            // SmithWindowTests asserts every member but Plugin, which has a row per plugin, appears exactly once.
+            FillLaunchChoices(prefs);
 
             // Index == enum ordinal, and the ordinals are a FILE FORMAT (see WindowLayout) —
             // reordering these strings silently changes what every saved preference means.
@@ -270,8 +314,12 @@ public partial class SettingsView : Window
         if (_updatingGeneral) return;
         AppPreferencesIo.Update(p =>
         {
-            if (LaunchActionCombo.SelectedIndex >= 0 && LaunchActionCombo.SelectedIndex < LaunchActionRows.Length)
-                p.LaunchAction = LaunchActionRows[LaunchActionCombo.SelectedIndex].Action;
+            if (LaunchActionCombo.SelectedIndex >= 0 && LaunchActionCombo.SelectedIndex < _launchChoices.Count)
+            {
+                var choice = _launchChoices[LaunchActionCombo.SelectedIndex];
+                p.LaunchAction = choice.Action;
+                p.LaunchPlugin = choice.PluginId;
+            }
             if (WindowLayoutCombo.SelectedIndex >= 0)
                 p.WindowLayout = (WindowLayout)WindowLayoutCombo.SelectedIndex;
         });
@@ -627,6 +675,10 @@ public partial class SettingsView : Window
         var preset = ThemeResolver.Resolve(active.Name, CurrentWorkspaceDirectory());
         if (!string.Equals(preset.Name, active.Name, StringComparison.OrdinalIgnoreCase))
             return true;  // resolver returned a fallback — name not found in any source
+        foreach (var role in ColorRole.Optional)
+            if (active.Stated(role, ColorVariant.Light) != preset.Stated(role, ColorVariant.Light)
+                || active.Stated(role, ColorVariant.Dark) != preset.Stated(role, ColorVariant.Dark))
+                return true;
         foreach (var role in ColorRole.All)
         {
             if (active.Resolve(role, ColorVariant.Light) != preset.Resolve(role, ColorVariant.Light))
@@ -654,9 +706,11 @@ public partial class SettingsView : Window
         var (light, dark) = theme.GetRoleMaps();
 
         // Copy role maps so we have mutable working copies.
-        _workingLight = ColorRole.All
+        _roles = [.. ColorRole.All, .. ColorRole.Optional.Where(r => theme.Stated(r, ColorVariant.Light) is not null
+                                                                  && theme.Stated(r, ColorVariant.Dark) is not null)];
+        _workingLight = _roles
             .ToDictionary(r => r, r => theme.Resolve(r, ColorVariant.Light));
-        _workingDark = ColorRole.All
+        _workingDark = _roles
             .ToDictionary(r => r, r => theme.Resolve(r, ColorVariant.Dark));
 
         PopulateRoleList();
@@ -684,12 +738,16 @@ public partial class SettingsView : Window
 
     private List<RoleRowModel> _roleRows = [];
 
+    /// <summary>What the loaded theme can be edited in: every role, and the window and plot colours only where it states them. Default states
+    /// none, so the system's accent stays in charge there and in a copy of it.</summary>
+    private IReadOnlyList<string> _roles = ColorRole.All;
+
     private void PopulateRoleList()
     {
         var variant = SelectedVariant;
         var map     = variant == ColorVariant.Dark ? _workingDark : _workingLight;
 
-        _roleRows = ColorRole.All
+        _roleRows = _roles
             .Select(role => new RoleRowModel
             {
                 Role        = role,
@@ -903,7 +961,7 @@ public partial class SettingsView : Window
     private void OnSaveThemeClick(object? sender, RoutedEventArgs e)
     {
         var name = ThemeCombo.SelectedItem as string ?? "Custom";
-        if (name == "Default") name = "Custom";
+        if (ThemeResolver.BuiltInThemeNames.Contains(name, StringComparer.OrdinalIgnoreCase)) name = "Custom";
 
         var theme = new ColorTheme(
             name,

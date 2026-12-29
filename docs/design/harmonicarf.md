@@ -1045,6 +1045,9 @@ format uses.
 
 #### 7.9.2 The dark theme — phosphor green
 
+> Since 2026-12-28 this palette is the dark variant of the shipped **Matrix** theme. **Default** draws harmonicaRF in circuitRF's own greys
+> and indigo, with orchid in place of red for the loadline and the efficiency; `ColorTheme.BuiltIn` holds the values.
+
 | role | dark default | notes |
 |---|---|---|
 | `Harmonica.Background` | `6 12 8` | near-black, faint green cast |

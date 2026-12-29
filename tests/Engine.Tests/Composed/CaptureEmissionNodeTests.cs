@@ -1,5 +1,10 @@
 using System.Numerics;
+using CircuitRF.Core.Design;
+using CircuitRF.Core.Devices.Composed;
 using CircuitRF.Core.Devices.Composed.Traps;
+using CircuitRF.Core.Elaboration;
+using CircuitRF.Core.Netlist;
+using CircuitRF.Engine.HarmonicBalance;
 using RfCore.Data;
 using CircuitRF.Core.Tests.Composed;
 using Xunit.Abstractions;
@@ -64,6 +69,30 @@ public sealed class CaptureEmissionNodeTests(ITestOutputHelper output)
         Assert.True(Math.Abs(phi2 - predicted) < 0.02, $"phi2 {phi2:F4} V vs the cycle balance {predicted:F4} V");
         // Held: it moves by about one cycle's emission, (phi2 − mean vds)·T/τ_emit — 3 mV here.
         Assert.True(ripple < 1e-2, $"the state is held: ripple {ripple:E2} V");
+    }
+
+    /// <summary>The channel current worked out from a run's intrinsic voltages alone, for a loadline: it holds the trap where the run does, its DC is the run's
+    /// own drain current, and that current is keyed by the drain's name, not the return's.</summary>
+    [Fact]
+    public void ChannelCurrent_FromTheVoltages_IsTheRunsOwnDrainCurrent()
+    {
+        string cnl = DrainDrive(-0.6, 6, 4, 1e6, 48) + Fet(ModelPath);
+        var h = Hb(cnl);
+        const int samples = 1024;
+        double[] Between(string net) => [.. Enumerable.Range(0, samples).Select(t => At(h[net], 2 * Math.PI * t / samples) - At(h["X1.si"], 2 * Math.PI * t / samples))];
+        double[] vgs = Between("X1.gi"), vds = Between("X1.di");
+        var loaded = ComposedModelCache.Load(ModelPath);
+        var core = new ComposedCoreModel(loaded, loaded.N0, 25);
+        double[] held = ChannelCurrent.Hold(core, vgs, vds);
+        Assert.InRange(held[0] - h["phi2"][0].Real, -0.02, 0.02);
+        double dc = vgs.Select((g, s) => ChannelCurrent.Drain(core, held, g, vds[s])).Average();
+
+        var (lib, tb) = new CnlReader().Read(cnl);
+        var nl = new Elaborator(lib).Elaborate(tb);
+        DataSet ds = new HbEngine(nl, tb).Run(HbEngine.Resolve(tb.Analyses.OfType<HarmonicBalanceAnalysis>().First(), nl.ResolvedGlobals));
+        var i = ds["I"];
+        double run = i.ComplexValues[Array.IndexOf(i.Axes[0].Labels!, "X1.core:di") * i.Axes[1].Length].Real;
+        Assert.InRange(dc / run, 0.999, 1.001);
     }
 
     [Fact]

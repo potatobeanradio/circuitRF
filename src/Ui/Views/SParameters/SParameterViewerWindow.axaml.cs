@@ -59,7 +59,7 @@ public partial class SParameterViewerWindow : Window, ICrfMenuWindow
                 ApplyPlotRows();
             }
         };
-        ActualThemeVariantChanged += (_, _) => SyncPlotTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncPlotTheme);
         // A press anywhere but on an info box clears the marker selection, as the Data Display's canvas does.
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
         Closed += (_, _) => Register(null);

@@ -115,7 +115,6 @@ using CircuitRF.Design.Layout;
 // Vendor libraries (brief vendorlib-1…3). Each indexes the workspace's referenced vendor libraries first, as a
 // workspace open starts them, so captions, counts and lists are filled in:
 //   --palette <workspace> [--category <name>] [--search <q>]   the Library palette, a Type entry and a query chosen
-//   --cell-own-values <file.csch> --select <instance>         brief-sdl-10: Make These the Cell's Own Values' confirmation;
 //   --schematic <file.csch> [--select <instance>]             the schematic beside the Parameter Editor on one part;
 //                                                              --type Name=VendorPartBox types into the Part field
 //                                                              --dialog opens the Component Parameters dialog instead
@@ -243,7 +242,7 @@ var pluginSets = new Dictionary<string, string>(StringComparer.Ordinal);
 bool pluginShiftCheck = false;
 int? pluginTab = null; double? pluginDragMarker = null, pluginDragHandle = null;   // brief-plg-3
 string? pluginAction = null;   // brief-plg-4
-string? pluginDoc = null; int? pluginStep = null;   // DOH-3
+string? pluginDoc = null; int? pluginStep = null, pluginSubTab = null; string? pluginPicture = null;   // DOH-3
 (string Name, string Text)? pluginType = null;      // --plugin-type <param>=<text>: a slider's value typed in place, checked
 string? pluginDrag = null;      // --plugin-drag <param>: its slider dragged across, a pixel at a time
 string? pluginWindow = null;      // --plugin-window <id>: one of ui.windows in place of the panel
@@ -257,7 +256,6 @@ int paDrag = 0;
 double paTo = 30;
 string? pluginImage = null; (double, double)? pluginClick = null;
 string? emRunSettings = null;   // brief-cosim-pattern-2
-string? cellOwnValues = null;                            // brief-sdl-10
 string? placeInstance3d = null, archive = null, manageLibraries = null, addVendorLibrary = null, exportToLibrary = null, exportLibrary = null, importSchematic = null;
 var exportBuilds = new List<(string Rid, string Path)>();
 string? exportProtect = null;
@@ -470,13 +468,14 @@ for (int i = 0; i < args.Length; i++)
         case "--plugin-type" when i + 1 < args.Length: { var kv = args[++i].Split('=', 2); pluginType = (kv[0], kv[1]); break; }
         case "--plugin-drag" when i + 1 < args.Length: pluginDrag = args[++i]; break;
         case "--plugin-window" when i + 1 < args.Length: pluginWindow = args[++i]; break;
+        case "--plugin-picture" when i + 1 < args.Length: pluginPicture = Path.GetFullPath(args[++i]); break;   // the layout view shown, as Export… writes it
+        case "--plugin-subtab" when i + 1 < args.Length: pluginSubTab = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;   // the tab inside the toolbar tab shown
         case "--plugin-step" when i + 1 < args.Length: pluginStep = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--plugin-image" when i + 1 < args.Length: pluginImage = Path.GetFullPath(args[++i]); break;
         case "--plugin-click" when i + 1 < args.Length:
             { var xy = args[++i].Split(','); pluginClick = (double.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture)); break; }
         case "--plugin-dialog-width" when i + 1 < args.Length: pluginDialogWidth = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--em-run-settings" when i + 1 < args.Length: emRunSettings = Path.GetFullPath(args[++i]); break;
-        case "--cell-own-values" when i + 1 < args.Length: cellOwnValues = Path.GetFullPath(args[++i]); break;
         case "--review": reviewRun = true; break;
         case "--component-ports" when i + 1 < args.Length: componentPortsCem = Path.GetFullPath(args[++i]); break;
         case "--solver-geometry": solverGeometry = true; break;
@@ -495,6 +494,7 @@ for (int i = 0; i < args.Length; i++)
         case "--editor": c3dEditor = true; break;
         case "--edit-text": break;
         case "--dc-op": break;   // with --schematic: View ▸ Show DC Operating Point on, from a DC solve
+        case "--push" when i + 1 < args.Length: i++; break;   // with --schematic: pushed into X1, or X1.X3 for two levels
         case "--mesh-plane-panel": break;   // with --c3d-setups --editor: the mesh plane's drop-down, opened as a click does
         case "--untick" when i + 1 < args.Length: c3dUntick.Add(args[++i]); break;
         case "--fc" when i + 1 < args.Length: fc = args[++i]; break;
@@ -772,12 +772,6 @@ if (unsavedSetupDialog && output is not null)
     dialog.CaptureRenderedFrame()!.Save(output);
     return 0;
 }
-if (cellOwnValues is { } ownCsch && select is { } ownInstance && output is not null)
-{
-    AppBuilder.Configure<SnapshotApp>().UseSkia()
-        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
-    return ShowCellOwnValues(ownCsch, ownInstance, output);
-}
 // --em-run-settings <file.cemr>: brief-cosim-pattern-2 R-cp2-6 — the settings a saved EM result was made with, what differs from its setup marked.
 if (emRunSettings is { } runSettingsRecord && output is not null)
 {
@@ -857,7 +851,7 @@ if (pluginPanel is not null && output is not null)
     if (dark && Application.Current is { } panelApp) panelApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     return PluginPanelSnapshot.Run(pluginPanel, pluginState ?? "idle", pluginSets, pluginWorkspace, pluginShiftCheck,
                                    sizeGiven ? width : null, sizeGiven ? height : null, output, pluginTab, pluginDragMarker, pluginDragHandle, pluginAction,
-                                   pluginDoc, pluginStep, pluginWindow, pluginType, pluginDrag);
+                                   pluginDoc, pluginStep, pluginWindow, pluginType, pluginDrag, pluginSubTab, pluginPicture);
 }
 // brief-plg-3 — a plugin's image view, in a one-view panel scripted here (--plugin-image <png|svg> [--plugin-click fx,fy]).
 if (pluginImage is not null && output is not null)
@@ -2791,13 +2785,13 @@ Window VendorView()
     {
         var (model, _, _) = SchematicPersistence.LoadFromFile(schematic);
         var vm = new SchematicViewModel(model, messageSink: new ConsoleSink());
+        CircuitRF.Ui.Schematic.DcOpRun? dcRun = null;
         if (args.Contains("--dc-op"))
         {
             var ext = NetExtractor.Extract(model, "tb", DiskCellResolver.Instance);
             var nl  = new CircuitRF.Core.Elaboration.Elaborator(ext.Library).Elaborate(ext.TestBench);
             var dc  = CircuitRF.Engine.DcResultPacker.Pack(CircuitRF.Engine.NonlinearDcEngine.Run(nl), nl);
-            vm.SetDcOperatingPoint(CircuitRF.Ui.Schematic.DcOperatingPoint.Build(ext.PinNets, [new CircuitRF.Design.Circuit.AnalysisResult("DC1", dc)]));
-            vm.ShowDcOp = true;
+            dcRun = new(ext, dc, System.Diagnostics.Stopwatch.GetTimestamp());
         }
         // The surfaces the shell gives every session (WorkspaceViewModel): the Tuning, Yield and Optimizer panels
         // following this schematic, so the Inspector shows the Tune, Tolerance and Optimize toggles it shows there.
@@ -2820,6 +2814,15 @@ Window VendorView()
             return new CircuitRF.Ui.Views.Dialogs.ParameterEditorDialog { DataContext = editor };
         var doc = new CircuitRF.Ui.Schematic.SchematicDocument(Path.GetFileNameWithoutExtension(schematic), vm, schematic)
             { Hierarchy = new SnapshotHierarchy() };
+        doc.SetDcOperatingPoint(dcRun);
+        doc.ShowDcOp = dcRun is not null;
+        if (Array.IndexOf(args, "--push") is >= 0 and var push)
+            foreach (string name in args[push + 1].Split('.'))
+            {
+                var parent = doc.ActiveViewModel.EditModel;
+                var child  = SchematicPersistence.LoadFromFile(HierarchyResolver.ResolvePrimaryPath(parent.Components.First(c => c.InstanceName == name), parent)!).model;
+                doc.PushIn(new SchematicViewModel(child, messageSink: new ConsoleSink()), name);
+            }
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"*,{inspectorWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)}") };
         grid.Children.Add(new CircuitRF.Ui.Views.Content.SchematicView { DataContext = doc });
         Control pe = new CircuitRF.Ui.Views.ParameterEditor.ParameterEditorView { DataContext = editor };
@@ -3951,22 +3954,6 @@ static int ShowAnalysisDialog(string csch, string? name, string path, double? he
 
 // --em-solves-dialog <csch>: brief-sdl-6 D5 — the question Simulate asks when a run needs more than one uncached EM solve,
 // with the count the run's own function takes of the schematic, in the dialog WorkspaceWindow opens for it.
-// --cell-own-values <csch> --select <instance>: brief-sdl-10 D7 — Make These the Cell's Own Values' confirmation, with the
-// listing of every other placement, built from the plan and the dialog the properties panel's button uses. Nothing written.
-static int ShowCellOwnValues(string csch, string instance, string path)
-{
-    var plan = CircuitRF.Design.Optimization.CellOwnValues.Plan(csch, instance);
-    Console.WriteLine(plan.Summary());
-    var dialog = CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.Build("Make These the Cell's Own Values",
-        plan.Refusal is null ? $"Make {plan.Instance}'s values {plan.CellName}'s own?" : "Nothing was changed",
-        plan.Summary(), plan.Refusal is null ? "Make Them the Cell's Own" : null, _ => { }, centerOnOwner: false);
-    dialog.Show();
-    for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); dialog.UpdateLayout(); }
-    dialog.CaptureRenderedFrame()!.Save(path);
-    Console.WriteLine($"wrote {path}");
-    return 0;
-}
-
 static int ShowEmSolvesDialog(string csch, string path)
 {
     var plan = CircuitRF.Design.Circuit.CircuitEvaluation.Plan(CircuitRF.Design.Circuit.PreparedCircuit.FromSchematic(csch),

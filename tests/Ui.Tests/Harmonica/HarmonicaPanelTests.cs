@@ -170,7 +170,7 @@ public sealed class HarmonicaPanelTests : IDisposable
     public void Tier7_AGlyphOutsideTheUnitCircle_PaintsAPixelBeyondTheRim_NotClampedAndNotHidden()
     {
         const int W = 420, H = 420;
-        var theme = HarmonicaRenderTheme.Dark;
+        var theme = HarmonicaRenderTheme.FromTheme(ThemeResolver.Resolve("Matrix"), ColorVariant.Dark);   // the probe below tells the glyph from the chart by green against blue
 
         // One marker whose termination is well inside the disc and whose INTRINSIC value is outside
         // it — §4.5's ordinary case with conduction-only current, not an error.

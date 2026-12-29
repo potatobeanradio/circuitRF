@@ -167,7 +167,7 @@ Four panels and a strip:
 
 {{ui: harmonica-readout-strip}}
 
-The strip is deliberately dense: small text, no section titles, no decoration. Every element has a
+The strip is deliberately dense: small text on one card per group. The settings are three cards, **Bias**, **Analysis** and **Device** (a device with settable capacitances only). Every element has a
 tooltip, and **all of it is selectable text**, so any readout can be copied straight out.
 
 - **Left**: the settings — bias (`Vgs`, or `Idq`, which solves `Vgs` for you), `Vds`, frequency, HB

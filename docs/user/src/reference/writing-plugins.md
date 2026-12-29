@@ -226,7 +226,7 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 | `{"group": "Title", "children": [...]}` | A titled box |
 | `{"tabs": [{"title": "…", …a leaf or a container}]}` | Tabs; each tab is a node with a `title` added |
 | `{"split": "horizontal" \| "vertical", "sizes": [1, 3], "children": [...]}` | A resizable split; one size per child, as proportions |
-| `{"steps": [{"id": "load", "title": "Load", …a leaf or a container}]}` | A step list (version 2): titles down the left with a state each, the selected step beside them. Your reply's `steps` sets the states |
+| `{"steps": [{"id": "load", "title": "Load", …a leaf or a container}]}` | A step list (version 2): titles down the left with a state each, the selected step beside them. Your reply's `steps` sets the states. `"shows": "Review"` on a step brings the toolbar tab of that title forward when the user picks the step |
 
 **Leaves**
 
@@ -276,7 +276,7 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 | `"folder": "Amp"` in `placed` | Every cell goes in this folder of the workspace. An existing one is asked about once, for all of them |
 | `"nameParam": "name"` in `placed` | The `string` parameter that named the folder and the cells. Another name the user gives is set there, and you are sent `commit` again |
 
-`progress` text also shows while cells are placed and while circuitRF runs a `simulate` for you. Say what you are doing in ten words or fewer.
+`progress` text also shows while cells are placed and while circuitRF runs a `simulate` for you. For a long one, add `progress: [0.2, 0.6]` and `progressText: "Loadlines"` to the `simulate` or `report` call, and the bar moves over that part as the run's points are done. Say what you are doing in ten words or fewer.
 
 `hello` also carries `frequencyUnit`, the user's preferred unit, for text you write yourself. Quantities in `Hz` are already shown in it.
 
@@ -431,7 +431,8 @@ relies on it: the panel and `plugin run` must agree, and a test can call your pl
 - **`data`** is named axes (`unit`, `values`) and named cubes over them: `kind: "complex"` with `re` and `im`, or
   `kind: "real"` with `values`. A large result is a staged file instead: `"data": {"file": "response.s2p"}` (a
   Touchstone file or `.npy` in your staging folder).
-- **`plot`** fields: `title`; `x`, `y`, `y2` (each `{label, min, max}` — `x` in base SI, `y` in the plot's own units);
+- **`plot`** fields: `title`; `x`, `y`, `y2` (each `{label, min, max}` — `x` in base SI, `y` in the plot's own units; `step` beside
+  a `y` range sets the ticks);
   `freqUnit` (`GHz`…); `legend`; `traces`; `markers`; `lines`. Any other field is refused by name.
 - **A trace** is `cube` plus any of `y` (`db20`, `db10`, `mag`, `phase`, `real`, `imag`, `conj`, `none`), `i` and `j`
   (1-based port numbers into an S-matrix cube), `label`, and `axis` (`left` or `right`). These are `circuitRF plot
@@ -503,7 +504,11 @@ handle on any other parameter kind is drawn and not draggable.
 text), `x`, `y`, `layer`, `width` (DBU), and `outwardDeg` — the direction pointing **out of** the conductor (180 for a
 line's left end, 0 for its right).
 
-The preview is read-only artwork with rulers, pan, zoom, hover position and shift-drag measurement.
+**A layout already in the workspace** is `{"file": "Amp/Amp_board/layout/Amp_board.clay"}`, relative to the workspace: the file as
+it is on disk with the cells it places, in its own technology. It cannot be placed again.
+
+The preview is read-only artwork with rulers, pan, zoom, hover position and shift-drag measurement. A right-click has **Copy** and
+**Export…** (SVG, PDF, PNG), as on a plot; an `image` view has them too.
 
 ### `schematic`
 
@@ -537,6 +542,7 @@ Results land in your staging folder, never in the workspace.
 | `resolve` | `what`: `technology`, `substrate`, `cell` or `reference`; `name` (a technology path; a substrate as `"conductor : technology path"`, the path absolute or relative to the workspace; a cell folder); for a reference, `ref` and `from` | `{resolved}`: the same object a parameter of that kind delivers. A `technology` with no `name` is the workspace's default |
 | `evaluate` | `expr`; optional `unit` (a base unit); optional `path` (a document whose variables are in scope) | `{value, unit}` |
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`, currents per array; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]` (a `substrate` object may stand for `h` to `roughness`), currents at the hottest place; base SI | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}` — the wBond's and the microstrip parts' own temperature solves. `tempC` is null past thermal runaway |
+| `deviceCurrent` | `model`: a `.cmodel` file; `params`: `N`, `W` and any model switches; `tempC`; `vgs`, `vds`: one period of the intrinsic voltages (V), evenly spaced; optional `grid`: `{vgs: [...], vds: [...]}` | `{current: [...], held, periphery, grid: [[...]]}`: the channel's conduction current (A) along that period, without charge current, which is the loadline at the intrinsic drain. `grid` is the IV curves, one row per `vgs`, with the traps held where the period holds them (`held`) With `network: true` the reply also has the device from its terminals to its channel at that size: `network`, netlist lines on the nets in `pins` (gate, drain, source) and `gi`, `di`, `si`, and `capacitance: {cgs, cgd, cds}` (F), what the fundamental meets at that swing. |
 | `unsaved` | none | `{known, files}`: the files open in circuitRF with changes not yet saved, as absolute paths. `known` is false when no window is open to ask, as in `circuitRF plugin run` |
 | `schematic` | `path` (optional): a `.csch` or a cell folder, relative to the workspace; without it, the schematic in front | `{live, path, cnl, base, pins: [{instance, type, pin, net, pinType}], messages}`: its connections, with the edits not yet saved when `live` is true. `cnl` is the staged netlist, sub-cells included; relative file names in it are relative to `base`. `pins` lists the top level's pins, numbered from 1; `pinType` is the [type](symbol-editor.html#pins) the symbol gives the pin, null for none. Read-only |
 | `help` | `page` (optional): a page of [your documentation](#docs), such as `fit.md#limits` | `{opened: true}`. From a button, or from a `window` plugin's own window |

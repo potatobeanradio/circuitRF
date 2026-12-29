@@ -27,6 +27,8 @@ internal static class FormFactor
     private static JsonArray Wires(params double[] counts) =>
         [.. new[] { ("main series", 2.0), ("main shunt", 2.5), ("peaking series", 2.0), ("peaking shunt", 2.5) }.Select((a, i) =>
             (JsonNode)new JsonObject { ["array"] = a.Item1, ["count"] = counts[i], ["dia"] = 2.0, ["len"] = a.Item2 })];
+    private static JsonArray Second(bool main) =>
+        [.. new[] { "main", "peaking" }.Select(d => (JsonNode)new JsonObject { ["device"] = d, ["on"] = main && d == "main", ["c"] = 0.0, ["count"] = 8.0, ["dia"] = 2.0, ["at"] = 1.1 })];
     private static JsonArray Dies(params double[] watts) =>
         [.. watts.Select(w => (JsonNode)new JsonObject { ["name"] = $"{w.ToString("0.#", CultureInfo.InvariantCulture)} W", ["power"] = w, ["obo"] = 8.0, ["priority"] = 1.0 })];
 
@@ -38,6 +40,7 @@ internal static class FormFactor
         new("package", "Package", "none", ["TO-248-6-2", "DFN-7x10-10", "LGA-10x6-26", null]),
         new("stages", "Stages", "final only", [null, null, "with driver", "with driver"]),
         new("inPkg", "Input match in package", "none", ["T match", null, null, null]),
+        new("gate2f0", "2nd harmonic at the gate", Second(false), [Second(true), null, null, null]),
         new("mainDies", "Main dies", 2.0, [null, 1.0, 1.0, 1.0]),
         new("peakDies", "Peaking dies", 2.0, [null, 1.0, 1.0, 1.0]),
         new("wires", "Wire counts", Wires(12, 8, 16, 8), [null, Wires(4, 2, 4, 2), Wires(4, 2, 4, 2), null]),
@@ -45,7 +48,10 @@ internal static class FormFactor
         new("bbMain", "Main baseband net", "by package", ["on", "off", "off", "off"]),
         new("bbPeak", "Peaking baseband net", "by package", ["on", "off", "off", "off"]),
         new("chain", "Wires and leads", Chain("free", "locked", 0.1), [null, null, null, Chain("absent", "absent", 0.1)]),
+        new("dieFrom", "Die temperature from", "typed", ["heat sink", null, null, null]),
         new("splitter", "Splitter", "Wilkinson + line", [null, null, "lumped Wilkinson", "lumped Wilkinson"]),
+        // a device matched partly in its package and partly on the board is judged at the board; a module or an MMIC is matched inside
+        new("pathStable", "Each path must be unconditionally stable", true, [null, null, false, false]),
         new("smt", "Chip parts", "none", [null, null, "008004", null]),
         new("products", "Die plan", Dies(40, 60, 80, 100), [null, Dies(10), Dies(8), Dies(5)]),
     ];
@@ -58,8 +64,8 @@ internal static class FormFactor
     [
         [("smt", null)],
         [("biasLeads", null), ("smt", null)],
-        [("pads", null), ("biasLeads", null), ("bbMain", "off"), ("bbPeak", "off"), ("portKind", null)],
-        [("package", "none"), ("biasLeads", null), ("inPkg", "none"), ("inPads", null), ("inPkgR", null), ("inParts", null), ("bbMain", "off"), ("bbPeak", "off"), ("portKind", null), ("smt", null)],
+        [("pads", null), ("biasLeads", null), ("gate2f0", null), ("gate2Free", null), ("bbMain", "off"), ("bbPeak", "off"), ("portKind", null)],
+        [("package", "none"), ("biasLeads", null), ("gate2f0", null), ("gate2Free", null), ("inPkg", "none"), ("inPads", null), ("inPkgR", null), ("inParts", null), ("bbMain", "off"), ("bbPeak", "off"), ("portKind", null), ("smt", null)],
     ];
 
     /// <summary>The device package types a form factor is built in.</summary>
@@ -150,7 +156,9 @@ internal static class FormFactor
                 : string.Join(", ", rows.OfType<JsonObject>().Where(r => (string?)r["path"] == "main" && (string?)r["state"] != "absent").Select(r => ((string?)r["segment"] ?? "").ToLowerInvariant())) : "",
             "products" => v is JsonArray dies ? string.Join(", ", dies.OfType<JsonObject>().Select(r => N(Num(r["power"]) ?? 0))) + " W" : "",
             "wires" => v is JsonArray w ? string.Join(", ", w.OfType<JsonObject>().Select(r => N(Num(r["count"]) ?? 0))) : "",
+            "gate2f0" => v is JsonArray at ? string.Join(", ", at.OfType<JsonObject>().Where(r => r["on"] is JsonValue on && on.TryGetValue(out bool yes) && yes).Select(r => (string?)r["device"])) is { Length: > 0 } with ? with : "none" : "",
             "power" => $"{N(Num(v) ?? 0)} W",
+            "pathStable" => v is JsonValue b && b.TryGetValue(out bool on) && on ? "yes" : "no",
             _ => Num(v) is { } d ? N(d) : (string?)v ?? "",
         };
         return Designer.Table(["Setting", "Usual", "Now"], ["", "", ""],

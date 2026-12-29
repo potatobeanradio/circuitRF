@@ -1157,6 +1157,18 @@ gate, the phase alone decides if a harmonic helps or hurts.
   region. Designs that use harmonics on purpose, such as continuous-mode output networks for wide bands, switch them on in
   phase 4.
 
+**The resonator at the gate.** A packaged part can short the second harmonic where it matters, at the gate pad: a MOS capacitor beside the die on wires of its own (G3), in shunt with the wires
+that feed the gate (G2). Each device has its own switch (`gate2f0`); the main one is where it usually pays.
+
+- **What is chosen**: the capacitor, and the resonance as a multiple of 2f₀. The wires follow: their inductance is 1/(ω²C) at that resonance, made by their number and loop height in the same coupled
+  wire solve as every other array. They share the gate pad with G2, foot by foot, as the shunt L's wires share the drain's with the series ones.
+- **It is not free at f₀.** Resonant at 2f₀, it looks like 4/3 of its capacitance across the gate at f₀. So each trial is matched and phased again before it is judged, and the input capacitor is retuned after the
+  choice. The starting value is 10 pF at 2 GHz, scaled by frequency and held to half of the gate's own capacitance.
+- **How the search is cheap**: the wires are drawn once. A trial puts the inductance the drawn wires are short of (or have too much of) in series with its capacitor, so nothing is solved for the wires until one is
+  picked. Each trial is judged at the worst of three frequencies by the score the rest of Tune on model uses, and the choice is reported against the same amplifier with no resonator. The score is nearly flat in the
+  capacitor's size, so another than the usual one has to win by 0.2 points; the list of trials is kept (`tried2f0`) and shown on the Input page.
+- **What shows it**: the source impedance looking back from the gate pads, the dies taken out of the placed bench, at f₀ and 2f₀ over the band. The Review step and the report draw it from the same run.
+
 ### 8.5 The driver stage
 
 A multi-chip module often contains the driver too, and the same designer owns both. The tool includes **one driver stage, as an option**.
@@ -1885,6 +1897,16 @@ Each row's detail is in its brief's Findings (`docs/briefs/brief-doh-<n>-*.md`).
 | DOH-14 | The three-way tapped line in the evaluator; §6.5's gate against the study not met (no turn-on pair holds the gain spread to 3 dB with single conduction laws on quarter-wave lines) |
 | DOH-15 | §9.2's three-band design: peak and L1 at every frequency to the note's digit. L4 on the placed B3 + B1 design at 1979 MHz and 100 W: ACPR1 −36.7 dBc after one DPD iteration (−45 not met), EVM 2.25 %, drain efficiency 51.2 % (52.2 % without DPD) |
 | DOH-16 | The packaged example (B3 + B1 in CER-780S-4-2, wires 24/2/36/2): at most 27.3 W (29 %, at 0.8 of full drive) at 1987.5 MHz in HB of the placed design and 37.6 to 136 W at the band's other four frequencies, with its staged runs on the workspace's board, against 540 W with the network's own wire values. Make physical: main series 0.29 nH against 0.05 nH wanted, peaking series 0.22 against 0.05 nH, peaking shunt 1.19 against 2.12 nH. The MMIC example (n78, 5 W average, 28 V GaN, chain with no wires or leads): 38.8 W and 65 % at 3550 MHz at full drive, 27.3 to 38.8 W peak and 59 to 63 % at 8 dB below peak over the band, against 32 W designed. The module example (B41, 8 W average, 28 V GaN, with driver; lead 0.224 nH per path): lineup 63.3 W and 51 % from one supply at 2593 MHz, 35 to 38 % at 8 dB below peak; the Doherty alone 51.8 W, 49 % |
+
+### 13.2 3D EM
+
+The **3D EM** step simulates the placed design a second time on its solved metal, beside the line models, which every other step keeps using. Place writes what is solved: the product's
+view, the board's, and the board's two sides as cells of their own (`EmBlocks.Sides`), each with its setup (`derive.em`): 0 Hz to the fifth harmonic, the mesh sized at a frequency
+of its own, bond wires round or, where asked, as ribbons. *Split* solves three and joins them at the edge of the board's opening; *One solve* solves the board as placed. `EmBlocks.On` puts the results into the bench in place of
+the metal, with every die, capacitor and chip on its own port, so the readings of §9.2 are unchanged. A solve is kept until its drawings change. `src/Doherty/RESOLVED.md` has the sizes measured.
+
+**Rematch on 3D** moves the board's lines, the input capacitors and the four drain loops on the solved package (`EmBlocks.Resized`), the loops first by themselves. wBond then turns each change of inductance into a
+loop height, kept in the state as `emLoops` over the heights *Simulate wires* found, and dropped when the wires are designed again. With *Resize drain wires* off only the board moves and the package's solve is kept.
 
 ---
 

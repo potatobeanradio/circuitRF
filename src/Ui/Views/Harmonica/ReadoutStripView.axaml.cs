@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using CircuitRF.Ui.Harmonica;
@@ -73,7 +74,7 @@ public partial class ReadoutStripView : UserControl
         // text ("Pout (dBm):"), composed from the row's own Unit field rather than recovered by
         // parsing the rendered value — see LabelWithUnit and HarmonicaReadout.Unit's own remarks.
         foreach (var host in new[]
-                 { SettingsColumn, OperatingPointColumn, TerminationsColumn,
+                 { SettingsColumn, AnalysisColumn, CapacitanceColumn, OperatingPointColumn, TerminationsColumn,
                    MxpColumn, MxeColumn, IntrinsicVdsColumn, IntrinsicIdsColumn })
         {
             AttachChunkCopyMenu(host);
@@ -1091,56 +1092,38 @@ public partial class ReadoutStripView : UserControl
 
     // ── R3C §1 — the Settings column (Vgs, Idq, Vds, f₀, K, compr, Z0) ──────
 
-    /// <summary>The seven inputs R3C §1 moves into their own column, IN THE OWNER'S OWN ORDER — the
-    /// same order the brief lists them and <see cref="CircuitRF.Ui.Harmonica.HarmonicaInputs.Build"/>
-    /// already emits them in, so this is a filter over that list rather than a second ordering.
-    ///
-    /// <para><b>R7D §3.1</b> appends a zero-content spacer (<see cref="CapacitanceSpacerKey"/>, never a
-    /// real input key — see <see cref="CapacitanceSpacerKey"/>'s own remark) then Cgs/Cdg/Cds. Those
-    /// four are only ever PRESENT in a call's own <c>named</c> dictionary for an SDD DUT (the same rule
-    /// <see cref="CircuitRF.Ui.Harmonica.HarmonicaInputs.Build"/> follows), which is what
-    /// <see cref="EffectiveSettingsColumnKeys"/> filters on — this array itself stays the fixed
-    /// superset used for row CLASSIFICATION (which keys belong in this column at all, in
-    /// <see cref="SetInputsCore"/>) regardless of which document is open.</para>
-    /// </summary>
-    private static readonly string[] SettingsColumnKeys =
+    // The three settings cards, top to bottom. Declared before SettingsColumnKeys: static initialisers run in file order.
+    private static readonly string[] BiasKeys =
     [
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyVgs,
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyIdq,
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyVds,
+    ];
+
+    private static readonly string[] AnalysisKeys =
+    [
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyFrequency,
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyHarmonicCount,
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyCompression,
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyZ0,
-        CapacitanceSpacerKey,
-        CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyRgs,     // R9A §2 — into the Capacitance chunk, above Cgs.
+    ];
+
+    /// <summary>Present for an SDD device only; its card is hidden for any other.</summary>
+    private static readonly string[] CapacitanceKeys =
+    [
+        CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyRgs,
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyCgs,
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyCdg,
         CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyCds,
     ];
 
-    /// <summary>R7D §3.1 — a sentinel, never a real <c>HarmonicaInput.Key</c>, so it is harmless
-    /// inside <see cref="SettingsColumnKeys"/>'s own membership test in <see cref="SetInputsCore"/>
-    /// (it can never match a real input) while still marking where the divider row goes.</summary>
-    private const string CapacitanceSpacerKey = "__r7d.cap-spacer__";
-
-    /// <summary>How many of <see cref="SettingsColumnKeys"/>' entries are the seven ALWAYS-present
-    /// ones — everything from <see cref="CapacitanceSpacerKey"/> on is SDD-only.</summary>
-    private static readonly int BaseSettingsColumnCount =
-        Array.IndexOf(SettingsColumnKeys, CapacitanceSpacerKey);
-
-    /// <summary>
-    /// R7D §3.1 — the row set THIS document actually shows: the base seven, plus the spacer and
-    /// Cgs/Cdg/Cds when (and only when) <paramref name="named"/> carries them — i.e. an SDD DUT. A
-    /// non-SDD document, or a DUT change TO one, is exactly the shape change §1 says "happens on a DUT
-    /// change, never per frame" — <see cref="UpdateSettingsColumn"/>'s own rebuild-on-count-mismatch
-    /// check is what picks it up.
+    /// <summary>The seven inputs R3C §1 moves into their own column, IN THE OWNER'S OWN ORDER — the
+    /// same order the brief lists them and <see cref="CircuitRF.Ui.Harmonica.HarmonicaInputs.Build"/>
+    /// already emits them in, so this is a filter over that list rather than a second ordering.
+    ///
+    /// <para>Three cards hold them: <see cref="BiasKeys"/>, <see cref="AnalysisKeys"/> and <see cref="CapacitanceKeys"/>.</para>
     /// </summary>
-    private static string[] EffectiveSettingsColumnKeys(
-        IReadOnlyDictionary<string, CircuitRF.Ui.Harmonica.HarmonicaInput> named)
-        => named.ContainsKey(CircuitRF.Ui.Harmonica.HarmonicaInputs.KeyCgs)
-            ? SettingsColumnKeys
-            : SettingsColumnKeys[..BaseSettingsColumnCount];
+    private static readonly string[] SettingsColumnKeys = [.. BiasKeys, .. AnalysisKeys, .. CapacitanceKeys];
 
     /// <summary>
     /// Owner request — "Remove the loadline pts, FFTx, charge and M display settings (and the
@@ -1239,56 +1222,50 @@ public partial class ReadoutStripView : UserControl
                                       Func<string, string, bool> apply,
                                       CapacitanceRowActions? capacitanceActions)
     {
-        // R7D §3.1 — variable shape now: the base seven, or the base seven plus the spacer and
-        // Cgs/Cdg/Cds for an SDD DUT. A DUT change is exactly the "shape changed" case this rebuild
-        // check already exists for — no separate signature needed, same as the "rest" WrapPanel below.
-        string[] keys = EffectiveSettingsColumnKeys(named);
-
-        if (SettingsColumn.Children.Count != keys.Length)
-        {
-            SettingsColumn.Children.Clear();
-            foreach (string key in keys)
-            {
-                if (key == CapacitanceSpacerKey) { SettingsColumn.Children.Add(BuildCapacitanceSpacer()); continue; }
-                if (named.TryGetValue(key, out var input))
-                    SettingsColumn.Children.Add(BuildSettingsColumnRow(input, apply));
-            }
-        }
-
-        // R7C §1.5 — same fallback as ChunkLabelWidth: SharedSizeGroup does not align a StackPanel-
-        // hosted Grid's columns in this Avalonia build, so the label column is pinned to a measured
-        // width instead. Every Settings row is non-header, so the whole set is measured — no
-        // isHeader exclusion needed here, unlike ChunkLabelWidth's readout chunks. Measured at THIS
-        // call's own fontSize parameter, never probe.FontSize — see ChunkLabelWidth's own remark on
-        // why that property is stale at this point in the call. The spacer is skipped — it carries no
-        // TextBlock to probe or measure.
+        // One label width for the three cards, so their values line up down the whole column.
         double labelWidth = 0;
-        Grid? probeRow = null;
-        foreach (var child in SettingsColumn.Children)
-            if (child is Grid { Children: [TextBlock, ..] } g) { probeRow = g; break; }
-
-        if (probeRow is { Children: [TextBlock probe, ..] })
+        foreach (var (host, keys) in new[] { (SettingsColumn, BiasKeys), (AnalysisColumn, AnalysisKeys), (CapacitanceColumn, CapacitanceKeys) })
         {
-            double fs = fontSize;
-            foreach (string key in keys)
-                if (key != CapacitanceSpacerKey && named.TryGetValue(key, out var probeInput))
-                    labelWidth = Math.Max(labelWidth, ReservedValueWidth(probe, fs, LabelWithUnit(probeInput.Label, probeInput.Unit)));
+            BuildSettingsRows(host, [.. keys.Where(named.ContainsKey)], named, apply);
+            foreach (var row in host.Children.OfType<Grid>())
+                if (row is { Tag: SettingsRowState state, Children: [TextBlock probe, ..] } && named.TryGetValue(state.Key, out var input))
+                    labelWidth = Math.Max(labelWidth, ReservedValueWidth(probe, fontSize, LabelWithUnit(input.Label, input.Unit)));
         }
 
-        for (int i = 0; i < SettingsColumn.Children.Count && i < keys.Length; i++)
-        {
-            if (keys[i] == CapacitanceSpacerKey) continue;
-            if (SettingsColumn.Children[i] is Grid row && named.TryGetValue(keys[i], out var input))
-                UpdateSettingsColumnRow(row, input, foreground, fontSize, labelWidth, capacitanceActions);
-        }
+        foreach (var host in new[] { SettingsColumn, AnalysisColumn, CapacitanceColumn })
+            foreach (var row in host.Children.OfType<Grid>())
+                if (row.Tag is SettingsRowState state && named.TryGetValue(state.Key, out var input))
+                    UpdateSettingsColumnRow(row, input, foreground, fontSize, labelWidth, capacitanceActions);
+        CapacitanceCard.IsVisible = CapacitanceColumn.Children.Count > 0;
     }
 
-    /// <summary>R7D §3.1 — the zero-content divider between Z0 and the capacitance rows: says "these
-    /// are separate settings" without a section header, which this strip does not use anywhere. NOT a
-    /// <see cref="Grid"/> — every per-row loop above pattern-matches on <c>Grid</c>, so a non-Grid
-    /// control here is automatically skipped by measurement and update alike, exactly what a spacer
-    /// needs (it must not participate in the label width measurement).</summary>
-    private static Control BuildCapacitanceSpacer() => new Border { Height = 6 };
+    /// <summary>Rebuilds one card's rows when its SHAPE changes — a DUT that declares other settings — and never otherwise: the rows are
+    /// refreshed in place on every published frame, and a rebuild would destroy an open editor.</summary>
+    private void BuildSettingsRows(StackPanel host, string[] keys, IReadOnlyDictionary<string, CircuitRF.Ui.Harmonica.HarmonicaInput> named,
+                                   Func<string, string, bool> apply)
+    {
+        if (host.Children.Count == keys.Length) return;
+        host.Children.Clear();
+        foreach (string key in keys) host.Children.Add(BuildSettingsColumnRow(named[key], apply));
+    }
+
+    /// <summary>The cards' colours, and their padding and gaps, which track the text: at the smallest window the rows still fit.</summary>
+    public void SetCards(IBrush card, IBrush edge, IBrush foreground, double fontSize)
+    {
+        double pad = Math.Round(fontSize * 0.6), gap = 2 * CircuitRF.Ui.Harmonica.Renderers.HarmonicaCanvasRenderer.CardInset;
+        foreach (var border in this.GetLogicalDescendants().OfType<Border>())
+        {
+            if (!border.Classes.Contains("card")) continue;
+            border.Background  = card;
+            border.BorderBrush = edge;
+            border.Padding     = new Thickness(pad + 2, pad - 1);
+        }
+        foreach (var title in this.GetLogicalDescendants().OfType<TextBlock>())
+            if (title.Classes.Contains("title")) (title.FontSize, title.Foreground) = (fontSize, foreground);
+        Columns.ColumnSpacing = Readings.ColumnSpacing = Readings.RowSpacing = SettingsStack.RowSpacing = gap;
+        InputsCard.IsVisible = Inputs.Children.Count > 0;
+        InputsCard.Margin    = new Thickness(0, 0, 0, gap);
+    }
 
     /// <summary>Builds one Settings row's skeleton — R7C §1.1's 2-column (Label, Value) Grid, its
     /// label column pinned to a measured per-chunk width (<see cref="UpdateSettingsColumn"/>'s own

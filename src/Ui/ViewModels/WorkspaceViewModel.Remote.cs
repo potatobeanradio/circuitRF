@@ -88,7 +88,7 @@ public partial class WorkspaceViewModel
             }
             var result = await Task.Run(() => HostCircuitRun.Collect(request, control));
             var open = _factory.DocumentDock?.VisibleDockables?.OfType<SchematicDocument>().FirstOrDefault(d => d.FilePath is { } f && SamePath(f, record.DocumentPath));
-            await ShowCircuitRunAsync(result, live, label, record.ResultsRoot, O("results"), O("file") is { Length: > 0 } file ? file : null, open, []);
+            await ShowCircuitRunAsync(result, live, label, record.ResultsRoot, O("results"), O("file") is { Length: > 0 } file ? file : null, open, null, 0);
             return true;
         }
         finally

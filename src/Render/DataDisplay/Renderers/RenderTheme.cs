@@ -30,7 +30,26 @@ namespace CircuitRF.Render.DataDisplay
     {
         // ---- Preset themes ----------------------------------------------
 
-        public static RenderTheme Light { get; } = new(
+        public static RenderTheme Light => Themed(LightDefault, ColorVariant.Light);
+        public static RenderTheme Dark  => Themed(DarkDefault, ColorVariant.Dark);
+
+        /// <summary>The preset with whatever the active theme states for the plots (<see cref="ColorRole.Optional"/>).</summary>
+        private static RenderTheme Themed(RenderTheme preset, ColorVariant variant)
+        {
+            SKColor Of(string role, SKColor otherwise)
+                => ThemeService.Active.Stated(role, variant) is { } c ? new SKColor(c.R, c.G, c.B, c.A) : otherwise;
+            return preset with
+            {
+                GridColor       = Of(ColorRole.PlotGrid, preset.GridColor),
+                MinorGridColor  = Of(ColorRole.PlotGridMinor, preset.MinorGridColor),
+                TickColor       = Of(ColorRole.PlotInk, preset.TickColor),
+                TextColor       = Of(ColorRole.PlotInk, preset.TextColor),
+                BackgroundColor = Of(ColorRole.PlotBackground, preset.BackgroundColor),
+                BorderColor     = Of(ColorRole.PlotInk, preset.BorderColor),
+            };
+        }
+
+        private static readonly RenderTheme LightDefault = new(
             GridColor       : new SKColor(160, 160, 160),
             MinorGridColor  : new SKColor(200, 200, 200),
             TickColor       : new SKColor( 60,  79,  79),
@@ -39,7 +58,7 @@ namespace CircuitRF.Render.DataDisplay
             BorderColor     : new SKColor( 60,  79,  79),
             DarkMode        : false);
 
-        public static RenderTheme Dark { get; } = new(
+        private static readonly RenderTheme DarkDefault = new(
             GridColor       : new SKColor(100, 100, 100),
             MinorGridColor  : new SKColor( 70,  70,  70),
             TickColor       : new SKColor(200, 200, 200),

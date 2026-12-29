@@ -209,6 +209,17 @@ public static class ComponentTypeRegistry
     public static string[] UnitOptions(UnitDimension dim)
         => _unitOptions.TryGetValue(dim, out var opts) ? opts : _unitOptions[UnitDimension.None];
 
+    /// <summary>The unit list <paramref name="unit"/> belongs to, whichever way it is spelled, and its spelling there. A unit in none of
+    /// them (dB) has a list of its own; no unit has "None" alone.</summary>
+    public static (string[] Options, string Unit) UnitOptionsHolding(string? unit)
+    {
+        string engine = CircuitRF.Core.Expressions.UnitNormalizer.ToEngineUnit(unit?.Trim());
+        if (engine.Length == 0) return (_unitOptions[UnitDimension.None], "None");
+        foreach (var list in _unitOptions.Values)
+            if (list.FirstOrDefault(u => CircuitRF.Core.Expressions.UnitNormalizer.ToEngineUnit(u) == engine) is { } mine) return (list, mine);
+        return (["None", unit!.Trim()], unit!.Trim());
+    }
+
     private static readonly Dictionary<SymbolKind, ComponentTypeInfo> Registry = new()
     {
         [SymbolKind.Resistor]      = new("R",     "R",

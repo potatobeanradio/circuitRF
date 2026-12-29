@@ -307,6 +307,25 @@ public class PluginViewTests
         return Assert.IsType<PluginLayoutView>(view);
     }
 
+    /// <summary>A view that names a .clay of the workspace is that file with its placements, and nothing outside the workspace can be named.</summary>
+    [Fact]
+    public void ALayoutView_CanNameAClayOfTheWorkspace_AndNothingOutsideIt()
+    {
+        string root = PluginTestKit.NewScratch(), ws = Path.Combine(root, "ws");
+        Directory.CreateDirectory(Path.Combine(ws, "Board", "layout"));
+        var board = new LayoutView();
+        board.Instances.Add(new LayoutInstance { CellRef = "../../Part" });
+        string clay = Path.Combine(ws, "Board", "layout", "Board.clay");
+        File.WriteAllText(clay, LayoutPersistence.Serialize(board));
+        File.Copy(clay, Path.Combine(root, "Other.clay"));
+        PluginView Read(string file) => PluginViews.Read(Body("pcb", new JsonObject { ["file"] = file }), "layout", new PluginViewContext(Manifest, ws));
+
+        var view = Assert.IsType<PluginLayoutView>(Read("Board/layout/Board.clay"));
+        Assert.Equal((clay, 1), (view.SourcePath, view.Layout.Instances.Count));
+        Assert.Contains("outside the workspace", Read("../Other.clay").Problem);
+        Assert.Contains("already in the workspace", PluginPlacement.LayoutViewFor(Body("pcb", new JsonObject { ["file"] = "Board/layout/Board.clay" }), "pcb", Manifest, ws)!.Problem);
+    }
+
     [PythonFact]
     public async Task Gate4_TheStagedShapesPlaced_GiveAClayWhoseGeometryIsThePreviews_ShapeForShape()
     {

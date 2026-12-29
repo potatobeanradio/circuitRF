@@ -46,12 +46,15 @@ internal static class ReportVerb
         string folder = Path.GetDirectoryName(Path.GetFullPath(input))!, scratch = Directory.CreateTempSubdirectory("circuitrf-report-").FullName;
         var drawings = new List<IDisposable>();
         byte[] pdf;
+        int drawn = 0, pictures = deck.Slides.Sum(s => s.Items?.Count(i => i.Picture is not null) ?? 0);
         try
         {
             pdf = SlideDeckDocument.Pdf(deck, (item, w, h) =>
             {
                 RunHost.Cancellation.ThrowIfCancellationRequested();
-                return Draw(item, w, h, folder, scratch, drawings);
+                var picture = Draw(item, w, h, folder, scratch, drawings);
+                RunHost.Observer?.Invoke(new CircuitRF.Engine.RunProgress("Drawing", ++drawn, Math.Max(drawn, pictures)));
+                return picture;
             });
         }
         catch (PictureFailed e) { return JsonRun.Fail(CliDiagnostics.ReportPictureFailed(e.Command, e.Message)); }

@@ -39,7 +39,8 @@ public sealed record PluginTabsNode(string Path, IReadOnlyList<PluginTab> Tabs, 
 }
 
 /// <summary>One step of a step list (X3): its id — what a reply's <c>steps</c> names — its title, and its panel.</summary>
-public sealed record PluginStep(string Id, string Title, PluginLayoutNode Content);
+/// <param name="Shows">The toolbar tab brought forward when the user picks the step, by its title; null for none.</param>
+public sealed record PluginStep(string Id, string Title, PluginLayoutNode Content, string? Shows = null);
 
 /// <summary><c>{"steps": [{"id", "title", …leaf or container}]}</c> (X3): the steps down the left, each with the state the
 /// plugin last gave it; selecting one shows its panel on the right.</summary>
@@ -419,7 +420,7 @@ public static class PluginLayoutReader
                         string id = Str(step, "id") ?? "";
                         if (id.Length == 0) { d.Add(new($"{sw}.id", "is required: what a reply's steps names.")); continue; }
                         if (!ids.Add(id)) { d.Add(new($"{sw}.id", $"'{id}' is used twice.")); continue; }
-                        if (Node(step, sp, sw) is { } content) steps.Add(new PluginStep(id, title, content));
+                        if (Node(step, sp, sw) is { } content) steps.Add(new PluginStep(id, title, content, Str(step, "shows")));
                     }
                     if (steps.Count == 0) d.Add(new($"{where}.steps", "needs at least one step."));
                     return new PluginStepsNode(path, steps);

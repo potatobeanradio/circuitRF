@@ -50,7 +50,7 @@ public abstract class PhasedArrayCanvas : Control
             if (_vm is not null) _vm.Redraw += OnRedraw;
             InvalidateVisual();
         };
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, InvalidateVisual);
 
         var copy = new MenuItem { Header = "Copy", Icon = new MaterialIcon { Kind = MaterialIconKind.ContentCopy } };
         copy.Click += async (_, _) => await CopyAsync();

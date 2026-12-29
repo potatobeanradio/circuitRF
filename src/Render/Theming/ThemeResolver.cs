@@ -28,7 +28,7 @@ public static class ThemeResolver
     private static Func<string, ColorTheme?>? _builtInProvider = LoadEmbeddedTheme;
 
     /// <summary>
-    /// The shipped themes, read out of THIS assembly. One file, <c>Default.ccolor</c> — see
+    /// The shipped themes, read out of THIS assembly — see
     /// <see cref="BuiltInThemeNames"/>. Returns null for anything else, which is what lets the
     /// chain fall through to <see cref="ColorTheme.BuiltIn"/>.
     /// </summary>
@@ -130,7 +130,8 @@ public static class ThemeResolver
     /// falls through the resolution chain to <see cref="ColorTheme.BuiltIn"/>, which is a working
     /// theme rather than a failure.</para>
     ///
-    /// <para><b>One entry, since 2026-08-17.</b> Six <c>wBond-…</c> palettes shipped alongside it to
+    /// <para><b>Default</b> states no window colour, so the window follows the system and its accent. <b>Matrix</b> states
+    /// them all. Before 2026-08-17 six <c>wBond-…</c> palettes shipped alongside Default to
     /// be judged side by side; the winner's six <c>wBond.*</c> roles were folded into <c>Default</c>
     /// itself and all six files were deleted, so the wire colours the owner chose are what the default
     /// IS rather than something to select. A <c>.cws</c> or <c>preferences.json</c> still naming one of
@@ -157,7 +158,7 @@ public static class ThemeResolver
     /// to <see cref="ColorTheme.BuiltIn"/> instead. A user's OWN theme is loaded from a file path and
     /// may be called anything.</para>
     /// </summary>
-    public static IReadOnlyList<string> BuiltInThemeNames { get; } = [DefaultThemeName];
+    public static IReadOnlyList<string> BuiltInThemeNames { get; } = [DefaultThemeName, "Matrix"];
 
     /// <summary>
     /// Returns the union of theme names found in the workspace dir, the user themes dir, and the

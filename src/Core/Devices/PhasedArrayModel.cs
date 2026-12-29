@@ -379,7 +379,7 @@ public sealed class PhasedArrayModel : ComponentModel, IReportsWarnings
         string path = Word(p, "Record", "");
         var (record, refusal) = EmFieldDataRecord.Open(path);
         if (record is null) throw new ParameterRefusalException(refusal ?? $"Record '{path}' could not be opened.");
-        var source = TouchstoneCache.Get(record.SnpPath);
+        var source = TouchstoneCache.GetOneReference(record.SnpPath);
         if (source.Ports != record.PortCount)
             throw new ParameterRefusalException($"'{Path.GetFileName(record.SnpPath)}' holds {source.Ports} ports and its record lists {record.PortCount}. Run its EM setup again.");
 

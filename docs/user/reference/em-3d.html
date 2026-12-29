@@ -370,6 +370,10 @@ their neighbours' line, which imported artwork often has and which can stop the 
 <code>false</code>; ports are inferred on the outline it leaves, by <code>check</code> and by the run alike. See
 <a href="em-setup.html#robust-meshing">EM Setup ▸ Robust meshing</a>.</p>
 </li>
+<li><p><strong>Model bond wires as ribbon</strong> (<code>&quot;BondWires&quot;: &quot;Ribbon&quot;</code>): on a driven Palace or EMerge run, solves each bond wire as a flat ribbon of the same
+inductance, so a package with a hundred wires can be meshed. Round unless the setup says so. See
+<a href="em-setup.html#ribbon-wires">EM Setup ▸ Model bond wires as ribbon</a>.</p>
+</li>
 <li><p><strong>Thin Metal Correction</strong> (<code>ThinMetalCorrection</code>): on a driven Palace or EMerge run, gives a conductor under three
 skin depths thick the impedance of its thickness, so its resistance levels off at the DC value. On unless the setup
 says <code>false</code>. See <a href="em-setup.html#thin-metal-3d">EM Setup ▸ Thin Metal Correction</a>.</p>

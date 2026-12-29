@@ -449,6 +449,7 @@
         <Grid>
             <ctrl:SchematicCanvas x:Name="SchematicCanvasCtrl"
                                   Model="{Binding Model}"
+                                  DcOp="{Binding DcOp}"
                                   ClipToBounds="True">
 
                 <!-- Right-click context menu for components/wires -->

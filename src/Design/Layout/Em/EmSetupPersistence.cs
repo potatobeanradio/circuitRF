@@ -1833,6 +1833,9 @@ public sealed class CemFile
     /// <summary>brief-em3d-139 — <see cref="EmSetup.ThinMetalCorrection"/>. <b>Null means ON</b>, so only <c>false</c> is ever written.</summary>
     public bool? ThinMetalCorrection { get; set; }
 
+    /// <summary><see cref="EmSetup.BondWires"/>; null means Round.</summary>
+    public Em3dBondWires? BondWires { get; set; }
+
     /// <summary>PWL-3 — <see cref="EmSetup.CalibrateWallPorts"/>. <b>Null means ON</b>, so only <c>false</c> is ever written.</summary>
     public bool? CalibrateWallPorts { get; set; }
 
@@ -2119,6 +2122,7 @@ public static class EmSetupPersistence
         AirBox         = ToCem(s.AirBox),
         RobustMeshing  = s.RobustMeshing ? null : false,
         ThinMetalCorrection = s.ThinMetalCorrection ? null : false,
+        BondWires = s.BondWires == Em3dBondWires.Round ? null : s.BondWires,
         CalibrateWallPorts = s.CalibrateWallPorts ? null : false,
         Conductors     = s.Conductors == Em3dConductorMode.Auto ? null : s.Conductors,
         Palace         = s.Palace,
@@ -2252,6 +2256,7 @@ public static class EmSetupPersistence
         AirBox                = FromCem(f.AirBox),
         RobustMeshing         = f.RobustMeshing ?? true,
         ThinMetalCorrection   = f.ThinMetalCorrection ?? true,
+        BondWires             = f.BondWires ?? Em3dBondWires.Round,
         CalibrateWallPorts    = f.CalibrateWallPorts ?? true,
         Conductors            = f.Conductors ?? Em3dConductorMode.Auto,
         Palace                = f.Palace,

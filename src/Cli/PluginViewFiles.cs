@@ -51,6 +51,7 @@ internal static class PluginViewFiles
                     PluginPlotView plot          => Plot(plot, manifest, outDir),
                     PluginTableView              => One(body.Name, "table", Path.Combine(outDir, body.Name + ".csv"),
                                                         p => File.WriteAllText(p, PluginValueFormat.Csv(body.Body))),
+                    PluginLayoutView { SourcePath: { } there } => new PluginViewFile(body.Name, "layout", [there], null),
                     PluginLayoutView layout      => One(body.Name, "layout", Path.Combine(outDir, body.Name + ".clay"),
                                                         p => File.WriteAllText(p, LayoutPersistence.Serialize(
                                                                  PluginPlacement.PlacedLayout(layout, outDir, null)))),

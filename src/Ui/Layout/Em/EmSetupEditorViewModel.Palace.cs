@@ -145,6 +145,10 @@ public sealed partial class EmSetupEditorViewModel
         "A line much wider than its height over ground can read high, by up to 50 %. " +
         "Off treats every conductor as thick metal, which reads thin metal's loss too low.";
 
+    public static string RibbonWiresTip { get; } =
+        "Solves each bond wire as a thin upright ribbon with the same inductance and resistance. Use it for a package with many wires: far fewer " +
+        "elements, less memory.";
+
     /// <summary>The tooltip, with the tolerance written from the constants the cleanup reads.</summary>
     public static string RobustMeshingTip { get; } =
         "Removes outline points that sit within a fraction of a micrometre of the line through their neighbours (at most " +

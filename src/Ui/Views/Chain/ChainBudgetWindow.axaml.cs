@@ -76,7 +76,7 @@ public partial class ChainBudgetWindow : Window, ICrfMenuWindow
                    Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Avalonia.Input.Key.Enter && e.Source is TextBox) Vm?.CommitEdits(); },
                    Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
-        ActualThemeVariantChanged += (_, _) => SyncPlotTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncPlotTheme);
         // Back to the window after simulating a bench: its levels pick up the new results.
         Activated += (_, _) => Vm?.Recompute();
         Closed += (_, _) =>

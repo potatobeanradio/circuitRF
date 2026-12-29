@@ -14,7 +14,7 @@ public static class AssemblyDrawing
     /// <summary>The sheets, in the order a part is built: <c>die-attach</c> has the dies and no wire on it, <c>wire-bond</c> the dies as they then stand and
     /// only the wires dimensioned, and <c>wire-loops</c> each wire group from the side. <c>package</c> is the whole on its board with nothing dimensioned, and the
     /// other three are lists.</summary>
-    public static readonly IReadOnlyList<string> Sheets = ["package", "die-attach", "wire-bond", "wire-loops", "package-bom", "wire-table", "wire-list"];
+    public static readonly IReadOnlyList<string> Sheets = ["package", "package-on-board", "die-attach", "wire-bond", "wire-loops", "package-bom", "wire-table", "wire-list"];
 
     /// <summary>Draws one sheet over a page of that size; false where there is no such sheet.</summary>
     public static bool Draw(SKCanvas c, AssemblyPlan plan, string sheet, float w, float h)
@@ -22,7 +22,8 @@ public static class AssemblyDrawing
         ArgumentNullException.ThrowIfNull(plan);
         switch (sheet)
         {
-            case "package": OnBoard(c, plan, w, h); return true;
+            case "package": OnBoard(c, plan, w, h, false); return true;
+            case "package-on-board": OnBoard(c, plan, w, h, plan.Board.Count > 0); return true;
             case "die-attach": DieAttach(c, plan, w, h); return true;
             case "wire-bond": WireBond(c, plan, w, h); return true;
             case "wire-loops": Sections(c, plan, w, h); return true;
@@ -163,17 +164,20 @@ public static class AssemblyDrawing
     }
 
     /// <summary>The package on its board, its lid off and its leads whole, with the wires.</summary>
-    private static void OnBoard(SKCanvas c, AssemblyPlan plan, float w, float h)
+    /// <param name="sized">With the board's width and height, where the laminate drawn is the board and not a patch to stand the package on.</param>
+    private static void OnBoard(SKCanvas c, AssemblyPlan plan, float w, float h, bool sized)
     {
         const double Far = 100;
         var all = plan.Board.SelectMany(r => r[0]).Aggregate(Whole(plan.Package, Far), (b, q) => b.With(q.X, q.Y));
         const float Foot = 30;
         // a long board lies along the page, its input at the left: the package's top to the right
         bool lying = all.H > 1.3 * all.W && w > h;
-        float across = lying ? h - 4 - Foot : w - 4, up = lying ? w - 4 : h - 4 - Foot;
+        // a board's two dimensions stand above it and at its right
+        float dims = sized ? 22 : 0, wide = w - dims, high = h - Foot - dims;
+        float across = lying ? high - 4 : wide - 4, up = lying ? wide - 4 : high - 4;
         float k = (float)Math.Min(across / all.W, up / all.H);
         c.Save();
-        c.Translate(w / 2, (h - Foot) / 2);
+        c.Translate(wide / 2, dims + high / 2);
         if (lying) c.RotateDegrees(90);
         using (var s = new DrawingSheet(c, k, -(float)all.Cx * k, (float)all.Cy * k))
         {
@@ -189,7 +193,15 @@ public static class AssemblyDrawing
             if (!lying) Named(s, plan.Package, Far, []);
         }
         c.Restore();
-        using var page = new DrawingSheet(c, k, w / 2, (h - Foot) / 2);
+        using var page = new DrawingSheet(c, k, wide / 2, dims + high / 2);
+        if (sized)
+        {
+            var board = plan.Board.SelectMany(r => r[0]).Aggregate(MmBox.Empty, (b, q) => b.With(q.X, q.Y));
+            var (x0, x1, y0, y1) = lying ? (board.Y0 - all.Cy, board.Y1 - all.Cy, all.Cx - board.X1, all.Cx - board.X0) : (board.X0 - all.Cx, board.X1 - all.Cx, board.Y0 - all.Cy, board.Y1 - all.Cy);
+            float left = page.X(x0), right = page.X(x1), top = page.Y(y1), foot = page.Y(y0);
+            page.Linear(false, left, right, top - 12, (top - 2, top - 2), plan.Unit.Overall(x1 - x0));
+            page.Linear(true, top, foot, right + 12, (right + 2, right + 2), plan.Unit.Overall(y1 - y0));
+        }
         if (lying)
             foreach (var lead in plan.Package.Leads)
             {

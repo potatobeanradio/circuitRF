@@ -529,7 +529,7 @@ static int RunSparam(string[] args)
     if (input is null)
     {
         int code = JsonRun.Fail(CliDiagnostics.InputRequired("sparam", ".cnl"));
-        Console.Error.WriteLine("Usage: circuitrf sparam <file.cnl|.csch> [--freq start:stop:step] [--set var=expr] [-o out.sNp]");
+        Console.Error.WriteLine("Usage: circuitrf sparam <file.cnl|.csch> [--freq start:stop:step] [--set var=expr] [-o out.sNp|out.ts]");
         return code;
     }
     JsonRun.InputPath = input;
@@ -689,6 +689,16 @@ static int RunSparam(string[] args)
 
         var outPath = output ?? Path.ChangeExtension(input, $".s{snp.Ports}p");
         EnsureOutputDirectory(outPath);
+        // Touchstone 1.x states one reference for every port and other tools read it that way; 2.1 (.ts) states each port's.
+        if (!TouchstoneIO.IsVersion2Path(outPath) && RFNetwork.ToOneRealReference(snp) is var one && !ReferenceEquals(one, snp))
+        {
+            string ports = string.Join(", ", snp.Z0PerPort!.Select(z =>
+                z.Imaginary == 0 ? $"{z.Real:G6}" : $"{z.Real:G6}{(z.Imaginary < 0 ? "-" : "+")}j{Math.Abs(z.Imaginary):G6}"));
+            one.Comments.Add(new CommentEntry(-1, $"Converted to {one.Z0.Real:G6} Ohm at every port. The circuit's ports are {ports} Ohm."));
+            Console.Error.WriteLine($"note: the ports are {ports} Ohm; {Path.GetFileName(outPath)} is converted to {one.Z0.Real:G6} Ohm " +
+                                    "at every port. Write a .ts file to keep each port's own.");
+            snp = one;
+        }
         TouchstoneIO.WriteFile(snp, outPath);
         Console.WriteLine($"Wrote {outPath}");
         JsonRun.AddOutput("touchstone", outPath);
@@ -1090,6 +1100,10 @@ static int RunHb(string[] args)
 
         // brief-em3d-79: the dispatch is HbCircuitRun.Solve — the function a thermal setup driven from this circuit
         // calls too, so the two cannot run the chain differently. The announcement is the line this verb always printed.
+        // the sweep counts its points, and whoever hosts this run needs to know out of how many
+        if (RunHost.Control is { Total: 0 } hosted)
+            for (var level = top as ParametricSweepAnalysis; level is not null; level = tb.Analyses.FirstOrDefault(a => string.Equals(a.Name, level.InnerAnalysisName, StringComparison.OrdinalIgnoreCase)) as ParametricSweepAnalysis)
+                hosted.Total = Math.Max(1, hosted.Total) * level.SweepValues.Length;
         var solved = HbCircuitRun.Solve(lib, tb, nl, top, settings, refBase,
                                         RunHost.Control, Console.Error.WriteLine);
         DataSet      ds  = solved.Data;
@@ -3351,7 +3365,7 @@ static int PrintHelp()
     Console.WriteLine();
     Console.WriteLine("Commands:");
     Console.WriteLine("  simulate <file.cnl|.csch> [-a name]... [--dry-run]  (every enabled analysis and the measurements, as Simulate runs them)");
-    Console.WriteLine("  sparam <file.cnl|.csch> [--freq start:stop:step] [-o out.sNp]");
+    Console.WriteLine("  sparam <file.cnl|.csch> [--freq start:stop:step] [-o out.sNp|out.ts]   (.ts: Touchstone 2.1, each port's own Z0)");
     Console.WriteLine("           (NDF=yes on the directive adds the normalized determinant function");
     Console.WriteLine("            and the network's right-half-plane pole count)");
     Console.WriteLine("  dc     <file.cnl|.csch> [-o out.{npy,mat,txt}]   (DC operating point; runs the sweep if one wraps it)");
@@ -3592,9 +3606,13 @@ static int PrintHelp()
     Console.WriteLine("  --layers a,b            layout only — render only these");
     Console.WriteLine("  --hide-layers a,b       layout only — render everything except these");
     Console.WriteLine("  --drawing <sheet>       a .clay as a dimensioned sheet: a package's package,");
-    Console.WriteLine("                          die-attach, wire-bond, wire-loops, package-bom,");
+    Console.WriteLine("                          package-on-board, die-attach, wire-bond, wire-loops, package-bom,");
     Console.WriteLine("                          wire-table, wire-list;");
-    Console.WriteLine("                          a board's board, board-lines, line-list, board-bom");
+    Console.WriteLine("                          a board's board, board-lines, board-planes, line-list,");
+    Console.WriteLine("                          board-bom");
+    Console.WriteLine("  --plane <line>=<name>   board-planes only, repeatable: mark a reference plane at");
+    Console.WriteLine("                          the end of that line nearer the package, or nearer");
+    Console.WriteLine("                          another part with <line>@<ref>=<name>");
     Console.WriteLine("  --units mil|um|mm       what the sheet is in; default the technology's");
     Console.WriteLine("  --detail full|screen|<px>  full (default) pins exact stored geometry;");
     Console.WriteLine("                          screen engages the LOD tiers as a canvas would");

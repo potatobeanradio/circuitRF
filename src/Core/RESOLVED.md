@@ -5,6 +5,13 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## A ComposedFET's drain current was under the wrong name (2026-12-28)
+
+- **The core's port currents were keyed by the port's index into `TerminalNames`, and its terminals come in pairs.** Port 1, the drain, landed on `core:si` and port 0's own key was overwritten,
+  so the I cube read zero at `core:di`. Nothing failed: a reader saw a device that conducts nothing. `ComponentModel.PortCurrentName` is virtual now and the core names both terminals of a port.
+- **A loadline cannot be read off the I cube even so.** A port's current there has the charge current in it, which is not on the IV curves. The channel's own current is
+  worked out from the run's intrinsic voltages (`ChannelCurrent`): the traps are held where their current averages to zero over the period, which is within 0.02 V of what HB settles on.
+
 ## A small inductance folded into the nodes made the envelope diverge (2026-12-27)
 
 - **An automatic width step, a cross, a square bend and a miter were stamped as nodal admittances, 1/(jωL).** The envelope takes its baseband from stamps at 1 and 2 Hz, their

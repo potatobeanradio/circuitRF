@@ -6289,3 +6289,20 @@ Gate: `PlotVersusTests.Versus_OnAThinnedTimeAxis_PairsSamplesOfTheSameTime` and 
 The compiled geometry of a cell keeps, per layer, whose table it is read in (`Own`) and whether it lies over the host's (`Above`), and is
 recompiled when a cell inside it changes technology. Hit-testing, snapping and vertex detail take the same technology, so a layer hidden in
 the host by number does not hide a part's.
+
+## A theme can colour the windows and the plots; Default states neither (2026-12-28)
+
+`ColorRole.Optional` holds the `Ui.*` and `Plot.*` roles. They are not in `ColorRole.All` and have no built-in value: `ColorTheme.Stated` answers null for a
+theme that leaves one out. `ThemeChrome` (src/Ui) writes the stated ones over the control theme's `System*Color` keys and the `Crf*` brushes, in a dictionary
+merged last into the application's resources. Default states none, so no dictionary is installed and the system's accent and window colours apply;
+`ThemeChromeTests` holds that. Two traps:
+
+- The control theme keeps its light brushes under the variant key `Default` and resolves their colours by that key. A dictionary with `Light` and `Dark` only
+  recolours the dark half; check boxes stayed blue in light until the light colours were stated under `Default` as well.
+- A role stated for one variant only would lend its light colour to the dark one through that same key, so `ThemeChrome` ignores it unless both are stated.
+
+A plot holds the `RenderTheme` it was given. Views that hand one over used to do so on `ActualThemeVariantChanged` alone, which another theme does not raise;
+`ThemeChrome.Follow` covers both.
+
+A dielectric's name in the stackup drawing took the fixed dark ink meant for metal, and was unreadable on the dark variants' fill. A dielectric's fill is the
+theme's, so its name now takes whichever of the two inks reads on it.

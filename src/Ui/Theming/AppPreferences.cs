@@ -19,10 +19,9 @@ namespace CircuitRF.Ui.Theming;
 /// tell that their setting moved. <c>SmithWindowTests</c> asserts the two against each
 /// other so the next person cannot get it wrong quietly.</para>
 ///
-/// <para><b>Every member is a DOCUMENT</b>, which is why railRF and wBond are absent: each of those
-/// opens a window of its own, and there is nothing for the shell to restore or to hand a launch to.
-/// <see cref="NewSmithChart"/> qualifies precisely because <c>smith-chart.md</c> §5.1 made the Smith
-/// Chart a document.</para>
+/// <para>Most members open a document. <see cref="LineCalculator"/>, <see cref="ModelComposer"/> and <see cref="Plugin"/>
+/// open the tool's own window, in front of a shell left on Welcome, and at launch only: a new workspace does not open
+/// another.</para>
 /// </summary>
 public enum LaunchAction
 {
@@ -47,6 +46,16 @@ public enum LaunchAction
     /// type's own remarks; the Settings combobox lists it directly under Welcome through its explicit
     /// row table, which is what lets display order differ from ordinal order.</summary>
     DoNothing,
+
+    /// <summary>The Line Calculator's window. APPENDED — see this type's own remarks.</summary>
+    LineCalculator,
+
+    /// <summary>A new Model Composer window. APPENDED — see this type's own remarks.</summary>
+    ModelComposer,
+
+    /// <summary>The installed plugin <see cref="AppPreferences.LaunchPlugin"/> names. With it gone, the shell stays on Welcome
+    /// and says why; the choice is kept, so installing it again brings it back. APPENDED — see this type's own remarks.</summary>
+    Plugin,
 }
 
 /// <summary>
@@ -128,6 +137,11 @@ public sealed class AppPreferences
     [JsonPropertyName("launch_action")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LaunchAction? LaunchAction { get; set; }
+
+    // The id of the plugin LaunchAction.Plugin opens; null for every other action.
+    [JsonPropertyName("launch_plugin")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LaunchPlugin { get; set; }
 
     // The dock arrangement the shell opens with, and what View ▸ Reset Layout resets to. Null means
     // the shipped default, WindowLayout.ProjectTreeAndLibrary — including on a machine with no

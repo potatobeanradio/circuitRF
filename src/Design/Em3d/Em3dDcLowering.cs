@@ -434,8 +434,14 @@ public static class Em3dDcLowering
         if (spec.Face is { } f)
         {
             var hit = tris.Where(t => InRectangle(t.Nodes, f, p, planeTol)).ToList();
-            if (hit.Count == 0) return null;
             how = "its surface in the port's rectangle of the air-box face";
+            if (hit.Count == 0)
+            {
+                // a port drawn from the top of its ground plane up borders the plane's end face and holds none of it
+                hit = [.. tris.Where(t => t.Nodes.Take(3).All(v => Math.Abs(p(v)[f.Axis] - f.At) <= planeTol) && t.Nodes.Take(3).Any(v => InRectangle([v], f, p, planeTol)))];
+                how = "its surface on the air-box face, along the port's rectangle";
+            }
+            if (hit.Count == 0) return null;
             return ([.. hit.Select(t => t.Entity).Distinct().Order()], hit.Sum(t => Area(t.Nodes, p)), [.. hit.SelectMany(t => t.Nodes).Distinct().Order()]);
         }
         var holding = new List<(int Entity, double Area)>();

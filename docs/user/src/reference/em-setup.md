@@ -1066,6 +1066,22 @@ are meshed as drawn. It is on unless a setup says `"RobustMeshing": false`, whic
 on a placed layout is inferred on the outline robust meshing leaves, by `check` and by the run alike, and an edge that
 touched a point the cleanup moved moves with it; the port's line in `check` says by how much.
 
+<a id="ribbon-wires"></a>**Model bond wires as ribbon** (`"BondWires": "Ribbon"`), below Robust meshing on a driven Palace or EMerge setup. Each bond
+wire is solved as a flat ribbon along its own loop, instead of as a round solid. A package with a hundred or more wires can then be
+meshed and solved in the memory a few round wires take. The ribbon's width gives a row of wires the inductance of the round ones: it is
+twice the diameter for a wire alone, and narrower as the wires get closer. Its metal is set so that its resistance is the wire's at 0 Hz, and
+near the wire's at RF, where a flat ribbon's current crowds into its edges.
+
+On rows of 2 mil wires, meshed finely, the inductances agreed within 1 %. The RF resistance is within about 10 % of round wires in a close row, and
+up to 35 % high in an open one.
+
+Ribbon wires get a **mesh region** of their own, on EMerge and Palace alike: elements of at most sixteen wire diameters around them, 0.8 mm for
+2 mil wire. It is a compromise with memory. On a power package's gate and drain rows, a coarse mesh alone reads their coupling about 6 % low and their own inductance 7 to 8 % low; with the region that
+is about 4 % and 6 to 7 %, for a fifth more elements. Elements of 0.25 mm bring all three within about 1 %, at several times the elements. Rows within a loop's height of
+each other share one region, so the coupling from a gate row to the drain row across the die is meshed as one field. To choose the size yourself,
+draw a [mesh region](drawing-in-3d.html#thermal) over the wires: it is used instead. Use round wires when a few wires are the whole question, and ribbons when they are part of a package. A wire that
+is not in one upright plane, or that has a ball, stays round, and the run says which.
+
 <a id="thin-metal-3d"></a>**Thin Metal Correction** (`ThinMetalCorrection`), below Robust meshing on a driven Palace or EMerge
 setup. Neither solver meshes the inside of a conductor: its faces carry the impedance of metal thick against the skin
 depth. Under about three skin depths that reads too little resistance and too much inductance, because the current

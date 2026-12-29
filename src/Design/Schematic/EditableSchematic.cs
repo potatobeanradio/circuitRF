@@ -1579,7 +1579,7 @@ public sealed class EditableComponent
     /// </summary>
     public string TypeLabelText()
     {
-        if (CellRef is not null) return Path.GetFileName(CellRef.TrimEnd('/', '\\'));
+        if (CellRef is not null) return Path.GetFileName(CellRef.Replace('\\', '/').TrimEnd('/'));   // a file saved on Windows holds backslashes
 
         // A SpiceModel labels itself with the DEFINITION it runs, for the same reason a cell
         // reference labels itself with the cell folder: "SPICE" on every one of them says nothing a

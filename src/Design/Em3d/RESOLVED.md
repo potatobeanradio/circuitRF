@@ -494,3 +494,43 @@ now sends it beside the older one. Seen in the real Settings page over a fake `w
   it a negative resistance. Every gap is air now, and the 2D ε_eff is close to what the 3D standards measure.
 - The planar cross-section and thickness-correction builders already tiled their regions; only the wall section did not.
 - Gate: `WallPortTests.AGapBetweenTwoDielectricsIsAir_SoAThinFilmBarelyMovesTheLine` (fails without the fix, ratio 1.51).
+
+## An EMerge adaptive sweep's memory grew with every sample, faster with more ports (2026-12-28)
+
+- A 14,167-tetrahedron board with 21 ports passed 10 GB at its 25th sample; its own matrix factor is 0.3 GB. The growth was in the
+  sweep's rational fit, not in the solves: EMerge 3.0 takes the fit's weights from `np.linalg.svd(L)`, whose default builds the full
+  left matrix. L has a row per free sample and S-parameter, so 21 ports and 25 samples make it 11,000 square, 2 GB, built again for each support
+  point. The process grew by the square of the sample count, up to 1 GB a sample.
+- `circuitrf_emerge.py` gives the fit the thin decomposition (`thin_fit`), which has the same right vectors (equal to 1e-15), and drops each
+  sample's field solution once its S-parameters are out (`forget_fields`): a vector per port and sample that nothing reads in an adaptive sweep.
+  The same board now ends its 35 samples at 2.6 GB, in 20 s.
+- How it was found: the process's footprint printed before and after each solve. It was flat across a solve and rose between two.
+
+## A solver outlived a circuitRF ended by a signal (2026-12-28)
+
+- `kill -INT` or `-TERM` on `circuitRF em` alone left EMerge running with its memory; Ctrl+C in a terminal reaches both. .NET 10 no longer ends a
+  process through `ProcessExit` on a signal. The one loop that runs every solver process (`PalaceRun.RunProcess`) now stops the tree on SIGINT,
+  SIGTERM and SIGHUP, and leaves the signal to end circuitRF as it would.
+
+## Bond wires as ribbons (2026-12-28)
+
+- 185 round wires do not mesh in 16 GB (44 already ended in "Could not recover boundary mesh"). As flat sheets along each loop's plane
+  (`Em3dRibbonWires`, setup `BondWires: "Ribbon"`) the same package is 79,000 tetrahedra at 8 GHz. The width that keeps a row's inductance is
+  (2p/π)·asinh(πd/p) at pitch p, and 2d for a wire alone.
+- **A ribbon of the wire's own metal loses too much**: 1.2 times the round wire's RF resistance in a close row, 1.5 alone and 1.75 at six diameters' pitch, at any mesh (series
+  branch from Y12, pads and ground perfect; 8, 14 and 1 wires of 2 mil gold at 2.14 GHz). Twice the conductivity at half the thickness leaves 0 Hz alone and divides the RF resistance by √2.
+- **The coarse mesh, not the ribbon, reads L low**: 140 pH against 155 pH for a row of eight, 706 against 865 for one wire, round or ribbon alike; meshed finely the two agree within 0.1 %.
+- **So the ribbons bring a mesh region** (`Em3dRibbonWires.Regions`, sixteen diameters, `Em3dProblem.MeshRegions`, which EMerge and Palace both read), one per group of rows within a loop's
+  height of each other. G2 and D2 of one amplifier in one region, at 0.8 mm: G2 442 pH, D2 732, mutual 21.3; at 0.6 mm 446, 745, 21.6; without 437, 723, 20.9; at 0.25 mm 467, 780,
+  22.2; meshed at 0.2 mm 471, 790, 22.4; round wires at the coarse mesh 457, 751, 21.3. The whole package has 40,400 elements without, 48,000 at 0.8 mm and 56,200 at 0.6 mm, which passed 10 GB
+  in EMerge's factorization: too much for a 16 GB computer, so 0.8 mm is the default.
+- **Read a wire's R and L from −1/Y12**, not from Z11 + Z22 − 2·Z12 with the ports open: the pads' capacitance multiplies those by 1/(1 − ω²LC), which made a package's wires look three to six times too lossy.
+- `EmergeMeshScale` warned about a port on a bond pad or across a chip's gap as if a line of that width were fed. It judges ports on lines only.
+- A plugin's 3D view took the first installed solver, not the one chosen in Settings (`Em3dSolvers.Preferred`), and a wave port's Touchstone header called it lumped.
+
+## No 0 Hz row for a wave port over its ground plane (2026-12-28)
+
+- "Its negative contact touches no surface of the ground": a wave port's rectangle that starts at the top of its ground plane borders the plane's end
+  face and contains none of it, and the DC contact was looked for inside the rectangle only. The face's triangles that touch the rectangle are the
+  contact now. Without the row a circuit's bias went through the block's lowest frequency instead of its metal.
+- Gate: `Em3dDcLoweringTests.AWavePortOverItsGroundPlane_ReturnsThroughThePlane`.

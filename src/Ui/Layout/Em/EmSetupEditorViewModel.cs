@@ -991,6 +991,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     [ObservableProperty] private bool   _autoThickMetal;
     [ObservableProperty] private bool   _robustMeshing;
     [ObservableProperty] private bool   _thinMetalCorrection;
+    [ObservableProperty] private bool   _ribbonWires;
     [ObservableProperty] private bool   _groundedEdgePorts = EmSetup.DefaultEdgePortReturn == PlanarEdgePortReturn.Ground;
     [ObservableProperty] private bool   _deembedOutsideCalibrationValidity;
     [ObservableProperty] private bool   _radiationPattern;
@@ -2034,6 +2035,18 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         CommitEdit(before, value ? "Turn on thin metal correction" : "Turn off thin metal correction");
     }
 
+    /// <summary>The bond wires' section. It changes what is meshed, so it invalidates the mesh.</summary>
+    partial void OnRibbonWiresChanged(bool value)
+    {
+        if (_suppressCommit) return;
+        var want = value ? CircuitRF.Engine.Em3d.Em3dBondWires.Ribbon : CircuitRF.Engine.Em3d.Em3dBondWires.Round;
+        if (want == Working.BondWires) return;
+        var before = SnapshotJson();
+        Working.BondWires = want;
+        CommitEdit(before, value ? "Solve bond wires as ribbons" : "Solve bond wires as round");
+        InvalidateMesh();
+    }
+
     partial void OnGroundedEdgePortsChanged(bool value)
     {
         if (_suppressCommit) return;
@@ -2312,6 +2325,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         AutoThickMetal       = Working.AutoThickMetal;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;
+        RibbonWires          = Working.BondWires == CircuitRF.Engine.Em3d.Em3dBondWires.Ribbon;
         ShowSections();
         GroundedEdgePorts    = Working.EdgePortReturn == PlanarEdgePortReturn.Ground;
         DeembedOutsideCalibrationValidity = Working.DeembedOutsideCalibrationValidity;

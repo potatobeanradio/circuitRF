@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Avalonia;
@@ -10,6 +11,9 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CircuitRF.Design.Plugins;
+using CircuitRF.Render;
+using CircuitRF.Ui.Capture;
+using CircuitRF.Ui.Theming;
 using CircuitRF.Ui.Controls;
 using CircuitRF.Ui.Layout;
 using CircuitRF.Ui.Layout.PCells;
@@ -43,6 +47,7 @@ public sealed class PluginLayoutViewControl : Grid, IPluginViewControl
     private PluginLayoutView? _view;
     private LayoutEditorViewModel? _vm;
     private bool _fitted;
+    private (string? Path, DateTime Written) _shown;
 
     public PluginLayoutViewControl(string name, PluginViewContext context, PluginViewGesture gesture)
     {
@@ -70,6 +75,7 @@ public sealed class PluginLayoutViewControl : Grid, IPluginViewControl
         Place(layers, 0, 2); SetRowSpan(layers, 2);
         Place(_readout, 2, 0); SetColumnSpan(_readout, 3);
 
+        _canvas.ContextMenu = PluginPicture.Menu(_canvas, Picture, () => _name, said => _readout.Text = said);
         _canvas.ViewportChanged += (_, _) => SyncRulers();
         _canvas.LayoutUpdated += (_, _) =>
         {
@@ -95,7 +101,11 @@ public sealed class PluginLayoutViewControl : Grid, IPluginViewControl
     {
         var v = (PluginLayoutView)view;
         _view = v;
-        _vm = new LayoutEditorViewModel(v.Layout) { DisplayUnitIsViewLocal = true };
+        // the same board comes with every reply: what is on screen stays, unless it was written again
+        var written = v.SourcePath is { } file ? File.GetLastWriteTimeUtc(file) : default;
+        if (v.SourcePath is not null && _shown == (v.SourcePath, written)) return null;
+        _shown = (v.SourcePath, written);
+        _vm = new LayoutEditorViewModel(v.Layout, v.SourcePath) { DisplayUnitIsViewLocal = true, ShowPCellPins = v.SourcePath is null };
         SyncTechnology();
         _canvas.ViewModel = _vm;
         _hRuler.SetUnits(v.Layout.DbuPerMicron, v.Layout.DisplayUnit);
@@ -120,6 +130,18 @@ public sealed class PluginLayoutViewControl : Grid, IPluginViewControl
         _layerList.Children.Clear();
         _layerList.Children.Add(new TextBlock { Text = "Layers", FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 0, 0, 2) });
         var used = v.Layout.Shapes.Select(s => s.Layer).ToHashSet();
+        if (v.SourcePath is not null) Placed(v.Layout, _vm!.InstanceBaseDir, 0);
+
+        void Placed(LayoutView layout, string baseDir, int depth)
+        {
+            if (depth >= CellHierarchy.MaxDepth) return;
+            foreach (var inst in layout.Instances)
+                if (CellLayoutResolver.Resolve(inst, baseDir, v.Technology) is { State: CellLayoutState.Resolved, View: { } cell, ResolvedCellDir: { } dir })
+                {
+                    used.UnionWith(cell.Shapes.Select(s => s.Layer));
+                    Placed(cell, CellFolder.SubFolderPath(dir, ViewType.Layout), depth + 1);
+                }
+        }
         var defs = v.Technology?.Layers.Where(l => used.Contains(l.Key)).ToList() ?? [];
         foreach (var def in defs)
         {
@@ -134,6 +156,24 @@ public sealed class PluginLayoutViewControl : Grid, IPluginViewControl
         }
         if (defs.Count == 0)
             _layerList.Children.Add(new TextBlock { Text = "Drawn on the fallback palette.", FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap });
+    }
+
+    /// <summary>The layout as it is on screen — the same zoom, the same layers — for Copy and Export….</summary>
+    internal CopiedPicture? Picture()
+    {
+        if (_vm is null || _canvas.Bounds is not { Width: >= 1, Height: >= 1 } on) return null;
+        var (variant, transparent) = ClipboardRenderPolicy.Resolve();
+        var options = new LayoutRenderOptions
+        {
+            Theme = LayoutRenderTheme.FromTheme(ThemeService.Active, variant), ShowGrid = false, BaseDir = _vm.InstanceBaseDir,
+            PortsIgnoreLayerVisibility = true, TransparentBackground = transparent,
+            // what is stored, not what a screen of this size would show of it
+            DetailPixelThreshold = -1, LodPixelThreshold = -1, MergeShapeCountThreshold = -1, OutlineVertexBudget = -1,
+            InstanceRasterMaxDevicePixels = -1, StrokeElisionPixelThreshold = -1, HairlineFillPixelThreshold = -1, CoarseCoverageThreshold = -1,
+        };
+        var (layout, tech) = (_vm.Model, _vm.DrawTechnology);
+        var at = new LayoutViewport(_canvas.CurrentPanX, _canvas.CurrentPanY, _canvas.CurrentZoom, on.Width, on.Height);
+        return new((canvas, _) => { lock (layout.RenderLock) LayoutRenderer.Draw(canvas, layout, tech, at, options); }, (float)on.Width, (float)on.Height);
     }
 
     private void SyncRulers()

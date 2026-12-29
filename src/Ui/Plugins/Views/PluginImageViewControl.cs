@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CircuitRF.Design.Plugins;
+using CircuitRF.Ui.Capture;
 using SkiaSharp;
 
 namespace CircuitRF.Ui.Plugins.Views;
@@ -24,13 +25,28 @@ public sealed class PluginImageViewControl : Control, IPluginViewControl
     private Bitmap? _bitmap;
     private Size _imageSize;
     private bool _clickable;
+    private string? _path;
 
     public PluginImageViewControl(string name, PluginViewGesture gesture)
     {
         _gesture = gesture;
         ClipToBounds = true;
         PointerPressed += OnPressed;
+        ContextMenu = PluginPicture.Menu(this, Picture, () => name, _ => { });
     }
+
+    /// <summary>The picture at its own size, an SVG as its lines, for Copy and Export….</summary>
+    private CopiedPicture? Picture() => _path is not { } path ? null : new((canvas, _) =>
+    {
+        if (Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            using var svg = new Svg.Skia.SKSvg();
+            if (svg.Load(path) is not { } picture) return;
+            canvas.Translate(-picture.CullRect.Left, -picture.CullRect.Top);
+            canvas.DrawPicture(picture);
+        }
+        else if (SKBitmap.Decode(path) is { } png) using (png) canvas.DrawBitmap(png, new SKRect(0, 0, (float)_imageSize.Width, (float)_imageSize.Height));
+    }, (float)_imageSize.Width, (float)_imageSize.Height);
 
     public Size ImageSize => _imageSize;
 
@@ -41,6 +57,7 @@ public sealed class PluginImageViewControl : Control, IPluginViewControl
         if (problem is not null) return $"The {v.Name} view cannot be drawn: {problem}";
         _bitmap?.Dispose();
         (_bitmap, _imageSize, _clickable) = (bitmap, size, v.Clickable);
+        _path = v.Path;
         Cursor = _clickable ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
         InvalidateVisual();
         return null;

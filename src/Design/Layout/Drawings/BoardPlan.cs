@@ -23,6 +23,24 @@ public sealed record BoardPlan(string Name, MmBox Outline, IReadOnlyList<(double
     /// <summary>What the sheets write lengths in.</summary>
     public SheetUnit Unit { get; init; } = SheetUnit.Mm;
 
+    /// <summary>Reference planes to mark: what each stands at, as <see cref="PlaneOf"/> takes it, and what it is called.</summary>
+    public IReadOnlyList<(string Ref, string Label)> Planes { get; init; } = [];
+
+    /// <summary>Where every placed part and line stands, by its reference.</summary>
+    public IReadOnlyDictionary<string, MmBox> Placed { get; init; } = new Dictionary<string, MmBox>();
+
+    /// <summary>Where a line's plane is, and which way it runs: across the line, at the end nearer the package's opening; <c>LINE@REF</c> takes the
+    /// end nearer that part or line instead.</summary>
+    public (double X, double Y, bool Upright)? PlaneOf(string line)
+    {
+        string[] at = line.Split('@', 2);
+        var to = Openings.Count > 0 ? Openings.MaxBy(o => o.W * o.H)! : Outline;
+        if (Lines.FirstOrDefault(l => l.Ref == at[0]) is not { } l || at.Length > 1 && !Placed.TryGetValue(at[1], out to!)) return null;
+        bool upright = l.Box.W >= l.Box.H;
+        return upright ? (Math.Abs(l.Box.X0 - to.Cx) < Math.Abs(l.Box.X1 - to.Cx) ? l.Box.X0 : l.Box.X1, l.Box.Cy, true)
+                       : (l.Box.Cx, Math.Abs(l.Box.Y0 - to.Cy) < Math.Abs(l.Box.Y1 - to.Cy) ? l.Box.Y0 : l.Box.Y1, false);
+    }
+
     /// <summary>Reads <paramref name="view"/>, or says why it is no board.</summary>
     /// <param name="schematic">The layout's own schematic; null leaves the parts list empty.</param>
     public static (BoardPlan? Plan, string? Refusal) Of(LayoutView view, string clayPath, Technology? tech, SchematicEditModel? schematic, SheetUnit? asked = null)
@@ -65,6 +83,6 @@ public sealed record BoardPlan(string Name, MmBox Outline, IReadOnlyList<(double
         var core = tech.Stackup?.Layers.Where(l => l.Kind == StackupKind.Dielectric).ToList() ?? [];
         string made_ = string.Join(" + ", core.Select(l => $"{l.Name} {unit.Of(l.ThicknessDbu * mm)} {unit.Name}"))
                      + (conductors.Count > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $", {conductors.Count} × {unit.Of(conductors[0].ThicknessDbu * mm)} {unit.Name} copper") : "");
-        return (new BoardPlan(name, Box([At(all.X0, all.Y0), At(all.X1, all.Y1)]), [.. board.Regions.Select(r => r.Outer.Select(q => At(q.X, q.Y)).ToArray())], openings, copper, vias, lines, parts, packages, made_) { Unit = unit }, null);
+        return (new BoardPlan(name, Box([At(all.X0, all.Y0), At(all.X1, all.Y1)]), [.. board.Regions.Select(r => r.Outer.Select(q => At(q.X, q.Y)).ToArray())], openings, copper, vias, lines, parts, packages, made_) { Unit = unit, Placed = byRef.ToDictionary(p => p.Key, p => Placed(p.Value)) }, null);
     }
 }

@@ -50,15 +50,20 @@ internal sealed partial class Npy
     /// <summary>The number of sweep points of <paramref name="cube"/> (its first axis).</summary>
     public int Points(string cube) => _fields[cube].Shape[0];
 
-    /// <summary>A complex cube [point, row, harmonic] at one point, the row named <paramref name="label"/>.</summary>
+    /// <summary>A complex curve over one axis as a result circuitRF plots, on a Smith chart where it is a reflection.</summary>
+    public static void WriteComplex(string path, string axis, string unit, double[] x, string name, Complex[] y)
+        => Write(path, axis, unit, x, "Complex", "<c16", [(name, [.. y.SelectMany(v => (double[])[v.Real, v.Imaginary])])]);
+
+    /// <summary>A complex cube [point, row, harmonic] at one point, the row named <paramref name="label"/>; under more than one sweep the points count
+    /// through all of them, the last fastest.</summary>
     public Complex At(string cube, int point, string label, int harmonic)
     {
         if (!_fields.TryGetValue(cube, out var f)) throw new FormatException($"The result has no {cube}.");
         var axes = _meta[cube]!["axes"]!.AsArray();
-        var labels = axes[1]!["labels"]!.AsArray().Select(l => (string?)l).ToList();
+        var labels = axes[^2]!["labels"]!.AsArray().Select(l => (string?)l).ToList();
         int row = labels.FindIndex(l => string.Equals(l, label, StringComparison.OrdinalIgnoreCase));
         if (row < 0) throw new FormatException($"{label} is not in {cube}.");
-        int nr = f.Shape[1], nh = f.Shape[2];
+        int nr = f.Shape[^2], nh = f.Shape[^1];
         int o = f.Offset + 16 * ((point * nr + row) * nh + harmonic);
         return new Complex(BitConverter.ToDouble(_data, o), BitConverter.ToDouble(_data, o + 8));
     }
@@ -113,13 +118,15 @@ internal sealed partial class Npy
     public string[] Labels(string cube) => [.. _meta[cube]!["axes"]!.AsArray()[^1]!["labels"]!.AsArray().Select(l => (string)l!)];
 
     /// <summary>Curves over one axis as a result circuitRF plots: a real cube each, all on <paramref name="axis"/>.</summary>
-    public static void Write(string path, string axis, string unit, double[] x, params (string Name, double[] Y)[] curves)
+    public static void Write(string path, string axis, string unit, double[] x, params (string Name, double[] Y)[] curves) => Write(path, axis, unit, x, "Real", "<f8", curves);
+
+    private static void Write(string path, string axis, string unit, double[] x, string kind, string dtype, (string Name, double[] Y)[] curves)
     {
         var meta = new JsonObject { ["format_version"] = 2 };
         foreach (var (name, _) in curves)
-            meta[name] = new JsonObject { ["group"] = "", ["cube"] = name, ["kind"] = "Real", ["axes"] = new JsonArray(new JsonObject { ["name"] = axis, ["unit"] = unit, ["values"] = new JsonArray([.. x.Select(v => (JsonNode)v)]) }) };
+            meta[name] = new JsonObject { ["group"] = "", ["cube"] = name, ["kind"] = kind, ["axes"] = new JsonArray(new JsonObject { ["name"] = axis, ["unit"] = unit, ["values"] = new JsonArray([.. x.Select(v => (JsonNode)v)]) }) };
         byte[] text = Encoding.UTF8.GetBytes(meta.ToJsonString());
-        string header = "{'descr': [" + string.Concat(curves.Select(c => $"('{c.Name}', '<f8', ({x.Length},)), ")) + $"('__meta__', '|S{text.Length}')], 'fortran_order': False, 'shape': (1,), }}";
+        string header = "{'descr': [" + string.Concat(curves.Select(c => $"('{c.Name}', '{dtype}', ({x.Length},)), ")) + $"('__meta__', '|S{text.Length}')], 'fortran_order': False, 'shape': (1,), }}";
         header = header.PadRight((header.Length + 11 + 63) / 64 * 64 - 11) + "\n";
         using var o = new BinaryWriter(System.IO.File.Create(path));
         o.Write([0x93, (byte)'N', (byte)'U', (byte)'M', (byte)'P', (byte)'Y', 1, 0]);

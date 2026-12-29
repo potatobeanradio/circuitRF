@@ -25,10 +25,15 @@ public static class EmergeMeshScale
         if (!setup.Solver3D.Runs(EmergeSolver.Id) || setup.IsThermal || problem.Ports.Count == 0) return [];
         var settings = EmergeSettings.Resolve(setup.Emerge);
         if (settings.AdaptiveMesh > 0) return [];
-        var lines = problem.Ports.Select(p => (Port: p, Width: LineWidthM(p))).Where(x => x.Width > 0).ToList();
+        double edge = EmergeScriptWriter.EdgeSizeM(problem, settings);
+        // a part's gap and a die's bond pad feed no line: the elements there are held by the pad's own outline
+        var parts = setup.ComponentPorts.Select(c => c.Refdes).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var metal = problem.Solids.ToLookup(s => s.Name, StringComparer.Ordinal);
+        bool Pad(Em3dPort p) => metal[p.PositiveObject].FirstOrDefault() is { } on && Em3dProblem.Bounds(on.Primitive) is var b && Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) < WiderThanLine * edge;
+        var lines = problem.Ports.Where(p => !(parts.Contains("*") || parts.Contains(p.Name.Split('.')[0])) || p.Min.Z != p.Max.Z)
+                                 .Select(p => (Port: p, Width: LineWidthM(p))).Where(x => x.Width > 0 && !Pad(x.Port)).ToList();
         if (lines.Count == 0) return [];
         var (port, width) = lines.MinBy(x => x.Width);
-        double edge = EmergeScriptWriter.EdgeSizeM(problem, settings);
         if (edge <= WiderThanLine * width) return [];
         double want = settings.EdgeRefinement * width / CellsAcrossLine / edge;
         return [$"EMerge's elements at the conductors are {Um(edge)} µm, wider than port {port.Number}'s {Um(width)} µm line, so " +

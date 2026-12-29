@@ -440,8 +440,75 @@ namespace RfCore
         //  SNP sweep overloads  (parallelized over frequency)
         // ============================================================
 
+        /// <summary>
+        /// The same network referred to one impedance at every port, <see cref="SNP.Z0"/>. Every path that reads a file's S against
+        /// that one number — a stamp, a fit, a conversion — takes this first: <see cref="SNP.Z0PerPort"/> says the ports differ,
+        /// and nothing else does. The same instance back when they do not. Z and Y are in ohms and siemens whatever the
+        /// references, so only the statement goes.
+        ///
+        /// <para>The waves are <see cref="SToZ(Mat{Complex}, Complex[])"/>'s, so the Z of the result is the Z that gives, and an
+        /// ideal open or a series part, which has no Z, converts as well as any other.</para>
+        /// </summary>
+        public static SNP ToOneReference(SNP s)
+        {
+            if (s.Z0PerPort is not { } refs || refs.Length != s.Ports) return s;
+            bool convert = s.Type == MatrixType.S && refs.Any(z => z != s.Z0);
+            if (!convert && s.Type == MatrixType.S) return s;
+
+            var mats = s.Matrices;
+            if (convert)
+            {
+                mats = new Mat<Complex>[s.FrequencyCount];
+                Parallel.For(0, s.FrequencyCount, i => mats[i] = ToOneReference(s.Matrices[i], refs, s.Z0));
+            }
+            var result = new SNP(s.Frequencies, mats, s.Type, s.Format, s.Z0);
+            result.CopyMetadataFrom(s);
+            result.SolvedMask = s.SolvedMask;
+            result.NoiseParameters.AddRange(s.NoiseParameters);   // referred to Re Z0, which has not changed
+            return result;
+        }
+
+        /// <summary>
+        /// The same network at port 1's resistance at every port, for a file that states one real reference. Power waves, as
+        /// <see cref="Export.TouchstoneExporter"/> converts, so a complex reference is taken as a simulation states it. The same
+        /// instance back when the ports do not differ, or when a reference has no positive resistance to convert with.
+        /// </summary>
+        public static SNP ToOneRealReference(SNP s)
+        {
+            if (s.Type != MatrixType.S || s.Z0PerPort is not { } refs || refs.Length != s.Ports) return s;
+            Complex z0 = refs[0].Real;
+            if (refs.All(z => z == z0) || refs.Any(z => !(z.Real > 0))) return s;
+
+            var to = Z0Array(z0, s.Ports);
+            var mats = new Mat<Complex>[s.FrequencyCount];
+            Parallel.For(0, s.FrequencyCount, i => mats[i] = SToS(s.Matrices[i], refs, to));
+            var result = new SNP(s.Frequencies, mats, s.Type, s.Format, z0);
+            result.CopyMetadataFrom(s);
+            result.SolvedMask = s.SolvedMask;
+            result.NoiseParameters.AddRange(s.NoiseParameters);   // referred to port 1's resistance already
+            return result;
+        }
+
+        /// <summary>S' = (q + p·S)·(p + q·S)⁻¹, with p, q = (r ± 1/r)/2 and r = √z/√z' at each port.</summary>
+        private static Mat<Complex> ToOneReference(Mat<Complex> S, Complex[] refs, Complex z0)
+        {
+            int n = S.RowCount;
+            var num = new Mat<Complex>(n, n);
+            var den = new Mat<Complex>(n, n);
+            for (int i = 0; i < n; i++)
+            {
+                Complex r = ComplexSqrt(refs[i]) / ComplexSqrt(z0);
+                Complex p = (r + 1.0 / r) / 2.0, q = (r - 1.0 / r) / 2.0;
+                for (int j = 0; j < n; j++) { num[i, j] = p * S[i, j]; den[i, j] = q * S[i, j]; }
+                num[i, i] += q;
+                den[i, i] += p;
+            }
+            return Transpose(Solve(Transpose(den), Transpose(num)));
+        }
+
         public static SNP SToZ(SNP s)
         {
+            s = ToOneReference(s);
             var mats = new Mat<Complex>[s.FrequencyCount];
             Parallel.For(0, s.FrequencyCount, i => mats[i] = SToZ(s.Matrices[i], s.Z0));
             var result = new SNP(s.Frequencies, mats, MatrixType.Z, s.Format, s.Z0);
@@ -460,6 +527,7 @@ namespace RfCore
 
         public static SNP SToY(SNP s)
         {
+            s = ToOneReference(s);
             var mats = new Mat<Complex>[s.FrequencyCount];
             Parallel.For(0, s.FrequencyCount, i => mats[i] = SToY(s.Matrices[i], s.Z0));
             var result = new SNP(s.Frequencies, mats, MatrixType.Y, s.Format, s.Z0);
@@ -503,6 +571,7 @@ namespace RfCore
             if (s.Type != MatrixType.S)
                 throw new InvalidOperationException("SToS requires an S-parameter SNP.");
 
+            s = ToOneReference(s);
             var mats = new Mat<Complex>[s.FrequencyCount];
             Parallel.For(0, s.FrequencyCount,
                 i => mats[i] = SToS(s.Matrices[i], s.Z0, z0New));

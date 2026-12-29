@@ -20,6 +20,9 @@ public sealed record SheetUnit(string Name, string Word, double PerMm, string Fo
         return s.Trim('-', '0', '.').Length == 0 ? s.TrimStart('-') : s.Replace('-', '\u2212');
     }
 
+    /// <summary>A board's own width or height with its unit: to the nearest mil or micrometre, which is finer than a board is cut.</summary>
+    public string Overall(double mm) => PerMm > 1 ? $"{Math.Round(mm * PerMm).ToString("0", CultureInfo.InvariantCulture)} {Name}" : With(mm);
+
     public static SheetUnit For(Technology? tech, LayoutView view) => (tech?.DefaultDisplayUnit ?? view.DisplayUnit) switch { LayoutUnit.Mil or LayoutUnit.Inch => Mil, LayoutUnit.Um => Um, _ => Mm };
 
     /// <summary>Reads <c>mil</c>, <c>um</c> or <c>mm</c>; null for anything else.</summary>

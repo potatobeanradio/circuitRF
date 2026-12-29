@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CircuitRF.Core.Design;
 using CircuitRF.Design.Plugins;
 using RfCore.Data;
 
@@ -31,19 +32,49 @@ public static class DcOperatingPoint
     /// <summary>The labels for the first single-point DC result among <paramref name="results"/>, or null when the
     /// run produced none.</summary>
     public static IReadOnlyList<DcOpLabel>? Build(IReadOnlyList<NetExtractor.PinNet> pins, IEnumerable<AnalysisResult> results)
-    {
-        var dc = results.Select(r => r.Data).FirstOrDefault(d =>
-            d.Contains("V") && d["V"] is { Rank: 1 } v && v.Axes[0].Name == "node" && v.Axes[0].Labels is not null);
-        if (dc is null) return null;
+        => SinglePoint(results) is { } dc ? Build(pins, dc, "", n => n) : null;
 
+    /// <summary>The first single-point DC result among <paramref name="results"/>, or null.</summary>
+    internal static DataSet? SinglePoint(IEnumerable<AnalysisResult> results) => results.Select(r => r.Data).FirstOrDefault(d =>
+        d.Contains("V") && d["V"] is { Rank: 1 } v && v.Axes[0].Name == "node" && v.Axes[0].Labels is not null);
+
+    /// <summary>
+    /// The labels for the cell reached through the instances named by <paramref name="path"/>, outermost first (empty: the
+    /// bench itself). Null when the run did not descend that way: an instance it left out, or a cell that is no schematic.
+    /// </summary>
+    internal static IReadOnlyList<DcOpLabel>? Build(NetExtractor.ExtractionResult run, DataSet dc, IReadOnlyList<string> path)
+    {
+        if (path.Count == 0) return Build(run.PinNets, dc, "", n => n);
+
+        // The elaborator's own naming: a port takes the parent's net, any other net the instance path in front of its name.
+        IReadOnlyList<Instance> instances = run.TestBench.Instances;
+        Func<string, string> resolve = n => n;
+        string prefix = "";
+        Cell? cell = null;
+        foreach (string name in path)
+        {
+            if (instances.FirstOrDefault(i => i.InstanceName == name) is not { } inst || run.Library.Find(inst.Reference) is not { } c) return null;
+            var ports = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < Math.Min(c.Ports.Count, inst.NetBindings.Count); i++) ports[c.Ports[i]] = resolve(inst.NetBindings[i]);
+            string inside = prefix += name + ".";
+            resolve = n => n == "0" ? "0" : ports.TryGetValue(n, out var net) ? net : inside + n;
+            (cell, instances) = (c, c.Instances);
+        }
+        return run.CellPinNets.TryGetValue(cell!.Name, out var pins) ? Build(pins, dc, prefix, resolve) : null;
+    }
+
+    private static List<DcOpLabel> Build(IReadOnlyList<NetExtractor.PinNet> pins, DataSet dc, string prefix, Func<string, string> resolve)
+    {
         var labels = new List<DcOpLabel>();
 
-        // Node voltages, one per net, at the first pin on it. Ground needs no label.
+        // Node voltages, one per net, at the first pin on it. Ground needs no label; a cell's port the parent grounds gets
+        // one, because nothing drawn in the cell says so.
         var volts = Values(dc["V"]);
+        volts["0"] = 0;
         // Two nets at one voltage whose first pins are close (the two sides of a current probe) would print the same text
         // over itself, so the second is left out: the reading is the same.
         foreach (var pin in pins.GroupBy(p => p.Net).Select(g => g.First()))
-            if (pin.Net != "0" && volts.TryGetValue(pin.Net, out double v))
+            if (pin.Net != "0" && volts.TryGetValue(resolve(pin.Net), out double v))
             {
                 var label = new DcOpLabel(pin.X + Gap, pin.Y - Gap, PluginValueFormat.Number(v, "V"));
                 if (!labels.Any(l => l.Text == label.Text && Math.Abs(l.X - label.X) < Repeat && Math.Abs(l.Y - label.Y) < Step))
@@ -66,7 +97,7 @@ public static class DcOperatingPoint
 
         foreach (var part in pins.GroupBy(p => p.Instance))
         {
-            if (!lines.TryGetValue(part.Key, out var text)) continue;
+            if (!lines.TryGetValue(prefix + part.Key, out var text)) continue;
             // A line below the pins: the net voltage written up and right of a pin then never shares its row.
             double x = part.Max(p => p.X) + Gap, y = part.Average(p => p.Y) + Step;
             for (int k = 0; k < text.Count; k++)
@@ -96,3 +127,20 @@ public static class DcOperatingPoint
         'i' => "A", 'v' => "V", 'g' => "S", 'p' => "W", _ => null,
     };
 }
+
+/// <summary>A run's single-point DC result with the extraction it was made from. It belongs to the TAB whose test bench was
+/// run, never to a cell's session: the session is shared by every tab and every instance showing that cell.</summary>
+/// <param name="Extraction">Null for a run whose drawing is not at hand (one collected from another computer): no labels.</param>
+/// <param name="Taken">When the extraction was taken, as a <see cref="System.Diagnostics.Stopwatch"/> time stamp.</param>
+public sealed record DcOpRun(NetExtractor.ExtractionResult? Extraction, DataSet Data, long Taken)
+{
+    /// <summary>The run's DC result, or null when it has no single-point one.</summary>
+    public static DcOpRun? Of(NetExtractor.ExtractionResult? extraction, IEnumerable<AnalysisResult> results, long taken)
+        => DcOperatingPoint.SinglePoint(results) is { } dc ? new(extraction, dc, taken) : null;
+
+    /// <summary>The labels of the schematic reached through <paramref name="path"/>'s instances; null when it has none.</summary>
+    public IReadOnlyList<DcOpLabel>? LabelsAt(IReadOnlyList<string> path) => Extraction is null ? null : DcOperatingPoint.Build(Extraction, Data, path);
+}
+
+/// <summary>What a schematic canvas writes for View ▸ Show DC Operating Point; <paramref name="Stale"/> draws it greyed.</summary>
+public sealed record DcOpText(IReadOnlyList<DcOpLabel> Labels, bool Stale);

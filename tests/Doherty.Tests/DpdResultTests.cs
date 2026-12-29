@@ -6,6 +6,7 @@ using RfCore.Export;
 namespace CircuitRF.Doherty.Tests;
 
 /// <summary>What Run DPD keeps of its runs.</summary>
+[Collection("designer host")]
 public sealed class DpdResultTests
 {
     /// <summary>Each frequency's run lands in the state with its spectra, and the state can be written: hours of simulation end here.</summary>

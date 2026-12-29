@@ -594,6 +594,7 @@ public static class Em3dGenerator
                 PaddingColumnM = column,
                 ArtworkBarrels = ArtworkBarrels(solids, _g.OriginMap),
             };
+            if (!displaySlabs) problem = BondWires(problem, setup, _notes);
             if (MeshFrequencyNote(problem, setup) is { } meshedAt) _notes.Add(meshedAt);
             // brief-dfr35-1 R-dfr35-1-7 — what is known to stop Gmsh, said before it runs; a picture of the board needs none of it.
             var geometry = displaySlabs ? [] : Em3dGeometryCheck.ForRun(problem, setup);
@@ -2161,6 +2162,17 @@ public static class Em3dGenerator
     /// exactly this, so what is shown cannot differ from what is meshed.
     /// </summary>
     /// <param name="largestExtentM">The content's largest extent, metres — a static solve's padding.</param>
+    /// <summary>The setup's <see cref="EmSetup.BondWires"/> on a problem either assembly made. openEMS meshes a wire inside its cells and a thermal
+    /// solve needs the metal itself, so both keep the round wire.</summary>
+    internal static Em3dProblem BondWires(Em3dProblem problem, EmSetup setup, List<string> notes)
+    {
+        if (setup.BondWires != Em3dBondWires.Ribbon || problem.Type == Em3dProblemType.Thermal
+            || setup.Solver3D.IsNone || CircuitRF.Design.Em3d.Em3dSolvers.Any(setup.Solver3D, c => !c.RibbonWires)) return problem;
+        var made = Em3dRibbonWires.Apply(problem, out string? note);
+        if (note is not null) notes.Add(note);
+        return made;
+    }
+
     /// <summary>What a run says when its setup sizes the mesh somewhere other than the sweep's top; null when it does not.</summary>
     public static string? MeshFrequencyNote(Em3dProblem problem, EmSetup setup)
     {

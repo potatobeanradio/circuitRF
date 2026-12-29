@@ -608,6 +608,8 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
         list.SelectionChanged += (_, _) =>
         {
             for (int i = 0; i < panes.Children.Count; i++) panes.Children[i].IsVisible = i == list.SelectedIndex;
+            if (list.SelectedIndex >= 0 && st.Steps[list.SelectedIndex].Shows is { } title && _bar is { } bar
+                && bar.Node.Tabs.ToList().FindIndex(t => t.Title == title) is >= 0 and var tab && bar.Buttons[tab].IsEnabled) ShowToolbarTab(tab);
             CatchUp();
         };
         int sel = memory?.Tabs?.GetValueOrDefault(st.Path) is { } kept && kept >= 0 && kept < st.Steps.Count ? kept : 0;

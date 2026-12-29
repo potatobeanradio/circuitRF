@@ -19,7 +19,8 @@ keywords: Doherty, power amplifier, PA, back-off, OBO, load modulation, combinin
 <li><a href="#devices">3 Device Effects</a></li>
 <li><a href="#networks">Output Assembly and Input</a></li>
 <li><a href="#circuit">5 Circuit</a></li>
-<li><a href="#linearized">6 Linearized</a></li>
+<li><a href="#review">6 Review</a></li>
+<li><a href="#linearized">7 Linearized</a></li>
 <li><a href="#explain">Explain: the working behind each number</a></li>
 <li><a href="#limits">What is not built yet</a></li>
 <li><a href="#headless">The same thing from the command line</a></li>
@@ -147,6 +148,11 @@ What Place writes is a start: a workspace with the schematics, layout and 3D vie
 yet can be placed too.
 
 - **Package** lists the packages of that family. It makes the later steps use the package's leads and free area.
+- **Each path must be unconditionally stable** makes that a requirement. The report's result slide then says pass or fail
+  beside the other goals, or *Not required*. It starts on for a high-power discrete and a DFN, which are matched partly on the board, and off for a laminate module and an MMIC.
+- **Gate damping**, on the Circuit step, steadies each gate on the board. *R* goes in the input line; *L* and *C* in series carry the band past it, so set them to resonate at the band.
+  Count the board lines that reach them, about 1.7 nH on a 20 mil board: at 2.14 GHz use 3 nH with 1.2 pF. *Design board* stops and says where they resonate if that is more than 8 % off. They need 5 mm of the input.
+  *Feed* is the gate bias line's length in degrees and the resistor behind it. Zeros leave a part out. Press **Design board** after a change.
 - **Pads** says which numbered pads of a leadless package are the gates and drains. *auto* takes one side as inputs and the other as outputs.
 - **A module's laminate** is circuitRF's *Module Laminate 4-Layer*: four metals, 75 µm filled vias, and **bar vias** stacked under each die down
   to the ground pad to take the heat out. The stack, the pinout and the outline are typical values, not one process's: edit the technology, or pick your
@@ -215,6 +221,16 @@ package matches through the package's gate path.
 what it came to. Press **Simulate wires** to size the gate wires, then **Design input**. **Bond pads** overrides the number of pads: two have a gap between them, and
 an IPD with one has only its shunt capacitor.
 
+**A 2nd harmonic capacitor at the gate** is a MOS capacitor beside the die, on wires of its own from the gate pad to ground through it (the **G3** wires). The two resonate near the second
+harmonic and short it at the gate, which can raise efficiency. Turn it on for each device in the table: it usually matters most on the main device, and a new high-power discrete starts with
+it there only. It works in any leaded or leadless package, not in a module or on an MMIC.
+
+- **C** at 0 starts from 10 pF at 2 GHz, less at a higher frequency, and never more than half of the gate's own capacitance.
+- **Resonance ÷ 2f0** says where it resonates. Exactly 1 is seldom the best.
+- With **Tune its C and resonance** ticked, **Tune on model** tries half to one and a half times the usual C, and resonances from 0.85 to 1.3 times 2f0. It keeps the pair with the best score at
+  the worst frequency in the band, lists what each gains over having none, in points of efficiency less what it loses in gain, peak power and flatness, then draws the wires for it and tunes the rest again. Another C than the usual one has to be clearly better. Untick it to keep the values you typed.
+- Its wires share the gate pad with the input match's, so there are fewer of those, and it loads the gate at the fundamental: run **Tune on model** and **Design board** again after turning it on.
+
 ## Circuit {#circuit}
 
 **Place** writes the design into the workspace as ordinary cells, all in one folder with the design's **Name**, which every cell's name starts with. If
@@ -258,6 +274,10 @@ schematic's values. **Keep in step** pushes changes as you go when no conflict i
 lengths in harmonic balance with your transistor model. Run it again after a change to the package, the wires or the gate feed. Once it has run,
 the Scoreboard and the efficiency ledger show what the model gives on the board in place of the evaluator's estimate.
 
+**Board size.** *Input side, longest* and *Output side, longest* limit how far the board reaches from the package's centre to each edge. At 0 they come from the frequency, the peak power
+and the package; type your own to change them. *Input shunt capacitors* says how a long input is shortened: with **as needed**, an input that is too long in lines alone gets one short line
+per gate with a chip capacitor to ground at each end. Bends take up what length the phase needs. Design board says what each side came to, and warns when one is over.
+
 **Gate feed.** On the board each gate is biased through a quarter-wave line that ends in **Gate feed R** and then its bypass capacitor. The line turns the resistor into a high impedance in
 band, and below and above the band it damps the gates, where a T-matched GaN device is least stable. More ohms steady it further and cost gain in band; 2 to 8 Ω is usual. If the
 gates draw current at full drive, each ohm also costs a little peak power.
@@ -266,6 +286,21 @@ gates draw current at full drive, each ohm also costs a little peak power.
 device's S, Z, μ and μ′ at the package leads, efficiency and gain over drive, stability, wire and trace temperatures, and the spectra if DPD has been run. Two pages give the baseband impedance, as |Z| from 1 MHz to 1 GHz, at each die's drain and gate, with the first resonance of each. Every picture is vector, and
 each says what it leaves out. It gives efficiency twice: on one tone at the average power, and averaged over the signal, which is lower.
 
+The result slide judges peak power, efficiency, **Gain goal**, the flange solder, the board's two sides and each path's stability together: green is met, red is missed, and orange is missed by a little, up to
+0.5 dB of peak power, 1 point of efficiency or 1 dB of gain.
+
+The *Loadlines and loads at the intrinsic drain* slide shows the main device with the peaking device off, the main device near full power and the peaking device near full power. Each loadline is the channel's own current, without Cds, on IV curves of the same model with its traps held where that drive holds them. Under it, a Smith chart shows the load that current drives at f0, 2f0 and 3f0 over the band, at the same input drive. It needs `.cmodel` transistors for both devices. The peaking device counts as off while its DC current is at most 3 % of its value near full power, and near full power is 0.5 dB below the most power there is.
+
+The *Source impedance at the gates, to the second harmonic* slide shows what each gate pad looks back into, through its wires, the package, the board and the splitter, with the transistors out: at f0 and 2f0 across the band on a Smith chart, with the sweep between them as a thin line. For a gate with a 2nd harmonic capacitor it names where the impedance is lowest, which is where the capacitor shorts it.
+
+The *Phase from the intrinsic drains to the combining node* slide says which Doherty combiner the two output paths make. One path has to turn the phase by an odd number of quarter waves and the other by an even number: 90/0 is the classic one, 90/180 has a half-wave peaking path, and the inverted Doherty has the odd path on the peaking side. The slide names the nearest of these and how many degrees each path is longer or shorter than it, at the band's centre. The S21 phase runs from the intrinsic drain, with Cds, pads, wires, package and board after it, to the combining tee, between the resistive loads found there near full power, with the other path cut. Cds is the one the fundamental meets at that drive. Under it are the voltage and current phases between the same planes from harmonic balance with both paths on. A path far from its type turns the main's load reactive near full power instead of only lowering it. Up to 25° passes without a remark.
+
+The *Digital predistortion* slide states what ACLR is measured over: 20 MHz offset, and 18.36 MHz for the channel and for its neighbour. It also gives the emission outside the channel in dBm/MHz, a power and not a ratio: at the *Offset* from the channel edge (4 MHz, which is 14 MHz from the centre of a 20 MHz carrier) and the highest anywhere beyond the first 1 MHz, against *Limit* (−13 dBm/MHz, the FCC's for these bands). It is at the amplifier's connector, with no filter after it. The settings are in *Emission limit* on the Target step; untick *In the report* to leave it out.
+
+Each path's stability is green when μ and μ′ stay at 1 or above from 10 MHz to twice the band. Where they do not, the report gives the **input loss** that would make the path
+unconditionally stable: the matched 50 Ω pad it would need at its input. Under 3 dB is orange, but only if the full Doherty, between the board's connectors, is unconditionally
+stable both with the peaking amplifier biased in class AB like the main and in its own class C. Otherwise it is red. The slide **Stability of the full Doherty** shows both bias cases.
+
 Low and flat is what the baseband should be; a sharp peak limits the video bandwidth. Each plot has the impedance with the transistors out, with them in, and as a coaxial probe
 at the package lead reads it. The drains also have the voltage over the current of two tones at their difference frequency, and the same from the modulated signal if DPD has been run.
 
@@ -273,9 +308,94 @@ It also holds the drawings the part is built from. **Die attach** shows the pack
 **Wire bonding** shows the same package with only the wires dimensioned, and a side view of each loop. Lists of the dies, the wire groups and every wire follow, then the board's
 dimensions, lines and parts. **Drawing units** sets mils, µm or mm; *technology* takes the board technology's own, and every page says which.
 
-The wire groups are named by device, then wire: **M** main, **P** peaking. **G1** runs from the gate lead to the first part it lands on, **G2** from the input capacitor to the die.
+The wire groups are named by device, then wire: **M** main, **P** peaking. **G1** runs from the gate lead to the first part it lands on, **G2** from the input capacitor to the die, and **G3** from the die to its 2nd harmonic capacitor.
 **D1** runs from the drain to its lead, **D2** is the shunt L, and **D3** the second wires of a T match. **B1** and **B2** are the baseband capacitor's wires and the bias lead's. So MG2 is
 the main device's G2. With several dies in a device, `_1`, `_2` follow.
+
+## 3D EM {#em3d}
+
+A second simulation of the same amplifier, for more accuracy than line models give: the board, the package and its bond wires are solved in 3D, and the Doherty is simulated again on the
+result, beside the one on line models. The line-model simulation stays as it is, and is what the other steps use. It needs a package, a designed board and a 3D solver; the one chosen
+in **Settings ▸ Solvers** is used.
+
+1. **Place** the design. Its 3D views are made then, ready to solve.
+2. **Run 3D EM.** The solves run one at a time, then the Doherty is simulated on line models and on the 3D result. **Stop** ends it.
+3. **Place** again. It adds `<name>_em`, the schematic on the 3D results, and `<name>_em_driveup`, its bench. The dies, the capacitors in the package and the chip parts are in it as
+   components, each on its own port, so you can change one and simulate without solving again.
+
+| Setting | What it does |
+|---|---|
+| **Solve: Split** | Three smaller solves: the package with its wires, the input board and the output board, joined at the edge of the board's opening. Each needs less memory. Coupling between the two sides of the board, other than through the package, is left out |
+| **Solve: One solve** | Board, package and wires as one piece. Nothing is left out at the joins. It needs the most memory and time |
+| **Mesh at** | The frequency the mesh is sized for, 3 GHz to begin with. Raise it for a finer mesh. Place again after changing it |
+| **Model bond wires as ribbon** | Off to begin with: the wires are solved round, as they are. On solves each one as a flat ribbon, which takes far less memory. Turn it on for a package with many wires. Place again after changing it |
+
+The sweep always runs from 0 Hz to the fifth harmonic of the band's top, whatever the mesh frequency, so that harmonic balance has every harmonic it uses, and the bias a real DC path.
+
+**What to look at.** The table compares peak power, efficiency at peak and at back-off, and gain. The **Loads** tab shows what each transistor's channel sees in both, with the VSWR between them:
+1.00 is the same load. The loads say what to change; the efficiency only says that something moved.
+
+**To get the performance back**, press **Rematch on 3D**. It trims the board's lines, the input capacitors and the drains' wire loops on the transistor models with the solved package in place, and allows for what the
+board's own solves add. The loop heights it finds are simulated with the wire model first, so they are heights that can be bonded; the message lists them.
+Then **Place** and **Run 3D EM** again. With new loops the package is solved again as well as the board. Repeat if it is still short. It needs a *Split* solve.
+
+Clear **Resize drain wires** to keep the package as it is: only the board changes then, which solves in seconds. A board alone gets back part of what the package lost, mostly peak power.
+
+After a rematch the line models read worse than before it, because the wires and the board now make up for what only 3D sees. Judge the design by the 3D results from then on.
+
+You can also change the geometry yourself and go round the same way. Only what changed is solved.
+
+- **Main load too reactive at f0**: the lines act longer or shorter than their models. Change the drain line's length first, then the shunt wires (D2).
+- **Load right at f0 and wrong at 2f0**: the drain line's width steps and the combining tee. Lines several millimetres wide are not one-dimensional above about 4 GHz, and this is where line models and 3D differ most.
+- **Gain low, loads good**: look at the input side, at the gate wires (G1, G2) and the input resonance.
+
+**Good to know**
+
+- **Turn on *Model bond wires as ribbon* for a package with many wires.** One with a hundred or more round wires could not be meshed at all on a 16 GB computer; as ribbons it took 9 GB. A ribbon has the round wire's inductance
+  and its resistance at 0 Hz; its RF resistance is within about 10 % in a close row of wires and 35 % in an open one.
+- **The package with its wires is what moves most.** Expect the Doherty to be detuned on the first 3D run: 2 to 3 dB of peak power and gain is common. Most of it is mismatch, not loss.
+- **The drain wires come first when efficiency is short.** The drain match inside the package transforms a few ohms with a high Q, so a change of 5 to 10 % in one loop, or in the coupling between the lead wires and the shunt
+  capacitor's wires, can double the load the die sees. The board cannot undo that over the whole band; the loops can.
+- **Loops have a range**, 0.1 to 2 mm high. If a loop is already at 2 mm and needs to be longer, use fewer wires in that row or move its capacitor further away, then design again.
+- **Gate and drain wires couple more in 3D** than the wire model says, because the current also runs down through the dies. It costs gain rather than power. Room between the input and the output wires is what lowers it.
+- **Pad capacitance is counted twice.** The solve sees each chip capacitor's own plate, 0.3 to 2 pF in a typical design, and the capacitor's value includes it as well. It costs about 0.1 dB. For an exact
+  number, take the plate's capacitance off the value on the `_em` schematic.
+- **Ribbon wires get a mesh region of their own**, one over each amplifier's wires from the input capacitor to the shunt capacitor, so the coupling from G2 to D2 is in it. At the default size
+  a row still reads 6 to 7 % less inductance than a fine mesh gives. For a finer one, draw a smaller-sized mesh region over the wires in the package's 3D view.
+- **Loss of a wire row**: 3D includes the resistance of the ground return under the wires and of the leads, which the wire model leaves out, so it reads a little higher.
+- **Memory follows the mesh, not the sweep.** If the solver says it needs more memory than there is, lower *Mesh at* or use *Split* before anything else. EMerge's iterative solver needs less memory, but with this many ports it was
+  far too slow to sweep a package.
+- **Do not go below 2 GHz for the mesh.** Lines and pads hold the mesh fine near the metal; what gets coarse is the air and the substrate between them, which the fifth harmonic needs.
+- **Close other large programs, and do not build or simulate beside a solve.** circuitRF stops a solver that reaches this computer's memory, and nothing is written then.
+- **Set `L` and `C` to 0 on the schematic's Package** if you wire a 3D result up yourself: the leads are already in it. The `_em` schematic has no Package part, so there is nothing to set.
+- **A layout edited by hand** is solved as it stands in *One solve*. In *Split* the two board halves are layouts of their own, so edit those.
+
+## Review {#review}
+
+A look at the design before the report, in about half a minute. **Simulate** runs the packaged design on its board and lists each result against its goal, green, yellow, orange or red.
+**Report** uses the same runs, so the numbers are the same, and what was simulated here is not simulated again while the window stays open. After a change to the design the colours and
+plots go, and the page says to simulate again.
+
+| Row | What it says |
+|---|---|
+| **Combiner** | Which Doherty type the two output paths make: quarter turns from each intrinsic drain to the combining node, main then peaking. A classic one is 90/0 |
+| **Main, Peaking phase to node** | S21's phase at the centre of the band, Cds included, and how far it is from that type. Green within 15°, yellow within 25°, orange within 45° |
+| **f0 load** | What each channel drives, without Cds. It should be close to real: green while its angle is under 25° |
+| **2f0 load** | It should be reactive, so that the second harmonic carries no power away |
+| **Gate source, 2f0** | What each gate pad looks back into at the second harmonic, transistors out |
+| **2nd harmonic short at** | Where that impedance is lowest, with a 2nd harmonic capacitor at the gate |
+| **Each path's stability** | The loss at the input that would make every path unconditionally stable on the board. It has a colour when the path stability check is on |
+| **Full Doherty** | The lowest μ or μ′ from 10 MHz to twice the band, with the peaking amplifier in class AB and in class C |
+| **Baseband peak** | The first resonance each drain sees, transistors out |
+
+The **Review** tab beside it has:
+
+- **PCB**: the board as it was placed. Pan, zoom and switch layers off; right-click for **Copy** and **Export…** (SVG, PDF, PNG), which take what is on screen. Place again after a change to see it here.
+- **Loads**: the f0, 2f0 and 3f0 loads across the band, for the main with the peaking amplifier off, and for both near full power.
+- **Gate source, 2f0**: each gate's source impedance at f0 and 2f0 on a Smith chart, looking back from the gate pad, and its values.
+- **Combiner phase**, **Stability** and **Baseband**: the curves behind the rows.
+
+The simulated loadlines are drawn on the **Load lines** tab, on the transistors' IV curves, over the ideal line at the Drive slider.
 
 ## Linearized {#linearized}
 
@@ -367,7 +487,6 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
 - **An MMIC gets no die layout.** Its networks are ideal lines and lumped parts.
 - **A module is a start.** Its splitter and input matches are cells of their own with their own layouts, not yet on the module's laminate.
 - **The two paths join on the board.** A combiner inside a DFN is not designed.
-- **EM is not run from a button.** Place writes the packaged product's 3D view with a driven setup; run it yourself.
 - A value kept from the schematic is pinned, not taken back into the design's inputs.
 
 ## Common pitfalls {#pitfalls}
@@ -399,13 +518,26 @@ For anyone, or any agent, setting up the runs by hand.
 - **The peaking gate bias trades gain for efficiency.** Biased further off, the peaking device comes on later: a point or two more efficiency, two or three dB less gain at the average. *Gain, at least* tells Tune
   how much gain to hold.
 - **Give the peaking device its share of the drive.** A split near the ratio of the peripheries flattens AM-AM. The main device's gain falls by what the split takes from it.
-- **G2 and the input capacitor place the input resonance; D2 places the output one** (*Output resonance*). Use a 20 to 35 pF capacitor (30 to 50 pF for a larger peaking device) and move G2. Too much G2 puts the
-  resonance under the band and μ in band falls well below 1. Very little puts it far above, which is steady and gives up several dB of gain. Search between, with the gate R that holds μ above 1 in band.
+- **G2 and the input capacitor place the input resonance; D2 places the output one** (*Output resonance*). Aim for the input resonance above the band and the output one about 100 MHz below it, looking into the package at the edge of the board's
+  cut-out **with the other port in its real load**. With 50 Ω on the drain, as the Designer reads it, a good input resonance can show in the band or 100 MHz below. An input resonance below the band in its real load
+  leaves a few ohms at the gate lead, which no short match reaches, and spreads the phase between the paths most with tolerance.
+- **The same input resonance can be good or bad.** Reached with a smaller input capacitor and a longer G2 it is steadier than with a larger capacitor and a short G2. Start near 20 to 35 pF (30 to 50 pF for a larger
+  peaking device) and go lower if the input loss needed or the gate's impedance asks for it. *Keep input capacitors* makes Tune leave them alone.
 - **Keep the gate feed's resistor near 2 Ω.** At high drive the gate rectifies, and its current through this resistor pulls the bias down. At 10 Ω one main device went from −3.4 V to −5.1 V, the amplifier jumped
   between two states near its peak, and harmonic balance stopped converging there. At 2 Ω it is smooth, with 0.8 dB more peak power.
 - **Keep G1 away from the drain wires.** The coupling from G1 to the drain wires is the feedback that makes a packaged device unstable just above the band, and no matching removes it. Widen *Die to input capacitor*
   so the capacitor sits near the gate lead and G1 is short, and lower *G1 loop over lead* and *D1 loop over lead* as far as bonding allows. Add gate R after that, not before.
+- **Taller G2 loops lower the input loss a path needs to be unconditionally stable**, and can raise its gain. Try *G2 / IPD L* before adding resistors: it changes the most for the least. Make the input capacitor smaller as G2 grows, or the resonance
+  drops below the band. The mutual between
+  G2 and D2 counts too, at a few pH; it is in the wire model, so simulate the wires after changing a loop.
+- **That input loss depends on the output's loss.** A tenth of a dB more loss at the output can halve it, so read it again after an EM run of the board.
 - **μ below 1 is a warning, not an oscillation.** The report also gives the VSWR both ports can see at once, at any phase, before the amplifier can oscillate. Judge the design by that number.
+- **Each path is also judged by itself on the board.** The report's *Stability of each path on the board* slide gives μ and μ′ at the main's class AB bias, from the first 50 Ω line at each input. The main ends at the 50 Ω output line, the peaking path where it joins the main:
+  the main with the peaking path disconnected, the main with it connected and off, and the peaking path with the main disconnected. A path can be below 1 there while the whole amplifier still stands a high VSWR.
+- **A shorter input changes stability above the band.** Read the VSWR both ports stand at once again after shortening it. A few ohms in series with the main input give some of it back, for a few tenths of a dB of gain.
+- **Run LVS on the placed board after Design board.** The simulation reads the schematic, so it does not see two lines that touch in the layout.
+- **Press Design board again if the peak or the efficiency is a little short.** On an unchanged design it goes on from the lines it left. It takes several minutes each time.
+- **Run Design board and DPD again after changing the size limits.** Both answers belong to the old input.
 - **Judge stability at the board's connectors**, not only at the package leads: the combiner and the splitter bring reactances the 50 Ω picture of one device does not have.
 - **Do not chase the output resonance with a longer D2.** It moves the blocking capacitor out, D1 has to reach over it, and its extra inductance costs efficiency and peak power.
 - **Keep G1 and D1 low.** They couple across the die, and the coupling costs gain.
@@ -415,6 +547,14 @@ For anyone, or any agent, setting up the runs by hand.
 **Temperature and traps**
 
 - `Heat=0` turns self-heating off and holds the dies at `temp`. The benches do this, so give the hot die's temperature, not the room's.
+  *Die temperature from* **heat sink** works it out, and the wire feet's with it, from *Flange solder* on **Output Assembly**, to 5 °C. **typed** keeps yours, and the feet at 125 °C.
+- **The heat sink's temperature is not the solder's.** *Heat sink °C* is that of a flat plane *Depth* below the solder. The hottest point of the solder between the package's flange and the heat sink has to
+  stay under *Max solder °C*. The table gives both ways round: the solder with the heat sink hot, and how hot the heat sink may be. Every value is a setting: solder thickness and conductivity (lower it for voids), the depth and the metal.
+- The table's heat is an estimate made before anything is simulated. The report's *Solder joint temperature* slide takes each die's heat from harmonic balance, over the signal, and lists an open item
+  where the solder is over its limit or the dies were simulated more than 15 °C from what they reach.
+- These are equations: steady heat flow through die, flange, solder and heat sink, with the heat even over each die. A gate finger's own peak is higher. For that, or for a heat sink that is not a flat block, use a
+  [thermal setup](em-3d.html) of a 3D view.
+- The board's traces heat up from the board's own temperature, just above the heat sink's, not from the dies'.
 - Traps are on unless the part says `DrainLag=no` or `GateLag=no`. Their release can take milliseconds, far longer than the signal you simulate.
 - Two-tone harmonic balance with traps on may not converge. Use the envelope, or turn the traps off for that run and say so.
 - Wire and trace temperatures are equations, not a 3D thermal solve. They come from the circuit's currents and do not change the circuit.

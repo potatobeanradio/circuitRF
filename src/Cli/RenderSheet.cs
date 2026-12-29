@@ -12,12 +12,17 @@ namespace CircuitRF.Cli;
 internal static class RenderSheet
 {
     /// <summary>The sheet's drawing, or a sentence saying why there is none.</summary>
-    internal static (Action<SKCanvas>? Draw, string? Refusal) Of(string sheet, LayoutView view, string clayPath, Technology? tech, SheetUnit? unit, float w, float h)
+    internal static (Action<SKCanvas>? Draw, string? Refusal) Of(string sheet, LayoutView view, string clayPath, Technology? tech, SheetUnit? unit, float w, float h, IReadOnlyList<(string Ref, string Label)>? planes = null)
     {
         var schematic = SchematicBeside(clayPath);
         if (BoardDrawing.Sheets.Contains(sheet))
         {
             var (board, why) = BoardPlan.Of(view, clayPath, tech, schematic is null ? null : CircuitSource.LoadSchematic(schematic).Model, unit);
+            if (board is not null && planes is { Count: > 0 })
+            {
+                if (planes.FirstOrDefault(p => board.PlaneOf(p.Ref) is null).Ref is { } none) return (null, $"the board has no line '{none}' to put a plane on.");
+                board = board with { Planes = planes };
+            }
             return board is null ? (null, why) : (c => BoardDrawing.Draw(c, board, sheet, w, h), null);
         }
         if (!AssemblyDrawing.Sheets.Contains(sheet))

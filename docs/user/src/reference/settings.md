@@ -76,7 +76,7 @@ slider.
 
 | Control | What it does |
 |---|---|
-| **Action** | What circuitRF does with no file to open: show the Welcome screen, show nothing at all (**Do Nothing** leaves the document area empty), or go straight to a new Schematic, Workspace, Data Display, Symbol or Layout, open a workspace, start harmonicaRF or a Smith Chart, or open a new **3D Design** to draw in at once. A new 3D Design is not a file until you save it — its first save asks where, and **Simulate** asks for that save before it runs; until then it uses the open workspace's technology, or the default one when no workspace is open. The default is **Welcome**. |
+| **Action** | What circuitRF does with no file to open: show the Welcome screen, show nothing at all (**Do Nothing** leaves the document area empty), or go straight to a new Schematic, Workspace, Data Display, Symbol or Layout, open a workspace, start harmonicaRF or a Smith Chart, open the **Line Calculator** or the **Model Composer** in its own window, open a plugin, or open a new **3D Design** to draw in at once. The list ends with every installed plugin that has a panel or a window; if the one you chose is uninstalled later, circuitRF opens on Welcome and says so. A new 3D Design is not a file until you save it — its first save asks where, and **Simulate** asks for that save before it runs; until then it uses the open workspace's technology, or the default one when no workspace is open. The default is **Welcome**. |
 | **Window Layout** | The dock arrangement the shell opens with — *Project Tree Focus* and *Library Focus* tab the two panels together on the left and differ only in which tab is on top; *Project Tree &amp; Library* (the default) puts the Project Tree on the left and the Library in its own column to the right of the documents. |
 | **Show Dockers** | Whether the tool panels are open at launch and when a new workspace is created. Turn it off and they start collapsed, exactly as **View ▸ Hide Dockers** collapses them. |
 
@@ -737,12 +737,22 @@ application immediately, so the picture you are judging is the real one.
 |---|---|
 | **Color Theme** | The theme to edit. The list is every theme circuitRF can find; edit a role and the selection reads *Custom* until you save. |
 | **Light / Dark** | Which variant you are editing. A theme holds **both**, so switching here changes the values under the sliders, not the theme. It opens on whichever variant the application is currently rendering. |
-| **Save Theme…** | Writes the current values out as a named theme and makes it the active one. Saving over the shipped `Default` is not possible — it is saved as *Custom* instead, so the shipped palette is always there to go back to. |
+| **Save Theme…** | Writes the current values out as a named theme and makes it the active one. A theme that comes with circuitRF is saved as *Custom* instead, so it is always there to go back to. |
 | **Role list** | Every role, each with a swatch of its current value. Select one to edit it; **double-click** one to open the colour picker instead of using the sliders. |
 | **R / G / B / A sliders** | The selected role's colour, 0–255 per channel. The box at the right of each slider takes a typed number. |
 | **#** | The same colour as hex — `RRGGBB` or `RRGGBBAA`. |
 
 The path under the editor is the role's own name, which is what a `.ccolor` file records.
+
+Two themes come with circuitRF:
+
+- **Default** follows your system: buttons, tabs, check boxes and selected rows take the system's accent
+  colour, and the windows its light or dark look.
+- **Matrix** is green throughout, windows and plots included: phosphor on black in dark, green ink on white
+  in light.
+
+A theme sets the windows and plots with the `Ui.*` and `Plot.*` roles. They are listed only for a theme that
+has them; one without them, such as `Default`, leaves the windows to the system.
 
 <div class="callout note">
 <span class="label">Where a theme is looked for</span>

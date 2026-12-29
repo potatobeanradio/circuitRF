@@ -135,6 +135,7 @@ public partial class WBondApp : Application
     {
         var variant = ActualThemeVariant == ThemeVariant.Dark ? ColorVariant.Dark : ColorVariant.Light;
         ThemeService.CurrentVariant = variant;
+        CircuitRF.Ui.Theming.ThemeChrome.Apply(this, ThemeService.Active);
 
         var rgba  = ThemeService.Active.Resolve(ColorRole.SystemWarning, variant);
         var color = Color.FromArgb(rgba.A, rgba.R, rgba.G, rgba.B);

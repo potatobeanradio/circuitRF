@@ -1770,3 +1770,14 @@ writer had never been asked to hold one: a measured file's axes are what put a N
   `DataSetImporter.Import` filters on `IOException`/`InvalidDataException`; the `JsonException` passed every filter,
   and Export PDF's was on the UI thread, so a damaged file was a crash instead of a message.
 Gate: `tests/RfCore.Tests/NpyNonFiniteAxisTests.cs` (round trip of NaN/±∞, and the old file's bytes as InvalidData).
+
+## A file whose ports have different references was stamped as if they all had port 1's (issue #155, 2026-12-28)
+
+- `SNP.Z0PerPort` was read, written and drawn, and no circuit path looked at it: the SnP stamp, the Deembed, the transient and envelope fits, the Smith
+  element, the chain stage and the noise parameters all read the scalar `Z0`. A file with `[Reference] 25 100` gave S 0.63 off, with no message.
+- **A circuit takes one reference.** `RFNetwork.ToOneReference(SNP)` refers the file to its own `Z0` at every port, and `TouchstoneCache.GetOneReference` and
+  `GetInterpolator` serve that, converted once. `TouchstoneCache.Get` is still the file as it was read, which is what a plot and `snp` report. A new path that reads a file's S
+  against `snp.Z0` must take the first, never `Get`.
+- The conversion carries the noise rows and the solved mask. `CopyMetadataFrom` does not.
+- A file whose ports agree comes back as the same instance, so its numbers and its fit are the ones it had.
+- ngspice's `xfer` and snp2le are handed the file itself and take one reference, so a mixed one is refused there by name.

@@ -483,6 +483,7 @@ class Heard:
     estimate. Read from the message text EMerge logs (3.0.0b2 to 3.0.0); a line it no longer logs leaves the field unreported."""
 
     def __init__(self, on_gpu=False):
+        self.adaptive = False
         self.solver = None
         self.error = None
         self.converged = None
@@ -547,6 +548,32 @@ class Heard:
 NON_FINITE = "non-finite-solve"
 
 
+def thin_fit():
+    """EMerge 3.0's adaptive sweep fits every S-parameter at once, and takes the fit's weights from a FULL singular value decomposition of a
+    matrix with a row per sample and S-parameter: with 21 ports and 25 samples that builds an 11,000 x 11,000 matrix it never reads, 2 GB at
+    a time, again for every support point and sample. The process grew by up to 1 GB a sample on a mesh of 14,000 tetrahedra. The thin
+    decomposition has the same right vectors. A matrix with fewer rows than columns keeps the full one, whose last vector is its null space."""
+    import types
+    import numpy as np
+    try:
+        import emerge._emerge.physics.microwave.adaptive_sweep as fit
+    except ImportError:
+        return
+    svd = np.linalg.svd
+    linalg = types.SimpleNamespace(**{k: getattr(np.linalg, k) for k in dir(np.linalg) if not k.startswith("__")})
+    linalg.svd = lambda a, *args, **k: svd(a, *args, **k) if args or k else svd(a, full_matrices=a.shape[-2] < a.shape[-1])
+    fit.np = types.SimpleNamespace(**{k: getattr(np, k) for k in dir(np) if not k.startswith("__")})
+    fit.np.linalg = linalg
+
+
+def forget_fields(sim):
+    """An adaptive sweep's solutions, dropped once their S-parameters are out: a vector per port and sample, which nothing reads (a saved
+    field is solved again at its own frequency)."""
+    for entry in sim.mw.data.field.iter():
+        if getattr(entry, "_fields", None):
+            entry._fields = {}
+
+
 def guard_solves(sim, model, heard):
     """Every direct solve EMerge makes is checked: a matrix or right-hand side holding a non-finite entry stops the run
     before it is solved, and a solution that is not finite stops it after. EMerge 3.0.0b2 does neither: on the TP149 board
@@ -563,6 +590,8 @@ def guard_solves(sim, model, heard):
                "circuitRF looks for it); the run goes on without it."
 
     def solve(self, A, b, solve_ids, *a, **k):
+        if heard.adaptive:
+            forget_fields(sim)
         finite_a, finite_b = bool(np.isfinite(A.data).all()), bool(np.isfinite(b).all())
         if not (finite_a and finite_b):
             c = A.tocoo()
@@ -1474,7 +1503,9 @@ def sweep(problem, folder, sim, model, heard, freqs, adaptive, groups, stalled):
     """The driven sweep, its arrays and its saved fields; returns run.json's solve fields."""
     import numpy as np
     settings = problem["settings"]
+    heard.adaptive = adaptive
     if adaptive:
+        thin_fit()
         data = sim.mw.run_adaptive_sweep(n_initial=settings["initialSamples"], tol=settings["tolerance"],
                                          max_samples=settings["maxSamples"], frequency_groups=FREQUENCY_GROUP)
     else:

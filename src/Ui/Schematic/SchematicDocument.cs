@@ -110,6 +110,7 @@ public sealed class SchematicDocument : Document, IUndoableDocument, IActivatabl
 
     private void NotePopped(SchematicViewModel popped)
     {
+        popped.PropertyChanged -= OnFrameSessionChanged;
         _poppedDirty.RemoveAll(s => !s.UndoRedo.IsModified || ReferenceEquals(s, popped));
         if (popped.UndoRedo.IsModified) _poppedDirty.Add(popped);
     }
@@ -128,6 +129,46 @@ public sealed class SchematicDocument : Document, IUndoableDocument, IActivatabl
                 items.Add(new BreadcrumbItem(i, _frames[i].Label, i == _frames.Count - 1));
             return items;
         }
+    }
+
+    // ── View ▸ Show DC Operating Point ───────────────────────────────────────
+    //
+    // Held by the tab, not by the sessions: a cell's session is shared by every tab and instance showing it, and only the
+    // way it was reached says which instance's values belong on it. So a cell opened on its own shows none.
+
+    private DcOpRun? _dcOpRun;
+    private IReadOnlyList<DcOpLabel>? _dcOpLabels;   // _dcOpRun's, for the frame on screen
+    private bool _showDcOp;
+
+    /// <summary>View ▸ Show DC Operating Point for this tab, at every level; off by default.</summary>
+    public bool ShowDcOp
+    {
+        get => _showDcOp;
+        set { if (SetProperty(ref _showDcOp, value)) OnPropertyChanged(nameof(DcOp)); }
+    }
+
+    /// <summary>The operating point on the schematic on screen: the test bench this tab ran, or a cell pushed into from it.
+    /// Greyed once a drawing on the way down to it has changed since the run. Null when off or there is none.</summary>
+    public DcOpText? DcOp => ShowDcOp && _dcOpLabels is { } labels && _dcOpRun is { } run
+        ? new DcOpText(labels, _frames.Any(f => f.Session.LastEdited > run.Taken)) : null;
+
+    /// <summary>This tab's test bench was run (null, a run with no single-point DC, leaves the previous one).</summary>
+    public void SetDcOperatingPoint(DcOpRun? run)
+    {
+        if (run is null) return;
+        _dcOpRun = run;
+        RefreshDcOp();
+    }
+
+    private void RefreshDcOp()
+    {
+        _dcOpLabels = _dcOpRun?.LabelsAt([.. _frames.Skip(1).Select(f => f.Label)]);
+        OnPropertyChanged(nameof(DcOp));
+    }
+
+    private void OnFrameSessionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SchematicViewModel.LastEdited)) OnPropertyChanged(nameof(DcOp));
     }
 
     /// <summary>Raised whenever the active frame changes (push, pop, popTo).</summary>
@@ -175,6 +216,7 @@ public sealed class SchematicDocument : Document, IUndoableDocument, IActivatabl
     public void PushIn(SchematicViewModel session, string label)
     {
         _frames.Add(new NavFrame(session, label));
+        session.PropertyChanged += OnFrameSessionChanged;
         session.PlacementActivationRequested += OnPlacementActivationRequested;
         RebindActiveVm(session);
         RaiseRetargetEvents();
@@ -225,6 +267,7 @@ public sealed class SchematicDocument : Document, IUndoableDocument, IActivatabl
         OnPropertyChanged(nameof(CanPopOut));
         OnPropertyChanged(nameof(NavFrames));
         OnPropertyChanged(nameof(Breadcrumbs));
+        RefreshDcOp();
         ActiveViewModelChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -301,6 +344,7 @@ public sealed class SchematicDocument : Document, IUndoableDocument, IActivatabl
 
         // Initialize the frame stack with the base frame.
         _frames = new List<NavFrame> { new(viewModel, cellName) };
+        viewModel.PropertyChanged += OnFrameSessionChanged;
 
         // Start clean; first undoable edit on the active VM makes this dirty.
         _isDirty = false;

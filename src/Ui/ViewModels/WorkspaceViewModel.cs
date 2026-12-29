@@ -1487,11 +1487,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// <summary>
     /// Executes the stored launch action. Called once after window show when no files
     /// were passed as startup arguments. The launch action OWNS the initial document;
-    /// the Welcome stub (created by CreateLayout) is removed for every action except Welcome.
+    /// the Welcome stub (created by CreateLayout) is removed for every action except Welcome and those that
+    /// open a tool's or a plugin's own window.
     /// For NewWorkspace/OpenWorkspace, RemoveWelcomeStub is only called on success so a
     /// cancelled dialog leaves Welcome showing rather than an empty dock.
     /// </summary>
-    public async Task ExecuteLaunchActionAsync(LaunchAction action)
+    public async Task ExecuteLaunchActionAsync(LaunchAction action, string? pluginId = null)
     {
         switch (action)
         {
@@ -1557,6 +1558,19 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 _factory.RemoveWelcomeStub();
                 OpenScratchC3d();
                 break;
+
+            // A window of its own, over the shell: Welcome stays for when it is closed.
+            case LaunchAction.LineCalculator:
+                NewLineCalc();
+                break;
+
+            case LaunchAction.ModelComposer:
+                NewModelComposer();
+                break;
+
+            case LaunchAction.Plugin:
+                OpenLaunchPlugin(pluginId);
+                break;
         }
     }
 
@@ -1576,6 +1590,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         switch (action)
         {
             case LaunchAction.Welcome:
+            case LaunchAction.LineCalculator:   // a tool's window opens at launch, not again with every new workspace
+            case LaunchAction.ModelComposer:
+            case LaunchAction.Plugin:
                 // Leave the fresh Welcome stub (from CreateDefaultLayout) showing.
                 break;
 
@@ -4098,13 +4115,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // Step 1: extract + write netlist.cnl (synchronous — fast).
         string netlistPath;
         string baseDir;
-        IReadOnlyList<NetExtractor.PinNet> runPinNets;
+        NetExtractor.ExtractionResult? runExtraction;
+        long runTaken;
         try
         {
             IReadOnlyList<string> conflicts;
             string? refusal;
             (netlistPath, conflicts, refusal) = WriteNetlist(activeDoc.ViewModel.EditModel, testBenchName);
-            runPinNets = _lastNetlistPinNets;
+            (runExtraction, runTaken) = (_lastNetlistExtraction, System.Diagnostics.Stopwatch.GetTimestamp());
             baseDir = Path.GetDirectoryName(netlistPath)!;
             foreach (var conflict in conflicts)
                 Messages.Warning($"Extraction: {conflict}");
@@ -4260,7 +4278,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // trail that stops there.
         Diagnostics.CrashReporter.Note($"run: '{runLabel}' outcome {result.Status}");
 
-        await ShowCircuitRunAsync(result, live, runLabel, baseDir, schematicKey, activeDoc.ViewModel.EditModel.ResultsFileName, activeDoc, runPinNets);
+        await ShowCircuitRunAsync(result, live, runLabel, baseDir, schematicKey, activeDoc.ViewModel.EditModel.ResultsFileName, activeDoc, runExtraction, runTaken);
 
         // R-em3d146-18 — never moved here by itself: it could be hours of work nobody asked this computer to do.
         if (remote is { NotRun: true })
@@ -4270,7 +4288,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// <summary>A circuit run's result: its messages, its results file and the display of it.</summary>
     /// <param name="activeDoc">The schematic it is of, where it is open: a run collected from a host may be of one that is not.</param>
     private async Task ShowCircuitRunAsync(RunResult result, IProgressMessage live, string runLabel, string baseDir, string schematicKey, string? resultsFile,
-                                           SchematicDocument? activeDoc, IReadOnlyList<NetExtractor.PinNet> runPinNets)
+                                           SchematicDocument? activeDoc, NetExtractor.ExtractionResult? runExtraction, long runTaken)
     {
         if (result.Status == RunStatus.Cancelled)
         {
@@ -4328,7 +4346,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case RunStatus.Success:
                 live.Finish(RunMessages.OutcomeLevel(result), result.Summary, keepBar: false);
                 Messages.Info($"Finished '{runLabel}'.");
-                activeDoc?.ViewModel.SetDcOperatingPoint(DcOperatingPoint.Build(runPinNets, result.Results));
+                activeDoc?.SetDcOperatingPoint(DcOpRun.Of(runExtraction, result.Results, runTaken));
 
                 // Loadpull / Loadpull-Pursuit outcome counts. Reported per analysis and only for the
                 // ones that actually swept a termination grid — Describe returns null for every other
@@ -4627,8 +4645,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         return _recovery.SessionDir;
     }
 
-    /// <summary>The pins' nets of the last netlist written, for View ▸ Show DC Operating Point.</summary>
-    private IReadOnlyList<NetExtractor.PinNet> _lastNetlistPinNets = [];
+    /// <summary>The extraction behind the last netlist written, for View ▸ Show DC Operating Point.</summary>
+    private NetExtractor.ExtractionResult? _lastNetlistExtraction;
 
     /// <summary>The extraction Simulate runs, from the open sessions, and what it could not take as drawn. Writes nothing.</summary>
     private (NetExtractor.ExtractionResult Result, IReadOnlyList<string> Conflicts) ExtractForRun(SchematicEditModel model, string testBenchName)
@@ -4661,7 +4679,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var tmpPath    = targetPath + ".tmp";
 
         var (result, conflicts) = ExtractForRun(model, testBenchName);
-        _lastNetlistPinNets = result.PinNets;
+        _lastNetlistExtraction = result;
 
         // Which cell each instance of a loose Known File ran with, where this workspace was asked:
         // a warning when there were two to choose from, information when this workspace's was used.

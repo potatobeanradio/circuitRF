@@ -124,7 +124,10 @@ schematic's layout</strong> in the larger schematic also switches every such par
 <p>A placed cell's properties list its VARs in a <strong>Variables</strong> group under its parameters. A blank row is the
 cell's own value, shown greyed; a value typed there sets that variable for this instance only, evaluated in
 the larger schematic's scope as a parameter is. Variables that depend on it follow: with <code>L = L90 - w50/2</code>
-in the cell, setting <code>w50</code> on the instance moves <code>L</code> too.</p>
+in the cell, setting <code>w50</code> on the instance moves <code>L</code> too.
+The unit list starts on the cell's own unit, so 3 typed over a cell's <code>1 kOhm</code> is 3 kΩ. Pick another unit, or type it with the
+value (<code>250 Ohm</code>). Clear the value to go back to the cell's own. Tick the box at the end of a row to show that value on the
+schematic, under the instance's name. A blank row shows nothing.</p>
 <p>This works for every placed cell, not only EM ones. Three things follow:</p>
 <ul>
 <li>A variable set on an instance is a tunable and an optimisation variable, named <code>X1.w50</code> — the same form
@@ -341,10 +344,8 @@ it joins is infeasible, says so, and costs no solve.</p>
 schematic to its VAR block, an instance's own value (<code>X1.w50</code>) to that instance. The cell itself is never changed by
 Apply, because it may be placed elsewhere with other values. Its layout is then updated and every placed EM
 component's geometry is checked against what EM solved.</p>
-<p><strong>Make These the Cell's Own Values.</strong> In a placed cell's properties, under <strong>Variables</strong>, this writes the instance's
-own values into the cell — its VAR block, or a parameter's default — and clears them from the instance. Before writing
-it lists every other placement of the cell in the workspace and what each will change to: a placement that states its
-own value keeps it, one that does not takes the new one.</p>
+<p>To make a value the cell's own, open the cell and edit its VAR. Every placement that states no value of its own takes the
+new one.</p>
 <h2 id="headless">From the command line</h2>
 <p>The analysis's choice is the <code>.cnl</code> key <code>model=em</code> (and <code>emSetup=</code> when the layout has several setups); a
 schematic run headless honours it. Every run verb also takes:</p>

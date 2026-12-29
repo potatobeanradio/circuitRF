@@ -271,6 +271,26 @@ public sealed class Em3dDcLoweringTests(ITestOutputHelper output) : IDisposable
         Check("wave-on-pec", problem);
     }
 
+    /// <summary>A wave port drawn from the top of its ground plane up holds none of the plane's end face, only its border: the plane is its return
+    /// all the same.</summary>
+    [GmshFact]
+    public void AWavePortOverItsGroundPlane_ReturnsThroughThePlane()
+    {
+        const double h = 0.2 * Mm, w = 0.25 * Mm;
+        Em3dPort Wave(int n, double x)
+            => new(n, $"P{n}", "trace", "gnd", new(x, -0.4 * Mm, 0), new(x, 0.4 * Mm, 0.6 * Mm), new(0, 0, 1), 50,
+                   new Em3dReferencePlane(new(x, 0, 0), new(1, 0, 0), 0)) { Kind = Em3dPortKind.Wave };
+        var problem = new Em3dProblem([Box("gnd", "Cu", Em3dRole.Conductor, 0, -0.5 * Mm, -0.1 * Mm, 2 * Mm, 0.5 * Mm, 0, 1),
+                                       Box("trace", "Cu", Em3dRole.Conductor, 0, -w, h, 2 * Mm, w, h + 35 * Um, 2)], [], Materials, [Wave(1, 0), Wave(2, 2 * Mm)],
+                                      new Em3dAirBox(new(0, -0.5 * Mm, -0.1 * Mm), new(2 * Mm, 0.5 * Mm, 1 * Mm), All(Em3dBoundaryKind.Absorbing)),
+                                      new Em3dFrequency(1e9, 10e9, 10, Em3dSweepKind.Linear), 20);
+        var r = Em3dDcSolve.Solve(problem, Dir("wave-over-ground"), default);
+        Assert.True(r.S is not null, r.Refusal);
+        // the trace's own resistance, and a little from the plane under it, whose section is six times the trace's
+        double trace = 2 * Mm / (Materials.Single(m => m.Name == "Cu").SigmaSm * 0.5 * Mm * 35 * Um), ohms = 2 * 50 * r.S![0, 0] / (1 - r.S[0, 0]);
+        Assert.InRange(ohms / trace, 1.0, 1.4);
+    }
+
     /// <summary>The problem's DC two-port, its series R = 2Z₀S₁₁/(1 − S₁₁) against L/(σA) of the conductor port 1 lands on.</summary>
     private void Check(string route, Em3dProblem problem)
     {

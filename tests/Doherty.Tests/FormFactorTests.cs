@@ -54,6 +54,74 @@ public sealed class FormFactorTests : IDisposable
         Assert.Contains("Kept yours: Process", said[0]!.ToJsonString());
     }
 
+    /// <summary>A goal missed by no more than its margin is near, not failed outright.</summary>
+    [Theory]
+    [InlineData(59.7, 60, 1, false, true)]
+    [InlineData(58.9, 60, 1, false, false)]
+    [InlineData(57.46, 57.5, 0.5, true, false)]
+    [InlineData(57.0, 57.5, 0.5, false, true)]
+    public void AFigure_IsMet_Near_OrMissed(double value, double goal, double near, bool met, bool isNear)
+    {
+        var f = ReportStep.Against(value, goal, near, "%", "x");
+        Assert.Equal((met, isNear), ((bool)f["met"]!, f["near"] is not null));
+    }
+
+    /// <summary>The loadlines' two drives: the last with the peaking device still off, and the one nearest 0.5 dB under the most power, before the power falls again.</summary>
+    [Fact]
+    public void TheLoadlinesDrives_AreBeforeThePeakingTurnsOn_AndJustUnderFullPower()
+        => Assert.Equal((1, 4), Loadlines.Drives([10, 40, 100, 200, 445, 500, 450], [0, 0.1, 0.5, 3, 7, 9, 10]));
+
+    /// <summary>The result slide's DPD rows stand under the frequency DPD was run at, with a dash at the others, and all dashes before any run.</summary>
+    [Fact]
+    public void DpdsRows_AreAtTheirOwnFrequency_AndADashElsewhere()
+    {
+        var runs = new System.Text.Json.Nodes.JsonArray(System.Text.Json.Nodes.JsonNode.Parse("""{"f": 2140000000, "states": [{"acpr1": -31.6, "evm": 5.5}, {"de": 59.4, "acpr1": -49.8, "evm": 2.5}]}"""));
+        double[] fs = [2.11e9, 2.1398e9, 2.17e9];
+        var rows = ReportStep.DpdRows(runs, fs);
+        Assert.Equal(["Drain efficiency with DPD", "-", "59.4 %", "-"], rows[0]);
+        Assert.Equal(["Gain with DPD", "-", "-", "-"], rows[1]);
+        Assert.Equal("-31.6 → -49.8 dBc", rows[2][2]);
+        Assert.All(ReportStep.DpdRows(null, fs), r => Assert.All(r[1..], v => Assert.Equal("-", v)));
+    }
+
+    /// <summary>A plot's limits clear its curves above and below, and where a curve crosses the plot's left edge between two points of the sweep.</summary>
+    [Fact]
+    public void APlotsLimits_ClearItsCurves_AndWhereTheyEnter()
+    {
+        var (low, high) = ReportStep.Padded([([1, 9, 100], [20, 40, 70])], 4);
+        Assert.InRange(low, 20, 30 - 40 / 8.0);
+        Assert.InRange(high, 70 + 40 / 8.0, 80);
+    }
+
+    /// <summary>Asked of a device matched in its package and on a board, not of a module or an MMIC; the report says which, and the result.</summary>
+    [Theory]
+    [InlineData(FormFactor.Discrete, true, "FAIL")]
+    [InlineData(FormFactor.Dfn, true, "FAIL")]
+    [InlineData(FormFactor.Module, false, "Not required")]
+    [InlineData(FormFactor.Mmic, false, "Not required")]
+    public void EachPathsStability_IsRequiredByFormFactor_AndTheReportSaysSo(string form, bool required, string said)
+    {
+        var p = new JsonObject { ["form"] = form, ["pathStable"] = true };
+        FormFactor.Apply(new JsonObject { ["params"] = p }, [], []);
+        Assert.Equal(required, (bool)p["pathStable"]!);
+        Assert.Contains(required ? "\"yes\",\"yes\"" : "\"no\",\"no\"", FormFactor.Table(p).ToJsonString());
+        var figure = ReportStep.PathFigure(required, 8, true);
+        Assert.Equal((said, required ? (bool?)false : null), ((string)figure["value"]!, (bool?)figure["met"]));
+    }
+
+    /// <summary>A path short of unconditional stability by under 3 dB of input loss is a near miss, but only when the whole amplifier is stable.</summary>
+    [Theory]
+    [InlineData(0, false, "PASS", true, false)]
+    [InlineData(2.9, true, "2.9 dB", false, true)]
+    [InlineData(2.9, false, "FAIL", false, false)]
+    [InlineData(3.1, true, "FAIL", false, false)]
+    [InlineData(double.PositiveInfinity, true, "FAIL", false, false)]
+    public void APathNearlyStable_IsNear_OnlyWithAStableAmplifier(double needs, bool whole, string said, bool met, bool near)
+    {
+        var figure = ReportStep.PathFigure(true, needs, whole);
+        Assert.Equal((said, met, near), ((string)figure["value"]!, (bool)figure["met"]!, (bool)figure["near"]!));
+    }
+
     /// <summary>The module's artwork is drawn on the shipped laminate's layers by number.</summary>
     [Fact]
     public void TheModulesLayers_AreTheShippedLaminates()

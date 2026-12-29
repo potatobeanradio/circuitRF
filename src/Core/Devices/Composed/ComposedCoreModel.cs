@@ -257,6 +257,12 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         [ "gi", "si", "di", "si", .. (_dispersive ? (string[])["x", "0"] : []),
           .. _kept.SelectMany(k => (string[])[_traps!.States[k], "0"]), .. (_late ? (string[])["w", "0"] : []), .. (_thermal ? (string[])["t", "0"] : []) ];
 
+    /// <summary>Each port is a pair of terminals, a net and its return, and takes the net's name: the drain current is <c>di</c>.</summary>
+    public override string PortCurrentName(int port) => TerminalNames[2 * port];
+
+    /// <summary>An internal state's name: a trap state's own, <c>x</c> for the dispersion, <c>w</c> for the transit delay.</summary>
+    public string StateName(int state) => TerminalNames[2 * (2 + state)];
+
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega) { }
 
     /// <summary>The slowest of the states this instance keeps: each trap state's emission time at its temperature, the

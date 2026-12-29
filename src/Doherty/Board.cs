@@ -18,6 +18,18 @@ public sealed record BoardSpec
     /// quarter-wave line from there to 50 Ω.</summary>
     public required IReadOnlyList<Strip> Runs { get; init; }
     public required IReadOnlyList<Strip> Gates { get; init; }
+    /// <summary>With capacitors, each gate's match is one 50 Ω line (<see cref="Runs"/>) between two to ground, F: main then peaking, the gate's end first.
+    /// Then there are no <see cref="Gates"/> or <see cref="Outs"/>, the lines' own lengths set the lag, and
+    /// <see cref="LagDeg"/> is only what a trim adds to it.</summary>
+    public IReadOnlyList<(double Gate, double Splitter)> Caps { get; init; } = [];
+    /// <summary>What the gates' lines show on the board, main then peaking, where the input is too long in lines and no pair of capacitors matches it within
+    /// the limit; empty otherwise.</summary>
+    public IReadOnlyList<System.Numerics.Complex> Unmatched { get; init; } = [];
+    /// <summary>Two capacitors to ground, F each, one either side of the last line after the node, at its 50 Ω end; 0 for none.</summary>
+    public double OutputShunt { get; init; }
+    /// <summary>The longest the board may be either side of the package's centre, m; 0 for no limit.</summary>
+    public double MostInput { get; init; }
+    public double MostOutput { get; init; }
     /// <summary>How much longer the peaking input is than the main's between the splitter and the matches, degrees; negative, the main's.</summary>
     public required double LagDeg { get; init; }
     /// <summary>Width of a 50 Ω line, and what a degree of one is long.</summary>
@@ -36,7 +48,34 @@ public sealed record BoardSpec
     public double GateShort { get; init; } = 12e-12;
     /// <summary>Between the line and that capacitor, Ω: the line turns it into a high impedance in band, and either side of the band it damps the gates.</summary>
     public double GateDamp { get; init; } = 2;
+    /// <summary>What steadies each gate, main then peaking; none, a whole <see cref="GateFeed"/> and <see cref="GateDamp"/> on each.</summary>
+    public IReadOnlyList<GateDamper> Dampers { get; init; } = [];
+    /// <summary>The band's centre, Hz: the inductors' loss is worked out there.</summary>
+    public double Centre { get; init; }
+    public GateDamper Damper(int k) => k < Dampers.Count ? Dampers[k] : new(1, GateDamp, 0, 0, 0);
 }
+
+/// <summary>What steadies one gate on the board: its bias line, as a part of <see cref="BoardSpec.GateFeed"/>'s length, the resistor behind that, Ω, and in
+/// its input line, where <paramref name="R"/> is above zero, a resistor that an inductor and a capacitor in series carry the band past.</summary>
+public readonly record struct GateDamper(double Feed, double FeedR, double R, double L, double C)
+{
+    /// <summary>What a chip inductor of this size loses at a frequency, Ω.</summary>
+    public static double Loss(double l, double f) => 2 * Math.PI * f * l / 60;
+
+    /// <summary>The impedance it puts in the line, with <paramref name="lines"/> H of line in series with the inductor and the capacitor.</summary>
+    public System.Numerics.Complex Series(double f, double lines = 0)
+    {
+        if (!(R > 0)) return 0;
+        double w = 2 * Math.PI * f;
+        return 1 / (1 / R + 1 / new System.Numerics.Complex(Loss(L, f), w * (L + lines) - (C > 0 ? 1 / (w * C) : 0)));
+    }
+
+    /// <summary>Where the inductor and the capacitor resonate, and so carry the signal past the resistor, Hz.</summary>
+    public double Resonance(double lines) => 1 / (2 * Math.PI * Math.Sqrt((L + lines) * C));
+}
+
+/// <summary>How far a board reaches from the package's centre, toward its input and its output, and how wide it is, m.</summary>
+public readonly record struct BoardSize(double Input, double Output, double Width);
 
 /// <summary>The damped least squares the board's trim is solved with: its variables are factors near one, each step of the Jacobian a simulation.</summary>
 public static class TwoWayFit
@@ -72,7 +111,80 @@ public static class TwoWayFit
 /// </summary>
 public static class DohertyBoard
 {
-    private const double Edge = 3e-3;
+    private const double Edge = 3e-3, Border = 7e-3;
+    // beside a capacitor to ground: the line from it to the next part, and to the next corner
+    private const double Stub = 1.4e-3, Turn = 2e-3;
+    // the loss of a high-Q chip capacitor near 2 GHz, Ω: the output's pair carries amperes
+    private const double ChipR = 0.07;
+    // a damper in a gate's line: the line either end that its branch leaves from, how far beside the line the branch runs, and the width of what joins them
+    private const double Tap = 1e-3, Beside = 2.1e-3, Join = 0.8e-3;
+
+    /// <summary>How much of a gate's line its damper takes, m.</summary>
+    private static double DamperLength(BoardSpec s, int k) => s.Damper(k).R > 0 ? 2 * Tap + 4 * Half("0603") : 0;
+
+    /// <summary>What the lines that reach a damper's inductor and capacitor add to them, H. <paramref name="line"/> gives a line's impedance and effective
+    /// permittivity from its width, m.</summary>
+    public static double DamperLines(Func<double, (double Z, double Eeff)> line) { var (z, e) = line(Join); return z * Math.Sqrt(e) / 299792458 * 2 * (Beside + Join / 2); }
+
+    /// <summary>A gate's load seen through its damper as the board draws it: the line before the resistor, the damper, the line after.</summary>
+    public static System.Numerics.Complex ThroughDamper(BoardSpec s, int k, System.Numerics.Complex load, Func<double, (double Z, double Eeff)> line)
+    {
+        if (!(s.Damper(k).R > 0)) return load;
+        var (z0, e) = line(s.Fifty);
+        System.Numerics.Complex Along(System.Numerics.Complex z, double l)
+        {
+            var m = Abcd.Line(z0, 2 * Math.PI * s.Centre * l * Math.Sqrt(e) / 299792458);
+            return (m.A * z + m.B) / (m.C * z + m.D);
+        }
+        return Along(Along(load, Tap) + s.Damper(k).Series(s.Centre, DamperLines(line)), DamperLength(s, k) - Tap - 2 * Half("0603"));
+    }
+
+    /// <summary>How far a gate this far from the board's axis stands from its splitter output, m.</summary>
+    public static double Rise(double gate, double fifty) => Math.Abs(gate - Grid((2 * Half("0603") + Even(fifty)) / 2));
+
+    /// <summary>How far along the board two lines of these lengths go, each up its own way to its gate: the longer round by a detour, or straight where the
+    /// two are close; the shorter always straight, starting that much nearer its gate. Null where they cannot.</summary>
+    public static double? Across(double main, double peaking, double riseMain, double risePeaking, double width, double tallMain = Highest, double tallPeaking = Highest)
+    {
+        double[] left = [main - riseMain, peaking - risePeaking];
+        double way = left.Max(), round = 2 * Turn + 2.25 * width, folded = Math.Max(left.Min(), round);
+        // a detour shorter than its own corners is not one
+        if (way - folded > 2.4 * width) way = folded;
+        return left.Min() >= Turn + 1.5 * width && way - left.Min() <= 4e-3 && left.Max() - way <= 2 * (main - riseMain > peaking - risePeaking ? tallMain : tallPeaking) ? way : null;
+    }
+
+    // the tallest detour that stays clear of the gate's bias line above it
+    private const double Highest = 6e-3;
+    // from a detour's edge to the middle of the gate supply's copper beyond it, and the least of a gate's bias line that runs beside the board's
+    private const double BiasClear = 1.3e-3, BiasRun = 1.5e-3;
+
+    /// <summary>The tallest detour a gate's line may take, m: its bias line has to reach over it.</summary>
+    public static double Tallest(BoardSpec s, int k) => Math.Clamp(s.GateWidths[k] / 2 + s.GateFeed.Length * s.Damper(k).Feed - BiasRun - BiasClear - s.Fifty / 2, 0, Highest);
+
+    /// <summary>How long the line between a gate's capacitors is with the trim's lag in it, m. The one that grows takes it all: these lines are often as
+    /// short as can be drawn, and half of it off the other would leave no lag to be had.</summary>
+    public static double Way(BoardSpec s, int k) => s.Runs[k].Length + Math.Max(0, (k == 0 ? -1 : 1) * s.LagDeg) * s.PerDegree;
+
+    /// <summary>What keeps the lines between the capacitors from being drawn, mm, for a trim to stay away from: each path's shortfall on the way to its gate,
+    /// and how much too tall the longer one's detour is.</summary>
+    public static double[] Undrawable(BoardSpec s, double rise)
+    {
+        double main = Way(s, 0) - rise, peaking = Way(s, 1) - rise;
+        double least = Turn + 1.5 * s.Fifty + 0.2e-3, way = Math.Max(Math.Min(main, peaking), 2 * Turn + 2.25 * s.Fifty);
+        return [Math.Max(0, least - main) * 1e3, Math.Max(0, least - peaking) * 1e3, Math.Max(0, Math.Max(main, peaking) - way - 2 * Tallest(s, main > peaking ? 0 : 1) + 0.4e-3) * 1e3];
+    }
+
+    /// <summary>How long the input is from the package's edge to the connector with matches in lines, or with capacitors when their lines go
+    /// <paramref name="way"/> along the board, m.</summary>
+    public static double InputLength(BoardSpec s, double? way = null)
+    {
+        double port = (2 * Half("0603") + s.Fifty) / 2, arm = s.Arms.Min(l => l.Length), stub = s.Arms.Max(l => l.Width) / 2 + 0.5e-3, block = 2 * Half("0805") + Math.Max(DamperLength(s, 0), DamperLength(s, 1)), end = 2 * stub + Edge + 1e-3;
+        return way is { } w ? block + 2 * Stub + w + end + arm - 2 * Math.Min(8.5e-3, (arm + port - 5e-3) / 2) + port
+            : block + Enumerable.Range(0, 2).Max(k => s.Runs[k].Length + s.Gates[k].Length) + 14e-3 + (s.Outs.Count > 0 ? s.Outs.Max(l => l.Length) : 0) + end + arm - 13e-3 + port;
+    }
+
+    /// <summary>How long the output is from the package's edge to the connector, m.</summary>
+    public static double OutputLength(BoardSpec s) => s.Main.Sum(l => l.Length) + s.Common.Sum(l => l.Length) + 2 * Half("0805") + Edge + 1e-3;
 
     /// <summary>The parts of the board in netlist lines, each with where its layout stands.</summary>
     private sealed class Artwork
@@ -191,6 +303,9 @@ public static class DohertyBoard
             a.Put($"MLIN:TLC{i + 1} {(i == 0 ? "cn" : $"c{i}")} c{i + 1} W={Mm(s.Common[i].Width)} L={Mm(l)}", $"TLC{i + 1}", x, my, 0);
             x += l;
         }
+        if (s.OutputShunt > 0)
+            foreach (int side in new[] { 1, -1 })
+                Shunt(a, side > 0 ? "COA" : "COB", $"c{s.Common.Count}", "C", s.OutputShunt, x - 0.7e-3, my + side * s.Common[^1].Width / 2, side, "0805", ChipR);
         x = Series(a, $"C:COUT c{s.Common.Count} co C={Placement.N(s.OutputCap)}", "COUT", x, my, 0, "0805");
         a.Put($"MLIN:TLO co RFOUT W={Mm(w50)} L={Mm(Edge + 1e-3)}", "TLO", x, my, 0);
         a.Reach(x + Edge + 1e-3, my);
@@ -209,30 +324,94 @@ public static class DohertyBoard
 
         // the gates: a chip part in the line, the quarter-wave line, and 50 Ω back to the splitter, the longer way round for the device that waits
         double gap = 2 * Half("0603"), port = Grid((gap + w50) / 2);
-        double[] back = new double[2];
+        double[] back = new double[2], over = new double[2];         // over: how far beyond its gate each line's detour goes
+        bool caps = s.Caps.Count == 2;
         for (int k = 0; k < 2; k++)
         {
             string t = tag[k], g = $"in_{t.ToLowerInvariant()}";
             var (gx, gy) = pin($"IN_{t}");
             string n = t.ToLowerInvariant();
-            double q = Series(a, $"C:CG{t} {g} q{n} C={Placement.N(s.OutputCap)}", $"CG{t}", gx, gy, 180, "0805");
-            a.Put($"MLIN:TLR{t} q{n} u{n} W={Mm(s.Runs[k].Width)} L={Mm(s.Runs[k].Length)}", $"TLR{t}", q, gy, 180);
-            a.Put($"MLIN:TLQ{t} u{n} s{n} W={Mm(s.Gates[k].Width)} L={Mm(s.Gates[k].Length)}", $"TLQ{t}", q - s.Runs[k].Length, gy, 180);
-            back[k] = q - s.Runs[k].Length - s.Gates[k].Length;
-            // the gate bias: a quarter wave of thin line off the lead's own, up and back beside the match, a resistor, then a capacitor to ground. The
-            // line turns the resistor into a high impedance in band; either side of it, and against the ring of the line and the gate's capacitance, it damps the gate
-            double out1 = k == 0 ? 1 : -1, by = gy + out1 * s.GateWidths[k] / 2, wf = s.GateFeed.Width, rise = Math.Min(4e-3, s.GateFeed.Length / 3);
-            a.Path($"TLB{t}", g, $"vr{n}", wf, gx + wf / 2 + 0.2e-3, by, false, out1 * rise, -(s.GateFeed.Length - rise));
-            double vx = gx + wf / 2 + 0.2e-3 - (s.GateFeed.Length - rise), vy = by + out1 * rise;
-            vx = Series(a, $"R:RG{t} vr{n} vb{n} R={Placement.N(s.GateDamp)}", $"RG{t}", vx, vy, 180, "0603");
-            a.Put($"MLIN:TLV{t} vb{n} VG{t} W=1.6 mm L=9 mm", $"TLV{t}", vx, vy, 180);
-            Shunt(a, $"CV{t}", $"vb{n}", "C", s.GateShort, vx - 0.9e-3, vy + out1 * 0.8e-3, out1, "0603");         // clear of the resistor's body
-            Shunt(a, $"CW{t}", $"vb{n}", "C", s.SupplyCap, vx - 3.4e-3, vy + out1 * 0.8e-3, out1, "1210");
+            var damper = s.Damper(k);
+            bool damped = damper.R > 0;
+            double q = Series(a, $"C:CG{t} {g} {(damped ? $"{n}d1" : $"q{n}")} C={Placement.N(s.OutputCap)}", $"CG{t}", gx, gy, 180, "0805");
+            if (damped)
+            {
+                // the resistor in the line; the inductor and the capacitor beside it, on the side toward the other device, clear of the match's own capacitor
+                double inner = k == 0 ? -1 : 1, by0 = gy + inner * Beside, half0 = Half("0603"), end = q - DamperLength(s, k), down = inner > 0 ? 90 : 270;
+                double tapA = q - Tap / 2, tapB = end + Tap / 2, chips = tapA - tapB - Join, gapL = (chips - 4 * half0) / 2;
+                a.Put($"MLIN:TLD{t}1 {n}d1 {n}d2 W={Mm(w50)} L={Mm(Tap)}", $"TLD{t}1", q, gy, 180);
+                double r = Series(a, $"R:RS{t} {n}d2 {n}d3 R={Placement.N(damper.R)}", $"RS{t}", q - Tap, gy, 180, "0603");
+                a.Put($"MLIN:TLD{t}2 {n}d3 q{n} W={Mm(w50)} L={Mm(r - end)}", $"TLD{t}2", r, gy, 180);
+                a.Put($"MLIN:TLD{t}3 {n}d2 {n}d4 W={Mm(Join)} L={Mm(Beside + Join / 2)}", $"TLD{t}3", tapA, gy, down);
+                a.Put($"MLIN:TLD{t}4 q{n} {n}d5 W={Mm(Join)} L={Mm(Beside + Join / 2)}", $"TLD{t}4", tapB, gy, down);
+                double x1 = tapA - Join / 2 - gapL;
+                double x2 = Series(a, $"L:LS{t} {n}d4 {n}d6 L={Placement.N(damper.L)} R={Placement.N(GateDamper.Loss(damper.L, s.Centre))}", $"LS{t}", x1, by0, 180, "0603");
+                Series(a, $"C:CD{t} {n}d6 {n}d5 C={Placement.N(damper.C)}", $"CD{t}", x2, by0, 180, "0603");
+                q = end;
+            }
+            if (caps)
+            {
+                a.Put($"MLIN:TLR{t} q{n} u{n} W={Mm(w50)} L={Mm(Stub)}", $"TLR{t}", q, gy, 180);
+                back[k] = q - Stub;
+                Shunt(a, $"CM{t}", $"u{n}", "C", s.Caps[k].Gate, back[k], gy + (k == 0 ? 1 : -1) * w50 / 2, k == 0 ? 1 : -1, "0603");
+            }
+            else
+            {
+                a.Put($"MLIN:TLR{t} q{n} u{n} W={Mm(s.Runs[k].Width)} L={Mm(s.Runs[k].Length)}", $"TLR{t}", q, gy, 180);
+                a.Put($"MLIN:TLQ{t} u{n} s{n} W={Mm(s.Gates[k].Width)} L={Mm(s.Gates[k].Length)}", $"TLQ{t}", q - s.Runs[k].Length, gy, 180);
+                back[k] = q - s.Runs[k].Length - s.Gates[k].Length;
+            }
         }
         var (_, gm) = pin("IN_M");
         var (_, gp) = pin("IN_P");
+        double mid = Grid((gm + gp) / 2);
+        double start;
+        if (caps)
+        {
+            double[] rise = [Math.Abs(gm - mid - port), Math.Abs(mid - port - gp)];
+            double[] line = [Way(s, 0), Way(s, 1)];
+            if (Across(line[0], line[1], rise[0], rise[1], w50, Tallest(s, 0), Tallest(s, 1)) is not { } way)
+            {
+                notes.Add("The input lines between the capacitors are too short to reach from the splitter to the gates.");
+                way = Math.Max(4.5e-3, Math.Max(line[0] - rise[0], line[1] - rise[1]));
+            }
+            start = Grid(back[0] - way - Stub);
+            for (int k = 0; k < 2; k++)
+            {
+                double out1 = k == 0 ? 1 : -1, y0 = mid + out1 * port, round = (line[k] - way - rise[k]) / 2, wide = round > w50 * 1.2 ? way : line[k] - rise[k], at = Grid(back[k] - wide);
+                string t = tag[k], n = t.ToLowerInvariant();
+                a.Put($"MLIN:TLQ{t} w{n} s{n} W={Mm(w50)} L={Mm(at - start)}", $"TLQ{t}", start, y0, 0);
+                Shunt(a, $"CN{t}", $"s{n}", "C", s.Caps[k].Splitter, at, y0 + out1 * w50 / 2, out1, "0603");
+                if (round > w50 * 1.2) over[k] = round;
+                if (over[k] > 0) a.Path($"TS{t}", $"s{n}", $"u{n}", w50, at, y0, true, Turn, out1 * (rise[k] + round), wide - 2 * Turn, -out1 * round, Turn);
+                else a.Path($"TS{t}", $"s{n}", $"u{n}", w50, at, y0, true, Turn, out1 * rise[k], wide - Turn);
+                a.Reach(at, y0 + out1 * (rise[k] + Math.Max(round, 0)));
+            }
+        }
+        else start = Around();
+        for (int k = 0; k < 2; k++)
+        {
+            // the gate bias: a quarter wave of thin line off the lead's own, up and back beside the match, a resistor, then a capacitor to ground. The
+            // line turns the resistor into a high impedance in band; either side of it, and against the ring of the line and the gate's capacitance, it damps the gate
+            string t = tag[k], n = t.ToLowerInvariant(), g = $"in_{n}";
+            var (gx, gy) = pin($"IN_{t}");
+            var damper = s.Damper(k);
+            // it stands clear of a detour below it, which a short feed would otherwise lie on
+            double out1 = k == 0 ? 1 : -1, by = gy + out1 * s.GateWidths[k] / 2, wf = s.GateFeed.Width, bias = Grid(s.GateFeed.Length * damper.Feed), rise = Math.Clamp(over[k] > 0 ? over[k] + w50 / 2 + BiasClear - s.GateWidths[k] / 2 : 0, Math.Min(4e-3, bias / 3), Math.Max(bias / 3, bias - BiasRun));
+            a.Path($"TLB{t}", g, $"vr{n}", wf, gx + wf / 2 + 0.2e-3, by, false, out1 * rise, -(bias - rise));
+            double vx = gx + wf / 2 + 0.2e-3 - (bias - rise), vy = by + out1 * rise;
+            vx = Series(a, $"R:RG{t} vr{n} vb{n} R={Placement.N(damper.FeedR)}", $"RG{t}", vx, vy, 180, "0603");
+            double pad = caps ? 6e-3 : 9e-3;
+            a.Put($"MLIN:TLV{t} vb{n} VG{t} W=1.6 mm L={Mm(pad)}", $"TLV{t}", vx, vy, 180);
+            a.Reach(Grid(vx - pad), vy);
+            Shunt(a, $"CV{t}", $"vb{n}", "C", s.GateShort, vx - 0.9e-3, vy + out1 * 0.8e-3, out1, "0603");         // clear of the resistor's body
+            Shunt(a, $"CW{t}", $"vb{n}", "C", s.SupplyCap, vx - 3.4e-3, vy + out1 * 0.8e-3, out1, "1210");
+        }
+
+        double Around()
+        {
         double from50 = Math.Min(back[0], back[1]), lag = s.LagDeg * s.PerDegree;         // + in the peaking output, − in the main's
-        double reach = 14e-3, start = Grid(from50 - reach), mid = Grid((gm + gp) / 2);
+        double reach = 14e-3, start = Grid(from50 - reach);
         // each output's length back to the splitter, but for the detour: the one that waits goes round by as much again
         double straightM = back[0] - start + Math.Abs(gm - mid - port), straightP = back[1] - start + Math.Abs(mid - port - gp), need = lag - (straightP - straightM);
         double[] detour = need >= 0 ? [0, need / 2] : [-need / 2, 0];
@@ -240,19 +419,23 @@ public static class DohertyBoard
         {
             double out1 = k == 0 ? 1 : -1, y0 = mid + out1 * port, rise = Math.Abs((k == 0 ? gm : gp) - y0), wide = back[k] - start;
             string n = tag[k].ToLowerInvariant();
-            if (detour[k] > w50 * 1.2) a.Path($"TS{tag[k]}", $"w{n}", $"s{n}", w50, start, y0, true, 3e-3, out1 * (rise + detour[k]), wide - 6e-3, -out1 * detour[k], 3e-3);
+            if (detour[k] > w50 * 1.2) over[k] = detour[k];
+            if (over[k] > 0) a.Path($"TS{tag[k]}", $"w{n}", $"s{n}", w50, start, y0, true, 3e-3, out1 * (rise + detour[k]), wide - 6e-3, -out1 * detour[k], 3e-3);
             else a.Path($"TS{tag[k]}", $"w{n}", $"s{n}", w50, start, y0, true, 3e-3, out1 * rise, wide - 3e-3);
             a.Reach(start, y0 + out1 * (rise + detour[k]));
         }
+        return start;
+        }
         // the splitter: a tee, an arm each way round a rectangle, and the resistor across the gap they close on
-        const double High = 6.5e-3;
+        // with capacitors the rectangle stands taller and shorter along the board
+        double shorter = Math.Min(s.Arms[0].Length, s.Arms[1].Length), High = caps ? Grid(Math.Min(8.5e-3, (shorter + port - 5e-3) / 2)) : 6.5e-3;
         double root = Math.Sqrt(split.PowerRatio), wa = Math.Max(s.Arms[0].Width, s.Arms[1].Width), stub = wa / 2 + 0.5e-3;
-        double last1 = s.Outs.Count > 0 ? Math.Max(s.Outs[0].Length, s.Outs[1].Length) : 0, across = Math.Min(s.Arms[0].Length, s.Arms[1].Length) - 2 * High + port;
+        double last1 = s.Outs.Count > 0 ? Math.Max(s.Outs[0].Length, s.Outs[1].Length) : 0, across = shorter - 2 * High + port;
         double joint = Grid(start - last1 - stub), tee = Grid(joint - across);
         a.Put($"MTEE:PDT am ap rfi W1={Mm(s.Arms[0].Width)} W2={Mm(s.Arms[1].Width)} W3={Mm(w50)} L1={Mm(w50 / 2)} L2={Mm(w50 / 2)} L3={Mm(stub)}", "PDT", tee, mid + w50 / 2, 270);
         for (int k = 0; k < 2; k++)
         {
-            double out1 = k == 0 ? 1 : -1, wk = s.Arms[k].Width, more = (s.Arms[k].Length - Math.Min(s.Arms[0].Length, s.Arms[1].Length)) / 2;
+            double out1 = k == 0 ? 1 : -1, wk = s.Arms[k].Width, more = (s.Arms[k].Length - shorter) / 2;
             string t = tag[k], n = t.ToLowerInvariant();
             a.Path($"PDA{t}", $"a{n}", $"e{n}", wk, tee, mid + out1 * w50 / 2, false, out1 * (High + more - w50 / 2), across, -out1 * (High + more - port - w50 / 2));
             string branch = s.Outs.Count > 0 ? $"o{n}" : $"w{n}";
@@ -261,8 +444,14 @@ public static class DohertyBoard
             if (s.Outs.Count > 0) a.Put($"MLIN:PDQ{t} o{n} w{n} W={Mm(s.Outs[k].Width)} L={Mm(last1)}", $"PDQ{t}", joint + stub, mid + out1 * port, 0);
         }
         a.Put($"R:RW rp rm R={Placement.N(split.Z0 * (root + 1 / root))} Footprint=smt:0603@N", "RW", joint, mid, 90);
-        a.Put($"MLIN:TLI RF rfi W={Mm(w50)} L={Mm(Edge + 1e-3)}", "TLI", tee - stub - Edge - 1e-3, mid, 0);
+        // the connector stands at the board's edge, which a gate's bias line can reach past the splitter
+        double feed = Grid(caps ? Math.Max(Edge + 1e-3, tee - stub - a.Left) : Edge + 1e-3);
+        a.Put($"MLIN:TLI RF rfi W={Mm(w50)} L={Mm(feed)}", "TLI", tee - stub - feed, mid, 0);
         a.Reach(tee, mid + High); a.Reach(tee, mid - High);
+        double centre = mx / 2;
+        var size = new BoardSize(centre - a.Left, a.Right - centre, a.Top - a.Bottom + 2 * Border);
+        foreach (var (side, is_, most) in new[] { ("input", size.Input, s.MostInput), ("output", size.Output, s.MostOutput) })
+            if (most > 0 && is_ > most + 5e-5) notes.Add(string.Create(CultureInfo.InvariantCulture, $"The board's {side} side is {is_ * 1e3:0.0} mm from the package's centre, over its limit of {most * 1e3:0.0} mm."));
 
         var supplies = tag.Where(t => pins.Contains($"VID_{t}")).Select(t => "VDD" + t);
         var b = new StringBuilder(productText);
@@ -272,9 +461,19 @@ public static class DohertyBoard
         b.AppendLine($"end {name}");
         return new PlacedCell(name, "board", b.ToString(), new Dictionary<string, string>())
         {
+            Size = size,
             Derive = new JsonObject { ["frame"] = "layout", ["place"] = new JsonArray([.. a.Place.Select(p => (JsonNode)p)]), ["view3d"] = true }.ToJsonString(),
-            Files = new Dictionary<string, string> { [name + ".clay"] = Outline(a.Left, a.Bottom - 7e-3, a.Right, a.Top + 7e-3) },
+            Files = new Dictionary<string, string> { [name + ".clay"] = Outline(a.Left, a.Bottom - Border, a.Right, a.Top + Border) },
         };
+    }
+
+    /// <summary>The board's <c>derive</c> with its 3D view set up to be solved: a port on every pad inside the package and across every chip part.</summary>
+    internal static string In3D(string derive, EmPlan plan, double centre, IEnumerable<string> chips)
+    {
+        var o = JsonNode.Parse(derive)!.AsObject();
+        o["ports3d"] = "pads";
+        o["em"] = EmBlocks.Setup(plan, centre, chips, "XMin", "XMax", "YMin", "YMax", "ZMax");
+        return o.ToJsonString();
     }
 
     /// <summary>A chip part in a line that runs along <paramref name="turn"/> (0 or 180), from the line's end at x: where the line goes on.</summary>
@@ -286,10 +485,10 @@ public static class DohertyBoard
     }
 
     /// <summary>A chip part from a line's edge out to a ground via.</summary>
-    private static void Shunt(Artwork a, string name, string net, string kind, double value, double x, double edge, double out1, string chip)
+    private static void Shunt(Artwork a, string name, string net, string kind, double value, double x, double edge, double out1, string chip, double r = 0)
     {
         double h = Half(chip);
-        a.Put($"{kind}:{name} {net} {name.ToLowerInvariant()} {kind}={Placement.N(value)} Footprint=smt:{chip}@N", name, x, edge + out1 * h, out1 > 0 ? 90 : 270);
+        a.Put($"{(r > 0 ? "SRC" : kind)}:{name} {net} {name.ToLowerInvariant()} {(r > 0 ? $"R={Placement.N(r)} " : "")}{kind}={Placement.N(value)} Footprint=smt:{chip}@N", name, x, edge + out1 * h, out1 > 0 ? 90 : 270);
         a.Put($"VIAGND:V{name} {name.ToLowerInvariant()} 0", "V" + name, x, edge + out1 * (2 * h + 0.6e-3), 0);
     }
 

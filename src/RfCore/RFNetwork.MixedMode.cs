@@ -133,6 +133,7 @@ public static partial class RFNetwork
         if (snp.Matrices.Length == 0 || snp.Matrices[0].RowCount != 4 || snp.Matrices[0].ColCount != 4)
             throw new ArgumentException("4-port", nameof(snp));
 
+        snp = ToOneReference(snp);
         var mats = new Mat<Complex>[snp.Matrices.Length];
         for (int i = 0; i < snp.Matrices.Length; i++)
             mats[i] = SingleEndedToMixedMode(snp.Matrices[i], pairing).Full;

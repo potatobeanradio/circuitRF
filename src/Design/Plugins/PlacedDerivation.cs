@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
+using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.Layout.SchematicSync;
 using CircuitRF.Design.ThreeD;
@@ -25,10 +27,13 @@ namespace CircuitRF.Design.Plugins;
 /// <param name="At">Where parts stand on the layout, for a cell something else is drawn around: what is connected to one is laid out from it.</param>
 /// <param name="InLayout"><c>frame: "layout"</c>: there is no package. The parts, wires and any staged artwork are all in the layout's own
 /// frame, and what is connected to a part is laid out from it.</param>
+/// <param name="Em">What the 3D view's setup says beyond what it was made with, in a <c>.cem</c>'s own fields: a value replaces the setup's, an object is
+/// joined to it field by field.</param>
+/// <param name="PadPorts"><c>ports3d: "pads"</c>: a board that holds a cell with a package in it has a port on each bond pad of the parts in that package.</param>
 /// <param name="Ports3d">What feeds that view where the board lines end (<see cref="PackageView3d"/>), or null for a port sheet under each line.</param>
 public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place, string? WiresIn, bool View3d, Em3dPortKind? Ports3d = null,
     IReadOnlyDictionary<string, double>? Turn = null, bool InLayout = false,
-    IReadOnlyDictionary<string, (decimal XMm, decimal YMm)>? At = null)
+    IReadOnlyDictionary<string, (decimal XMm, decimal YMm)>? At = null, JsonObject? Em = null, bool PadPorts = false)
 {
     /// <summary><c>{place: ["U1=-4.445mm,-1.302mm,0", …], wiresIn: "PKG1", view3d: true}</c>. Null when absent; a
     /// malformed entry is a <paramref name="problem"/>.</summary>
@@ -50,10 +55,13 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
         string? wires = o["wiresIn"] is JsonValue w && w.TryGetValue<string>(out var wn) && wn.Length > 0 ? wn : null;
         bool view3d = o["view3d"] is JsonValue d && d.TryGetValue<bool>(out bool b) && b;
         Em3dPortKind? ports = null;
+        bool pads = false;
         if (o["ports3d"] is { } kind)
         {
-            ports = kind is JsonValue kv && kv.TryGetValue<string>(out var said) ? said switch { "wave" => Em3dPortKind.Wave, "wall" => Em3dPortKind.Wall, _ => null } : null;
-            if (ports is null) { problem = "derive.ports3d is \"wave\" or \"wall\"."; return null; }
+            string? said = kind is JsonValue kv && kv.TryGetValue<string>(out var word) ? word : null;
+            ports = said switch { "wave" => Em3dPortKind.Wave, "wall" => Em3dPortKind.Wall, _ => null };
+            pads = said == "pads";
+            if (ports is null && !pads) { problem = "derive.ports3d is \"wave\", \"wall\" or \"pads\"."; return null; }
         }
         Dictionary<string, double>? turn = null;
         foreach (var (part, by) in o["turn"] as JsonObject ?? [])
@@ -69,7 +77,8 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
         }
         string? frame = o["frame"] is JsonValue f && f.TryGetValue<string>(out var fn) ? fn : null;
         if (o["frame"] is not null && frame is not "layout") { problem = "derive.frame is \"layout\", or absent for the package's."; return null; }
-        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null, stands);
+        if (o["em"] is not null and not JsonObject) { problem = "derive.em is an object of a .cem setup's fields, e.g. {\"BondWires\": \"Ribbon\"}."; return null; }
+        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null, stands, o["em"]?.DeepClone() as JsonObject, pads);
     }
 }
 
@@ -147,12 +156,23 @@ public static class PlacedDerivation
             else
             {
                 if (d.Ports3d is { } kind && d.WiresIn is { } pkg) notes.AddRange(PackageView3d.Feed(c3d, made.LayoutPath, path, pkg, kind));
-                else if (PackageView3d.Seat(c3d, made.LayoutPath, path) is { } unseated) notes.Add(unseated);
+                else if (PackageView3d.Seat(c3d, made.LayoutPath, path, d.PadPorts, notes) is { } unseated) notes.Add(unseated);
+                if (d.Em is { } em) c3d.Setups = [.. c3d.Setups.Select(s => Joined(s, em))];
                 written.Add(CellCreate.WriteThreeDView(cellDir, name, c3d));
                 notes.AddRange(view.PortsLeftOut.Select(p => $"3D view: port left out, {p}."));
             }
         }
         return notes;
+    }
+
+    /// <summary>A view's setup with the plugin's fields in it, read back as a setup so a field no setup has is refused here and not at the run.</summary>
+    private static JsonElement Joined(JsonElement setup, JsonObject with)
+    {
+        var o = JsonNode.Parse(setup.GetRawText())!.AsObject();
+        foreach (var (key, value) in with)
+            if (value is JsonObject fields && o[key] is JsonObject into) foreach (var (k, v) in fields) into[k] = v?.DeepClone();
+            else o[key] = value?.DeepClone();
+        return EmSetupPersistence.ToEmbedded(EmSetupPersistence.FromEmbedded(JsonSerializer.SerializeToElement(o)));
     }
 
     /// <summary>Leaves only <paramref name="parts"/> in a layout just made, on <paramref name="artwork"/> when there is some, each facing the way

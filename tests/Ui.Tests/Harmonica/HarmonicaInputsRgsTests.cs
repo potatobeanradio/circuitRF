@@ -111,14 +111,6 @@ public sealed class HarmonicaInputsRgsTests
             .GetField("SettingsColumnKeys", BindingFlags.NonPublic | BindingFlags.Static)!
             .GetValue(null)!;
 
-    private static string[] EffectiveSettingsColumnKeys(IReadOnlyDictionary<string, HarmonicaInput> named)
-    {
-        var method = StripType.GetMethod("EffectiveSettingsColumnKeys",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.NotNull(method);
-        return (string[])method!.Invoke(null, [named])!;
-    }
-
     private static string SettingsWorstCaseValueText(string key)
     {
         var method = StripType.GetMethod("SettingsWorstCaseValueText",
@@ -144,17 +136,6 @@ public sealed class HarmonicaInputsRgsTests
 
         Assert.True(rgsIndex >= 0);
         Assert.Equal(cgsIndex - 1, rgsIndex);
-    }
-
-    [Fact]
-    public void EffectiveSettingsColumnKeys_IncludesRgs_OnlyWhenCgsIsPresent()
-    {
-        var sddNamed = HarmonicaInputs.Build(SddModel()).ToDictionary(i => i.Key, i => i, StringComparer.Ordinal);
-        var fetNamed = HarmonicaInputs.Build(NativeFetModel()).ToDictionary(i => i.Key, i => i, StringComparer.Ordinal);
-
-        Assert.Contains(HarmonicaInputs.KeyRgs, EffectiveSettingsColumnKeys(sddNamed));
-        Assert.DoesNotContain(HarmonicaInputs.KeyRgs, EffectiveSettingsColumnKeys(fetNamed));
-        Assert.DoesNotContain(HarmonicaInputs.KeyCgs, EffectiveSettingsColumnKeys(fetNamed));
     }
 
     [Fact]

@@ -112,13 +112,32 @@ public static class HarmonicaCanvasRenderer
     }
 
     /// <summary>Every panel, laid out from <see cref="CharmLayout"/> across a <c>w × h</c> area.</summary>
-    public static void DrawAll(SKCanvas canvas, double w, double h, Snapshot s)
+    /// <param name="cards">Each panel on its card, as the window shows it. A copied picture has none: it is transparent.</param>
+    public static void DrawAll(SKCanvas canvas, double w, double h, Snapshot s, bool cards = false)
     {
         foreach (string id in PanelIds(s))
         {
             string panelId = id;
-            InPanel(canvas, w, h, s.Layout, panelId, size => DrawPanelBody(canvas, panelId, size, s));
+            InPanel(canvas, w, h, s.Layout, panelId, size =>
+            {
+                if (cards) DrawCard(canvas, size, s.Theme);
+                DrawPanelBody(canvas, panelId, size, s);
+            });
         }
+    }
+
+    /// <summary>Half the gap between two cards, in logical pixels. The settings strip's cards keep it too.</summary>
+    public const double CardInset = 4;
+
+    /// <summary>The card a plot stands on, just inside its panel. The panel's own geometry, and so every hit test, is unchanged.</summary>
+    private static void DrawCard(SKCanvas canvas, (double W, double H) size, HarmonicaRenderTheme theme)
+    {
+        var r = new SKRect((float)CardInset + 0.5f, (float)CardInset + 0.5f, (float)(size.W - CardInset) - 0.5f, (float)(size.H - CardInset) - 0.5f);
+        if (r.Width <= 0 || r.Height <= 0) return;
+        using var fill = new SKPaint { Color = theme.Panel, IsAntialias = true };
+        using var edge = new SKPaint { Color = theme.AxisLine.WithAlpha(60), IsAntialias = true, IsStroke = true, StrokeWidth = 1 };
+        canvas.DrawRoundRect(r, 6, 6, fill);
+        canvas.DrawRoundRect(r, 6, 6, edge);
     }
 
     /// <summary>

@@ -30,6 +30,10 @@ internal sealed class SchematicSessionRegistry
     private readonly Dictionary<SchematicViewModel, System.ComponentModel.PropertyChangedEventHandler> _hooks
         = new();
 
+    // When each retired session was last edited, so a cell popped out of and pushed into again still knows its drawing
+    // changed after a run (SchematicViewModel.LastEdited).
+    private readonly Dictionary<string, long> _lastEdited = new(StringComparer.OrdinalIgnoreCase);
+
     // ── Query ─────────────────────────────────────────────────────────────────
 
     public bool TryGet(string normalizedPath, out SchematicViewModel? vm)
@@ -78,6 +82,7 @@ internal sealed class SchematicSessionRegistry
             Unbind(normalizedPath);
 
         _sessions[normalizedPath] = vm;
+        if (_lastEdited.Remove(normalizedPath, out long edited) && vm.LastEdited < edited) vm.LastEdited = edited;
         if (vm.UndoRedo.IsModified) _dirtyPaths.Add(normalizedPath);  // seed an already-dirty session
         else                        _dirtyPaths.Remove(normalizedPath);
 
@@ -107,6 +112,7 @@ internal sealed class SchematicSessionRegistry
     {
         if (!_sessions.Remove(normalizedPath, out var vm)) return;
         _dirtyPaths.Remove(normalizedPath);
+        if (vm.LastEdited > 0) _lastEdited[normalizedPath] = vm.LastEdited;
         if (PathsOf(vm).Count == 0 && _hooks.Remove(vm, out var hook))
             vm.UndoRedo.PropertyChanged -= hook;
     }
@@ -162,6 +168,7 @@ internal sealed class SchematicSessionRegistry
         foreach (var (vm, hook) in _hooks) vm.UndoRedo.PropertyChanged -= hook;
         _hooks.Clear();
         _sessions.Clear();
+        _lastEdited.Clear();
         _dirtyPaths.Clear();
     }
 

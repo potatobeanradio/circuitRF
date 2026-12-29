@@ -43,6 +43,9 @@ public sealed record Em3dSolverCapabilities
 
     /// <summary>It reads a problem's mesh regions (they size a Gmsh mesh; a solver that grids on its own ignores them).</summary>
     public bool MeshRegions { get; init; }
+
+    /// <summary>It can solve a bond wire as an upright ribbon: its mesh takes a conductor sheet in any plane.</summary>
+    public bool RibbonWires { get; init; }
 }
 
 /// <summary>What a solver refuses of a built problem: the sentence when it runs alone, and the note when it is one of

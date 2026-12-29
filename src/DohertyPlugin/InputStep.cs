@@ -49,14 +49,14 @@ internal static class InputStep
         F(inp.JHold, "R"), F(inp.JMaxDrive, "R"));
 
     /// <summary>What the packaged gate paths depend on: the design, the package, the dies and the wires.</summary>
-    private static string PkgKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4.Design) + "|" + string.Join(",", Networks.Loops(p4, state).Select(kv => $"{kv.Key}:{F(kv.Value, "R")}")) + "|" + string.Join(",", Networks.DrainLines(inp, p4.Design).Select(l => F(l.Width, "R")));
+    private static string PkgKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4.Design) + "|" + string.Join(",", Networks.Loops(p4, state, rematched: false).Select(kv => $"{kv.Key}:{F(kv.Value, "R")}")) + "|" + string.Join(",", Networks.DrainLines(inp, p4.Design).Select(l => F(l.Width, "R")));
 
     internal static string TuneKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4, state) + p4.Design.NodeLoad(p4.Design.Centre).ToString(CultureInfo.InvariantCulture);
 
     private static string PkgKey(Inputs inp, OutputDesign d) => string.Join("|", inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"),
         inp.PcbTech, F(inp.GateLineMm, "R"), inp.DieTech.Length > 0 ? inp.DieTech : F(inp.DieThick, "R"), inp.MainDies, inp.PeakDies, inp.Arrangement, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"),
         string.Join(",", inp.Wires.Select(w => $"{w.Array}:{w.Count}:{F(w.Mil, "R")}")),
-        inp.InPkg == "none" ? "" : inp.InPkg + inp.InPkgPads + (inp.GateLoop == 0.3e-3 ? "" : $"g{F(inp.GateLoop, "R")}") + (inp.InGap == 0.6e-3 ? "" : $"i{F(inp.InGap, "R")}") + F(inp.InPkgR, "R") + F(inp.PerMm.RinOhmMm, "R") + F(inp.PerMm.Cgs, "R") + string.Join(",", inp.InParts.Select(r => $"{r.Device}:{F(r.C, "G6")}:{r.Count}:{F(r.Mil, "R")}:{F(r.L, "R")}:{F(r.CLead, "R")}")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
+        inp.InPkg == "none" ? "" : inp.InPkg + inp.InPkgPads + (inp.GateLoop == 0.3e-3 ? "" : $"g{F(inp.GateLoop, "R")}") + (inp.InGap == 0.6e-3 ? "" : $"i{F(inp.InGap, "R")}") + F(inp.InPkgR, "R") + F(inp.PerMm.RinOhmMm, "R") + F(inp.PerMm.Cgs, "R") + string.Join(",", inp.InParts.Select(r => $"{r.Device}:{F(r.C, "G6")}:{r.Count}:{F(r.Mil, "R")}:{F(r.L, "R")}:{F(r.CLead, "R")}")) + string.Concat(new[] { "main", "peaking" }.Select(q => Networks.Trap(inp, d, q) is { } t ? $"h{q}:{F(t.C, "G6")}:{t.Count}:{F(t.Mil, "R")}:{F(t.At, "R")}" : "")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The product's paths kept in the state by Design input, when they are this design's.</summary>
     public static PackagedPaths? Paths(Inputs inp, Phase4 p4, JsonNode? state) =>

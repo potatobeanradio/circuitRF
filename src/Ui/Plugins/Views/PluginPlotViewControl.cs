@@ -110,8 +110,7 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
         AddHandler(KeyDownEvent, OnKeyDown, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         Children.Add(_layers);
 
-        ActualThemeVariantChanged += (_, _) => SyncTheme();
-        AttachedToVisualTree += (_, _) => SyncTheme();
+        CircuitRF.Ui.Theming.ThemeChrome.Follow(this, SyncTheme);
     }
 
     /// <summary>The plot drawn, or null — what a test reads.</summary>

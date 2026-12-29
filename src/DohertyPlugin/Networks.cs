@@ -40,6 +40,8 @@ internal sealed record PackageInfo(string Type, Lead? Main, Lead? Peaking, bool 
     /// <summary>The moulding compound round the wires, W/(m·K) and its permittivity: zero and one in an air cavity.</summary>
     public double MouldK { get; init; }
     public double MouldEr { get; init; } = 1;
+    /// <summary>The flange that is soldered to the heat sink: its size, m, conductivity, W/(m·K), and metal. Null for a package that has none.</summary>
+    public (double X, double Y, double Thick, double K, string Metal)? Flange { get; init; }
 }
 
 internal static class Networks
@@ -95,6 +97,9 @@ internal static class Networks
         var x = (_pkg?.Inside?["innerEnds"] as JsonArray ?? []).OfType<JsonObject>().Where(e => (string?)e["name"] == drains.Main || (string?)e["name"] == drains.Peaking).Select(e => (double)e["x"]!).ToArray();
         return x.Length < 2 ? 0 : Math.Abs(x[0] - x[1]);
     }
+
+    /// <summary>A board line's impedance and effective permittivity from its width, m.</summary>
+    public static Func<double, (double Z, double Eeff)> LineOf(Inputs inp) { var (h, er) = Laminate.Slab(inp.PcbTechnology); return w => Laminate.Microstrip(w / h, er); }
 
     private static Func<double, double> Degrees(Inputs inp)
     {
@@ -171,7 +176,7 @@ internal static class Networks
     {
         string type = inp.Package.Trim();
         double mainMm = h.First.MainMm, peakMm = Architecture.AlphaOf(inp.Architecture) * mainMm;
-        string key = string.Join("|", type, F(mainMm, "R"), F(peakMm, "R"), inp.MainDies, inp.PeakDies, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"), inp.BiasLeads, F(inp.LeadKeep, "R"), F(inp.PartGap, "R"), F(inp.InGap, "R"), inp.InPkg, inp.InPkgPads, inp.Pads, Laminate.Is(type) ? inp.Arrangement : "");
+        string key = string.Join("|", type, F(mainMm, "R"), F(peakMm, "R"), inp.MainDies, inp.PeakDies, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"), inp.BiasLeads, F(inp.LeadKeep, "R"), F(inp.PartGap, "R"), F(inp.InGap, "R"), inp.InPkg, inp.InPkgPads, inp.Pads, inp.Trap("main") is not null, inp.Trap("peaking") is not null, Laminate.Is(type) ? inp.Arrangement : "");
         if (type.Length == 0) _pkg = null;
         else if (_pkgKey != key || _pkg is null)
         {
@@ -182,6 +187,7 @@ internal static class Networks
         FitWires(inp, mainMm, peakMm);
         if (inp.BbMainMode == "by package") inp.BbMain = video;
         if (inp.BbPeakMode == "by package") inp.BbPeak = video;
+        Temperatures.Settle(inp, h);
     }
 
     /// <summary>What <see cref="FitWires"/> took away, or null.</summary>
@@ -212,11 +218,18 @@ internal static class Networks
                         less.Add($"{w.Array} {n} of {w.Count}");
                     }
                 }
-                int g = inp.InPkg == "none" ? -1 : inp.InParts.FindIndex(r => r.Device == path);
-                if (g < 0) continue;
+                int g = inp.InPkg == "none" ? -1 : inp.InParts.FindIndex(r => r.Device == path), h2 = inp.Trap(path) is { } trap ? inp.Gate2f0.IndexOf(trap) : -1;
+                if (g < 0 && h2 < 0) continue;
+                // the second harmonic's wires share the pad: up to half of it, and the ones that feed the gate have the rest
+                int gates = PackagedPlacement.WiresThatFit(width, dies, Math.Max(g < 0 ? 0 : inp.InParts[g].Mil, h2 < 0 ? 0 : inp.Gate2f0[h2].Mil) * 25.4e-6);
+                if (h2 >= 0 && inp.Gate2f0[h2] is var wires && wires.Count > gates / 2)
+                {
+                    inp.Gate2f0[h2] = wires with { Count = Math.Max(1, gates / 2) };
+                    less.Add($"{path} 2f0 {inp.Gate2f0[h2].Count} of {wires.Count}");
+                }
+                if (h2 >= 0) gates -= inp.Gate2f0[h2].Count;
+                if (g < 0 || inp.InParts[g].Count <= gates) continue;
                 var row = inp.InParts[g];
-                int gates = PackagedPlacement.WiresThatFit(width, dies, row.Mil * 25.4e-6);
-                if (row.Count <= gates) continue;
                 inp.InParts[g] = row with { Count = gates };
                 less.Add($"{path} gate {gates} of {row.Count}");
             }
@@ -278,7 +291,18 @@ internal static class Networks
             ToCutout = (first["lands"] as JsonArray ?? []).OfType<JsonObject>().Where(l => l["toCutout"] is not null).ToDictionary(l => (string)l["name"]!, l => (double)l["toCutout"]!),
             Inside = first["inside"] as JsonObject, Leads = allLeads, Roles = roles, RoleProblem = roleProblem, Pad = (string?)first["pad"] ?? "S",
             MouldK = (double?)first["mouldK"] ?? 0, MouldEr = (double?)first["mouldEr"] ?? 1,
+            Flange = first["flange"] is JsonObject fl ? ((double)fl["width"]!, (double)fl["height"]!, (double)fl["thickness"]!, (double)fl["conductivity"]!, (string?)fl["material"] ?? "copper")
+                : first["lands"] is JsonArray && first["inside"]?["attach"] is JsonArray at ? ((double)at[0]!, (double)at[1]!, 1e-3, 393, "copper") : null,   // an older host says only where dies go
         };
+    }
+
+    /// <summary>The package's flange, and the dies on it, main then peaking; null for a package with no flange, or no room for the dies.</summary>
+    internal static ((double X, double Y, double Thick, double K, string Metal) Flange, PartRect Main, PartRect Peaking)? OnFlange(Inputs inp, Heavy h)
+    {
+        if (_pkg is not { Flange: { } f, Inside: { } inside } || Parts(ArrOf(inp.Arrangement), inside, inp, h.First.MainMm, Architecture.AlphaOf(inp.Architecture) * h.First.MainMm) is not { } parts) return null;
+        PartRect? Die(string name) => parts.OfType<JsonObject>().FirstOrDefault(o => (string?)o["name"] == name) is { } o
+            ? new PartRect(name, (double)o["x"]!, (double)o["y"]!, (double)o["width"]!, (double)o["height"]!) : null;
+        return (Die("main die"), Die("peaking die") ?? Die("peak die")) is ({ } m, { } k) ? (f, m, k) : null;
     }
 
     /// <summary>The inside of a leadless package as the parts are planned: its leads by role, a quarter turn round (<see cref="PackageRoles"/>).</summary>
@@ -340,11 +364,36 @@ internal static class Networks
             if (arr == Arrangement.ShuntWiresAndCmatch) Bar("Cmatch", inp.CapDepth);
             if (arr != Arrangement.SeriesWires) Bar("Cshunt", inp.CapDepth);
             Bar("die", inp.DieDepth);
-            cursor -= sign * (inGap - gap);
+            if (inp.Trap(path) is null) cursor -= sign * (inGap - gap);
+            else
+            {
+                // the second harmonic's capacitor close to the die, for short wires; the input capacitor stays where it was if there is room between them
+                double dieEnd = cursor + sign * gap;
+                cursor = dieEnd - sign * TrapGap;
+                Bar("C2f0", inp.CapDepth);
+                cursor = dieEnd - sign * Math.Max(inGap, 2 * TrapGap + inp.CapDepth);
+            }
             if (inp.InPkg != "none") Bar("Cin", inp.InPkg == "IPD" || inp.InPkgPads == 2 ? Math.Max(IpdDepth, inp.CapDepth) : inp.CapDepth);   // on toward the gate lead
         }
         return parts;
     }
+
+    private const double TrapGap = 0.3e-3;      // between the second harmonic's capacitor and the parts beside it (assumed)
+    private static readonly string[] Devices = ["main", "peaking"];
+
+    /// <summary>A device's resonator at the second harmonic: its capacitor, the inductance its wires should have, and its wires; null without one.</summary>
+    public static (double C, double L, int Count, double Mil, double At)? Trap(Inputs inp, OutputDesign d, string device)
+    {
+        if (inp.Trap(device) is not { } r) return null;
+        double c = r.C > 0 ? r.C : UsualTrap(inp, d, device);
+        return (c, GateTrap.L(c, r.At * 2 * d.Centre), r.Count, r.Mil, r.At);
+    }
+
+    public static double UsualTrap(Inputs inp, OutputDesign d, string device) =>
+        Math.Max(1, Math.Round(1e13 * GateTrap.Usual(d.Centre, inp.PerMm.Cgs * (device == "main" ? d.Main : d.Peaking).Mm))) / 1e13;
+
+    /// <summary>Arrays on a gate's side: Optimize leaves them to the input's steps.</summary>
+    private static bool OnGate(string array) => array.EndsWith(" gate", StringComparison.Ordinal) || array.EndsWith(" 2f0", StringComparison.Ordinal);
 
     private const double PadEdgeGap = 0.1e-3;   // the room check's own clearance
 
@@ -392,11 +441,12 @@ internal static class Networks
 
     /// <summary>True when the gate wires as drawn are not the ones the input match wants.</summary>
     public static bool GatesStale(Inputs inp, Phase4 p4, JsonNode? state)
-        => inp.InPkg != "none" && Designer.Host is not null && _pkg?.Inside is not null && _pkg.Laminate is null
-           && InputMatch(inp, p4, state).Zip(new[] { "main gate", "peaking gate" }).Any(q => q.First is { } m && Math.Abs((WireL(p4, state, q.Second) ?? 0) / m.Wanted - 1) > 0.05);
+        => Designer.Host is not null && _pkg?.Inside is not null && _pkg.Laminate is null
+           && InputMatch(inp, p4, state).Select(m => m?.Wanted).Concat(Devices.Select(d => Trap(inp, p4.Design, d)?.L)).Zip(["main gate", "peaking gate", "main 2f0", "peaking 2f0"])
+               .Any(q => q.First is { } wanted && Math.Abs((WireL(p4, state, q.Second) ?? 0) / wanted - 1) > 0.05);
 
     /// <summary>An array's inductance as Simulate wires found it, or null.</summary>
-    private static double? WireL(Phase4 p, JsonNode? state, string array) =>
+    internal static double? WireL(Phase4 p, JsonNode? state, string array) =>
         state?["p4phys"] is JsonObject ph && (string?)ph["shape"] == Shape(p.Spec) && ph["names"] is JsonArray names && ph["L"] is JsonArray l
         && names.Select(x => (string?)x).ToList().IndexOf(array) is int i and >= 0 && (double)l[i]! > 0 ? (double)l[i]! : null;
 
@@ -404,7 +454,9 @@ internal static class Networks
     public static string InputMatchInfo(Inputs inp, Phase4 p4, JsonNode? state)
     {
         var m = InputMatch(inp, p4, state);
-        if (m[0] is null) return inp.InPkg == "none" ? "" : "Needs a package type.";
+        var traps = Devices.Select(d => (Name: Designer.Cap(d), Trap: Trap(inp, p4.Design, d))).Where(q => q.Trap is not null).Select(q =>
+            $"{q.Name} 2nd harmonic: {F(q.Trap!.Value.C * 1e12, "0.#")} pF and {F(q.Trap.Value.L * 1e9, "0.00#")} nH of wire, resonant at {Designer.Fq(q.Trap.Value.At * 2 * p4.Design.Centre)} ({F(q.Trap.Value.At, "0.00")} × 2f0).").ToList();
+        if (m[0] is null) return inp.InPkg == "none" ? string.Join("\n", traps) : "Needs a package type.";
         static string Z(Complex z) => Math.Abs(z.Imaginary) < 0.05 ? $"{F(z.Real, "0.0#")} Ω" : $"{F(z.Real, "0.0#")} {(z.Imaginary < 0 ? "−" : "+")} j{F(Math.Abs(z.Imaginary), "0.0")} Ω";
         var lines = new List<string>();
         foreach (var (name, q) in new[] { ("Main", m[0]!), ("Peaking", m[1]!) })
@@ -413,6 +465,7 @@ internal static class Networks
             lines.Add($"{name}: gate {Z(q.Gate)} to {Z(q.At)}. Gate wires {F(q.WireL * 1e9, "0.00")} nH{(sized ? "" : " wanted")}, C {F(q.CGate * 1e12, "0.#")} pF"
                 + (q.HasSeries ? $", L {F(q.Lser * 1e9, "0.00")} nH, C at lead {F(q.CLead * 1e12, "0.#")} pF." : "."));
         }
+        lines.AddRange(traps);
         if (WireL(p4, state, "main gate") is null) lines.Add("Press Simulate wires to size the gate wires.");
         return string.Join("\n", lines);
     }
@@ -443,10 +496,10 @@ internal static class Networks
         return new PackagedSpec
         {
             Artwork = artwork, ChipSize = inp.Smt == "none" ? null : inp.Smt, LineLength = plan.Frame.Laminate ? 1e-3 : ProductLine, LineWidth = plan.Frame.Laminate ? Laminate.LineWidth(inp) : 0.2e-3,
-            Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads, LeadLoop = inp.GateLoop,
-            Wires = inp.Wires.Select(w => (w.Array, w.Count, w.Mil)).Concat(inp.InParts.Select(r => ($"{r.Device} gate", r.Count, r.Mil)))
+            Place = spec, PadTempC = inp.PadTempC, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Em = EmStep.Plan(inp, p4), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads, LeadLoop = inp.GateLoop,
+            Wires = inp.Wires.Select(w => (w.Array, w.Count, w.Mil)).Concat(inp.InParts.Select(r => ($"{r.Device} gate", r.Count, r.Mil))).Concat(inp.Gate2f0.Select(r => ($"{r.Device} 2f0", r.Count, r.Mil)))
                 .GroupBy(w => w.Item1).ToDictionary(g => g.Key, g => (g.First().Item2, g.First().Item3 * 25.4e-6)),
-            Board = Board(inp, p4, spec) is { } cut && spec.PackagedSplitter is { } fed ? BoardStep.Trimmed(cut, fed, state) : null, UnderLead = plan.Frame.Laminate ? 0 : UnderLead(), GateWidth = GateLine(inp), InputMatch = InputMatch(inp, p4, state), DrainLines = plan.Frame.Laminate ? [] : DrainLines(inp, p4.Design),
+            Board = Board(inp, p4, spec) is { } cut && spec.PackagedSplitter is { } fed ? BoardStep.Trimmed(cut, fed, state) : null, UnderLead = plan.Frame.Laminate ? 0 : UnderLead(), GateWidth = GateLine(inp), InputMatch = InputMatch(inp, p4, state), Gate2f0 = [.. Devices.Select(d => Trap(inp, p4.Design, d) is { } t ? new GateTrap(t.C) : null)], DrainLines = plan.Frame.Laminate ? [] : DrainLines(inp, p4.Design),
         };
     }
 
@@ -470,6 +523,7 @@ internal static class Networks
         // each gate's match, all in lines: what the lead's line shows is the conjugate of what the design feeds it; back along 50 Ω to where that is
         // real and lowest, then a quarter wave to 50 Ω
         var (runs, gates, late) = (new List<Strip>(), new List<Strip>(), new List<double>());
+        var loads = new List<Complex>();
         foreach (var d in packaged.Devices.OfType<Level1Device>())
         {
             var z = new Complex(Math.Max(d.Input.SourceR, 1e-3), 0);
@@ -479,6 +533,7 @@ internal static class Networks
                 z += new Complex(e.R, 2 * Math.PI * split.Centre * e.L - (e.C > 0 ? 1 / (2 * Math.PI * split.Centre * e.C) : 0));
             }
             var load = Complex.Conjugate(z);
+            loads.Add(load);
             var gamma = (load - z0) / (load + z0);
             double at = ((gamma.Phase + Math.PI) / 2 % Math.PI + Math.PI) % Math.PI, vswr = (1 + gamma.Magnitude) / (1 - gamma.Magnitude);
             runs.Add(Cut(z0, Math.Max(at * 180 / Math.PI, 5)));
@@ -487,14 +542,67 @@ internal static class Networks
             late.Add((90 + Math.Atan2(vswr * Math.Sin(at), Math.Cos(at)) * 180 / Math.PI) + load.Phase * 180 / Math.PI);
         }
         double lag = Math.IEEERemainder(split.LineDeg - (late[1] - late[0]), 360);
-        return new BoardSpec
+        var (mostIn, mostOut) = BoardLimits(inp);
+        GateDamper[] dampers = [.. new[] { "main", "peaking" }.Select(d => inp.GateDamping.FirstOrDefault(r => r.Device == d) is { Device: not null } r
+            ? new GateDamper(r.FeedDeg / 90, r.FeedR > 0 ? r.FeedR : inp.GateFeedR, r.L > 0 && r.C > 0 ? r.R : 0, r.L, r.C) : new GateDamper(1, inp.GateFeedR, 0, 0, 0))];
+        var made = new BoardSpec
         {
+            MostInput = mostIn, MostOutput = mostOut,
             Main = Lines(p4.Design.Main.Lines, 0), Peaking = Lines(p4.Design.Peaking.Lines, 1), Common = [.. p4.Design.Common.Where(e => e.Kind == ElementKind.Line).Select(e => Cut(e.Z0, e.Degrees))],
             Runs = runs, Gates = gates, LagDeg = lag, GateWidths = [GateLine(inp), GateLine(inp)], Fifty = W(z0), PerDegree = 1 / degrees(z0),
-            GateFeed = Cut(80, 90), GateShort = inp.BiasC, GateDamp = inp.GateFeedR,
+            GateFeed = Cut(80, 90), GateShort = inp.BiasC, GateDamp = inp.GateFeedR, Dampers = dampers, Centre = split.Centre,
             Arms = [Cut(z0 * Math.Sqrt(k1 * (1 + k2)), 90), Cut(z0 * Math.Sqrt((1 + k2) / (k2 * k1)), 90)],
             Outs = Math.Abs(k1 - 1) < 0.02 ? [] : [Cut(z0 * Math.Sqrt(k1), 90), Cut(z0 / Math.Sqrt(k1), 90)],
         };
+        double within = mostOut - Half();
+        if (inp.OutCaps != "never" && made.Common.Count > 0 && (inp.OutCaps == "always" || DohertyBoard.OutputLength(made) > within))
+        {
+            // the lines after the node in one shorter line, with capacitors to ground before the DC block
+            var common = p4.Design.Common.Where(e => e.Kind == ElementKind.Line).ToList();
+            var paths = new[] { p4.Spec.Low, (p4.Spec.Low + p4.Spec.High) / 2, p4.Spec.High }.Select(f => common.Aggregate(Abcd.Identity, (m, e) => m * Abcd.Line(e.Z0, e.Degrees * f / (e.AtFrequency > 0 ? e.AtFrequency : p4.Spec.Centre) * Math.PI / 180))).ToArray();
+            double was = made.Common.Sum(l => l.Length);
+            var fits = OutputShunt.Of(paths, z0, p4.Spec.Low, p4.Spec.High, 10, 40, 6e-12).Select(o => (o.Farads, Line: Cut(o.Z0, o.Degrees)))
+                .Where(o => o.Line.Length < was && o.Line.Length > 5e-3)
+                .Select(o => (o.Farads, o.Line, Over: Math.Max(0, DohertyBoard.OutputLength(made) - was + o.Line.Length - within))).ToList();
+            // no longer than the limit, then no more capacitance than it takes: a picofarad here carries amperes
+            if (fits.Count > 0)
+            {
+                var o = inp.OutCaps == "always" ? fits.OrderBy(q => q.Over).ThenBy(q => q.Line.Length * 1e3 + 2e12 * q.Farads).First() : fits.OrderBy(q => q.Over).ThenBy(q => q.Farads).First();
+                made = made with { Common = [o.Line], OutputShunt = o.Farads / 2 };
+            }
+        }
+        if (inp.BoardCaps == "never" || inp.BoardCaps != "always" && Half() + DohertyBoard.InputLength(made) <= mostIn) return made;
+        // too long in lines: each match in one short line between two capacitors, straight from the splitter's own output resistance
+        double rise = GateRise(made);
+        List<ShuntMatch> Matches(int k) => [.. ShuntMatch.Of(DohertyBoard.ThroughDamper(made, k, loads[k], LineOf(inp)), k == 0 ? z0 * k1 : z0 / k1, z0, split.Centre, 0.3e-12, 6e-12)];
+        // the trim moves each line by itself, so a pair has to be one that can still be drawn with either a tenth shorter or longer
+        double? Way(double m, double p) => DohertyBoard.Across(m * made.PerDegree, p * made.PerDegree, rise, rise, made.Fifty, DohertyBoard.Tallest(made, 0), DohertyBoard.Tallest(made, 1));
+        double? Room(double m, double p, double most) =>
+            new[] { (0.9, 0.9), (0.9, 1.1), (1.1, 0.9), (1.1, 1.1) }.All(q => Way(q.Item1 * m, q.Item2 * p) is not null) && Way(m, p) is { } way
+            && Half() + DohertyBoard.InputLength(made, way) <= most ? DohertyBoard.InputLength(made, way) : null;
+        var (main, peaking) = (Matches(0), Matches(1));
+        var pair = ShuntMatch.Pair(main, peaking, split.LineDeg, (m, p) => Room(m, p, mostIn)) ?? ShuntMatch.Pair(main, peaking, split.LineDeg, (m, p) => Room(m, p, double.PositiveInfinity));
+        return pair is not { } best ? made with { Unmatched = loads } : made with
+        {
+            Runs = [Cut(z0, best.Main.Degrees), Cut(z0, best.Peaking.Degrees)], Gates = [], Outs = [], LagDeg = 0,
+            Caps = [(best.Main.Gate, best.Main.Splitter), (best.Peaking.Gate, best.Peaking.Splitter)],
+        };
+    }
+
+    /// <summary>How far each gate stands from its splitter output across the board, m.</summary>
+    public static double GateRise(BoardSpec b) => DohertyBoard.Rise(LeadPitch() / 2, b.Fifty);
+
+    /// <summary>From the package's centre to where the product's lines end and the board's begin, m.</summary>
+    private static double Half() => _pkg is { LandEnds.Count: > 0 } k ? (k.LandEnds.Values.Max(l => l.Y) - k.LandEnds.Values.Min(l => l.Y)) / 2 + ProductLine : 0;
+
+    /// <summary>The longest the board may be either side of the package's centre, m: as typed, or the package's half and a part of a wavelength in 50 Ω line
+    /// that grows a tenth for every doubling of the peak power above 100 W. Both parts are assumed.</summary>
+    public static (double Input, double Output) BoardLimits(Inputs inp)
+    {
+        if (inp.PcbTechnology is null) return (inp.BoardIn, inp.BoardOut);
+        double wave = 360 / Degrees(inp)(50), more = Math.Clamp(1 + 0.1 * Math.Log2(Math.Max(inp.AveragePower * Math.Pow(10, inp.Distribution.PaprDb / 10), 1) / 100), 0.6, 1.6);
+        double Auto(double part) => Math.Ceiling((Half() + part * more * wave) * 2e3) / 2e3;
+        return (inp.BoardIn > 0 ? inp.BoardIn : Auto(0.3), inp.BoardOut > 0 ? inp.BoardOut : Auto(0.45));
     }
 
     private const double ProductLine = 2.54e-3, FromCutout = 50.8e-6;
@@ -613,13 +721,14 @@ internal static class Networks
                 {
                     var names = (phys["names"] as JsonArray)!.Select(n => (string)n!).ToList();
                     var held = new JsonObject();
-                    for (int k = 0; k < names.Count; k++) if (!names[k].EndsWith("gate", StringComparison.Ordinal)) held[names[k]] = (double)phys["L"]![k]!;
+                    for (int k = 0; k < names.Count; k++) if (!OnGate(names[k])) held[names[k]] = (double)phys["L"]![k]!;
                     if (phys["M"] is JsonArray m) (held["main mutual"], held["peaking mutual"]) = ((double)m[0]!, (double)m[1]!);
                     var with = Spec(inp, h, held: held).Spec;
                     r = OutputOptimizer.Search(with, inp.Starts, 60, 300, progress: f => Designer.Say(what, 0.4 + 0.6 * f));
                     kept["p4"] = P4(with, r, held);
                     phys["shape"] = Shape(with);
                     kept["p4phys"] = phys.DeepClone();
+                    kept["emLoops"] = null;
                 }
             }
             messages.Add(Designer.Msg("info", $"Searched {inp.Starts} starts: worst η {F(100 * r.Best.WorstEfficiency, "0")} %, {r.Succeeded} within a point."));
@@ -842,7 +951,8 @@ internal static class Networks
     /// coupling between them. The evaluator then takes the self values; coupling between the paths is shown, not evaluated.
     /// </summary>
     /// <param name="design">Part of Optimize: the series wires are what the die plan gives, and only the shunt and gate wires are sized.</param>
-    public static JsonObject? Physical(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonObject set, JsonArray messages, bool design = false, bool gatesOnly = false)
+    public static JsonObject? Physical(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonObject set, JsonArray messages, bool design = false, bool gatesOnly = false,
+        IReadOnlyDictionary<string, double>? grow = null)
     {
         if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Simulate wires runs inside circuitRF.")); return null; }
         if (_pkg?.Inside is not { } inside) { messages.Add(Designer.Msg("error", "Simulate wires needs a package type.")); return null; }
@@ -864,7 +974,8 @@ internal static class Networks
         {
             "main series" => p4.Design.Main.SeriesL, "main shunt" => p4.Design.Main.ShuntL,
             "peaking series" => p4.Design.Peaking.SeriesL, "peaking shunt" => p4.Design.Peaking.ShuntL,
-            "main gate" => gates[0]!.Wanted, _ => gates[1]!.Wanted,
+            "main gate" => gates[0]!.Wanted, "peaking gate" => gates[1]!.Wanted,
+            _ => Trap(inp, p4.Design, name[..name.IndexOf(' ')])!.Value.L,
         };
         var names = new List<string>();
         List<double> lengths = [], spans = [];
@@ -888,11 +999,16 @@ internal static class Networks
                     if (row.Count < 1) continue;
                     Add(kind, row.Count, row.Mil, y0, y1, z1, at);
                 }
+                double gateY = (double)die["y"]! - sign * ((double)die["height"]! / 2 - PadIn);
+                int second = inp.Trap(path)?.Count ?? 0;
                 if (rect.TryGetValue($"{path} Cin", out var ci) && inp.InParts.FirstOrDefault(r => r.Device == path) is { Count: > 0 } g)
                 {
                     double foot = inp.InPkgPads == 2 ? PackagedPlacement.PadCentre((double)ci["height"]!) : (double)ci["height"]! / 5;
-                    Add("gate", g.Count, g.Mil, (double)die["y"]! - sign * ((double)die["height"]! / 2 - PadIn), (double)ci["y"]! + sign * foot, inp.DieThick, PackagedPlacement.Share(g.Count, 0).Series);
+                    Add("gate", g.Count, g.Mil, gateY, (double)ci["y"]! + sign * foot, inp.DieThick, PackagedPlacement.Share(g.Count, second).Series);
                 }
+                if (second > 0 && rect.TryGetValue($"{path} C2f0", out var c2))
+                    Add("2f0", second, inp.Trap(path)!.Value.Mil, gateY, (double)c2["y"]!, inp.DieThick,
+                        PackagedPlacement.Share(inp.InPkg == "none" ? Count("series") : inp.InParts.First(r => r.Device == path).Count, second).Shunt);
 
                 void Add(string kind, int count, double mil, double y0, double y1, double z1, double[] at)
                 {
@@ -945,18 +1061,38 @@ internal static class Networks
         }
         // Make physical: each array's loop height is sized to the network's inductance, within 0.1 to 2 mm, by a secant on
         // the coupled solve. An array that cannot reach it stays at the nearest end and says so.
-        const double LoopMin = 0.1e-3, LoopMax = 2e-3;
         Build([]);
         // while designing, the series wires are as short as their clearances allow and the network is fitted to them
-        bool Free(int k) => design && (gatesOnly ? !names[k].EndsWith("gate", StringComparison.Ordinal) : names[k].EndsWith("series", StringComparison.Ordinal));
-        var kept = gatesOnly ? Loops(p4, state) : [];
+        bool Free(int k) => design && (gatesOnly ? !OnGate(names[k]) : names[k].EndsWith("series", StringComparison.Ordinal));
+        var kept = gatesOnly || grow is not null ? Loops(p4, state) : [];
         var target = names.Select(Old).ToArray();
         var hk = names.Select((_, k) => kept.TryGetValue(names[k], out double was) && was > 0 ? was : Free(k) ? inp.DrainLoop : Loop).ToArray();
         if (Solve(hk) is not { } sol) return null;
+        if (grow is not null)
+        {
+            // the loops as they are, some of them longer or shorter by what is asked, H; to a hundredth of a millimetre
+            var (was, from, last) = (sol.L, hk, (H: hk, sol.L));
+            double Miss(int k) => was[k] + grow.GetValueOrDefault(names[k]) - sol.L[k];
+            for (int it = 0; it < 6 && Enumerable.Range(0, hk.Length).Any(k => grow.ContainsKey(names[k]) && Math.Abs(Miss(k)) > 0.005 * was[k]); it++)
+            {
+                var to = hk.Select((v, k) => !grow.ContainsKey(names[k]) ? v : Math.Round(Math.Clamp(v + Miss(k)
+                    / (Math.Abs(v - last.H[k]) > 1e-6 && (sol.L[k] - last.L[k]) / (v - last.H[k]) is > 0 and var slope ? slope : 0.6 * sol.L[k] / (v + Loop)), LoopMin, LoopMax) * 1e5) / 1e5).ToArray();
+                if (to.SequenceEqual(hk)) break;
+                last = (hk, sol.L);
+                hk = to;
+                if (Solve(hk) is not { } s) return null;
+                sol = s;
+            }
+            return new JsonObject
+            {
+                ["loops"] = new JsonObject(names.Select((v, k) => KeyValuePair.Create(v, (JsonNode?)hk[k]))), ["was"] = new JsonObject(names.Select((v, k) => KeyValuePair.Create(v, (JsonNode?)from[k]))),
+                ["grown"] = new JsonObject(names.Select((v, k) => KeyValuePair.Create(v, (JsonNode?)(sol.L[k] - was[k])))),
+            };
+        }
         var hPrev = hk.Select((v, k) => Free(k) ? v : v * 2).ToArray();
         if (Solve(hPrev) is not { } solPrev) return null;
         (sol, solPrev) = (solPrev, sol); (hk, hPrev) = (hPrev, hk);   // the files on disk are the last solve's
-        for (int it = 0; it < (design && !gatesOnly ? 14 : 6) && Enumerable.Range(0, hk.Length).Any(k => !Free(k) && (Math.Abs(sol.L[k] / target[k] - 1) > 0.03 && hk[k] is > LoopMin and < LoopMax || Recount(k, false))); it++)
+        for (int it = 0; it < (design && !gatesOnly ? 14 : names.Any(n => n.EndsWith(" 2f0", StringComparison.Ordinal)) ? 10 : 6) && Enumerable.Range(0, hk.Length).Any(k => !Free(k) && (Math.Abs(sol.L[k] / target[k] - 1) > 0.03 && hk[k] is > LoopMin and < LoopMax || Recount(k, false))); it++)
         {
             bool recounted = false;
             for (int k = 0; k < hk.Length; k++) recounted |= Recount(k, true);
@@ -986,12 +1122,13 @@ internal static class Networks
         bool Recount(int k, bool make)
         {
             if (!design || Free(k)) return false;
-            bool gate = names[k].EndsWith("gate", StringComparison.Ordinal);
+            bool gate = OnGate(names[k]), second = names[k].EndsWith(" 2f0", StringComparison.Ordinal);
             string path = names[k][..names[k].IndexOf(' ')];
-            int at = gate ? inp.InParts.FindIndex(r => r.Device == path) : inp.Wires.FindIndex(r => r.Array == names[k]);
-            int had = gate ? inp.InParts[at].Count : inp.Wires[at].Count;
+            int at = second ? inp.Gate2f0.FindIndex(r => r.Device == path) : gate ? inp.InParts.FindIndex(r => r.Device == path) : inp.Wires.FindIndex(r => r.Array == names[k]);
+            int had = second ? inp.Gate2f0[at].Count : gate ? inp.InParts[at].Count : inp.Wires[at].Count;
             double width = (double)rect[$"{path} die"]["width"]!;
-            int dies = Math.Max(1, path == "main" ? inp.MainDies : inp.PeakDies), room = PackagedPlacement.WiresThatFit(width, dies, (gate ? inp.InParts[at].Mil : inp.Wires[at].Mil) * 25.4e-6);
+            int dies = Math.Max(1, path == "main" ? inp.MainDies : inp.PeakDies), room = PackagedPlacement.WiresThatFit(width, dies, (second ? inp.Gate2f0[at].Mil : gate ? inp.InParts[at].Mil : inp.Wires[at].Mil) * 25.4e-6), pad = room;
+            if (second) room /= 2; else if (gate) room -= inp.Trap(path)?.Count ?? 0;
             if (!gate) room -= inp.Wires.FirstOrDefault(r => r.Array == $"{path} series").Count;
             // cool first: enough wires at the length they have, then the inductance by their span
             int cool = gate || gatesOnly ? LeastWires : Math.Min(room, CoolWires(inp, p4, id, names[k], inp.Wires[at].Mil, lengths[k], hk[k]));
@@ -1007,7 +1144,12 @@ internal static class Networks
             int want = sol.L[k] < target[k] ? Math.Max(cool, Math.Min(had - 1, (int)(had * sol.L[k] / target[k]))) : Math.Min(room, Math.Max(had + 1, (int)Math.Ceiling(had * sol.L[k] / target[k])));
             if (want < LeastWires || want == had || want > had != sol.L[k] > target[k]) return false;
             if (!make) return true;
-            if (gate) inp.InParts[at] = inp.InParts[at] with { Count = want }; else inp.Wires[at] = inp.Wires[at] with { Count = want };
+            if (second)
+            {
+                inp.Gate2f0[at] = inp.Gate2f0[at] with { Count = want };
+                if (inp.InPkg != "none" && inp.InParts.FindIndex(r => r.Device == path) is var fed && inp.InParts[fed].Count > pad - want) inp.InParts[fed] = inp.InParts[fed] with { Count = pad - want };
+            }
+            else if (gate) inp.InParts[at] = inp.InParts[at] with { Count = want }; else inp.Wires[at] = inp.Wires[at] with { Count = want };
             return true;
         }
         // The blocking capacitors further from the dies, for a longer shunt wire, as far as the input side leaves room.
@@ -1016,7 +1158,7 @@ internal static class Networks
             double room = double.PositiveInfinity;
             foreach (var (path, lead) in new[] { ("main", drains.Main), ("peaking", drains.Peaking) })
             {
-                var last = rect.TryGetValue($"{path} Cin", out var ci) ? ci : rect[$"{path} die"];
+                var last = rect.TryGetValue($"{path} Cin", out var ci) || rect.TryGetValue($"{path} C2f0", out ci) ? ci : rect[$"{path} die"];
                 double sign = Math.Sign((double)ends[lead]["y"]!), y = sign * (double)last["y"]! - (double)last["height"]! / 2;
                 foreach (var e in ends.Values.Where(e => Math.Sign((double)e["y"]!) == -sign && Math.Abs((double)e["x"]! - (double)last["x"]!) < 2e-3))
                     room = Math.Min(room, y - sign * (double)e["y"]! - (double)e["height"]! / 2 - inp.LeadKeep);
@@ -1033,6 +1175,7 @@ internal static class Networks
             set["wires"] = new JsonArray([.. inp.Wires.Select(r => (JsonNode)new JsonArray(r.Array, F(r.Count, "0"), F(r.Mil, "0.###"), F(names.IndexOf(r.Array) is int i and >= 0 ? lengths[i] * 1e3 : r.Mm, "0.##")))]);
             if (inp.InPkg != "none")
                 SetInParts(inp, set);
+            SetTraps(inp, set);
         }
         int n = names.Count;
         var l = sol.L; var z = sol.Z;
@@ -1056,6 +1199,7 @@ internal static class Networks
         if (!design) messages.Add(Designer.Msg("info", $"Wires made physical: one wBond of {n} arrays, {pkgType}."));
         return new JsonObject
         {
+            ["emLoops"] = null,     // a rematch's loops were for the wires before
             ["p4phys"] = new JsonObject
             {
                 ["shape"] = Shape(p4.Spec), ["names"] = Designer.Strings(names), ["L"] = new JsonArray([.. l.Select(v => (JsonNode)JsonValue.Create(v))]),
@@ -1063,6 +1207,13 @@ internal static class Networks
                 ["rows"] = rows, ["files"] = $"{stem}.wBond, {stem}.cnl in the staging folder",
             },
         };
+    }
+
+    /// <summary>The second harmonic's table as the document keeps it.</summary>
+    public static void SetTraps(Inputs inp, JsonObject set)
+    {
+        if (inp.Gate2f0.Any(r => r.On))
+            set["gate2f0"] = new JsonArray([.. inp.Gate2f0.Select(r => (JsonNode)new JsonArray(r.Device, r.On ? "true" : "false", $"{F(r.C * 1e12, "0.##")} pF", F(r.Count, "0"), F(r.Mil, "0.###"), F(r.At, "0.##")))]);
     }
 
     /// <summary>The input match's table as the document keeps it.</summary>
@@ -1096,16 +1247,26 @@ internal static class Networks
         return avg;
     }
 
+    /// <summary>The lowest and the highest a wire's loop is made, m.</summary>
+    public const double LoopMin = 0.1e-3, LoopMax = 2e-3;
+
     /// <summary>Make physical's loop height for each array of this shape (m), which packaged Place draws the wires with
     /// (DOH-13); empty when it has not run.</summary>
-    public static Dictionary<string, double> Loops(Phase4 p, JsonNode? state)
+    /// <param name="rematched">With the drain loops a rematch on 3D made. Without: what the input was matched for, which a rematch leaves as it is.</param>
+    public static Dictionary<string, double> Loops(Phase4 p, JsonNode? state, bool rematched = true)
     {
         var d = new Dictionary<string, double>();
         if (state?["p4phys"] is JsonObject ph && (string?)ph["shape"] == Shape(p.Spec) && ph["rows"] is JsonArray r)
             foreach (var row in r.OfType<JsonArray>())
                 if ((string?)row[0] is { } name && double.TryParse((string?)row[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double mm)) d[name] = mm * 1e-3;
+        // what a rematch on 3D made of them
+        if (rematched && d.Count > 0 && state?["emLoops"] is JsonObject em && (string?)em["shape"] == Shape(p.Spec))
+            foreach (var (name, v) in (JsonObject)em["loops"]!) if (d.ContainsKey(name)) d[name] = (double)v!;
         return d;
     }
+
+    /// <summary>A rematch's loops as the state keeps them, for <see cref="Loops"/>.</summary>
+    public static JsonObject Kept(Phase4 p, JsonNode loops) => new() { ["shape"] = Shape(p.Spec), ["loops"] = loops.DeepClone() };
 
     /// <summary>The physical wires' table: old and new inductance and the strongest coupling of each array.</summary>
     public static JsonObject PhysTable(JsonNode? state, Phase4 p)
@@ -1113,10 +1274,12 @@ internal static class Networks
         var rows = new List<string[]>();
         if (state?["p4phys"] is JsonObject ph && (string?)ph["shape"] == Shape(p.Spec) && ph["rows"] is JsonArray r)
             rows.AddRange(r.OfType<JsonArray>().Select(a => a.Select(x => (string?)x ?? "").ToArray()));
+        var loops = Loops(p, state);
+        foreach (var row in rows) if (loops.TryGetValue(row[0], out double now) && F(now * 1e3, "0.00") is var mm && mm != row[2]) row[2] = $"{row[2]} → {mm} on 3D";
         return Designer.Table(["Array", "Length mm", "Loop mm", "Network nH", "wBond nH", "Strongest k"], ["", "", "", "", "", ""], [.. rows]);
     }
 
-    private static Complex[,] ZFromS(Complex[] s, int n, double z0)
+    public static Complex[,] ZFromS(Complex[] s, int n, double z0)
     {
         // Z = z0 (I + S)(I − S)⁻¹, by Gauss-Jordan on (I − S)ᵀ: Zᵀ = (I − S)⁻ᵀ (I + S)ᵀ z0
         var a = new Complex[n, 2 * n];
