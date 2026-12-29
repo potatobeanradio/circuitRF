@@ -29,10 +29,22 @@
     },
     {
       "id": "nguyen-ammonite.ibis-viewer",
-      "name": "IBIS Library Viewer",
-      "summary": "Browse an IBIS file's pins, differential pairs and model choices, and read its AMI parameter text. Read only: no model is run.",
+      "name": "IBIS Workbench",
+      "summary": "Check pin and package RLC values, compare models and inspect AMI text. Read only.",
       "repo": "https://github.com/nguyen-ammonite/circuitrf-ibis-workbench",
       "versions": [
+        {
+          "version": "0.1.1",
+          "tag": "v0.1.1",
+          "minCircuitRF": "1.11.8",
+          "apiVersion": 5,
+          "assets": {
+            "any": {
+              "url": "https://github.com/nguyen-ammonite/circuitrf-ibis-workbench/releases/download/v0.1.1/circuitrf-ibis-workbench-0.1.1.zip",
+              "sha256": "6f67a20eba683d342ca067319dd88fbab81550a8f7bd5f870fcd62e851b58561"
+            }
+          }
+        },
         {
           "version": "0.1.0",
           "tag": "v0.1.0",
