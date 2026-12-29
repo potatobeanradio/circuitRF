@@ -85,6 +85,7 @@ public static class SignalFields
               standard == "NR" ? Ofdm3gpp.NrTestModels : Ofdm3gpp.LteTestModels),
             A("TDD", "TDD", "FDD", "A TDD pattern, slots and the special slot's symbols (DDDSU:10,2), or TM for the test model's own"),
             A("CellId", "Cell ID", "1", "Physical cell identity: the scrambling, the reference and synchronisation signals"),
+            A("Symbols", "Symbols", "whole slots", "OFDM symbols in the record, for one shorter than 0.5 ms; the only carrier, without the options above"),
         ],
         "SC" =>
         [

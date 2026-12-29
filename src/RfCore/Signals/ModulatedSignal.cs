@@ -248,7 +248,7 @@ namespace RfCore.Signals
                             ?? fsk?.RecordSeconds ?? dbpsk?.RecordSeconds ?? css?.RecordSeconds ?? sc?.RecordSeconds
                             ?? (wlan is null ? (double?)null : Wlan.RecordSeconds(wlan)) ?? gnss?.RecordSeconds
                             ?? (wcdma is null ? (double?)null : Wcdma.RecordSeconds) ?? w11b?.RecordSeconds ?? o154?.RecordSeconds ?? analog?.RecordSeconds
-                            ?? (tones is null ? (double?)null : Multitone.RecordSeconds(tones)) ?? iq?.DurationSeconds
+                            ?? (tones is null ? (double?)null : Multitone.RecordSeconds(tones)) ?? iq?.DurationSeconds ?? SymbolRecordOf(spec)
                             ?? Math.Max(0.5e-3, Math.Round(spec.RecordSeconds / 0.5e-3) * 0.5e-3);
             int halfMs = (int)Math.Round(record / 0.5e-3);
 
@@ -437,6 +437,19 @@ namespace RfCore.Signals
                 };
             }).ToList();
             return new ModulatedSignal(spec, recs, record);
+        }
+
+        /// <summary>The record of an LTE or NR carrier that asks for a number of whole OFDM symbols, s (null when none does): shorter than the 0.5 ms
+        /// slot a wideband carrier's record is otherwise at least. It is then the only carrier, and the plain full-load downlink.</summary>
+        private static double? SymbolRecordOf(SignalSpec spec)
+        {
+            var c = spec.Carriers.FirstOrDefault(c => c.Standard is CarrierStandard.Lte or CarrierStandard.Nr && c.Symbols is not null);
+            if (c is null) return null;
+            if (spec.Carriers.Count > 1) throw new ArgumentException($"{c.Label}: a carrier with Symbols must be the source's only carrier");
+            if (SignalSpec.OfdmOptionsOf(c) is not null) throw new ArgumentException($"{c.Label}: Symbols goes with the full-load downlink only, not with an uplink, allocation, test model or TDD");
+            if (c.Symbols < 1) throw new ArgumentException($"{c.Label}: Symbols is at least 1");
+            var nm = OfdmGenerator.Numerology(c);
+            return nm.SamplesIn(c.Symbols!.Value) / nm.SampleRateHz;
         }
 
         /// <summary>The pulse of a pCW signal (null when there is none), refused when a pulsed carrier shares the source

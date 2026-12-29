@@ -1592,7 +1592,7 @@ src/RfCore/Signals/OfdmGenerator.cs|NR {bw} MHz is not defined at {scsK} kHz
 src/RfCore/Signals/OfdmGenerator.cs|numerology is defined only for LTE and NR carriers
 src/RfCore/Signals/OfdmGenerator.cs|NR subcarrier spacing {scsK} kHz is not one of 15, 30, 60, 120, 480, 960 kHz
 src/RfCore/Signals/SignalCache.cs|carrier count mismatch
-src/RfCore/Signals/SignalEvm.cs|{c.Label}: the record holds {native.Length} samples, not the {nm.SamplesPerHalfMs * halfMs} its numerology gives
+src/RfCore/Signals/SignalEvm.cs|{c.Label}: the record holds {native.Length} samples, not the {nm.SamplesIn(nm.SymbolsOf(c, halfMs))} its numerology gives
 src/RfCore/Signals/SignalSpec.cs|carrier field '{p}' is not key=value
 src/RfCore/Signals/SignalSpec.cs|carrier field {key}={v} is not a frequency: a number with Hz, kHz, MHz or GHz
 src/RfCore/Signals/SignalSpec.cs|empty carrier description
@@ -2284,3 +2284,7 @@ src/Core/Devices/FieldSolvedLines.cs|{Parameter}=yes needs circuitRF's field sol
 src/Core/Devices/ILumpedNetwork.cs|a coupled inductor is stamped by its own model
 # A device reads the current of a component that has a branch wherever it is stamped; only an engine that skipped the stamp could reach it.
 src/Core/Elaboration/HeldVoltages.cs|'{ec.InstancePath}' reads the current of '{target}', which has none in this analysis.
+# A signal of a few OFDM symbols (Symbols=) refuses beside the messages of the same reader, in the same form.
+src/RfCore/Signals/ModulatedSignal.cs|{c.Label}: Symbols goes with the full-load downlink only, not with an uplink, allocation, test model or TDD
+src/RfCore/Signals/ModulatedSignal.cs|{c.Label}: Symbols is at least 1
+src/RfCore/Signals/ModulatedSignal.cs|{c.Label}: a carrier with Symbols must be the source's only carrier

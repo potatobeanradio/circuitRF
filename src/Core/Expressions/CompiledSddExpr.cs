@@ -166,6 +166,7 @@ public sealed class CompiledSddExpr
                 $"'{modelName}': this equation reads control currents and has no allocation-free form.");
 
         int total = _code is null ? _totalSlots : _totalSlots + _code.Length;
+        if (_code is not null && _n <= Dual4.MaxN) return EvalNarrow(seeds, grad, modelName, total);
         // A long program's registers come from the pool: each is written before it is read, so none needs clearing.
         Dual[]? rented = total <= 96 ? null : System.Buffers.ArrayPool<Dual>.Shared.Rent(total);
         Span<Dual> slots = rented is null ? stackalloc Dual[total] : rented.AsSpan(0, total);
@@ -179,6 +180,20 @@ public sealed class CompiledSddExpr
 
         for (int i = 0; i < _n; i++) grad[i] = result.GetGrad(i);
         if (rented is not null) System.Buffers.ArrayPool<Dual>.Shared.Return(rented);
+        return result.Value;
+    }
+
+    /// <summary>The same, in the narrow dual: what a transistor model's few variables fit in, and most of a harmonic balance or envelope run's time.</summary>
+    private double EvalNarrow(ReadOnlySpan<double> seeds, Span<double> grad, string modelName, int total)
+    {
+        var rented = System.Buffers.ArrayPool<Dual4>.Shared.Rent(total);
+        var slots = rented.AsSpan(0, total);
+        for (int i = 0; i < _n; i++) slots[i] = Dual4.Seed(seeds[i], i);
+        for (int i = 0; i < _paramDuals.Length; i++) slots[_n + i] = Dual4.Constant(_paramDuals[i].Value);
+        AdWarnings.CurrentModel = modelName;
+        Dual4 result = SddRegisterCompiler.Run(_code!, _mathFns, _exFns, _totalSlots, _rootReg, slots);
+        for (int i = 0; i < _n; i++) grad[i] = result.GetGrad(i);
+        System.Buffers.ArrayPool<Dual4>.Shared.Return(rented);
         return result.Value;
     }
 

@@ -62,6 +62,13 @@ public static class DpdDiagnostics
         "DPD '{analysis}': the trial at the peaks of {what} (up to {peak} dBm in, at {at} µs) did not converge, so the full run was not started. Lower Cfr or Pout. ({why})",
         ("analysis", analysis), ("what", what), ("peak", Math.Round(peakDbm, 1)), ("at", Math.Round(atS * 1e6, 2)), ("why", why));
 
+    /// <summary>The first run came out so far below the target that the drive for it is above what the signal's peaks are held to: the PA's
+    /// gain is not what the power sweep has, which is its memory.</summary>
+    public static Diagnostic OutOfReach(string analysis, double shortDb, double pinDbm, double mostDbm) => Diagnostic.Create(
+        "dpd.drive.out-of-reach", DiagnosticSeverity.Error,
+        "DPD '{analysis}': the signal comes out {short} dB below Pout at {pin} dBm in, and the drive for it is above {most} dBm. The PA loses gain that the power sweep keeps: check the bias decoupling, or lower Pout.",
+        ("analysis", analysis), ("short", Math.Round(shortDb, 1)), ("pin", Math.Round(pinDbm, 1)), ("most", Math.Round(mostDbm, 1)));
+
     public static Diagnostic ModelTooLarge(string analysis, string model, int terms, int limit) => Diagnostic.Create(
         "dpd.model.too-large", DiagnosticSeverity.Error,
         "DPD '{analysis}': {model} has {terms} terms, more than {limit}; lower K or M, use DDR or MDDR, or prune with Prune=omp.",

@@ -5,6 +5,12 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## A model's equations in a narrower dual number (2026-12-29)
+
+- **`Dual` carries sixteen gradient lanes whatever the equation needs**, and a transistor model's equations have two to four variables. Clearing and copying 144 bytes an operation was most of a harmonic-balance or
+  envelope run of a composed model. `Dual4` is the same arithmetic in the same order on two vector registers, used by `CompiledSddExpr.EvalDualInto` where the equation has four variables or fewer.
+- **Same results to the bit** (`NarrowDualTests`; and a three-device drive-up exported to text before and after is the same file), at a third less processor time for that run.
+
 ## A ComposedFET's drain current was under the wrong name (2026-12-28)
 
 - **The core's port currents were keyed by the port's index into `TerminalNames`, and its terminals come in pairs.** Port 1, the drain, landed on `core:si` and port 0's own key was overwritten,

@@ -313,14 +313,14 @@ public sealed class EnvelopeEngineMt
         channels.Start(X0);
         var qm1 = q0; var qm2 = q0;
 
-        var probes = EnvelopeEngine.RecordedNodes(_nl, p.Probes, srcEcs);
+        var probes = EnvelopeEngine.RecordedNodes(_nl, p.Probes, srcEcs, p.Only);
         int P = probes.Length;
         var (iprobes, iprobeRows, iprobeNodes) = EnvelopeEngine.IProbesOf(_nl);
-        var (wbonds, wbondRows) = EnvelopeWireTemperature.Rows(_nl);
+        var (wbonds, wbondRows) = p.Only is null ? EnvelopeWireTemperature.Rows(_nl) : ([], []);
         var wOut = new Complex[wbonds.Length > 0 ? nSteps + 1 : 0][][];
-        var traces = EnvelopeTraceTemperature.Rows(_nl, lines);
+        var traces = p.Only is null ? EnvelopeTraceTemperature.Rows(_nl, lines) : [];
         var tTraces = new Complex[traces.Length > 0 ? nSteps + 1 : 0][][];
-        var limitNodes = LimitCheck.Rows(_nl);
+        var limitNodes = p.Only is null ? LimitCheck.Rows(_nl) : [];
         var lOut = new Complex[limitNodes.Length > 0 ? nSteps + 1 : 0][][];
         var iOut = new Complex[nSteps + 1][][];
         var ivOut = new Complex[nSteps + 1][][];

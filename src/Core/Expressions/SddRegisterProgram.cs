@@ -293,8 +293,8 @@ internal static class SddRegisterCompiler
     /// <summary>Runs a compiled register program in Dual arithmetic. <paramref name="v"/> must be
     /// sized <c>totalSlots + code.Length</c>, with <c>v[0..totalSlots)</c> already populated
     /// (port/control seeds + parameter constants) by the caller.</summary>
-    public static Dual Run(RInstr[] code, Func<double, double>[] mathFns, Func<Exception>[] exFns,
-                            int totalSlots, int rootReg, Span<Dual> v)
+    public static T Run<T>(RInstr[] code, Func<double, double>[] mathFns, Func<Exception>[] exFns,
+                            int totalSlots, int rootReg, Span<T> v) where T : struct, IAdScalar<T>
     {
         for (int pc = 0; pc < code.Length; pc++)
         {
@@ -302,25 +302,25 @@ internal static class SddRegisterCompiler
             int o = totalSlots + pc;
             switch (ins.Op)
             {
-                case ROp.Const: v[o] = Dual.Constant(ins.Lit); break;
-                case ROp.Neg:   v[o] = Dual.Neg(v[ins.A]); break;
-                case ROp.Add:   v[o] = Dual.Add(v[ins.A], v[ins.B]); break;
-                case ROp.Sub:   v[o] = Dual.Sub(v[ins.A], v[ins.B]); break;
-                case ROp.Mul:   v[o] = Dual.Mul(v[ins.A], v[ins.B]); break;
-                case ROp.Div:   v[o] = Dual.Div(v[ins.A], v[ins.B]); break;
-                case ROp.Pow:   v[o] = Dual.Pow(v[ins.A], v[ins.B]); break;
-                case ROp.Exp:   v[o] = Dual.Exp(v[ins.A]); break;
-                case ROp.Log:   v[o] = Dual.Log(v[ins.A]); break;
-                case ROp.Sqrt:  v[o] = Dual.Sqrt(v[ins.A]); break;
-                case ROp.Tanh:  v[o] = Dual.Tanh(v[ins.A]); break;
-                case ROp.Sin:   v[o] = Dual.Sin(v[ins.A]); break;
-                case ROp.Cos:   v[o] = Dual.Cos(v[ins.A]); break;
-                case ROp.Abs:   v[o] = Dual.Abs(v[ins.A]); break;
-                case ROp.ConstOfValue: v[o] = Dual.Constant(mathFns[ins.Extra](Dual.ValueOf(v[ins.A]))); break;
-                case ROp.Sign:  v[o] = Dual.Constant(Math.Sign(Dual.ValueOf(v[ins.A]))); break;
-                case ROp.Atan2: v[o] = Dual.Constant(Math.Atan2(Dual.ValueOf(v[ins.A]), Dual.ValueOf(v[ins.B]))); break;
-                case ROp.SelectMin: v[o] = Dual.ValueOf(v[ins.A]) <= Dual.ValueOf(v[ins.B]) ? v[ins.A] : v[ins.B]; break;
-                case ROp.SelectMax: v[o] = Dual.ValueOf(v[ins.A]) >= Dual.ValueOf(v[ins.B]) ? v[ins.A] : v[ins.B]; break;
+                case ROp.Const: v[o] = T.Constant(ins.Lit); break;
+                case ROp.Neg:   v[o] = T.Neg(v[ins.A]); break;
+                case ROp.Add:   v[o] = T.Add(v[ins.A], v[ins.B]); break;
+                case ROp.Sub:   v[o] = T.Sub(v[ins.A], v[ins.B]); break;
+                case ROp.Mul:   v[o] = T.Mul(v[ins.A], v[ins.B]); break;
+                case ROp.Div:   v[o] = T.Div(v[ins.A], v[ins.B]); break;
+                case ROp.Pow:   v[o] = T.Pow(v[ins.A], v[ins.B]); break;
+                case ROp.Exp:   v[o] = T.Exp(v[ins.A]); break;
+                case ROp.Log:   v[o] = T.Log(v[ins.A]); break;
+                case ROp.Sqrt:  v[o] = T.Sqrt(v[ins.A]); break;
+                case ROp.Tanh:  v[o] = T.Tanh(v[ins.A]); break;
+                case ROp.Sin:   v[o] = T.Sin(v[ins.A]); break;
+                case ROp.Cos:   v[o] = T.Cos(v[ins.A]); break;
+                case ROp.Abs:   v[o] = T.Abs(v[ins.A]); break;
+                case ROp.ConstOfValue: v[o] = T.Constant(mathFns[ins.Extra](T.ValueOf(v[ins.A]))); break;
+                case ROp.Sign:  v[o] = T.Constant(Math.Sign(T.ValueOf(v[ins.A]))); break;
+                case ROp.Atan2: v[o] = T.Constant(Math.Atan2(T.ValueOf(v[ins.A]), T.ValueOf(v[ins.B]))); break;
+                case ROp.SelectMin: v[o] = T.ValueOf(v[ins.A]) <= T.ValueOf(v[ins.B]) ? v[ins.A] : v[ins.B]; break;
+                case ROp.SelectMax: v[o] = T.ValueOf(v[ins.A]) >= T.ValueOf(v[ins.B]) ? v[ins.A] : v[ins.B]; break;
                 case ROp.Throw: throw exFns[ins.Extra]();
                 default: throw new ExpressionException($"Unknown register op: {ins.Op}");
             }

@@ -176,7 +176,10 @@ public static class DpdRunner
 
         // ── output node ───────────────────────────────────────────────────────────────────────────────
         string output = a.Get("Output");
-        var plan = basePlan with { Mode = lattice ? "lattice" : "single", Params = basePlan.Params with { StopS = rec } };
+        // the runs are read at the output, node A and the supplies: nothing else of them is kept
+        string nodeAName = a.Get("NodeA").Trim();
+        string[] read = [.. nl0.Nodes.LabeledNames.Where(n => n.Equals(output, StringComparison.OrdinalIgnoreCase) || n.Equals(nodeAName, StringComparison.OrdinalIgnoreCase))];
+        var plan = basePlan with { Mode = lattice ? "lattice" : "single", Params = basePlan.Params with { StopS = rec, Only = read } };
         if (lattice && !a.Get("MixOrder").Equals("env", StringComparison.OrdinalIgnoreCase))
         {
             if (!int.TryParse(a.Get("MixOrder"), NumberStyles.Integer, inv, out int mo) || mo < 3)
@@ -520,6 +523,8 @@ public static class DpdRunner
                 var est = DpdDrive.ScaleForPout(xUnit, x0, DpdAlign.Undo(noDpd.Y, al, true, divideGain: false), Math.Pow(10, (targetDbm - 30) / 10));
                 double was = pinDbm;
                 pinDbm = 20 * Math.Log10(est.Scale) + 30;
+                if (pinDbm > mostIn)
+                    throw new DpdRefusalException(DpdDiagnostics.OutOfReach(a.Name, -shown, was, mostIn));
                 x0 = Scale(xUnit, pinDbm);
                 noDpd = null;
                 note?.Invoke($"DPD '{a.Name}': drive check: Pout {shown:+0.00;-0.00;0.00} dB from the target, over the {tol:0.##} dB tolerance: Pin {was:0.00} -> {pinDbm:0.00} dBm, the no-DPD run is repeated");
@@ -837,7 +842,9 @@ public static class DpdRunner
         // the iteration log
         var iterAxis = new Axis("iteration", Index(calls_.Count), "");
         ds.Add("NMSE_iter", new DataCube([iterAxis], [.. Enumerable.Range(0, calls_.Count).Select(i => i < nmseIter.Length ? nmseIter[i] : double.NaN)]) { Unit = "dB" });
-        ds.Add("ACPR1_iter", new DataCube([iterAxis], [.. calls_.Select(cl => carriers.Max(cr => { var ac = SignalMeasure.Aclr(cl.Y, rate, cr.Spec, cr.OffsetHz, nseg); return ac.WorstAcpr1; }))]) { Unit = "dBc" });
+        var acprIter = calls_.Select(cl => carriers.Select(cr => SignalMeasure.Aclr(cl.Y, rate, cr.Spec, cr.OffsetHz, nseg)).ToArray()).ToArray();
+        ds.Add("ACPR1_iter", new DataCube([iterAxis], [.. acprIter.Select(c => c.Max(ac => ac.WorstAcpr1))]) { Unit = "dBc" });
+        ds.Add("ACPR1LU_iter", new DataCube([iterAxis, new Axis("side", [0, 1], "", ["lower", "upper"])], [.. acprIter.SelectMany(c => new[] { c.Max(ac => ac.Acpr1L), c.Max(ac => ac.Acpr1U) })]) { Unit = "dBc" });
         ds.Add("EVM_iter", new DataCube([iterAxis], [.. calls_.Select(cl => Pooled(carriers.Select(cr => { var (e, sym) = Evm(cl.Y, cr); return (e, sym.Item1.Length); })))]) { Unit = "%" });
         ds.Add("Pout_iter", new DataCube([iterAxis], [.. calls_.Select(cl => 10 * Math.Log10(cl.PoutW) + 30)]) { Unit = "dBm" });
         if (model is not null)

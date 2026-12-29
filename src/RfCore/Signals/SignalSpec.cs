@@ -468,7 +468,7 @@ namespace RfCore.Signals
                     "PHASES" => c with { RingPhases = ScField(c, k, () => v) },
                     "PREAMBLE" => c with { Preamble = ScField(c, k, () => WholeField(k, v)) },
                     "PILOTBLOCK" => c with { PilotBlock = ScField(c, k, () => v) },
-                    "SYMBOLS" when c.Standard is CarrierStandard.Wlan or CarrierStandard.Ofdm => c with { Symbols = WholeField(k, v) },
+                    "SYMBOLS" when c.Standard is CarrierStandard.Wlan or CarrierStandard.Ofdm or CarrierStandard.Lte or CarrierStandard.Nr => c with { Symbols = WholeField(k, v) },
                     "LINK" => c with { Uplink = Lte(c, k, () => v.Trim().ToUpperInvariant() switch
                         { "UL" => true, "DL" => false, _ => throw new FormatException($"carrier field {k}={v} is UL or DL") }) },
                     "DFTS" => c with { TransformPrecoding = Lte(c, k, () => Flag(k, v)) },
@@ -928,6 +928,7 @@ namespace RfCore.Signals
                 if (c.TestModel is { } tm) sb.Append(";TM=").Append(tm);
                 if (c.Tdd is { } tdd) sb.Append(";TDD=").Append(tdd);
                 if (c.CellId is int cid) sb.Append(";CellId=").Append(cid.ToString(inv));
+                if (c.Symbols is int whole) sb.Append(";Symbols=").Append(whole.ToString(inv));
             }
             if (c.Standard == CarrierStandard.Ofdm)
             {

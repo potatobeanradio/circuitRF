@@ -146,7 +146,8 @@ layers**, **Epochs** and a learning rate instead of K. **Odd orders only** keeps
 | **ILC** | Iterative learning control [[13]](#ref13): the best input is found sample by sample, then the model is fitted to it (**Fit model**). Without the fit, it shows the best correction the amplifier allows. |
 
 **Iterations** is the most learning runs. A run stops early when the NMSE changes by less than **Stop NMSE**, and goes
-back to the best iteration when it gets worse by **Rollback**. The solver is least squares by default; **ridge**,
+back to the best iteration when it gets worse by **Rollback**. **0** learns nothing: the run finds the drive, reduces the crest and plays the signal once,
+for the average power, efficiency and currents without a predistorter. The solver is least squares by default; **ridge**,
 **rls** and **lms** are the alternatives.
 
 ## CFR and the correction bandwidth {#cfr}
@@ -220,8 +221,9 @@ of the bench, such as `Pout=Pset` or `K=order`, and every result gets the swept 
 | `Const`, `ConstIn` | The received constellation. |
 | `AMAM`, `AMPM`, `AMAM_Gain_dB`, `AMPM_Phase_deg` | AM-AM and AM-PM, mean and sample by sample. |
 | `CCDF`, `PAPR_dB` | The CCDF of the reference, the drive and the outputs. |
-| `ACPR1_iter`, `EVM_iter`, `NMSE_iter`, `Pout_iter` | The learning, run by run. |
+| `ACPR1_iter`, `ACPR1LU_iter`, `EVM_iter`, `NMSE_iter`, `Pout_iter` | The learning, run by run; `ACPR1LU_iter` holds the lower and the upper channel. |
 | `Coeffs` | The predistorter's coefficients. |
+| `Idc_A` | The average current into the device at each probe the baseband impedance is read at, by state. |
 
 With several carriers, `ACLR_all`, `EVM_all_pct` and `Const_all` cover the whole signal. The results open in the
 [Data Display](data-display.html) like any other run.

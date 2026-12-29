@@ -717,7 +717,7 @@ public static class EnvelopeRunner
                 var prev = results[s - 1];
                 int pseg = bound[s] - bound[s - 1];
                 int ov = Math.Min(prev.Time.Length - pseg, r.Time.Length);
-                int kk = Math.Min(1, r.Probe[0][0].Length - 1);
+                int kk = Math.Min(1, r.MaxHarm);
                 var (all, external, worstProbe) = Seam(Signals(prev), pseg, Signals(r), ov, kk, stateProbe);
                 seam = Math.Max(seam, all);
                 if (worstProbe >= 0 && external > seamExternal) { seamExternal = external; seamProbe = seamNames[worstProbe]; }

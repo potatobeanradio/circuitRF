@@ -87,8 +87,8 @@ namespace RfCore.Signals
             }
             var nm = OfdmGenerator.Numerology(c);
             int halfMs = (int)Math.Round(recordSeconds / 0.5e-3);
-            if (native.Length != nm.SamplesPerHalfMs * halfMs)
-                throw new ArgumentException($"{c.Label}: the record holds {native.Length} samples, not the {nm.SamplesPerHalfMs * halfMs} its numerology gives");
+            if (native.Length != nm.SamplesIn(nm.SymbolsOf(c, halfMs)))
+                throw new ArgumentException($"{c.Label}: the record holds {native.Length} samples, not the {nm.SamplesIn(nm.SymbolsOf(c, halfMs))} its numerology gives");
             var ideal = OfdmGenerator.IdealSymbols(c, halfMs);
             int n = nm.Nfft, nsc = nm.NSc, total = native.Length;
             var rx = new Complex[ideal.Length * nsc];
@@ -165,7 +165,7 @@ namespace RfCore.Signals
             double native = nm.SampleRateHz;
             int n = nm.Nfft, nsc = nm.NSc;
             int halfMs = (int)Math.Round(recordSeconds / 0.5e-3);
-            int nTot = nm.SamplesPerHalfMs * halfMs;
+            int nTot = nm.SamplesIn(nm.SymbolsOf(c, halfMs));
             if (carrier.Native.Length != nTot)
             {
                 why = $"its record holds {carrier.Native.Length} samples, not the {nTot} its numerology gives";
@@ -184,7 +184,7 @@ namespace RfCore.Signals
             int w0 = (int)(((n0 % nTot) + nTot) % nTot);
 
             // 2. the symbols held whole, at their place in the record
-            var useful = new int[nm.SymbolsPerHalfMs * halfMs];
+            var useful = new int[nm.SymbolsOf(c, halfMs)];
             for (int s = 0, at = 0; s < useful.Length; s++)
             {
                 int cp = s % nm.SymbolsPerHalfMs == 0 ? nm.CpLong : nm.CpNormal;

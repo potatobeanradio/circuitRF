@@ -38,6 +38,12 @@ namespace RfCore.Signals
         public double SampleRateHz => ScsHz * Nfft;
         public double OccupiedBwHz => NSc * ScsHz;
         public int SamplesPerHalfMs => SymbolsPerHalfMs * (Nfft + CpNormal) + (CpLong - CpNormal);
+
+        /// <summary>The samples of the first <paramref name="symbols"/> symbols of a record: the first of every 0.5 ms has the long prefix.</summary>
+        public int SamplesIn(int symbols) => symbols * (Nfft + CpNormal) + (symbols + SymbolsPerHalfMs - 1) / SymbolsPerHalfMs * (CpLong - CpNormal);
+
+        /// <summary>The symbols in <paramref name="c"/>'s record: its own <see cref="CarrierSpec.Symbols"/>, else all of <paramref name="halfMsCount"/> x 0.5 ms.</summary>
+        public int SymbolsOf(CarrierSpec c, int halfMsCount) => c.Symbols ?? SymbolsPerHalfMs * halfMsCount;
     }
 
     public static class OfdmGenerator
@@ -101,15 +107,15 @@ namespace RfCore.Signals
         }
 
         /// <summary>
-        /// One carrier as a periodic record of <paramref name="halfMsCount"/> x 0.5 ms at the native rate,
-        /// normalised to unit mean power.
+        /// One carrier as a periodic record of <paramref name="halfMsCount"/> x 0.5 ms at the native rate, or of the whole
+        /// symbols it asks for (<see cref="CarrierSpec.Symbols"/>), normalised to unit mean power.
         /// </summary>
         public static Complex[] Generate(CarrierSpec c, int halfMsCount, double windowFraction, double? shapingFloorDbc)
         {
             var nm = Numerology(c);
             int n = nm.Nfft, nsc = nm.NSc;
-            int symbols = nm.SymbolsPerHalfMs * halfMsCount;
-            int total = nm.SamplesPerHalfMs * halfMsCount;
+            int symbols = nm.SymbolsOf(c, halfMsCount);
+            int total = nm.SamplesIn(symbols);
             var rec = new Complex[total];
             var rng = new Random(c.Seed);
             int bitsPerAxis = (int)c.Modulation / 2;
@@ -215,7 +221,7 @@ namespace RfCore.Signals
             var rng = new Random(c.Seed);
             int levels = 1 << ((int)c.Modulation / 2);
             double qamNorm = 1.0 / Math.Sqrt(2.0 * (levels * levels - 1) / 3.0);
-            var rows = new Complex[nm.SymbolsPerHalfMs * halfMsCount][];
+            var rows = new Complex[nm.SymbolsOf(c, halfMsCount)][];
             for (int s = 0; s < rows.Length; s++) DrawRow(rng, levels, qamNorm, rows[s] = new Complex[nm.NSc]);
             return rows;
         }

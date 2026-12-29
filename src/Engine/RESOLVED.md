@@ -6322,3 +6322,6 @@ Gates: `SddBranchEquationTests.T9`, `T11`, `T12`, `EnvelopeHeldVoltageTests`, `V
 - **The other lumped parts, each measured against the same circuit in separate R, L and C.** `SRL`, `PRL`, `PRC`, `PLC`, `PRLC` and an `L` with `R=` were right already. Two more were not: a `Bead` was held at its DC resistance, so
   a supply line's bead had no inductance across the baseband (`BeadFormModel`, two more unknowns), and a `Match` was held with its series capacitors open and its shunt inductors shorted (the same capacitor form in its own stamp).
   `EveryLumpedPart_IsItselfAcrossTheBaseband` holds all of them: a straight line in ω, and the S-parameter run's network at 100 kHz, 5 MHz and 2 GHz.
+- **DPD's drive check** asked for 150 dBm after such a run. A drive over what the signal's peaks are held to is now a refusal, `dpd.drive.out-of-reach`, which names the loss and the decoupling.
+- **DPD keeps only what it reads.** `EnvelopeParams.Only`: the output, node A and the supplies. On a placed design the wires', lines' and device limits' samples at every step came to over 3 GB.
+- **Harmonic balance's work arrays are kept per thread** (`HbNewton.PassBuffers`, `HbFft`): they were allocated anew at every pass.

@@ -890,6 +890,19 @@ public static class HbNewton
         return points;
     }
 
+    /// <summary>The time buffers of one device pass, cleared: this thread's own, kept from the last pass of the same shape. At a dozen nodes the two
+    /// derivative arrays are large objects, and one new pair to every pass made each pass a full garbage collection that all threads waited for.</summary>
+    private static (double[,] I, double[,] Q, double[,,] Dg, double[,,] Dc) PassBuffers(int n, int gridN)
+    {
+        if (t_pass.I is { } i && i.GetLength(0) == n && i.GetLength(1) == gridN)
+        {
+            Array.Clear(t_pass.I); Array.Clear(t_pass.Q); Array.Clear(t_pass.Dg); Array.Clear(t_pass.Dc);
+            return t_pass;
+        }
+        return t_pass = (new double[n, gridN], new double[n, gridN], new double[n, n, gridN], new double[n, n, gridN]);
+    }
+    [ThreadStatic] private static (double[,] I, double[,] Q, double[,,] Dg, double[,,] Dc) t_pass;
+
     /// <summary>
     /// One full time-domain evaluation pass over all nonlinear devices.
     /// <paramref name="cRefByDevice"/> maps a control-SDD's component index to its
@@ -905,10 +918,7 @@ public static class HbNewton
             IReadOnlyList<(int nlIdx, int ci, int branchIdx, ComponentModel model)>? controlEntries,
             PortTermTimes[]? portITime = null)
     {
-        var iTime  = new double[N, gridN];
-        var qTime  = new double[N, gridN];
-        var dgTime = new double[N, N, gridN];
-        var dcTime = new double[N, N, gridN];
+        var (iTime, qTime, dgTime, dcTime) = PassBuffers(N, gridN);
 
         // Per-(nlIdx, W) time-domain buffers for w≥2 buckets.
         var bucketBuffers = new Dictionary<(int nlIdx, int w),
@@ -1093,16 +1103,21 @@ public static class HbNewton
             HbFft.Forward(qX, K, out var qAmpl, out _);
             for (int k=0;k<=K;k++) qNl[n,k] = qAmpl[k];
         }
+        // Two nodes with no device between them have no derivative, and most pairs are that: their transform is zero.
+        var row = new double[gridN];
+        void Harmonics(double[,,] time, Complex[,,] to, int n, int m)
+        {
+            var from = System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref time[n, m, 0], gridN);
+            if (!from.ContainsAnyExcept(0.0)) return;
+            from.CopyTo(row);
+            HbFft.Forward(row, Kj, out var ampl, out _);
+            for (int k = 0; k <= Kj; k++) to[n, m, k] = ampl[k];
+        }
         for (int n = 0; n < N; n++)
         for (int m = 0; m < N; m++)
         {
-            var dgX = new double[gridN]; for (int t=0;t<gridN;t++) dgX[t]=dgTime[n,m,t];
-            HbFft.Forward(dgX, Kj, out var gAmpl, out _);
-            for (int k=0;k<=Kj;k++) G[n,m,k] = gAmpl[k];
-
-            var dcX = new double[gridN]; for (int t=0;t<gridN;t++) dcX[t]=dcTime[n,m,t];
-            HbFft.Forward(dcX, Kj, out var cAmpl, out _);
-            for (int k=0;k<=Kj;k++) C[n,m,k] = cAmpl[k];
+            Harmonics(dgTime, G, n, m);
+            Harmonics(dcTime, C, n, m);
         }
 
         // FFT each w≥2 bucket's time buffers → WNl and Dw.

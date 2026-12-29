@@ -471,7 +471,8 @@ layers</strong>, <strong>Epochs</strong> and a learning rate instead of K. <stro
 </tbody>
 </table>
 <p><strong>Iterations</strong> is the most learning runs. A run stops early when the NMSE changes by less than <strong>Stop NMSE</strong>, and goes
-back to the best iteration when it gets worse by <strong>Rollback</strong>. The solver is least squares by default; <strong>ridge</strong>,
+back to the best iteration when it gets worse by <strong>Rollback</strong>. <strong>0</strong> learns nothing: the run finds the drive, reduces the crest and plays the signal once,
+for the average power, efficiency and currents without a predistorter. The solver is least squares by default; <strong>ridge</strong>,
 <strong>rls</strong> and <strong>lms</strong> are the alternatives.</p>
 <h2 id="cfr">CFR and the correction bandwidth</h2>
 <p><strong>CFR PAPR</strong> limits the reference to this PAPR (8 dB by default) before the predistorter, with the
@@ -1034,12 +1035,16 @@ of the bench, such as <code>Pout=Pset</code> or <code>K=order</code>, and every 
 <td>The CCDF of the reference, the drive and the outputs.</td>
 </tr>
 <tr>
-<td><code>ACPR1_iter</code>, <code>EVM_iter</code>, <code>NMSE_iter</code>, <code>Pout_iter</code></td>
-<td>The learning, run by run.</td>
+<td><code>ACPR1_iter</code>, <code>ACPR1LU_iter</code>, <code>EVM_iter</code>, <code>NMSE_iter</code>, <code>Pout_iter</code></td>
+<td>The learning, run by run; <code>ACPR1LU_iter</code> holds the lower and the upper channel.</td>
 </tr>
 <tr>
 <td><code>Coeffs</code></td>
 <td>The predistorter's coefficients.</td>
+</tr>
+<tr>
+<td><code>Idc_A</code></td>
+<td>The average current into the device at each probe the baseband impedance is read at, by state.</td>
 </tr>
 </tbody>
 </table>

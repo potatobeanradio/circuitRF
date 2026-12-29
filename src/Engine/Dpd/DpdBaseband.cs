@@ -47,11 +47,13 @@ public static class DpdBaseband
             ? svi[k] / sii[k] : new Complex(double.NaN, double.NaN))]);
     }
 
-    /// <summary><c>Zbb [state, probe, freq]</c>.</summary>
+    /// <summary><c>Zbb [state, probe, freq]</c>, and <c>Idc_A [state, probe]</c>: the average current into the device over the record.</summary>
     internal static void Add(DataSet ds, Axis state, Place[] places, IReadOnlyList<(Complex[] V, Complex[] I)[]> runs, double rate)
     {
         var all = runs.Select(r => r.Select(p => Impedance(p.V, p.I, rate)).ToArray()).ToArray();
         ds.Add("Zbb", new DataCube([state, new Axis("probe", [.. Enumerable.Range(0, places.Length).Select(i => (double)i)], "", [.. places.Select(p => p.Name)]), new Axis("freq", all[0][0].F, "Hz")],
             [.. all.SelectMany(r => r.SelectMany(p => p.Z))]) { Unit = "Ohm" });
+        ds.Add("Idc_A", new DataCube([state, new Axis("probe", [.. Enumerable.Range(0, places.Length).Select(i => (double)i)], "", [.. places.Select(p => p.Name)])],
+            [.. runs.SelectMany(r => r.Select(p => -p.I.Average(x => x.Real)))]) { Unit = "A" });
     }
 }

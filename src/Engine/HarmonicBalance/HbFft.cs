@@ -23,6 +23,14 @@ namespace CircuitRF.Engine.HarmonicBalance;
 /// </summary>
 public static class HbFft
 {
+    /// <summary>This thread's transform of <paramref name="n"/> points. Making one works out its tables, which cost more than the transform.</summary>
+    private static RealFourierTransform Transform(int n)
+    {
+        var kept = t_transforms ??= [];
+        return kept.TryGetValue(n, out var t) ? t : kept[n] = new RealFourierTransform(n);
+    }
+    [ThreadStatic] private static Dictionary<int, RealFourierTransform>? t_transforms;
+
     // ── Grid sizing ───────────────────────────────────────────────────────────
 
     public static int GridSize(int K, int oversample)
@@ -53,7 +61,7 @@ public static class HbFft
         var buf = new double[N + 2];
         x.CopyTo(buf, 0);
 
-        var rft = new RealFourierTransform(N);
+        var rft = Transform(N);
         var spec = rft.Forward(buf);   // spec is Span<Complex> of length N/2+1
 
         // Copy to a heap array so callers can keep it.
@@ -87,7 +95,7 @@ public static class HbFft
             spectrum[k] = X[k] * (N / 2.0);
         // Bins K+1..N/2: left zero (no energy above K in our representation).
 
-        var rft = new RealFourierTransform(N);
+        var rft = Transform(N);
         var timeDomain = rft.Inverse(spectrum);  // Span<double> length N+2
 
         // Copy first N samples (real signal).

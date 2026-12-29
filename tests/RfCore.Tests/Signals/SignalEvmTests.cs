@@ -18,6 +18,7 @@
 //   E9  NR in FR2 (TS 38.101-2): 100 MHz at 120 kHz is 66 RB on a 1024-point FFT at 122.88 MS/s, 56 symbols (four
 //       0.125 ms slots) in each 0.5 ms; the record still rounds to whole 0.5 ms, the 99 % band is the 95.04 MHz the
 //       resource blocks occupy, and the unclipped record reads ~0 % EVM.
+//   E10 Symbols=n on an LTE / NR carrier makes a record of n whole symbols, periodic and with its own EVM; it is the only carrier.
 
 using System;
 using System.Linq;
@@ -176,5 +177,19 @@ public class SignalEvmTests
         var (f, psd) = SignalMeasure.Welch(x, nm.SampleRateHz);
         Assert.InRange(SignalMeasure.Obw(f, psd), 93e6, 96e6);
         Assert.True(SignalEvm.Measure(c, x, sig.RecordSeconds).RmsPercent < 1e-6);
+    }
+
+    [Fact]
+    public void E10_AFewSymbolsOfAWideCarrier_AreAPeriodicRecordOfTheirOwn()
+    {
+        var c = SignalSpec.ParseCarrier("NR;BW=100MHz;SCS=30kHz;Mod=64QAM;Symbols=3;Off=0;P=0;Seed=1");
+        Assert.Equal(3, SignalSpec.ParseCarrier(SignalSpec.FormatCarrier(c)).Symbols);
+        var sig = Make(c, shaping: null);
+        Assert.Equal((3 * (4096 + 288) + 64) / 122.88e6, sig.RecordSeconds, 12);
+        Assert.True(SignalEvm.Measure(c, sig.Carriers[0].Native, sig.RecordSeconds).RmsPercent < 1e-6);
+        // resampled exactly, as the envelope's record is, and read back
+        var x = Fft.ResamplePeriodic(sig.Carriers[0].Native, 4 * sig.Carriers[0].Native.Length);
+        Assert.True(SignalEvm.Evaluate(SignalEvm.Demodulate(sig.Carriers[0], sig.RecordSeconds, x, 4 * 122.88e6, 0, 0, out _)!).RmsPercent < 1e-6);
+        Assert.Throws<ArgumentException>(() => SignalComposer.Generate(new SignalSpec { Carriers = [c, c with { OffsetHz = 100e6 }] }));
     }
 }

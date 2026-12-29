@@ -2131,8 +2131,16 @@ is sample for sample what it was.</p>
 <td>the physical cell identity</td>
 <td>1</td>
 </tr>
+<tr>
+<td><strong>Symbols</strong></td>
+<td><code>Symbols</code></td>
+<td>whole OFDM symbols in the record, in place of whole 0.5 ms slots. The only carrier, with none of the options above</td>
+<td>whole slots</td>
+</tr>
 </tbody>
 </table>
+<p><strong>A short record for a wide carrier.</strong> An envelope or DPD run costs time per microsecond, and a wide carrier needs fewer: three
+symbols of NR 100 MHz (<code>Symbols=3</code>, 108 µs) hold as many independent samples as 0.5 ms of NR 20 MHz.</p>
 <p><strong>Power with TDD.</strong> <code>Pavg</code> stays the record's mean, uplink and gaps included, because an LTE or NR carrier can share
 the source with other carriers; a transmitting symbol carries 1/duty of that power.</p>
 <p><strong>Standards.</strong> NR uplink: 3GPP TS 38.211 V19.5.0, cl. 6.3.1.4 (transform precoding), cl. 5.1.1 (π/2-BPSK), the

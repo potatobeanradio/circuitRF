@@ -102,8 +102,8 @@ public sealed record PackageInside(PackageBody Body, (double X, double Y) Outlin
             var p = parts[i];
             if (Attach.X <= 0 || Attach.Y <= 0) { misfits.Add(new(p.Name, "no pad or flange to stand on")); continue; }
             double over = Math.Max(Math.Max(p.X1 - ax, -ax - p.X0), Math.Max(p.Y1 - ay, -ay - p.Y0));
-            if (over > 1e-9) { misfits.Add(new(p.Name, Words($"{over:0.##} mm past the edge of the {AttachWord}"))); continue; }
-            if (Shape.Count > 4 && !OnShape(p, clearanceMm)) { misfits.Add(new(p.Name, Words($"past the edge of the {AttachWord}, which is stepped"))); continue; }
+            if (over >= 0.005) { misfits.Add(new(p.Name, Words($"{over:0.##} mm past the edge of the {AttachWord}"))); continue; }
+            if (Shape.Count > 4 && !OnShape(p, clearanceMm - 0.005)) { misfits.Add(new(p.Name, Words($"past the edge of the {AttachWord}, which is stepped"))); continue; }
             if (InnerEnds.FirstOrDefault(e => Overlaps(p, e, clearanceMm)) is { } lead) { misfits.Add(new(p.Name, $"on lead {lead.Name}'s inner end")); continue; }
             if (parts.Take(i).FirstOrDefault(q => Overlaps(p, q, clearanceMm)) is { } other) misfits.Add(new(p.Name, $"overlaps {other.Name}"));
         }

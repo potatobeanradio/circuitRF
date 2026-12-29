@@ -63,6 +63,9 @@ public sealed record EnvelopeParams
     /// <summary>Nodes an old file's retired <c>Probes</c> list names: they join the recorded voltages, which are every
     /// labeled net (brief ENV-MEAS-3).</summary>
     public string[] Probes { get; init; } = Array.Empty<string>();
+    /// <summary>The only nets to record, besides the IProbes and the supplies, and then no wire's, line's or device limit's samples; null
+    /// records them all. A DPD run reads its output alone, and on a placed design the rest came to gigabytes. A name that is no net is skipped.</summary>
+    public string[]? Only { get; init; }
     /// <summary>brief-paa-6b — N-port blocks (instance paths) whose port branch currents are recorded beside the IProbes, as
     /// <c>path#k</c> for port k from 1, current flowing from the port node into the block. A fields analysis with <c>waves=</c>
     /// names its block here; nothing else does, so an ordinary run records what it always did.</summary>
@@ -366,10 +369,10 @@ public sealed class EnvelopeEngine
         using var channels = EnvelopeChannel.Apply(_nl, [.. Enumerable.Range(0, K + 1).Select(k => k * f0)], h,
                                                    (long)Math.Round(p.StartS / h) - (int)Math.Round(p.WarmupS / h), p.ChannelDrive, p.RecordChannelWaves, p.Noise);
         Action<int, Complex[]>? delayedMain = lines.Any || channels.Any ? (k, b) => { if (lines.Any) lines.AddMain(k, b); channels.AddMain(k, b); } : null;
+        using var barrels = EnvelopeBaseband.ByImpedance(_nl);
         using var snpFit = EnvelopeSnpFit.Apply(_nl, K * f0 + 0.5 * rate, [.. Enumerable.Range(1, K).Select(k => k * f0)], 0.5 * rate);
         // An element whose fit was refused (any stamp whose 1 Hz / 2 Hz tangent is not exact) is held at its DC stamp for
         // the baseband product.
-        using var barrels = EnvelopeBaseband.ByImpedance(_nl);
         using var baseband = EnvelopeBaseband.Apply(_nl, Math.PI * need);
 
         var swSetup = Stopwatch.StartNew();
@@ -482,18 +485,18 @@ public sealed class EnvelopeEngine
         Mark("HB start");
 
         // probes and supplies
-        var probeNodes = RecordedNodes(_nl, p.Probes, srcEcs);
+        var probeNodes = RecordedNodes(_nl, p.Probes, srcEcs, p.Only);
         static int BranchOf(ComponentModel m) => m switch { VdcModel v => v.LastBranchIndex, ToneSourceModel t => t.LastBranchIndex, _ => -1 };
         var supplies = _nl.Components.Where(c => BranchOf(c.Model) >= 0 &&
                                                  c.Parameters.TryGetValue("Vdc", out var vv) && vv.Kind == Core.Expressions.ValueKind.Real && vv.AsReal() != 0).ToArray();
         var supplyRows = supplies.Select(c => BranchOf(c.Model)).ToArray();   // AddBranch returns the absolute MNA row
         var supplyV = supplies.Select(c => c.Parameters.TryGetValue("Vdc", out var v) && v.Kind == Core.Expressions.ValueKind.Real ? v.AsReal() : 0.0).ToArray();
         var (iprobes, iprobeRows, iprobeNodes) = IProbesOf(_nl, p.Blocks);
-        var (wbonds, wbondRows) = EnvelopeWireTemperature.Rows(_nl);
-        var traces = EnvelopeTraceTemperature.Rows(_nl, lines);
+        var (wbonds, wbondRows) = p.Only is null ? EnvelopeWireTemperature.Rows(_nl) : ([], []);
+        var traces = p.Only is null ? EnvelopeTraceTemperature.Rows(_nl, lines) : [];
         // ponytail: every step is kept and later synthesised for the limit check (steps × 128 evaluations per limited device);
         // decimate steps here if that is measured to be slow.
-        var limitNodes = LimitCheck.Rows(_nl);
+        var limitNodes = p.Only is null ? LimitCheck.Rows(_nl) : [];
 
         int total = nWarm + nSteps + 1;
         var tOut = new double[nSteps + 1];
@@ -761,8 +764,9 @@ public sealed class EnvelopeEngine
     /// harmonic balance marks), and every node an old file's retired <c>Probes</c> list names, in ascending node-index
     /// order as HB emits them. A netlist that labels nothing records its MOD_Source nodes.
     /// </summary>
-    public static (string name, int node)[] RecordedNodes(ElaboratedNetlist nl, string[] listed, ElaboratedComponent[] srcEcs)
+    public static (string name, int node)[] RecordedNodes(ElaboratedNetlist nl, string[] listed, ElaboratedComponent[] srcEcs, string[]? only = null)
     {
+        if (only is not null) return [.. only.Distinct().Select(n => (n, nl.Nodes.TryGetIndex(n, out int i) ? i : 0)).Where(n => n.Item2 > 0)];
         var set = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var nm in nl.Nodes.LabeledNames)
             if (nl.Nodes.TryGetIndex(nm, out int n) && n > 0) set[nm] = n;

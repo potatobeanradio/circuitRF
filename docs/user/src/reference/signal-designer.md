@@ -523,6 +523,10 @@ is sample for sample what it was.
 | **Test model** | `TM` | `NR-FR1-TM1.1` … `NR-FR1-TM3.3`, `E-TM1.1` … `E-TM3.3` (with 2a, 2b, 3.1a, 3.1b) | none |
 | **TDD** | `TDD` | a slot pattern and the special slot's symbols, `DDDSU:10,2`, or `TM` for the test model's own | FDD |
 | **Cell ID** | `CellId` | the physical cell identity | 1 |
+| **Symbols** | `Symbols` | whole OFDM symbols in the record, in place of whole 0.5 ms slots. The only carrier, with none of the options above | whole slots |
+
+**A short record for a wide carrier.** An envelope or DPD run costs time per microsecond, and a wide carrier needs fewer: three
+symbols of NR 100 MHz (`Symbols=3`, 108 µs) hold as many independent samples as 0.5 ms of NR 20 MHz.
 
 **Power with TDD.** `Pavg` stays the record's mean, uplink and gaps included, because an LTE or NR carrier can share
 the source with other carriers; a transmitting symbol carries 1/duty of that power.
