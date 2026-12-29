@@ -120,6 +120,7 @@ internal static class Render
         public string?      Tab;
         public int?         PlotIndex;
         public bool         AllTabs;
+        public bool         RequireTraces;
         /// <summary><c>--marker m1=2.4GHz</c> / <c>m1=#17</c>, in the order given (brief-ddl-1 R-ddl1-10).</summary>
         public List<string> Markers = new();
         /// <summary><c>--control slider1=2.4GHz</c> / <c>slider1=#5</c>, in the order given (brief-ddl-5 R-ddl5-10).</summary>
@@ -257,6 +258,7 @@ internal static class Render
             "                        [--outline-text] (svg: text as glyph outlines, so no viewer substitutes a font)\n" +
             "                        [--no-metadata] (svg, pdf: leave out the shapes, GDS layer numbers, cells, components and 3D camera the file carries)\n" +
             "  a .cdd adds:          [--data file]... [--tab name|n] [--plot n] [--all-tabs]\n" +
+            "                        [--require-traces] (each selected Rect curve must have finite data)\n" +
             "  a 3D .cem takes:      --section z=<len> | --section xz@y=<len> | --section yz@x=<len> | --iso\n" +
             "                        [--axes] [--scale-bar]\n" +
             "  a .c3d also takes:    --field <plot> [--phase <deg>] [--mip x|y|z] [--no-legend] [--no-thin] [--labels] [--tight]\n" +
@@ -414,6 +416,7 @@ internal static class Render
                     o.PlotIndex = pi;
                     continue;
                 case "--all-tabs": o.AllTabs = true; continue;
+                case "--require-traces": o.RequireTraces = true; continue;
                 case "--marker" when i + 1 < args.Length: o.Markers.Add(args[++i]); continue;
                 case "--control" when i + 1 < args.Length: o.Controls.Add(args[++i]); continue;
 
@@ -634,6 +637,8 @@ internal static class Render
         // brief-em3d-5. A `.cem` is drawn only as a 3D setup, and the two 3D options draw nothing else
         // — each is refused on the other's document rather than ignored.
         var kind = DocumentKinds.Classify(o.Path!);
+        if (o.RequireTraces && (kind != DocumentKind.DataDisplay || !File.Exists(o.Path!)))
+            return JsonRun.Fail(CliDiagnostics.RenderTracesNotApplicable());
         // brief-em3d-42 R-em3d42-6 — a .c3d's one headless picture: brief 5's sections, of its elaboration.
         if (kind is DocumentKind.EmSetup or DocumentKind.ThreeD) return RenderEm3d.Draw(o.Path!, Em3dRequest(o));
         if (o.Realistic) return JsonRun.Fail(CliDiagnostics.RenderLookNotA3dView(o.Path!, DocumentKinds.Name(kind)));
@@ -668,7 +673,7 @@ internal static class Render
                 o.SizeStated ? o.Width  : null,
                 o.SizeStated ? o.Height : null,
                 o.Scale, o.BackgroundStated ? o.Transparent : null, o.Variant == ColorVariant.Dark,
-                o.OutlineText) { Markers = o.Markers, Controls = o.Controls });
+                o.OutlineText) { Markers = o.Markers, Controls = o.Controls, RequireTraces = o.RequireTraces });
         }
 
         var (target, refusal) = ResolveTarget(o);

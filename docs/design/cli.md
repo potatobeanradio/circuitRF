@@ -2374,7 +2374,7 @@ the one that is not a drawing:
 
 ```
 circuitrf render <path.cdd> -o <out.svg|.pdf|.png> [--data file]... [--tab name|n] [--plot n] [--all-tabs]
-                 [--marker name=value|name=#index]... [--control name=value|name=#stop]...
+                 [--marker name=value|name=#index]... [--control name=value|name=#stop]... [--require-traces]
 ```
 
 **It holds no data.** Its traces name a source — a path, or the sentinel `run.npy` meaning "whatever
@@ -2383,6 +2383,14 @@ time it opens. So rendering one is three jobs, not one: resolve the sources to `
 trace against its cube, then compose and draw. Only the first is this verb's;
 `src/Cli/RenderDataDisplay.cs` and `src/Cli/CddSources.cs` are argument parsing, source binding,
 refusals and reporting, on §13.1's terms.
+
+`--require-traces` opts into a data check after link resolution, before any output is written. For each
+selected Rect plot with saved X/Y curves, every such row must load and resolve to at least one finite (X, Y)
+pair. Contours and summary columns are outside this check. A family needs one valid member.
+A skipped row reports `render.trace.not-loaded`, a resolver
+error reports `render.trace.unresolved` and an empty or nonfinite trace reports `render.trace.no-data`.
+Tab, plot and trace numbers are 1-based. A skipped row reports counts because its index can be lost.
+Other document kinds reject the flag with `render.trace.not-applicable`.
 
 **Where the other two live, and why they moved.** `CircuitRF.Render.DataDisplay` — the Data Display's
 models and its eight Skia renderers, plus four functions that were view models' until RND-4 and are now

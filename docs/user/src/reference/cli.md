@@ -2930,7 +2930,7 @@ at all.
 
 <h3 id="render-cdd">A data display — the same verb, a different anatomy</h3>
 
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf render Amp.cdd -o amp.pdf [--data run.npy]... [--tab name|n] [--plot n] [--all-tabs]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf render Amp.cdd -o amp.pdf [--data run.npy]... [--tab name|n] [--plot n] [--all-tabs] [--require-traces]</code></pre>
 
 A `.cdd` is the fourth document kind, and the one that is not a drawing: **it holds no data.** Its
 traces name a *source* — a file, or the sentinel meaning "whatever this display has selected" — and
@@ -2953,6 +2953,23 @@ A reference is looked for beside the `.cdd`, then under the nearest ancestor wor
 alone** — a PDF is a multi-page format and SVG and PNG are not, and inventing `out-1.svg`,
 `out-2.svg` from one `-o` would be this tool naming your files for you. On those it is a refusal
 naming `--tab`.
+
+**Checking a report in a script.** By default, `render` checks the sources as usual and skips the
+extra curve check. Add `--require-traces` to check every saved X/Y curve on the selected rectangular
+plots after resolving links and before writing the output. Each trace needs one point with finite X
+and Y. One point on any member of a family counts, even outside the saved axis window. The check skips
+contours, summary columns, empty plots, other plot types and annotation-only pages.
+
+The first failure stops the export. With `--json`, look for these diagnostic IDs.
+
+| ID | Meaning |
+|---|---|
+| `render.trace.not-applicable` | The flag needs an existing `.cdd`. |
+| `render.trace.not-loaded` | Fewer curves loaded than were saved. The message gives both counts. |
+| `render.trace.unresolved` | A curve could not resolve. The message gives the reason. |
+| `render.trace.no-data` | No point has both coordinates finite. |
+
+Tab, plot and trace numbers start at 1.
 
 **`--size` replaces the page and nothing else about the composition changes.** The default is the
 792×612 pt landscape page with 36 pt margins, and the plots, axis label strips and any marker info

@@ -1400,6 +1400,10 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "render.tech.unresolved",
         "render.theme.unreadable",
         "render.theme.unresolved",
+        "render.trace.no-data",
+        "render.trace.not-applicable",
+        "render.trace.not-loaded",
+        "render.trace.unresolved",
         // brief-em3d-92 — `render --transparency`, a .c3d's objects for one picture.
         "render.transparency.malformed",
         "render.transparency.not-3d-view",

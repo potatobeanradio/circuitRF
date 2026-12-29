@@ -276,6 +276,108 @@ public sealed class RenderDataDisplayCliTests(ITestOutputHelper output) : IDispo
     }
 
     [Fact]
+    public void RequireTraces_ChecksOnlySelectedPlotsAndAllowsAnOffscreenTrace()
+    {
+        Directory.CreateDirectory(_root);
+        WriteRun(Path.Combine(_root, "amp.npy"));
+        PlotContainerConfig Rect(string expression, double top) => new()
+        {
+            Top = top, Width = 480, Height = 240, PlotType = PlotType.Rect,
+            Traces = [new TraceConfig { SourcePath = "amp.npy", Expression = expression }],
+            // WriteRun spans 1–2 GHz. All valid points are outside this saved 10–11 GHz view.
+            Axes = new AxesConfig { AutoscaleX = false, WindowX = 10, WindowWidth = 1 },
+        };
+        var config = new DataDisplayConfig { FormatVersion = 2, Tabs = [new TabConfig
+        {
+            Plots = [Rect("dB20(SP1.S[:, 1, 1]) + 3", 0), Rect("dB20(SP1.Missing[:, 1, 1]) + 3", 300)],
+        }] };
+        var input = Path.Combine(_root, "strict.cdd");
+        File.WriteAllText(input, JsonSerializer.Serialize(config, DataDisplayJson.Options));
+        string before = Path.Combine(_root, "before.svg"), after = Path.Combine(_root, "after.svg");
+        Assert.Equal(0, RunCli("render", input, "-o", before, "--plot", "1").ExitCode);
+        Assert.Equal(0, RunCli("render", input, "-o", after, "--plot", "1", "--require-traces").ExitCode);
+        Assert.Equal(StripSkiaIds(File.ReadAllText(before)), StripSkiaIds(File.ReadAllText(after)));
+
+        // The document still exports by default. A strict refusal must leave that file alone.
+        Assert.Equal(0, RunCli("render", input, "-o", before).ExitCode);
+        byte[] original = File.ReadAllBytes(before);
+        var result = RunCli("render", input, "-o", before, "--require-traces", "--json");
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(original, File.ReadAllBytes(before));
+        using var doc = JsonDocument.Parse(result.StdOut);
+        var error = doc.RootElement.GetProperty("diagnostics").EnumerateArray()
+            .Single(d => d.GetProperty("id").GetString() == "render.trace.unresolved");
+        var args = error.GetProperty("arguments");
+        Assert.Equal(1, args.GetProperty("tab").GetInt32());
+        Assert.Equal(2, args.GetProperty("plot").GetInt32());
+        Assert.Equal(1, args.GetProperty("trace").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(false, "render.trace.no-data")]
+    [InlineData(true, "render.trace.not-loaded")]
+    public void RequireTraces_RejectsNonfiniteOrDroppedRows(bool omitSource, string id)
+    {
+        Directory.CreateDirectory(_root);
+        var data = new DataSet();
+        data.AddToGroup("DC1", "outV", new DataCube([new Axis("step", [0, 1])],
+                         new double[] { double.NaN, double.NaN }));
+        DataSetExporter.Export(data, Path.Combine(_root, "dc.npy"), ExportFormat.Npy);
+        var trace = new TraceConfig
+        {
+            SourcePath = omitSource ? null : "dc.npy", CubeName = "DC1.outV",
+            CubeSlice = [new AxisSliceConfig { AxisName = "step", Role = AxisRole.KeepAsX }],
+        };
+        var plot = new PlotContainerConfig { Width = 480, Height = 240, PlotType = PlotType.Rect, Traces = [trace] };
+        var config = new DataDisplayConfig { FormatVersion = 2, Tabs = [new TabConfig { Plots = [plot] }] };
+        var input = Path.Combine(_root, "empty.cdd");
+        File.WriteAllText(input, JsonSerializer.Serialize(config, DataDisplayJson.Options));
+        string outputPath = Path.Combine(_root, "empty.svg");
+        var result = RunCli("render", input, "-o", outputPath, "--require-traces", "--json");
+        Assert.Equal(1, result.ExitCode);
+        Assert.False(File.Exists(outputPath));
+        using var doc = JsonDocument.Parse(result.StdOut);
+        Assert.Contains(doc.RootElement.GetProperty("diagnostics").EnumerateArray(),
+                        d => d.GetProperty("id").GetString() == id);
+    }
+
+    [Fact]
+    public void RequireTraces_AllowsARectangularContourWithoutXYPoints()
+    {
+        Directory.CreateDirectory(_root);
+        // The existing load-pull sample has display metrics. The surface fit also reads drive and gain.
+        string seed = Path.Combine(_root, "seed.npy"), npy = Path.Combine(_root, "lp.npy");
+        WriteLoadpullRun(seed);
+        var data = DataSetImporter.Import(seed).DataSet;
+        var power = data["LP1.Pout_dBm"];
+        var steps = power.Axis("pinStep").Values;
+        var drive = power.RealValues.Select((_, i) => steps[i % steps.Length]).ToArray();
+        var gain = power.RealValues.Select((p, i) => p - drive[i]).ToArray();
+        data.AddToGroup("LP1", "PavlDbm", new DataCube([.. power.Axes], drive));
+        data.AddToGroup("LP1", "Gt_dB", new DataCube([.. power.Axes], gain));
+        DataSetExporter.Export(data, npy, ExportFormat.Npy);
+        var contour = new TraceConfig
+        {
+            SourcePath = "lp.npy",
+            ContourTrace = new ContourTraceConfig
+            {
+                MetricName = "Efficiency", ConstraintKind = RfCore.Loadpull.ConstraintKind.ConstantMetric,
+                ConstraintMetricName = "Pout_dBm", ConstraintValue = 30.2, LoadpullGroup = "LP1",
+            },
+        };
+        var plot = new PlotContainerConfig { Width = 480, Height = 240, PlotType = PlotType.Rect, Traces = [contour] };
+        var sources = new NullSources(npy);
+        var resolved = PlotConfigLoader.LoadPlot(plot, sources);
+        PlotConfigLoader.ResolveDerived(resolved, sources);
+        Assert.NotNull(Assert.Single(resolved.Traces).ContourData?.Grid);
+        var config = new DataDisplayConfig { FormatVersion = 2, Tabs = [new TabConfig { Plots = [plot] }] };
+        var input = Path.Combine(_root, "contour.cdd");
+        File.WriteAllText(input, JsonSerializer.Serialize(config, DataDisplayJson.Options));
+        var result = RunCli("render", input, "-o", Path.Combine(_root, "contour.svg"), "--require-traces");
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    [Fact]
     public void AnnotationOnlyDisplay_RendersWithoutADataSource()
     {
         Directory.CreateDirectory(_root);
