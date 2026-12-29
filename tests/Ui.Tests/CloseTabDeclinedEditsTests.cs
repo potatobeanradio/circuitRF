@@ -179,6 +179,19 @@ public sealed class CloseTabDeclinedEditsTests : IDisposable
         Assert.Single(doc.ViewModel.EditModel.Components);
     }
 
+    /// <summary><c>reload</c> of a document whose file is gone is refused: closing the tab would lose the last copy.</summary>
+    [Fact]
+    public async Task APluginsOpen_WithReload_KeepsTheTabOfADeletedFile()
+    {
+        string a = Csch("a");
+        var doc = Open(a);
+        File.Delete(a);
+
+        Assert.Equal(("a.csch is not on disk, so it was not read again.", false), await _ws.OpenForPluginAsync(new PluginOpen(a, Reload: true, Focus: false)));
+        Assert.Same(doc, _ws.FindOpenDocument(a));
+        Assert.NotNull((await _ws.OpenForPluginAsync(new PluginOpen(Path.Combine(_tmp, "none.clay"), Reload: false, Focus: false))).Error);
+    }
+
     [Fact]
     public async Task SavingOnClose_WritesTheSubCell()
     {

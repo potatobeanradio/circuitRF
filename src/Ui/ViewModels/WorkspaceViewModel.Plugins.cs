@@ -142,13 +142,16 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             {
                 if (!path.EndsWith(".clay", StringComparison.OrdinalIgnoreCase))
                     return (OpenDocumentByPath(path) ? null : $"circuitRF could not open {name}.", false);
+                if (!File.Exists(path)) return ($"{name} is not on disk.", false);
                 await OpenOrActivateLayoutAsync(path);
-                return (null, false);
+                return (FindOpenDocument(path) is null && !IsOpenInAnotherWindow(path) ? $"circuitRF could not open {name}." : null, false);
             }
             if (open.Reload)
             {
                 if (UnsavedFiles().Contains(path, StringComparer.OrdinalIgnoreCase))
                     return ($"{name} has unsaved changes in circuitRF, so it was not read again.", false);
+                // the tab is closed to be read again, so with the file gone it would take the last copy with it
+                if (!File.Exists(path)) return ($"{name} is not on disk, so it was not read again.", false);
                 await ReloadDocumentsAt([path]);
                 if (FindOpenDocument(path) is not { } again) return ($"circuitRF could not read {name} again.", false);
                 // the same tab: a kind ReloadDocumentsAt does not reopen (a Smith chart, harmonicaRF, wBond), or a close that failed
@@ -164,6 +167,10 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     }
 
     private readonly SemaphoreSlim _pluginOpens = new(1, 1);
+
+    private bool IsOpenInAnotherWindow(string path)
+        => Views.WorkspaceLocator.AllWindows().Any(w => w.DataContext is WorkspaceViewModel other && !ReferenceEquals(other, this)
+                                                     && other.FindOpenDocument(path) is not null);
 
     /// <summary>
     /// The schematic at <paramref name="path"/>, or the one in front for null, extracted as Simulate extracts it: from the open session where
@@ -461,8 +468,17 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         string log = PluginLog.PathOf(manifest.Id);
         // "<name> closed (exit code 3)." names the plugin already; other sentences ("The plugin exited …") do not
         string head = f.Sentence.StartsWith(manifest.Name, StringComparison.Ordinal) ? f.Sentence : $"{manifest.Name}: {f.Sentence}";
-        string text = string.Join("\n  ", f.StderrTail.TakeLast(5).Prepend(head));
+        string text = string.Join("\n  ", f.StderrTail.TakeLast(5).Select(OneLine).Prepend(head));
         return (CircuitRF.Ui.Messages.MessageLevel.Warning, text, File.Exists(log) ? log : null);
+    }
+
+    /// <summary>A stderr line as Messages shows it: at most 300 characters, with no terminal colour codes and no control
+    /// or text-direction characters. The log keeps the line as the plugin wrote it.</summary>
+    private static string OneLine(string line)
+    {
+        line = System.Text.RegularExpressions.Regex.Replace(line, @"\x1B\[[0-?]*[ -/]*[@-~]", "").Replace('\t', ' ');
+        line = string.Concat(line.Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format));
+        return line.Length > 300 ? line[..300] + "…" : line;
     }
 
     /// <summary>The open panel windows, by plugin id — choosing an open plugin again raises its window.</summary>

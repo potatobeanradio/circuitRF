@@ -50,6 +50,17 @@ public sealed class WindowPluginStartAndExitTests
         finally { AppDataRoot.RedirectTo(null); }
     }
 
+    /// <summary>What a plugin prints reaches Messages as short plain lines: no colour codes, no control or direction characters.</summary>
+    [Fact]
+    public void StderrInMessages_IsPlainAndShort()
+    {
+        var failure = new PluginFailure(PluginFailureKind.Exited, "Own Window closed (exit code 1).", ["\u001b[31mred\u001b[0m \u202Etxt\a\0 " + new string('x', 1000)]);
+        string text = WorkspaceViewModel.WindowPluginEnded(PluginTestKit.Example("window").Manifest!, failure, 1).Text;
+        string line = text.Split('\n')[1].Trim();
+        Assert.StartsWith("red txt xxx", line);
+        Assert.Equal(301, line.Length);
+    }
+
     [PythonFact]
     public async Task AWindowPluginsProgress_ReachesItsSubscriber_BeforeHelloAndAfter()
     {
