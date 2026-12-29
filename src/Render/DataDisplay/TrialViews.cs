@@ -41,6 +41,7 @@ public static class TrialViews
     /// the reason it cannot — the menu item's tooltip (R-ya9-3).</summary>
     public static string? EnvelopeRefusal(Trace trace, PlotType plotType)
         => !trace.IsFamily ? "An envelope is a family's: a band across its members at each X."
+         : trace.IsEyeOverlay ? "Eye windows can have different sample times, so they have no shared envelope."
          : plotType != PlotType.Rect ? TrialResolve.ComplexPlaneRefusal
          : null;
 

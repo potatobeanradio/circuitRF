@@ -807,7 +807,12 @@ namespace CircuitRF.Render.DataDisplay
         public string? Expression
         {
             get => _expression;
-            set { _expression = value; if (value is not null) DropDerivedForCubeBinding(); }
+            set
+            {
+                if (value != _expression) ClearEyeOverlay();
+                _expression = value;
+                if (value is not null) DropDerivedForCubeBinding();
+            }
         }
 
         /// <summary>
@@ -1051,8 +1056,9 @@ namespace CircuitRF.Render.DataDisplay
         /// the axis is unitless. Used to unit-scale the family-curve value in a marker InfoBox.</summary>
         public string? FamilyAxisUnit { get; set; }
 
-        /// <summary>True when the slice marks an axis FamilyIterate.</summary>
-        public bool IsFamily => Slice is not null && Array.Exists(Slice, s => s.Role == AxisRole.FamilyIterate);
+        /// <summary>A swept slice or the separate windows of a display-only eye expression.</summary>
+        public bool IsFamily => (IsEyeOverlay && FamilyCurves.Count > 0)
+            || (Slice is not null && Array.Exists(Slice, s => s.Role == AxisRole.FamilyIterate));
 
         // ---- Per-port source reference impedance (Phase 7.2f) -----------
         //
@@ -1194,7 +1200,7 @@ namespace CircuitRF.Render.DataDisplay
         /// result, whose transform is already encoded in the expression text. (A complex expression result
         /// still needs the combo for scalar reduction, so it is NOT inert.) The combo is disabled + forced
         /// to None in that case so the rendered value always equals the expression.</summary>
-        public bool TransformIsInert => _transformBaked && _cubeComplexValues is null && _cubeRealValues is not null;
+        public bool TransformIsInert => IsEyeOverlay || (_transformBaked && _cubeComplexValues is null && _cubeRealValues is not null);
 
         /// <summary>True when a scalar (rank-0) cube is bound while the plot type is not Table. Scalars render
         /// only on a Table; elsewhere the trace draws nothing and its label shows a soft "&lt;invalid&gt;".</summary>
@@ -1946,6 +1952,7 @@ namespace CircuitRF.Render.DataDisplay
             PointLabels     = src.PointLabels;
             MarkerValueName = src.MarkerValueName;
             Label           = src.Label;
+            _eye               = src._eye;
             _cubeXValues       = src._cubeXValues;
             _cubeComplexValues = src._cubeComplexValues;
             _cubeRealValues    = src._cubeRealValues;
@@ -2010,6 +2017,11 @@ namespace CircuitRF.Render.DataDisplay
             // slice the author has since changed — the same clear-first contract the cube gather has.
             if (plotType != PlotType.Surface3D) SurfaceGrid = null;
 
+            if (_eye is { } eye)
+            {
+                BuildEyePath(eye, plotType, freqUnit);
+                return;
+            }
             if      (IsFamily)    BuildFamilyPath(plotType, freqUnit);
             else if (IsCubeBound) BuildCubePath(plotType, freqUnit);
             else if (IsDerived)   BuildDerivedPath(plotType, freqUnit);
@@ -2364,7 +2376,8 @@ namespace CircuitRF.Render.DataDisplay
             IReadOnlyList<double[]>? perCurveX = null, bool unwrappedFromComplex = false)
         {
             _cubeIsScalar = false;
-            _transformBaked = false;
+            _transformBaked = IsEyeOverlay; // the typed expression already yields the displayed real values
+            if (IsEyeOverlay) _cubeXLabels = null;
             _unwrappedFromComplex = unwrappedFromComplex;
             SetPatternBackBranch(null, null, double.NaN);
             SetPinnedSpectral(null, null, double.NaN);   // a family trace shows the per-curve tag, not a

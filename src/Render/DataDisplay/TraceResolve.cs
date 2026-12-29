@@ -115,6 +115,7 @@ public static class TraceResolve
         t.ByEm = ds is not null && t.CubeName is { } cn && cn.IndexOf('.') is > 0 and var dot
                  && ds.Groups.Contains(cn[..dot])
                  && ds.CubesIn(cn[..dot]).ContainsKey(CircuitRF.Design.Layout.Em.ParametricEm.EmResultStamp.CubeName);
+        t.ClearEyeOverlay();
         t.BarWidth  = null;
         t.NormalFit = null;
         t.SampleAxis = null;
@@ -164,6 +165,7 @@ public static class TraceResolve
             // failing.
             DataDisplayDiagnostics.Note($"trace resolve FAILED: {DescribeCubeResolve(t, ds, plotType, probe)} — "
                                            + $"{DescribeException(ex)}");
+            t.ClearEyeOverlay();
             t.ExpressionError = ex.Message;
             t.InvalidSpecText = t.Expression ?? t.CubeName;
             t.Points.Clear();
@@ -460,6 +462,16 @@ public static class TraceResolve
         // Single-cube specs (picker or typed Name[...]) resolve via the slice path (family-aware).
         // Only multi-cube element-wise expressions go through TraceExpression.
         bool singleCube = t.CubeName is not null && t.Slice is not null;
+
+        // Each complete eye window owns a separate X array, as in a plot-versus family.
+        if (t.Expression is { } eye && EyeDiagram.IsCall(eye))
+        {
+            string why = singleCube ? "eye(): clear the conflicting picker selection."
+                                    : "eye(): a 'vs' axis is not supported.";
+            var resolved = singleCube || t.IsVersus ? null : EyeDiagram.Resolve(ds, eye, out why);
+            t.SetEyeData(resolved, why, plotType, freqUnit);
+            return;
+        }
 
         // ── Expression path (element-wise multi-cube expressions) ─────────────
         if (t.Expression is not null && !singleCube)
