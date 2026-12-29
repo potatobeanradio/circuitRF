@@ -29,7 +29,7 @@ public sealed class InductorModel : ComponentModel, IInductiveBranch
     /// Used by MutualInductanceModel to stamp off-diagonal coupling terms — through
     /// <see cref="IInductiveBranch"/>, which SRLC and PRLC implement too.
     /// </summary>
-    public int LastBranchIndex { get; private set; } = -1;
+    public int LastBranchIndex { get; internal set; } = -1;
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
     {

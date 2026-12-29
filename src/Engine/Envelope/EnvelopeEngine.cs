@@ -369,6 +369,7 @@ public sealed class EnvelopeEngine
         using var snpFit = EnvelopeSnpFit.Apply(_nl, K * f0 + 0.5 * rate, [.. Enumerable.Range(1, K).Select(k => k * f0)], 0.5 * rate);
         // An element whose fit was refused (any stamp whose 1 Hz / 2 Hz tangent is not exact) is held at its DC stamp for
         // the baseband product.
+        using var barrels = EnvelopeBaseband.ByImpedance(_nl);
         using var baseband = EnvelopeBaseband.Apply(_nl, Math.PI * need);
 
         var swSetup = Stopwatch.StartNew();

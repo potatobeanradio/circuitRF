@@ -87,7 +87,7 @@ public sealed class BeadModel : ComponentModel
     /// modelled" reading for every one of them, so an absent parameter and a stated zero mean the
     /// same thing — which is what lets a card state only the two or three elements it knows.
     /// </summary>
-    private static double Read(ElaboratedComponent c, string name)
+    internal static double Read(ElaboratedComponent c, string name)
         => c.Parameters.TryGetValue(name, out var v) && v.Kind == Expressions.ValueKind.Real
             ? v.AsReal()
             : 0.0;

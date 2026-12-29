@@ -59,6 +59,7 @@ public sealed class MatchModel : ComponentModel, IReportsWarnings
     private readonly SeriesArm[] _series;
     private readonly ShuntElement[] _shunt;
     private readonly bool _throughShort;
+    private bool _capacitorVoltages;
     private readonly List<string> _notes;
     private List<(string Key, string Message)>? _pending;
 
@@ -149,6 +150,12 @@ public sealed class MatchModel : ComponentModel, IReportsWarnings
     /// </summary>
     public int InternalNodeCount { get; }
 
+    /// <summary>Whether a capacitor sits in series in a branch: a series arm's, or a shunt inductor's DC block.</summary>
+    internal bool HasSeriesCapacitor => _series.Any(a => a.HasC) || _shunt.Any(e => e.BlockFarads > 0.0);
+
+    /// <summary>The same network with each of those capacitors' voltages an unknown (<see cref="SeriesCapacitorFormModel"/>), for the envelope.</summary>
+    internal MatchModel WithCapacitorVoltages() => new(Design, Network, _notes) { _capacitorVoltages = true };
+
     /// <inheritdoc/>
     public override int PortCount => 2;
 
@@ -182,6 +189,12 @@ public sealed class MatchModel : ComponentModel, IReportsWarnings
 
         foreach (var arm in _series)
         {
+            if (_capacitorVoltages && arm.HasC)
+            {
+                SeriesCapacitorFormModel.StampBranch(mna, Node(arm.FromSlot), Node(arm.ToSlot), 0.0, arm.L, 1.0 / arm.InvC, omega);
+                continue;
+            }
+
             int br = mna.AddBranch();
             mna.AddBranchCurrent(br, Node(arm.FromSlot), Node(arm.ToSlot));
 
@@ -218,6 +231,12 @@ public sealed class MatchModel : ComponentModel, IReportsWarnings
             // one branch down; no internal node is minted for it, because a two-terminal branch has a
             // driving-point admittance and the internal node would be unobservable anyway.
             bool blocked = el.BlockFarads > 0.0;
+            if (_capacitorVoltages && blocked)
+            {
+                SeriesCapacitorFormModel.StampBranch(mna, node, 0, 0.0, el.Value, el.BlockFarads, omega);
+                continue;
+            }
+
             int br = mna.AddBranch();
             mna.AddBranchCurrent(br, node, 0);
 

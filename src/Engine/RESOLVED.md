@@ -5,6 +5,14 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## A via in the circuit envelope grew without limit (2026-12-29)
+
+- **A stamp whose slope at DC is a negative capacitance cannot be stepped by value and slope.** A via's admittance is 1/(R + jωL), with a slope of −L/R² at ω = 0: −100 µF for 0.1 nH and 1 mΩ. The baseband envelope
+  grew on it from any start, a factor of e in about 60 ns behind a bias feed, and every run ended in "envelope step N did not converge" at the same time whatever the step or the drive. The linear check of such an element
+  (`EnvelopeTangentCheck`) finds its tangent close, and it is: closeness is not passivity.
+- **Fixed by the barrel's current as an unknown** (`ImpedanceFormModel`, for `VIA`, `VIAGND` and `BUMP`), which is affine in ω and so exact. It stands in for an envelope run only; every other analysis keeps the admittance.
+- **How to tell it from a real oscillation**: the failure time does not move with the drive or the step, and the NDF of the same netlist at its quiescent point has no right-half-plane pole.
+
 ## Transient refused every microstrip width step (2026-12-27)
 
 - **It takes its baseband from the same stamps as the envelope, but checks each part first**, so 1/(jωL) was seen and sent to a rational fit instead of growing. The fit of a
@@ -6280,3 +6288,17 @@ circuit's own ammeters read, and it fails. VACASK also reports success on a solu
 range where the overload switch flips. Both say so.
 
 Gates: `SddBranchEquationTests.T9`, `T11`, `T12`, `EnvelopeHeldVoltageTests`, `VacaskPeriodicTests.AnHbThatFailsFromZero_IsRunAgainFromTheDcPoint`.
+
+## A series capacitor written as one part was an open across the envelope's baseband (2026-12-29)
+
+- **What was seen.** A two-stage amplifier's envelope and DPD runs came out 6 dB under the harmonic-balance power sweep, with a cloud for an AM-AM curve. Its output fell while the
+  drive rose and stayed high while it fell, over some 200 ns, at any signal bandwidth. Harmonic balance was right at every drive, so nothing pointed at the bench.
+- **Cause.** `SRLC`, `SRC`, `SLC` and an `L` with `C=` stamp one branch with `1/(jωC)` in it. The baseband product takes an element by its value and slope from 1 Hz and 2 Hz, and that term has
+  neither at DC: the branch was an open. Every decoupling capacitor of the design was written so. With a 10 uH lead behind them the drain supplies then followed the envelope.
+- **How it was found.** One kind of element replaced at a time changed nothing; taking the board capacitors out changed nothing *either*, which is what an element that does nothing looks like.
+- **Fix.** `SeriesCapacitorFormModel` carries the capacitor's voltage as a second unknown: both rows are straight lines in ω. It stands in for the length of an envelope run
+  (`EnvelopeBaseband.ByImpedance`), so no other analysis has the extra unknown. It tells the part it stands in for which branch it was given, so a `Mutual` still couples to it. A plain `C` was never affected.
+- **Why nothing warned.** `EnvelopeBaseband.Apply` skips every `IInductiveBranch` as exact, which an `SRLC`, an `SLC` and an `L` with `C=` are not. An `SRC` has no inductor, so it was measured, held at its DC open, and named in a warning.
+- **The other lumped parts, each measured against the same circuit in separate R, L and C.** `SRL`, `PRL`, `PRC`, `PLC`, `PRLC` and an `L` with `R=` were right already. Two more were not: a `Bead` was held at its DC resistance, so
+  a supply line's bead had no inductance across the baseband (`BeadFormModel`, two more unknowns), and a `Match` was held with its series capacitors open and its shunt inductors shorted (the same capacitor form in its own stamp).
+  `EveryLumpedPart_IsItselfAcrossTheBaseband` holds all of them: a straight line in ω, and the S-parameter run's network at 100 kHz, 5 MHz and 2 GHz.

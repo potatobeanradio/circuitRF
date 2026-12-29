@@ -97,20 +97,35 @@ public static class EnvelopeBaseband
     public sealed class Hold : IDisposable
     {
         private readonly ElaboratedNetlist _nl;
-        private readonly List<(int Index, ElaboratedComponent Original, BasebandHeldModel Held)> _held = [];
+        private readonly List<(int Index, ElaboratedComponent Original, BasebandHeldModel? Held)> _held = [];
         internal Hold(ElaboratedNetlist nl) => _nl = nl;
-        internal void Add(int index, ElaboratedComponent original, BasebandHeldModel held, ElaboratedComponent replacement)
+        internal void Add(int index, ElaboratedComponent original, BasebandHeldModel? held, ElaboratedComponent replacement)
         {
             _held.Add((index, original, held));
             _nl.Components[index] = replacement;
         }
         public int Count => _held.Count;
-        public bool Holding { set { foreach (var h in _held) h.Held.Holding = value; } }
+        public bool Holding { set { foreach (var h in _held) if (h.Held is not null) h.Held.Holding = value; } }
         public void Dispose()
         {
             foreach (var (i, ec, _) in _held) _nl.Components[i] = ec;
             _held.Clear();
         }
+    }
+
+    /// <summary>
+    /// Every via, bump, bead and series capacitor in a form that is a straight line in ω, for one envelope run
+    /// (<see cref="ImpedanceFormModel"/>, <see cref="SeriesCapacitorFormModel"/>, <see cref="BeadFormModel"/>): the admittance a via is
+    /// stamped with elsewhere has a slope of −L/R² at DC, a negative capacitance the baseband grew on from any start, and 1/(jωC) made a
+    /// series capacitor an open there. Call it before anything else looks at the elements.
+    /// </summary>
+    public static Hold ByImpedance(ElaboratedNetlist nl)
+    {
+        var hold = new Hold(nl);
+        for (int i = 0; i < nl.Components.Count; i++)
+            if (nl.Components[i] is var ec && ImpedanceFormModel.Of(ec) is { } form)
+                hold.Add(i, ec, null, new ElaboratedComponent(ec.ComponentType, ec.InstancePath, ec.Nodes, ec.Parameters, form) { ReferenceNode = ec.ReferenceNode, NoiseOff = ec.NoiseOff, NoiseOn = ec.NoiseOn });
+        return hold;
     }
 
     /// <summary>

@@ -81,7 +81,10 @@ public abstract class SeriesRlcBranchModel : ComponentModel
     public override ModelKind Kind      => ModelKind.Linear;
 
     /// <summary>Branch index assigned on the most recent Stamp call, or −1 before the first.</summary>
-    protected int Branch { get; private set; } = -1;
+    protected internal int Branch { get; internal set; } = -1;
+
+    /// <summary>Whether the branch has a series capacitance: an open at DC.</summary>
+    public bool HasCapacitor => Has(RlcElements.C);
 
     private bool Has(RlcElements e) => (_elements & e) != 0;
 

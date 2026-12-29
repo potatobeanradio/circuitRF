@@ -58,6 +58,7 @@ internal static class EnvelopeMemory
         }
         foreach (var s in sources) { s.SetToneContext(f0); s.EnvelopeDrive = Complex.Zero; }
 
+        using var barrels = EnvelopeBaseband.ByImpedance(nl);
         using var baseband = EnvelopeBaseband.Apply(nl, bandRad);
         var ex = new HbLinearExtractor(nl, settings);
         var mna = ex.NewSmallSignalMna();
