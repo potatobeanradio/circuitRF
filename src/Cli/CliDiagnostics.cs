@@ -3190,6 +3190,25 @@ internal static class CliDiagnostics
         "render.plot.not-found", DiagnosticSeverity.Error,
         "render: --plot {asked} — this tab has {count} plot(s).", ("asked", asked), ("count", count));
 
+    public static Diagnostic RenderTracesNotApplicable() => Diagnostic.Create(
+        "render.trace.not-applicable", DiagnosticSeverity.Error,
+        "render: --require-traces needs a .cdd data display.");
+
+    public static Diagnostic RenderTracesNotLoaded(int tab, int plot, int expected, int loaded) => Diagnostic.Create(
+        "render.trace.not-loaded", DiagnosticSeverity.Error,
+        "render: tab {tab}, plot {plot} loaded {loaded} of {expected} curves. Check the saved source references.",
+        ("tab", tab), ("plot", plot), ("loaded", loaded), ("expected", expected));
+
+    public static Diagnostic RenderTraceUnresolved(int tab, int plot, int trace, string reason) => Diagnostic.Create(
+        "render.trace.unresolved", DiagnosticSeverity.Error,
+        "render: tab {tab}, plot {plot}, trace {trace} could not resolve — {reason}",
+        ("tab", tab), ("plot", plot), ("trace", trace), ("reason", reason));
+
+    public static Diagnostic RenderTraceNoData(int tab, int plot, int trace) => Diagnostic.Create(
+        "render.trace.no-data", DiagnosticSeverity.Error,
+        "render: tab {tab}, plot {plot}, trace {trace} has no point with finite X and Y.",
+        ("tab", tab), ("plot", plot), ("trace", trace));
+
     /// <summary>R-rnd4-5: multi-page is PDF's alone. SVG and PNG are single-page formats, and
     /// inventing out-1.svg, out-2.svg from one -o is a filename this tool made up (R-rnd0-6).</summary>
     public static Diagnostic RenderAllTabsNotMultiPage(string format) => Diagnostic.Create(

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using CircuitRF.Diagnostics;
 using CircuitRF.Render.DataDisplay;
 using RfCore.Export;
 using SkiaSharp;
@@ -52,7 +53,11 @@ internal static class RenderDataDisplay
         IReadOnlyList<string>? Markers = null,
         /// <summary><c>--control</c>: display controls set for this render only, before links resolve (brief-ddl-5
         /// R-ddl5-10).</summary>
-        IReadOnlyList<string>? Controls = null);
+        IReadOnlyList<string>? Controls = null)
+    {
+        /// <summary>Check each saved Rect curve on the pages and plots chosen for export.</summary>
+        public bool RequireTraces { get; init; }
+    }
 
     public static int Draw(string path, Request req)
     {
@@ -245,6 +250,8 @@ internal static class RenderDataDisplay
                     string spec = VersusSpec.Join(bad.CubeName ?? bad.Expression ?? "", bad.XSpec!);
                     return JsonRun.Fail(CliDiagnostics.PlotTraceUnresolved(spec, spec, bad.ExpressionError!));
                 }
+                if (req.RequireTraces && CheckRectTraces(pc, plot, ti + 1, pi + 1) is { } error)
+                    return JsonRun.Fail(error);
                 placed.Add(Place(plot, pc, sources!));
                 plotCount++;
             }
@@ -258,6 +265,30 @@ internal static class RenderDataDisplay
                         tabs[tabIndex].Name, tabIndex, tabs.Count, pages.Count, plotCount,
                         sources!.Report()),
                     $"  {plotCount} plot(s) on {pages.Count} page(s), {sources.Report().Count} data source(s)", annotationPages);
+    }
+
+    // Check the resolved data before placement. A valid curve can lie entirely outside a saved axis window.
+    private static Diagnostic? CheckRectTraces(PlotContainerConfig pc, Plot plot, int tab, int number)
+    {
+        if (pc.PlotType != PlotType.Rect) return null;
+        // A Rect can also contain a load-pull contour. Its geometry is a grid, so it never has X/Y points.
+        static bool IsCurve(TraceConfig row) => row.ContourTrace is null && row.SummaryColumn is null;
+        int expected = pc.Traces.Count(IsCurve);
+        if (expected == 0) return null;
+        var curves = plot.Traces.Where(t => !t.IsContourTrace && !t.IsSummaryColumn).ToList();
+        // LoadTrace can skip a row. The surviving curves then no longer have the saved indices.
+        if (curves.Count < expected)
+            return CliDiagnostics.RenderTracesNotLoaded(tab, number, expected, curves.Count);
+        for (int i = 0, k = 0; i < pc.Traces.Count; i++)
+        {
+            if (!IsCurve(pc.Traces[i])) continue;
+            var trace = curves[k++];
+            if (trace.ExpressionError is { Length: > 0 } reason)
+                return CliDiagnostics.RenderTraceUnresolved(tab, number, i + 1, reason);
+            if (!trace.HasFinitePoint())
+                return CliDiagnostics.RenderTraceNoData(tab, number, i + 1);
+        }
+        return null;
     }
 
     /// <summary>

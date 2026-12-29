@@ -3882,7 +3882,7 @@ different document. Selection chrome, handles, the marquee, PCell pin overlays, 
 EM/DRC overlays are all views of editor state rather than of the file, and none of them can appear here
 at all.</p>
 <h3 id="render-cdd">A data display — the same verb, a different anatomy</h3>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf render Amp.cdd -o amp.pdf [--data run.npy]... [--tab name|n] [--plot n] [--all-tabs]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf render Amp.cdd -o amp.pdf [--data run.npy]... [--tab name|n] [--plot n] [--all-tabs] [--require-traces]</code></pre>
 <p>A <code>.cdd</code> is the fourth document kind, and the one that is not a drawing: <strong>it holds no data.</strong> Its
 traces name a <em>source</em> — a file, or the sentinel meaning &quot;whatever this display has selected&quot; — and
 every curve is re-resolved from a file on disk each time it opens.</p>
@@ -3902,6 +3902,39 @@ week's run must not silently get you a picture drawn from whatever was lying bes
 alone</strong> — a PDF is a multi-page format and SVG and PNG are not, and inventing <code>out-1.svg</code>,
 <code>out-2.svg</code> from one <code>-o</code> would be this tool naming your files for you. On those it is a refusal
 naming <code>--tab</code>.</p>
+<p><strong>Checking a report in a script.</strong> By default, <code>render</code> checks the sources as usual and skips the
+extra curve check. Add <code>--require-traces</code> to check every saved X/Y curve on the selected rectangular
+plots after resolving links and before writing the output. Each trace needs one point with finite X
+and Y. One point on any member of a family counts, even outside the saved axis window. The check skips
+contours, summary columns, empty plots, other plot types and annotation-only pages.</p>
+<p>The first failure stops the export. With <code>--json</code>, look for these diagnostic IDs.</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>render.trace.not-applicable</code></td>
+<td>The flag needs an existing <code>.cdd</code>.</td>
+</tr>
+<tr>
+<td><code>render.trace.not-loaded</code></td>
+<td>Fewer curves loaded than were saved. The message gives both counts.</td>
+</tr>
+<tr>
+<td><code>render.trace.unresolved</code></td>
+<td>A curve could not resolve. The message gives the reason.</td>
+</tr>
+<tr>
+<td><code>render.trace.no-data</code></td>
+<td>No point has both coordinates finite.</td>
+</tr>
+</tbody>
+</table>
+<p>Tab, plot and trace numbers start at 1.</p>
 <p><strong><code>--size</code> replaces the page and nothing else about the composition changes.</strong> The default is the
 792×612 pt landscape page with 36 pt margins, and the plots, axis label strips and any marker info
 boxes you dragged are fitted to it as one group — so a box you moved lands in the file where it sits on
