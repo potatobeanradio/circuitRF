@@ -43,20 +43,8 @@
               "url": "https://github.com/nguyen-ammonite/circuitrf-ibis-workbench/releases/download/v0.1.1/circuitrf-ibis-workbench-0.1.1.zip",
               "sha256": "6f67a20eba683d342ca067319dd88fbab81550a8f7bd5f870fcd62e851b58561"
             }
-          }
-        },
-        {
-          "version": "0.1.0",
-          "tag": "v0.1.0",
-          "minCircuitRF": "1.11.8",
-          "apiVersion": 5,
-          "assets": {
-            "any": {
-              "url": "https://github.com/nguyen-ammonite/circuitrf-ibis-workbench/releases/download/v0.1.0/circuitrf-ibis-viewer-0.1.0.zip",
-              "sha256": "84e1785bbf16911c896b7307219dda997d97c5f6f2ffa27ae4eaa45101116bfe"
-            }
           },
-          "reviewed": "2026-12-28"
+          "reviewed": "2026-12-29"
         }
       ]
     }
