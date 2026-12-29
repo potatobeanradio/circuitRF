@@ -41,7 +41,8 @@ public sealed class WindowPluginStartAndExitTests
             Assert.Equal(3, session.ExitCode);
             Assert.Equal(MessageLevel.Warning, level);
             Assert.Contains("exit code 3", failure.Sentence);
-            Assert.StartsWith($"{entry.Manifest.Name}: {failure.Sentence}", text);
+            Assert.StartsWith(failure.Sentence, text);   // it names the plugin itself, so no "<name>: " in front
+            Assert.DoesNotContain($"{entry.Manifest.Name}: {entry.Manifest.Name}", text);
             for (int n = 1; n <= 3; n++) Assert.Contains($"crash line {n}", text);
             Assert.Equal(Path.Combine(scratch, "state", "logs", $"plugin-{entry.Manifest.Id}.log"), file);
             Assert.Contains("crash line 3", File.ReadAllText(file!));

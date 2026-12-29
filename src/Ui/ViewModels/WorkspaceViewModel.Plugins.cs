@@ -446,7 +446,9 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     {
         if (f.Kind == PluginFailureKind.Exited && exitCode is null or 0) return (CircuitRF.Ui.Messages.MessageLevel.Info, f.Sentence, null);
         string log = PluginLog.PathOf(manifest.Id);
-        string text = string.Join("\n  ", f.StderrTail.TakeLast(5).Prepend($"{manifest.Name}: {f.Sentence}"));
+        // "<name> closed (exit code 3)." names the plugin already; other sentences ("The plugin exited …") do not
+        string head = f.Sentence.StartsWith(manifest.Name, StringComparison.Ordinal) ? f.Sentence : $"{manifest.Name}: {f.Sentence}";
+        string text = string.Join("\n  ", f.StderrTail.TakeLast(5).Prepend(head));
         return (CircuitRF.Ui.Messages.MessageLevel.Warning, text, File.Exists(log) ? log : null);
     }
 
