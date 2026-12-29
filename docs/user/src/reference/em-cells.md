@@ -110,6 +110,9 @@ A placed cell's properties list its VARs in a **Variables** group under its para
 cell's own value, shown greyed; a value typed there sets that variable for this instance only, evaluated in
 the larger schematic's scope as a parameter is. Variables that depend on it follow: with `L = L90 - w50/2`
 in the cell, setting `w50` on the instance moves `L` too.
+The unit list starts on the cell's own unit, so 3 typed over a cell's `1 kOhm` is 3 kΩ. Pick another unit, or type it with the
+value (`250 Ohm`). Clear the value to go back to the cell's own. Tick the box at the end of a row to show that value on the
+schematic, under the instance's name. A blank row shows nothing.
 
 This works for every placed cell, not only EM ones. Three things follow:
 
@@ -328,10 +331,8 @@ schematic to its VAR block, an instance's own value (`X1.w50`) to that instance.
 Apply, because it may be placed elsewhere with other values. Its layout is then updated and every placed EM
 component's geometry is checked against what EM solved.
 
-**Make These the Cell's Own Values.** In a placed cell's properties, under **Variables**, this writes the instance's
-own values into the cell — its VAR block, or a parameter's default — and clears them from the instance. Before writing
-it lists every other placement of the cell in the workspace and what each will change to: a placement that states its
-own value keeps it, one that does not takes the new one.
+To make a value the cell's own, open the cell and edit its VAR. Every placement that states no value of its own takes the
+new one.
 
 ## From the command line {#headless}
 

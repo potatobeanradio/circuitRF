@@ -57,7 +57,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
     public bool   NameEditable { get; }
     public bool   NameReadOnly => !NameEditable;
     public string NameWatermark { get; }
-    public string[] UnitOptions { get; }
+    public string[] UnitOptions { get; private set; }
 
     /// <summary>Non-null when this parameter is really a closed set of named modes (e.g. MBend's
     /// "Miter") — the view shows a ComboBox of these labels instead of the plain Expression text
@@ -231,6 +231,45 @@ public sealed partial class ParameterRowViewModel : ObservableObject
     /// <summary>Greyed text in an EMPTY expression box saying what blank means for this parameter — a wBond's
     /// blank <c>Temp</c> is the design's own temperature. Empty for most rows.</summary>
     public string ExpressionPlaceholder { get; set; } = "";
+
+    /// <summary>The unit of the cell's own value where this row is a variable of a placed cell, as its unit list spells it ("None" for
+    /// no unit); null for every other row.</summary>
+    private string? _cellUnit;
+
+    /// <summary>Makes this row a placed cell's variable (issue 156): blank is the cell's own value, and a value typed here starts in the
+    /// cell's unit, so 3 over a cell's 1 kΩ is 3 kΩ.</summary>
+    internal void SetCellVariable(CellVariable v)
+    {
+        string unit = v.Unit;
+        if (UnitNormalizer.ToEngineUnit(unit).Length == 0)   // a VAR row usually states its unit in the value: "1 kOhm", "2GHz"
+            unit = Units.LiftInlineUnit(v.Expression).Unit
+                   ?? (RxGluedUnit.Match(v.Expression) is { Success: true } g && Units.IsRecognizedUnit(UnitNormalizer.ToEngineUnit(g.Groups[1].Value)) ? g.Groups[1].Value : "");
+        _cellUnit = ComponentTypeRegistry.UnitOptionsHolding(unit).Unit;
+        ExpressionPlaceholder = $"cell: {v.Expression} {v.Unit}".TrimEnd();
+        ShowCellVariableUnit();
+    }
+    private static readonly Regex RxGluedUnit = new(@"^\s*[-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?([A-Za-zµμΩ]+)\s*$", RegexOptions.Compiled);
+
+    /// <summary>The unit a cell variable's row shows: the instance's own, else the cell's while the value is blank.</summary>
+    private string CellVariableUnit => _param.Unit.Length > 0 ? ComponentTypeRegistry.UnitOptionsHolding(_param.Unit).Unit
+        : _param.Expression.Length == 0 ? _cellUnit! : "None";
+
+    private void ShowCellVariableUnit()
+    {
+        string shown = CellVariableUnit;
+        // the list holds the instance's own unit, or the cell's when the instance states none
+        var options = ComponentTypeRegistry.UnitOptionsHolding(shown == "None" ? _cellUnit : shown).Options;
+        if (!options.SequenceEqual(UnitOptions)) { UnitOptions = options; OnPropertyChanged(nameof(UnitOptions)); }
+        StagedUnit = shown;
+        OnPropertyChanged(nameof(StagedUnit));
+    }
+
+    private void CommitCellVariable(string expr)
+    {
+        var (value, unit) = Units.LiftInlineUnit(expr);   // "3 kOhm" typed in the value box
+        unit = value.Length == 0 ? "" : unit is not null ? ComponentTypeRegistry.UnitOptionsHolding(unit).Unit : CellVariableUnit;
+        _schematicVm.Execute(new EditParameterCommand(_schematicVm.EditModel, _param, value, unit == "None" ? "" : unit));
+    }
 
     /// <summary>True when <see cref="FixedUnit"/> is shown.</summary>
     public bool HasFixedUnit => FixedUnit.Length > 0;
@@ -935,6 +974,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
 
         string expr = StagedExpression.Trim();
         if (expr == _param.Expression) return;
+        if (_cellUnit is not null) { CommitCellVariable(expr); return; }
         if (expr.Length == 0 && !IsLayerChoiceParam && _blankChoiceLabel is null
             && !ComponentTypeRegistry.HasEmptyDefault(_ownerSymbol, _param.Name)) return;
         if (TryRetuneLineFrequency(expr, _param.Unit)) return;
@@ -1017,6 +1057,11 @@ public sealed partial class ParameterRowViewModel : ObservableObject
         if (!ExpressionEnabled) return;
 
         if (unit == _param.Unit) return;
+        if (_cellUnit is not null)
+        {
+            if (unit == CellVariableUnit) return;   // the list opening on what is stored, not a choice
+            if (unit == "None" && _param.Expression.Length > 0) unit = "";
+        }
         if (TryRetuneLineFrequency(_param.Expression, unit)) return;
         _schematicVm.Execute(new EditParameterCommand(_schematicVm.EditModel, _param, _param.Expression, unit));
     }
@@ -1028,7 +1073,7 @@ public sealed partial class ParameterRowViewModel : ObservableObject
         _isRefreshing = true;
         StagedName       = _param.Name;
         StagedExpression = _param.Expression;   // fires OnStagedExpressionChanged → RecomputePreview
-        StagedUnit       = _param.Unit;
+        if (_cellUnit is null) StagedUnit = _param.Unit; else ShowCellVariableUnit();
         ShowOnSchematic  = _param.ShowOnSchematic;
         NameError        = "";
         SelectedEnumIndex = ParseEnumIndex(_param.Expression);

@@ -296,10 +296,9 @@ public sealed class PlacedEmComponentTests : IDisposable
         Assert.Null(own.Item2.DifferenceFrom(own.Item1));
     }
 
-    /// <summary>D7: Apply writes X1.w50 to X1 and a parent VAR to the parent's VAR block, and leaves the cell alone; Make
-    /// These the Cell's Own Values lists both other placements and, confirmed, writes the cell and clears the override.</summary>
+    /// <summary>D7: Apply writes X1.w50 to X1 and a parent VAR to the parent's VAR block, and leaves the cell alone.</summary>
     [Fact]
-    public void WriteBack_ByDefinitionSite_ThenMakeTheseTheCellsOwn()
+    public void WriteBack_ByDefinitionSite()
     {
         var t = T1("wb", em: true, ("X1", []), ("X2", [("w50", "310", "um")]), ("X3", []));
         var model = t.Load();
@@ -317,19 +316,6 @@ public sealed class PlacedEmComponentTests : IDisposable
         Assert.Equal(cellCsch, File.ReadAllText(t.Fx.Csch));
         Assert.True(GeneratedCellStore.IsVariant(CellDirOf(LayoutPersistence.LoadFromFile(t.Clay), "X1", t.LayoutDir)));
         Assert.NotNull(applied.LayoutKey);
-
-        var plan = CellOwnValues.Plan(t.Csch, "X1");
-        Assert.Null(plan.Refusal);
-        Assert.Equal(["X2", "X3"], plan.Others.Select(o => o.Instance).Order(StringComparer.Ordinal));
-        Assert.Contains("w50: keeps its own 310 um", plan.Others.Single(o => o.Instance == "X2").Lines);
-        Assert.Contains("w50: 280.152 um → 300 um", plan.Others.Single(o => o.Instance == "X3").Lines);
-        Assert.Contains("X3 in T1.csch", plan.Summary());
-
-        Assert.Equal(["w50"], CellOwnValues.Apply(plan));
-        var cell = SchematicPersistence.LoadFromFile(t.Fx.Csch).model;
-        var w50 = cell.Components.Single(c => c.Symbol == SymbolKind.Var).Parameters.Single(p => p.Name == "w50");
-        Assert.Equal(("300", "um"), (w50.Expression, w50.Unit));
-        Assert.Equal("", t.Load().Components.Single(c => c.InstanceName == "X1").Parameters.Single(p => p.Name == "w50").Expression);
     }
 
     /// <summary>D1/D2: a cell with only a 3D view whose dimension uses a VAR linked to its parameter is 3D-parametric with
@@ -489,55 +475,6 @@ public sealed class PlacedEmComponentTests : IDisposable
                    n => Assert.True(Directory.Exists(Path.Combine(t.Fx.Workspace, GeneratedCellStore.ReservedFolderName, n)), n));
     }
 
-    /// <summary>The workspace's session for the one cell schematic the test edits.</summary>
-    private sealed class CellSessions(CircuitRF.Ui.ViewModels.SchematicViewModel session) : CircuitRF.Ui.Schematic.ICellSchematicSessions
-    {
-        public int Saved;
-
-        public CircuitRF.Ui.ViewModels.SchematicViewModel CellSession(string cschPath) => session;
-
-        public void SaveCellSession(string cschPath)
-        {
-            SchematicPersistence.SaveToFile(cschPath, session.EditModel, Path.GetFileNameWithoutExtension(cschPath));
-            session.UndoRedo.MarkSaved();
-            Saved++;
-        }
-    }
-
-    /// <summary>In the GUI, Make These the Cell's Own Values writes a VAR through the session the workspace resolves the cell
-    /// through, as an undo step there, and saves it; it refuses while that session has unsaved edits.</summary>
-    [Fact]
-    public void MakeTheseTheCellsOwn_InTheGui_WritesThroughTheCellsSession()
-    {
-        var t = T1("vm", em: false, ("X1", [("w50", "300", "um")]));
-        var parentModel = t.Load();
-        var parentVm = new CircuitRF.Ui.ViewModels.SchematicViewModel(parentModel);
-        var cellModel = SchematicPersistence.LoadFromFile(t.Fx.Csch).model;
-        cellModel.SchematicDirectory = Path.GetDirectoryName(t.Fx.Csch);
-        var cellVm = new CircuitRF.Ui.ViewModels.SchematicViewModel(cellModel);
-        var sessions = new CellSessions(cellVm);
-        var editor = new CircuitRF.Ui.ViewModels.ParameterEditorViewModel { CellSessions = sessions };
-        editor.SetTargetDirect(parentVm, parentModel.Components.Single(c => c.InstanceName == "X1"), showClose: false);
-
-        var var1 = cellModel.Components.Single(c => c.Symbol == SymbolKind.Var);
-        cellVm.Execute(new CircuitRF.Ui.Commands.Schematic.SetParametersCommand(cellModel, var1, var1.Parameters));
-        Assert.Contains("not saved", editor.PlanCellOwnValues()!.Refusal);
-        cellVm.UndoRedo.Undo();
-
-        var plan = editor.PlanCellOwnValues()!;
-        Assert.Null(plan.Refusal);
-        string status = editor.ApplyCellOwnValues(plan);
-        var w50 = var1.Parameters.Single(p => p.Name == "w50");
-        Assert.Equal(("300", "um"), (w50.Expression, w50.Unit));
-        Assert.Equal(1, sessions.Saved);
-        Assert.Equal("300", SchematicPersistence.LoadFromFile(t.Fx.Csch).model.Components.Single(c => c.Symbol == SymbolKind.Var)
-                                                .Parameters.Single(p => p.Name == "w50").Expression);
-        Assert.Equal("", parentModel.Components.Single(c => c.InstanceName == "X1").Parameters.Single(p => p.Name == "w50").Expression);
-        Assert.Contains($"Undo here restores X1's values only; the VAR change is undone in {Cell}'s schematic", status);
-        cellVm.UndoRedo.Undo();
-        Assert.Equal("280.152", var1.Parameters.Single(p => p.Name == "w50").Expression);
-    }
-
     /// <summary>Apply in a parent that has no layout made from it writes the values and succeeds, saying there was no layout
     /// geometry to check, instead of failing a key comparison that has no layout.</summary>
     [Fact]
@@ -620,34 +557,6 @@ public sealed class PlacedEmComponentTests : IDisposable
 
         t.Plan(model, layout);
         Assert.Equal(File.ReadAllBytes(cellSym), File.ReadAllBytes(variantSym));
-    }
-
-    /// <summary>Make These the Cell's Own Values lists placements in the parent's workspace as well as the cell's, when the
-    /// cell is taken from another workspace.</summary>
-    [Fact]
-    public void MakeTheseTheCellsOwn_ListsPlacementsInTheParentsWorkspaceToo()
-    {
-        var t = T1("ws", em: false, ("X1", []));
-        var consumer = EmCellFixture.Create("C1-through-line", Path.Combine(_scratch, "ws-consumer"));
-        string Place(string name, string inst, string? w50)
-        {
-            string dir = CellFolder.CreateCellFolder(consumer.Workspace, name);
-            string sch = CellFolder.SubFolderPath(dir, ViewType.Schematic);
-            Directory.CreateDirectory(sch);
-            var m = new SchematicEditModel { SchematicDirectory = sch };
-            var c = new EditableComponent { InstanceName = inst, Symbol = SymbolKind.Generic, CellRef = ExternalCellRef.MakeCellRef(sch, t.Fx.P.CellDir) };
-            if (w50 is not null) c.Parameters.Add(new EditableParameter { Name = "w50", Expression = w50, Unit = "um" });
-            m.Components.Add(c);
-            string path = Path.Combine(sch, name + ".csch");
-            SchematicPersistence.SaveToFile(path, m, name);
-            return path;
-        }
-        string parent = Place("P", "X7", "300");
-        Place("Q", "X8", null);
-
-        var plan = CellOwnValues.Plan(parent, "X7");
-        Assert.Null(plan.Refusal);
-        Assert.Equal(["X1", "X8"], plan.Others.Select(o => o.Instance).Order(StringComparer.Ordinal));
     }
 
     /// <summary>

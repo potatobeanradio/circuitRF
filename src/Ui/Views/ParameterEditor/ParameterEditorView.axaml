@@ -821,6 +821,7 @@
                                         <ColumnDefinition SharedSizeGroup="ParamName" Width="Auto" MinWidth="40"/>
                                         <ColumnDefinition Width="*" MinWidth="50"/>
                                         <ColumnDefinition SharedSizeGroup="ParamUnit" Width="Auto" MinWidth="60"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0"
                                                Text="{Binding StagedName}"
@@ -835,24 +836,25 @@
                                              VerticalAlignment="Center"
                                              LostFocus="OnParamExprLostFocus"
                                              KeyDown="OnParamExprKeyDown"/>
-                                    <TextBox Grid.Column="2"
-                                             Text="{Binding StagedUnit}"
-                                             FontSize="11"
-                                             Padding="4,3"
-                                             Margin="4,0,0,0"
-                                             VerticalAlignment="Center"
-                                             LostFocus="OnParamExprLostFocus"
-                                             KeyDown="OnParamExprKeyDown"/>
+                                    <ComboBox Grid.Column="2"
+                                              ItemsSource="{Binding UnitOptions}"
+                                              SelectedItem="{Binding StagedUnit}"
+                                              FontSize="11"
+                                              Padding="4,3"
+                                              MinWidth="60"
+                                              Margin="3,0,0,0"
+                                              VerticalAlignment="Center"
+                                              SelectionChanged="OnUnitSelectionChanged"/>
+                                    <!-- a blank value is the cell's own and has no label, so the tick takes effect with a value (issue 156) -->
+                                    <CheckBox Grid.Column="3"
+                                              IsChecked="{Binding ShowOnSchematic}"
+                                              ToolTip.Tip="Show on schematic, once it has a value here"
+                                              Margin="6,0,2,0"
+                                              VerticalAlignment="Center"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <!-- brief-sdl-10 D7: this instance's own values moved into the cell, after a listing of every other
-                         placement. Always present in the group (disabled when there is nothing to move), so nothing shifts. -->
-                    <Button Content="Make These the Cell's Own Values…" FontSize="11" Padding="6,2" Margin="0,4,0,0"
-                            HorizontalAlignment="Left" IsEnabled="{Binding CanMakeCellOwnValues}"
-                            ToolTip.Tip="Write this instance's own values into the cell and stop stating them here. Every other placement is listed first."
-                            Click="OnMakeCellOwnValuesClick"/>
                 </StackPanel>
 
                 <!-- A composed FET's instance switches (brief-modelcomposer-21): collapsed under File/N/Symbol, since they

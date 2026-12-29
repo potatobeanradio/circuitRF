@@ -44173,3 +44173,16 @@ Gate: `SymbolEditorViewModelTests` (the issue #152 tests), `RotateSelectionComma
 `check` warns of each pin off the grid (`check.symbol.pin-off-grid`, `SymbolPersistence.OffGridPins`), judged by the symbol's own `GridSize`. Import Schematic
 keeps a finer source's pin spacing but wrote 100 there; it now writes the source's grid, and the symbol editor keeps it on save (`Symbol.GridSize`). A symbol
 imported before this still says 100, so its pins are reported until it is imported again.
+
+## Issue 156: a cell's variables could not be shown on the schematic
+
+A placed cell's **Variables** rows (the VARs of the cell) had no *Show on schematic* check box, though the flag was stored and the canvas drew it. The group has a row
+template of its own in `ParameterEditorView.axaml`, so a control added to the ordinary parameter rows does not reach it. A blank row draws no label: it is the cell's own value.
+The same file opened off Windows showed the whole reference (`..\..\cell`) as the type label; `TypeLabelText` now takes either separator, as the netlister did.
+The same rows' **unit** was wrong three ways. The unit box was free text that was never committed (its handler commits the value with the stored unit); a value typed over a cell's
+`1 kOhm` had no unit, so 3 was 3 ohm; and a value could not be cleared back to the cell's own. The unit is the ordinary list now, holding the units of the cell's value and starting on its
+own, a unit typed with the value moves to the list, and an empty value is stored as blank. A value stored before without a unit keeps its meaning and shows *None*.
+The netlist and the engine were right throughout: a unit on an expression that already carries one does not scale it again, through one level or two.
+*Make These the Cell's Own Values* is gone from the group, with its plan, session interface and tests: from one schematic it changed every placement of the cell that states no value of
+its own, a workspace outside the search was not listed, and undo did not put the cell back. The cell's own values are edited in the cell.
+Gate: `CellVariableVisibilityTests`.
