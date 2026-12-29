@@ -25,6 +25,9 @@ public sealed record VacaskDeckRequest
     /// with the tones off and stored, and the holds are opened for the analysis itself. The hold is no stiffer because a net another source fixes sends
     /// the round-off between the two voltages through the hold, and a circuit that senses its own current reads it.</summary>
     public IReadOnlyDictionary<string, double>? StartDc { get; init; }
+    /// <summary>False writes a transient without VACASK's check of the residual, leaving its check of the solution's change
+    /// (<c>VacaskRunner</c> says when).</summary>
+    public bool ResidualCheck { get; init; } = true;
     public string BenchName { get; init; } = "";
     public string Version { get; init; } = "";
     /// <summary>The design the netlist was elaborated from, to find placed SPICE files, which VACASK cannot read.</summary>
@@ -1548,7 +1551,7 @@ public static class VacaskDeckWriter
                         if (t is null) break;
                         sb.Append(Sources(true, true));
                         sb.Append("  options reltol=").Append(N(t.RelTol)).Append(" vntol=").Append(N(t.VTol)).Append(" abstol=").Append(N(t.ITol))
-                          .Append(" tran_method=").AppendLine(t.Gear ? "\"gear2\"" : "\"trap\"");
+                          .Append(" tran_method=").Append(t.Gear ? "\"gear2\"" : "\"trap\"").AppendLine(req.ResidualCheck ? "" : " nr_residualcheck=0");
                         sb.Append("  analysis ").Append(AnalysisName(a)).Append(" tran stop=").Append(N(t.Stop)).Append(" step=").Append(N(t.Step))
                           .Append(" start=").Append(N(t.Start)).Append(" maxstep=").Append(N(t.MaxStep))
                           .Append(" icmode=").Append(t.Uic ? "\"uic\"" : "\"op\"")

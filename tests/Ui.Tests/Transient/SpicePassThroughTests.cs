@@ -294,6 +294,19 @@ public sealed class SpicePassThroughTests : IDisposable
         Agree(NgspiceRunner.RunSParam(sp, nl, _dir), nl, sp);
     }
 
+    /// <summary>A zero-volt source inside the file is a current sensor: its current is recorded, and so is its first net, which the run was refused for.</summary>
+    [NgspiceFact]
+    public void ACurrentSensorInsideTheFile_RunsInATransientOnNgspice()
+    {
+        const string sensed = ".subckt sensed a b\nR1 a m 1e3\nV1 m b 0\nH1 h 0 V1 1e3\nR2 h 0 1e3\n.ends\n";
+        var (nl, tb, _) = Bench("V_Pulse:VS in 0 V1=0 V2=1 Delay=0.1u Rise=1n Fall=1n Width=10u Period=40u\nR:RL out 0 R=1 kOhm\n"
+                                + "SpiceModel:X1 in out File=\"parts.lib\" Name=\"sensed\"\nanalysis TR1 type=tran Solver=ngspice Stop=1u Step=10n\nlabelednets out\n", sensed);
+        var p = TransientRunner.Resolve(tb.Analyses.OfType<TransientAnalysis>().Single(), nl.ResolvedGlobals);
+        var ds = TransientRunner.Run(p, nl, AnalysisSettings.Default.WithRunFiles(_dir, "s", "test"));
+        Assert.Equal(0.5e-3, ds["I"].RealValues[^1], 1e-8);
+        Assert.Equal(0.25e-3, ds["P"].RealValues[^1], 1e-8);   // the probe's own net times its current
+    }
+
     [Fact]
     public void TheSpiceLineOfACell_RoundTripsItsSectionAndBlock()
     {

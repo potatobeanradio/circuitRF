@@ -1050,6 +1050,7 @@ public sealed class NonlinearDcEngine
     /// nearly linear, which is then removed a step at a time with each solution starting the next. A source ramp stops at the bias where a switch
     /// or a hard limit flips, since the solution jumps there; here the sources are at full value throughout and there is no such bias to pass. A circuit with a temperature among its nodes is left alone:
     /// a conductance to ground would tie it to 0 °C, and with heat feeding back on itself what that settles on is no operating point.
+    /// Where this stops at such a jump too, <see cref="FollowInTime"/> goes on from the last conductance that solved, and then <see cref="GiveBack"/>.
     /// </summary>
     private DcResult? SolveByConductance(DcResult ramped)
     {
@@ -1101,10 +1102,20 @@ public sealed class NonlinearDcEngine
                 continue;
             }
             factor = Math.Sqrt(factor);
-            if (factor < Finest) return null;
+            if (factor < Finest) break;
             g = done / factor;
         }
-        if (solved is null || g > 0) return null;
+        if (solved is null) return null;
+        if (g > 0)
+        {
+            // the solution jumps as the conductance leaves too: a switch or a limit flips. In time it goes where its currents push it.
+            var (past, more) = FollowInTime(solved, 1.0);
+            builds += more;
+            if (past is null) { (past, more) = GiveBack(solved); builds += more; }
+            if (past is null) { (past, more) = GiveBack(new double[_systemSize]); builds += more; }
+            if (past is null) return null;
+            solved = past;
+        }
         // a current with no DC return settles on gmin alone, at a voltage no circuit has
         for (int i = 0; i < _nodeCount; i++) if (!(Math.Abs(solved[i]) < 1e9)) return null;
         if (SafeResidualVector(solved, 1.0) is not { } last || !ResidualConverged(solved, last)) return null;
@@ -1506,6 +1517,36 @@ public sealed class NonlinearDcEngine
             g = g < 1e-15 ? 0 : g * (inner <= 4 ? 0.1 : 0.5);
         }
         return (null, builds);
+    }
+
+    /// <summary>
+    /// The operating point reached from <paramref name="start"/> by degrees, or null: what is unbalanced there is taken off the sources and given
+    /// back a part at a time, with plain Newton steps, which cross a switch that steps held to a falling residual stop at.
+    /// </summary>
+    private (double[]? X, int Builds) GiveBack(double[] start)
+    {
+        if (SafeResidualVector(start, 1.0) is not { } off) return (null, 1);
+        int[]? perm = null;
+        int builds = 1;
+        var x = start;
+        for (double done = 0, step = 0.25; done < 1;)
+        {
+            double next = Math.Min(1, done + step);
+            double[]? got = null;
+            var y = x;
+            for (int inner = 0; inner < 50; inner++)
+            {
+                builds++;
+                if (!TryBuildResidualAndJacobian(y, 1.0, out var f, out var j)) break;
+                for (int i = 0; i < _systemSize; i++) f[i] -= (1 - next) * off[i];
+                if (NewtonStep(f, j, ref perm) is not { } dx) break;
+                if (IsSettled(y, dx)) { got = y; break; }
+                y = Advance(y, dx, 1.0);
+            }
+            if (got is not null) { x = got; done = next; step *= 2; }
+            else if ((step /= 4) < 1e-6) return (null, builds);
+        }
+        return (x, builds);
     }
 
     private double L2OfResidual(double[] x, double frac)

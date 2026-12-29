@@ -108,6 +108,31 @@ public sealed class VacaskRunnerTests(ITestOutputHelper output)
         analysis TR1 type=tran Stop=5u Step=10n RelTol=1e-5
         """;
 
+    /// <summary>A 1 F capacitor averaging a supply, as op-amp macromodels have one: VACASK aborts the first step on the rounding of its charge, so the
+    /// run is made again without the residual check, and says so.</summary>
+    [VacaskFact]
+    public void Live_AOneFaradCapacitor_IsRunAgainWithoutTheResidualCheck()
+    {
+        const string cnl = """
+            Vdc:VCC vcc 0 Vdc=5
+            V_Pulse:VS in 0 V1=0 V2=1 Delay=0 Rise=1n Fall=1n Width=500n Period=4u
+            R:R1 vcc m R=1 MOhm
+            R:R2 m 0 R=1 MOhm
+            C:C1 m 0 C=1
+            VCVS:E1 mid 0 m 0 E=1
+            R:R3 in out R=1 kOhm
+            C:C2 out mid C=1 pF
+            analysis TR1 type=tran Solver=vacask Stop=2u Step=20n
+            """;
+        var (_, tb, nl) = Read(cnl);
+        var p = TransientRunner.Resolve(tb.Analyses.OfType<TransientAnalysis>().Single(), nl.ResolvedGlobals);
+        var theirs = TransientRunner.Run(p, nl, AnalysisSettings.Default.WithRunFiles(null, "f", "test"));
+        Assert.Contains(nl.Notes, n => n.Contains("nr_residualcheck=0"));
+        var ours = Tran(cnl.Replace("Solver=vacask ", ""), "native", null);
+        foreach (string net in new[] { "out", "mid" })
+            Assert.All(Net(theirs, net).Zip(Net(ours, net)), v => Assert.Equal(v.Second, v.First, 2e-3));
+    }
+
     private const string Rlc = """
         V_Pulse:VS in 0 V1=0 V2=1 Delay=0.1u Rise=2n Fall=2n Width=10u Period=40u
         R:R1 in a R=20

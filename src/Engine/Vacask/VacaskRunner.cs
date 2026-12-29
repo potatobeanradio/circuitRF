@@ -326,7 +326,8 @@ public static partial class VacaskRunner
     private static Run Execute(Analysis a, string who, ElaboratedNetlist nl, string? outputDirectory, RunControl? control,
                                string benchName, string version, Func<string, Exception> refuse,
                                IReadOnlyDictionary<string, double>? kickDc = null,
-                               Func<IReadOnlyDictionary<string, double>?>? restartFrom = null, IReadOnlyDictionary<string, double>? startDc = null)
+                               Func<IReadOnlyDictionary<string, double>?>? restartFrom = null, IReadOnlyDictionary<string, double>? startDc = null,
+                               bool residualCheck = true)
     {
         var program = Locate() ?? throw refuse($"{who}: {NotFound}");
         control?.ThrowIfCancellationRequested();
@@ -336,6 +337,7 @@ public static partial class VacaskRunner
         var deck = VacaskDeckWriter.Write(new VacaskDeckRequest
         {
             Netlist = nl, Analyses = [a], BenchName = benchName, Version = version, Fits = new TransientSpiceFits(), KickDc = kickDc, StartDc = startDc,
+            ResidualCheck = residualCheck,
             SnpModels = SnpModelSource.Current, Cancel = control?.Token ?? default,
         });
         if (deck.Text is not { } text)
@@ -368,6 +370,13 @@ public static partial class VacaskRunner
         {
             nl.AddNoteOnce($"vacask-restart:{a.Name}", RestartNote(who, tag));
             return Execute(a, who, nl, outputDirectory, control, benchName, version, refuse, kickDc, null, from);
+        }
+        // The charge of a very large capacitor (a macromodel's 1 F, averaging its supplies) is rounded by more than the residual's
+        // tolerance over a short step, so no step passes. The check of the solution's change still holds, as it does in ngspice.
+        if (failed is not null && residualCheck && a is TransientAnalysis && failed.Contains("aborted", StringComparison.OrdinalIgnoreCase))
+        {
+            nl.AddNoteOnce($"vacask-residual:{a.Name}", $"{who}: {tag} aborted, so it was run again without its residual check (nr_residualcheck=0).");
+            return Execute(a, who, nl, outputDirectory, control, benchName, version, refuse, kickDc, restartFrom, startDc, false);
         }
         if (failed is not null) throw refuse($"{who}: {tag}: {failed.Trim()} (its deck and log: {dir})");
 

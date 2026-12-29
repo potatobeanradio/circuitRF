@@ -226,4 +226,37 @@ SDD:M2  gate2 0 drain2 0  I[1,0]=_v1/50  I[2,0]={HeroI2}
         foreach (var v in result.NodeVoltages)
             Assert.True(double.IsFinite(v), $"Node voltage {v} is not finite");
     }
+
+    /// <summary>An op-amp follower asked for less than its lower rail: clamps a few millivolts wide that move with the output, and a hard swing limit. The
+    /// answer jumps along a source ramp and along a conductance to ground alike, so both stop short of it.</summary>
+    [Fact]
+    public void AFollowerAgainstItsRail_ConvergesPastTheJump()
+    {
+        var (lib, tb) = new CircuitRF.Core.Netlist.CnlReader().Read("""
+            Vdc:VCC vcc 0 Vdc=5
+            Vdc:VIN in 0 Vdc=0
+            R:RA vcc mid R=1 kOhm
+            R:RB mid 0 R=1 kOhm
+            SDD:G1 c mid in out I[1]=-min(max(0.005*_v2,-0.1),0.1)
+            R:RC c mid R=100 kOhm
+            VSwitch:S1 hi c c hi Ron=0.01 Roff=1e9 Von=0.01 Voff=0
+            VSwitch:S2 c lo lo c Ron=0.01 Roff=1e9 Von=0.01 Voff=0
+            VCVS:E1 hi h1 b mid E=1
+            Vdc:VH h1 mid Vdc=0.5
+            VCVS:E2 lo l1 b mid E=1
+            Vdc:VL l1 mid Vdc=-0.5
+            VCCS:G2 mid a c mid G=1e-3
+            R:R2 a mid R=1 kOhm
+            SDD:G3 a mid out 0 vcc 0 I[1]=-min(max(1*(max(0.1-_v2,0)-max(_v2-_v3+0.1,0)),-0.5),0.5)
+            VCCS:G4 mid b a mid G=1e-3
+            R:R3 b mid R=1 kOhm
+            SDD:G5 out mid b mid I[1]=-20*_v2
+            R:RO out mid R=10
+            """);
+        var nl = new CircuitRF.Core.Elaboration.Elaborator(lib).Elaborate(tb);
+        var r = NonlinearDcEngine.Run(nl);
+        Assert.True(r.Converged, $"residual {r.FinalResidual}");
+        Assert.True(nl.Nodes.TryGetIndex("out", out int n));
+        Assert.InRange(r.NodeVoltages[n - 1], 0.0, 0.1);   // at the limit, not at the 0 V asked for
+    }
 }

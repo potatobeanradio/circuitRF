@@ -5,6 +5,17 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## An op-amp macromodel against its rail: no DC point here, and no transient on either external solver (2026-12-29)
+
+A follower with its input at 0 V on a single supply. Three separate faults (issue 162).
+
+- **DC**: the source ramp and the conductance stepping both stop where a switch or limit of the model flips, because the solution jumps there and no smaller step crosses a jump.
+  `SolveByConductance` now goes on from the last conductance that solved: `FollowInTime`, then `GiveBack` (what is unbalanced at a point is taken off the sources and given back in parts, with plain Newton
+  steps). Neither runs for a circuit that converged before. Neither is certain: a limiter with a very high loop gain can still defeat both, and is reported as not converged as before.
+- **ngspice**: a zero-volt source inside a placed SPICE file is read as an `IProbe`, and a run records each probe's first net. The deck saved the probe's current and not that net, so a finished run was refused.
+- **VACASK**: a 1 F capacitor (these models average their supplies with one) aborts a transient at its first step. Its charge is rounded by more than the residual's tolerance over a short step, so the
+  residual check never passes. An aborted transient is run again with `nr_residualcheck=0`, with a note. The check of the solution's change stays, and the waveform agrees with the native engine to 0.02 mV.
+
 ## A via in the circuit envelope grew without limit (2026-12-29)
 
 - **A stamp whose slope at DC is a negative capacitance cannot be stepped by value and slope.** A via's admittance is 1/(R + jωL), with a slope of −L/R² at ω = 0: −100 µF for 0.1 nH and 1 mΩ. The baseband envelope

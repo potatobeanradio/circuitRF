@@ -1793,7 +1793,14 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
                 }
             foreach (var p in _probePaths) saved.Add(($"i({_vsourceDeck[p]})", p));
             foreach (var ec in _nl.Components.Where(c => c.Model is IProbeModel))
-                if (InnerVector(ec.InstancePath, "i(v.") is { } inner && _innerNets.Add(ec.InstancePath)) saved.Add((inner, ec.InstancePath));
+                if (InnerVector(ec.InstancePath, "i(v.") is { } inner && _innerNets.Add(ec.InstancePath))
+                {
+                    saved.Add((inner, ec.InstancePath));
+                    if (ec.Nodes.Length < 2 || ec.Nodes[0] <= 0) continue;
+                    string net = _nl.Nodes.NameOf(ec.Nodes[0]);   // its first net, as below
+                    if (InnerVector(net, "v(") is { } within) { if (_innerNets.Add(net)) saved.Add((within, net)); }
+                    else if ($"v({_names.Net(net)})" is var v && !saved.Any(x => x.Vector == v && x.CircuitRf == net)) saved.Add((v, net));
+                }
             // brief TRN-7 R-trn7-6 — each IProbe's first net too, as the native engine records it, so the probe's power v·i is the
             // same product on either solver
             foreach (var ec in _nl.Components)
