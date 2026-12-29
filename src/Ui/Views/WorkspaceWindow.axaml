@@ -2067,14 +2067,14 @@
 
         <!-- ── Workspace toolbar ─────────────────────────────────────────── -->
         <!-- §7.1: global controls — always visible at workspace level.
-             Avalonia 12 has no built-in ToolBar control; we use a styled Border+StackPanel. -->
+             Avalonia 12 has no built-in ToolBar control; we use a styled Border and a wrapping panel. -->
         <Border DockPanel.Dock="Top"
                 Background="{DynamicResource SystemChromeLowColor}"
                 BorderBrush="{DynamicResource SystemBaseLowColor}"
                 BorderThickness="0,0,0,1"
                 Padding="2,2">
             <!-- Sized with the document toolbars, and dragged the same way (Views/Shared/ToolbarSize.cs). -->
-            <shared:ToolbarScaleBox><WrapPanel Orientation="Horizontal" ItemSpacing="1" LineSpacing="1" VerticalAlignment="Center"
+            <shared:ToolbarScaleBox><WrapPanel x:Name="WorkspaceToolbar" Orientation="Horizontal" ItemSpacing="1" LineSpacing="1" VerticalAlignment="Center"
                         Classes="Toolbar">
 
                 <!-- Start Page / New -->

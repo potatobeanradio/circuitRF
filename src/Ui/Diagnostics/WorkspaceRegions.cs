@@ -53,8 +53,8 @@ public static class WorkspaceRegions
         new(2, "Toolbar",
             "The commands used most often: new, open and save, cut/copy/paste, undo/redo, run and "
           + "stop, and the three buttons that show and hide the tool panels.",
-            root => root.GetVisualDescendants().OfType<StackPanel>()
-                        .FirstOrDefault(p => p.Classes.Contains("Toolbar")),
+            root => root.GetVisualDescendants().OfType<Control>()
+                        .FirstOrDefault(p => p.Name == "WorkspaceToolbar"),
             Pin.TopRight),
 
         new(3, "Project panel",
