@@ -1487,11 +1487,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// <summary>
     /// Executes the stored launch action. Called once after window show when no files
     /// were passed as startup arguments. The launch action OWNS the initial document;
-    /// the Welcome stub (created by CreateLayout) is removed for every action except Welcome.
+    /// the Welcome stub (created by CreateLayout) is removed for every action except Welcome and those that
+    /// open a tool's or a plugin's own window.
     /// For NewWorkspace/OpenWorkspace, RemoveWelcomeStub is only called on success so a
     /// cancelled dialog leaves Welcome showing rather than an empty dock.
     /// </summary>
-    public async Task ExecuteLaunchActionAsync(LaunchAction action)
+    public async Task ExecuteLaunchActionAsync(LaunchAction action, string? pluginId = null)
     {
         switch (action)
         {
@@ -1557,6 +1558,19 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 _factory.RemoveWelcomeStub();
                 OpenScratchC3d();
                 break;
+
+            // A window of its own, over the shell: Welcome stays for when it is closed.
+            case LaunchAction.LineCalculator:
+                NewLineCalc();
+                break;
+
+            case LaunchAction.ModelComposer:
+                NewModelComposer();
+                break;
+
+            case LaunchAction.Plugin:
+                OpenLaunchPlugin(pluginId);
+                break;
         }
     }
 
@@ -1576,6 +1590,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         switch (action)
         {
             case LaunchAction.Welcome:
+            case LaunchAction.LineCalculator:   // a tool's window opens at launch, not again with every new workspace
+            case LaunchAction.ModelComposer:
+            case LaunchAction.Plugin:
                 // Leave the fresh Welcome stub (from CreateDefaultLayout) showing.
                 break;
 

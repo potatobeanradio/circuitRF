@@ -93,6 +93,19 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             (values, keep, progress, cancel) => RunPluginAsync(window, entry, trust, workspaceDir, values, keep, progress, cancel, context));
     }
 
+    /// <summary>
+    /// Settings ▸ On Launch ▸ Action on a plugin: opens it as the menu does, permission included. One that is not installed any more
+    /// is said, and the shell stays on Welcome.
+    /// </summary>
+    private void OpenLaunchPlugin(string? pluginId)
+    {
+        IReadOnlyList<PluginEntry> entries;
+        try { entries = PluginHost.Discover(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { entries = []; }
+        if (entries.FirstOrDefault(e => e.Manifest?.Id == pluginId && pluginId is not null) is { } entry) _ = OpenPluginAsync(entry);
+        else Messages.Warning($"The plugin set to open on launch, {pluginId ?? "none named"}, is not installed. Settings ▸ General ▸ On Launch changes that.");
+    }
+
     /// <summary>Tools ▸ Plugins ▸ Manage Plugins… — Settings, open on its Plugins tab (brief-plg-6 §4).</summary>
     internal void OpenPluginSettings()
     {

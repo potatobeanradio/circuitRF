@@ -408,7 +408,7 @@ public partial class App : Application
         {
             var prefs = AppPreferencesIo.Load();
             vm.ApplyWindowLayout(prefs.WindowLayout ?? WindowLayout.ProjectTreeAndLibrary);
-            await vm.ExecuteLaunchActionAsync(prefs.LaunchAction ?? LaunchAction.Welcome);
+            await vm.ExecuteLaunchActionAsync(prefs.LaunchAction ?? LaunchAction.Welcome, prefs.LaunchPlugin);
             vm.ApplyShowDockersOnLaunchPreference(prefs.ShowDockersOnLaunch ?? true);
         }
         catch { /* non-critical — fall back to default startup state */ }

@@ -107,6 +107,7 @@ public partial class SettingsView
         {
             Tabs.SelectedIndex = TopicList.SelectedIndex;
             LastTopic = TopicList.SelectedIndex;
+            if ((Tabs.SelectedItem as TabItem)?.Header as string == "General") RefreshLaunchChoices();
         }
     }
 

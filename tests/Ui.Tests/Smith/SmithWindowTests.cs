@@ -263,7 +263,8 @@ public sealed class SmithWindowTests
     {
         var rows = CircuitRF.Ui.Views.Dialogs.SettingsView.LaunchActionRows;
 
-        Assert.Equal(Enum.GetValues<LaunchAction>().OrderBy(a => a),
+        // Plugin has a row per installed plugin instead (LaunchPluginTests).
+        Assert.Equal(Enum.GetValues<LaunchAction>().Where(a => a != LaunchAction.Plugin).OrderBy(a => a),
                      rows.Select(r => r.Action).OrderBy(a => a));
 
         Assert.Equal(("Welcome", LaunchAction.Welcome),       rows[0]);
@@ -276,7 +277,11 @@ public sealed class SmithWindowTests
         Assert.Equal(7,  (int)LaunchAction.NewHarmonica);
         Assert.Equal(8,  (int)LaunchAction.NewSmithChart);
         Assert.Equal(9,  (int)LaunchAction.New3DDesign);
-        Assert.Equal(LaunchAction.DoNothing, Enum.GetValues<LaunchAction>()[^1]);
+        Assert.Equal(10, (int)LaunchAction.DoNothing);
+        Assert.Equal(11, (int)LaunchAction.LineCalculator);
+        Assert.Equal(12, (int)LaunchAction.ModelComposer);
+        Assert.Equal(13, (int)LaunchAction.Plugin);
+        Assert.Equal(LaunchAction.Plugin, Enum.GetValues<LaunchAction>()[^1]);
 
         // Both switches that act on the preference carry each appended case; one without the other is
         // a launch action that does nothing on one of the two paths and nothing reports it.
@@ -284,6 +289,9 @@ public sealed class SmithWindowTests
         Assert.Equal(2, Regex.Matches(vm, @"case LaunchAction\.NewSmithChart:").Count);
         Assert.Equal(2, Regex.Matches(vm, @"case LaunchAction\.New3DDesign:").Count);
         Assert.Equal(2, Regex.Matches(vm, @"case LaunchAction\.DoNothing:").Count);
+        Assert.Equal(2, Regex.Matches(vm, @"case LaunchAction\.LineCalculator:").Count);
+        Assert.Equal(2, Regex.Matches(vm, @"case LaunchAction\.ModelComposer:").Count);
+        Assert.Equal(2, Regex.Matches(vm, @"case LaunchAction\.Plugin:").Count);
     }
 
     // ── 6. both Tools menus carry the entry (gate 6, R-smith4-9) ─────────────
