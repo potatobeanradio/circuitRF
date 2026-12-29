@@ -75,25 +75,25 @@ while (true)
                 Send(stdout, reply, payload);
             }
             catch (OperationCanceledException) { Send(stdout, new JsonObject { ["type"] = "reply", ["id"] = msg["id"]?.DeepClone() }, []); }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException or ArithmeticException or IndexOutOfRangeException or IOException or UnauthorizedAccessException)
+            catch (Exception e)   // whatever goes wrong with one button is said: the panel and the design it holds go on
             {
                 Console.Error.WriteLine(e);
                 Send(stdout, new JsonObject
                 {
                     ["type"] = "reply", ["id"] = msg["id"]?.DeepClone(),
-                    ["messages"] = new JsonArray(new JsonObject { ["severity"] = "error", ["text"] = e.Message }),
+                    ["messages"] = new JsonArray(new JsonObject { ["severity"] = "error", ["text"] = Said(e) }),
                 }, []);
             }
             break;
         case "commit":
             try { Send(stdout, Designer.Commit(msg), []); }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
+            catch (Exception e)
             {
                 Console.Error.WriteLine(e);
                 Send(stdout, new JsonObject
                 {
                     ["type"] = "placed", ["id"] = msg["id"]?.DeepClone(), ["cells"] = new JsonArray(),
-                    ["messages"] = new JsonArray(new JsonObject { ["severity"] = "error", ["text"] = e.Message }),
+                    ["messages"] = new JsonArray(new JsonObject { ["severity"] = "error", ["text"] = Said(e) }),
                 }, []);
             }
             break;
@@ -133,3 +133,7 @@ static void Send(Stream s, JsonObject o, List<double> payload)
         s.Flush();
     }
 }
+
+// an unforeseen error names where it came from: the host shows only the end of what is written to stderr
+static string Said(Exception e) => e is ArgumentException or InvalidOperationException or FormatException && e.Message.Length > 0 && e is not KeyNotFoundException ? e.Message
+    : e.Message + string.Concat(new System.Diagnostics.StackTrace(e).GetFrames().Select(f => f.GetMethod()).Where(m => m?.DeclaringType?.FullName?.StartsWith("CircuitRF", StringComparison.Ordinal) == true).Take(3).Select(m => $" · {m!.DeclaringType!.Name}.{m.Name}"));

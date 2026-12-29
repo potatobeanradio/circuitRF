@@ -3,6 +3,7 @@ using CircuitRF.Core.Packages;
 using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Plugins;
+using CircuitRF.Design.Schematic;
 using CircuitRF.Design.Workspace;
 using CircuitRF.Doherty.Plugin;
 
@@ -149,7 +150,7 @@ public sealed class FormFactorTests : IDisposable
         double dieY = laminate ? 1e-3 : 1.35e-3;
         var spec = PackagedPlacementTests.Spec([null, null], Arrangement.SeriesWires) with
         {
-            Package = new PackageFrame(laminate ? "LGA-10x6-26" : "DFN-7x10-10", leads, laminate ? "S" : "9", ends, laminate ? 0 : 0.2e-3, new Dictionary<string, double>()) { Roles = roles, Laminate = laminate },
+            Package = new PackageFrame(laminate ? "LGA-10x6-26" : "DFN-7x10-10", leads, laminate ? "S" : "9", ends, laminate ? 0 : LeadTop("DFN-7x10-10"), new Dictionary<string, double>()) { Roles = roles, Laminate = laminate },
             Parts = [new("main die", s, dieY, 0.6e-3, depth), new("peaking die", -s, dieY, 0.8e-3, depth)], LineLength = 1e-3,
         };
         string ws = Path.Combine(_root, "ws");
@@ -186,7 +187,24 @@ public sealed class FormFactorTests : IDisposable
             Assert.True(main.Y == peak.Y && main.X < peak.X, $"side by side: {main.X},{main.Y} {peak.X},{peak.Y}");      // turned: the inputs below, the outputs above
             Assert.True(inp.Y < main.Y && main.Y < outp.Y, $"{inp.Y} {main.Y} {outp.Y}");
             Assert.All(new[] { inp, outp }, l => Assert.InRange(l.X - main.X, -1000, 1000));
+            // the wires that are simulated are the wires that are drawn: the die's metal, 6 um, is all that lies between them
+            var written = PackagedPlacementTests.Heights(PackagedPlacement.Cells(spec).Single(c => c.Role == "product").Cnl);
+            var drawn = PackagedPlacementTests.Heights(SchematicCircuit.CnlTextOf(Path.Combine(ws, prod, CellFolder.SchematicSubFolder, prod + ".csch"), ws));
+            Assert.Equal(written.Keys.Order(), drawn.Keys.Order());
+            foreach (var (name, w) in written)
+                foreach (var (u, v) in new[] { (w.Start, drawn[name].Start), (w.End, drawn[name].End), (w.Top, drawn[name].Top) })
+                    Assert.True(Math.Abs(u - v) < 10, $"{name}: written {w}, drawn {drawn[name]}");
         }
+    }
+
+    private static double LeadTop(string package) => (double)PackageCall.Answer(new JsonObject { ["name"] = package })["inside"]!["leadTop"]!;
+
+    /// <summary>A leadless package's pins are level with its pad; a flanged one's leads stand over the flange.</summary>
+    [Fact]
+    public void LeadsAreLevelWithThePad_WhereThereAreNoLeads()
+    {
+        Assert.All(new[] { "DFN-7x10-10", "DFN-6x5-8", "QFN-6x6-20", "LGA-10x6-26" }, p => Assert.Equal(0, LeadTop(p), 9));
+        Assert.All(new[] { "TO-248-4-2", "TO-248-6-2" }, p => Assert.InRange(LeadTop(p), 0.1e-3, 1.5e-3));
     }
 
     /// <summary>At its centre the lumped splitter is the Wilkinson and its line: the same split, lag, match and isolation, at any lag.</summary>

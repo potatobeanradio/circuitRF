@@ -38,3 +38,29 @@ public sealed record SignalDistribution(double[] Ratio, double[] Weight, double 
     /// <summary>A constant envelope: average efficiency is then the CW efficiency.</summary>
     public static SignalDistribution Cw => new([1.0], [1.0], 0, "CW");
 }
+
+/// <summary>The NR carrier the modulated and DPD benches play, 30 kHz subcarriers: what a netlist states for it, and the record and the sample rate it
+/// needs. A run costs time per sample, so the record is just long enough: 0.5 ms at 20 MHz, and as many samples of a wider carrier.</summary>
+public sealed record NrCarrier(double ChannelMHz)
+{
+    /// <summary>The channel widths there are, MHz, and the resource blocks of each at 30 kHz.</summary>
+    public static readonly IReadOnlyDictionary<int, int> Blocks = new Dictionary<int, int>
+        { [10] = 24, [15] = 38, [20] = 51, [25] = 65, [30] = 78, [40] = 106, [50] = 133, [60] = 162, [70] = 189, [80] = 217, [90] = 245, [100] = 273 };
+
+    /// <summary>What its subcarriers fill, MHz: the channel power's bandwidth, and its neighbour's.</summary>
+    public double OccupiedMHz => Blocks.TryGetValue((int)Math.Round(ChannelMHz), out int n) ? n * 0.36
+        : throw new ArgumentException($"NR has no {ChannelMHz:0.#} MHz channel at 30 kHz: use {string.Join(", ", Blocks.Keys)} MHz.");
+
+    /// <summary>The OFDM symbols of a record, null for whole 0.5 ms slots of 14: at 20 MHz and below the slot itself is the shortest good record.</summary>
+    public int? Symbols => ChannelMHz <= 20 ? null : (int)Math.Ceiling(14 * 20 / ChannelMHz);
+
+    /// <summary>The record, s, close enough to size a run by (the source's is exact).</summary>
+    public double RecordS => Symbols is { } n ? n * 35.68e-6 + 0.52e-6 : 0.5e-3;
+
+    /// <summary>The DPD's sample rate, Hz: the fewest steps of 61.44 MHz, which every record here divides, that hold the channel and two neighbours on
+    /// each side. About five times the channel.</summary>
+    public double RateHz => 61.44e6 * Math.Ceiling((4 * ChannelMHz + OccupiedMHz) / 61.44);
+
+    /// <summary>The carrier as a MOD_Source takes it.</summary>
+    public string Text => FormattableString.Invariant($"NR;BW={ChannelMHz:0.#}MHz;SCS=30kHz;Mod=64QAM;{(Symbols is { } n ? $"Symbols={n};" : "")}Off=0;P=0;Seed=1");
+}

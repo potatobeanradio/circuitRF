@@ -1,5 +1,44 @@
 # `src/Doherty` — findings
 
+## Pinouts are data, but only some can be routed (2026-12-29)
+
+`Pinout.Reach` lists the pins each net's route gets to on the module's floorplan; `Pinout.Check` refuses any other before a cell is made, so nothing is drawn wrong. The limit is in `DohertyModule`, not in the pins: the corners of the
+five `Bias` calls, the input line along the lower edge and the output's drop on the right. A net on two pins is refused too, since a route ends on one. For a leadless package the table becomes the `pads` text the packaged design
+already reads, and a design that typed that text opens as a typed pinout.
+
+## A two-stage design in one laminate module (2026-12-29)
+
+- **A wire's height counts from the LOWEST ground of the board, not from the plane under it.** A `.wBond` puts z = 0 on the lowest ground-reference conductor (`WBondLayerHeights`). The module wrote its loops over metal 2
+  while metal 4 is a ground too, so in 3D every loop lay 156 µm too low and ran through its die, although each foot stood on its pad. `ModuleBoard.Under` adds that height, and each array's `PlaneZNm` keeps the image
+  in metal 2: the simulated output, supply power, gain and phase are then the same to every digit. `circuitrf check` now finds such a wire.
+- **A loop needs room for the tool as well as for the wire.** `BondLoop.Tall` goes straight up from the die, peaks 0.31 mm over it and lands 0.5 mm outside it; feet stand 0.225 mm apart, so a side has two to five wires instead of
+  a row on a 51 µm pitch. Chips are soldered first, then the dies are attached, then the wires bonded.
+- **Every pin is found by its net in `ModuleSpec.Pins`** (26 pads round one 8 × 4 mm ground pad). Supply and gate routes run on metal 3 between vias, wide by current, and `ModuleRoute` gives each one's resistance and inductance, which
+  the bench puts between the pin and the board's capacitors. All three dies' bar vias stand on the ground pad, and a via opens a ground only where it passes.
+- **The body of an `MLIN` is a device to LVS, not copper.** What stands on a line (a wire's foot, a chip's pad) needs a drawn land there on that end's net, or it reads as open.
+- **`DohertyModule` writes the whole module as one circuit and one layout** from about thirty values: splitter, driver, interstage, both final dies on bar vias, the combiner and the output match in laminate lines, feeds and
+  their capacitors, bias routes on the third metal. The schematic reads the same lines, vias, wires and chips that are drawn, so LVS and every bench see one design. The final stage has a bench of its own, from the
+  splitter's input, because its efficiency is compared without the driver's current.
+- **Every chip part has its series inductance and resistance from its case**, and the search moves values that can be bought.
+- **Search on the efficiency over the signal, not on one tone at the average.** One tone at the average reads the peak of the ripple just after the peaking device turns on, and a search on it puts the turn-on there: 67 % at one
+  tone was 56 % over the signal. Quasi-static over the signal's distribution moves with the envelope result.
+- **An efficiency search will take the main device into class C** unless its bias is held: it gained a point or two and had 20 dB of gain expansion at low drive. Hold the bias, and score how far the gain moves from 25 dB under the peak up.
+- **The slope of output against drive decides whether DPD corrects.** Tuned for efficiency alone, the main saturated before the peaking device took over: 0.33 dB out for each dB in, at the average power. DPD stopped at −46 dBc, and more taps,
+  more zones or no traps changed nothing, because the inverse is as steep as the shelf is flat and lifts whatever is remembered with it. An earlier peaking turn-on and more main bias gave a slope of 0.9 for five points of efficiency.
+  The report lists a slope under 0.5 as an open item (`ReportStep.Shelf`). Design module counts a slope under 0.9 as a shortfall (`ModuleStep.Short`) and asks 62 % instead of 66 % at the
+  average on one tone: 66 % could only be had on the shelf. From the values that could not be corrected it then found a set as good as the hand-tuned one, in three minutes.
+- **One symbol is enough for an average.** With no choke in the bench, a module's efficiency over one 36 µs symbol of NR 20 MHz is within 0.1 points of the whole 0.5 ms slot, and a warm-up of 2 or 10 µs gives the same to 0.01, although the
+  run warns that its pieces differ by over 1 % at the peaking drain. The envelope reads 0.5 to 1.4 points over the one-tone sweep averaged over the same output powers; the traps, held by the signal's peaks, are 0.4 of that.
+- **A supply choke in an envelope bench makes the drain efficiency a guess.** 10 µH with 11 µF behind it rings at 66 µs with next to no loss, and each envelope segment starts from one tone at the average, so its supply current stays that: 57.6 % was
+  reported where the signal took 53.3 %. The module's bench feeds through 3 nH and 20 mΩ. The packaged amplifier's bench still has its chokes.
+- **A 9 µs piece of the wide signal through the envelope, with a least-squares inverse of it, ranks designs for linearity in half a minute each**; the order was the full DPD run's, and the residual about 3 dB above it.
+- **A higher gate resistance on the die is the cheap way to steady the paths**: at 14 Ω·mm in place of 10 the final stage's efficiency over the signal did not change and the peaking path alone went from needing 14 dB of input loss to about 1.
+- **A path's stability is judged at the class AB bias.** The same module read unconditionally stable on every path only because the main was biased in class C at the time.
+- **The driver's load is the final's input, so it has two states too.** The loadlines show it with the final backed off and at full power (`Loadlines.Of` reads a third die named `driver`).
+- **A bench point that does not converge between the two drives of a loadline is no loss**: the drives between only lead from the one to the other.
+- **Parts' bodies are kept 0.1 mm apart by the generator** (`Sheet.Shunt`): layout against schematic and the design rules look at copper alone, and passed bodies 0.035 mm apart and one over another.
+- **A wire's foot needs copper of its own on the level it lands on** for LVS to join it: a line's pin at its middle is not under the foot (`Land`).
+
 ## The solder under the flange (2026-12-28)
 
 - **One temperature stood for three.** The die temperature was also what the board's traces heated up from, and the wire feet were at a fixed 125 °C. The heat sink's temperature now gives the solder's, the flange's, the
@@ -547,3 +586,59 @@ friendly report says so rather than giving 0 %.
 - **The input match's key leaves a rematch's loops out.** Keyed on them, the packaged input read as designed for another package, the board dropped out of Place without a word, and 3D EM said there was no board.
 - **Pad capacitance counted twice is small.** Taking each chip's plate off the solve gave 0.1 dB and one to three points at back-off.
 - **Half boards need the lines' edges meshed** (`EmPlan.BoardHeight`): at 2.6 mm elements on 0.5 mm lines the S matrix was up to 3.4 % active; at 1.6 times the dielectric's height, 0.7 %.
+
+## A leadless package through the whole flow
+
+- **A package with pads had no board at all, and nothing said so.** `OnBoard` draws around the lands' outer ends, which the host's `package` call gave only for a package in a cutout. It now gives `padLands` too, and the
+  product stands gates left, as a flanged one does. `DeviceBench` drops the board: with its leads cut off there is nothing for the board's 3D blocks to find.
+- **A drain with no bias lead had no supply.** `BoardSpec.DrainFeeds` takes a thin line off the start of that output line to the same bypass and baseband capacitors.
+- **The pads beside a lead set its line's width, used or not.** At 1.7 mm pitch the widest line that fits between two devices' leads lies over both neighbours.
+- **Millimetres that were small at 2 GHz are not at 3.5 GHz.** 2.54 mm of line on the packaged product and 6 mm before the first step are 60°; a leadless package takes 1 mm and 2 mm. A bond loop there may be 0.6 mm high, not 2.
+  Every step of the wire search has to respect that limit, its starting points too.
+- **The blocking capacitor beside the die, not before it.** The series wires that reach over it were 1 to 2 nH, 22 to 44 Ω. Beside the die they are 0.6 to 0.8 nH, and a capacitor set back toward the gate still gives a 2 nH shunt wire.
+  Sideways wires cross unless the order of their feet turns round once the capacitor is behind the drain pads (`Sideways`).
+- **Every C-line-C match turns the phase alike**, within about 30° over all its lines, so a pair of them has almost no freedom in lag. A lag has to come from a piece of line before one of them (`ShuntMatch.Delayed`). `Across` must
+  then leave the longer line straight: folded back beside the shorter one it asks for a detour that is taller than there is room for.
+- **The linear search does not rank small layouts the way harmonic balance does.** Its first stage takes 0.05 nH series wires as it knows no others, and with the drawn wires its best answers were 38 to 51 %. The same layouts gave
+  50 to 57 % on the transistor model once the lines were searched there. `ownLines` takes such a network in.
+- **The tuning's own input capacitor can undo the match in the package.** Chosen for steadiness, it took both gates below 0.5 Ω. *Keep input capacitors* holds the typed ones.
+- **An unforeseen error names where it came from** (`Program.Said`), since the host shows only the end of the stack.
+- **A board drawn for a flange's pitch does not shrink.** At 4.6 mm between the leads two corners of one line fell closer than its width, the supply line lay on the output tee, and the splitter's S-bends were smaller than their miters.
+  The step into a gate's line is now left out where it is under a line width (`Port`), the line across to the node goes past it and back, and the supply steps aside where the output widens.
+- **A capacitor along a line needs the line cut there.** LVS joins a part to a line only at the line's end, and the circuit had no inductance between a supply's capacitors. `BoardSpec.Tapped` cuts them, for leadless packages only: other
+  boards show the same opens and keep them, so that saved designs keep their results.
+- **Feet follow the lead, not the die** (`PlacePackaged.OnLead`). The outer wires of a die wider than its pad ended beside it: LVS saw the open, no simulation could.
+- **A saved trim was dropped for the 16th digit.** `BoardStep.Key` is text; two of its numbers moved in their last place when the order of a calculation changed, and every saved design's board was "changed". `Same` compares the numbers.
+- **Ideal chips on a 3.5 GHz board give a design that cannot be built.** 0.4 nH and 0.07 Ω a chip, put into a board trimmed without them, took 7 dB off the peak: the input match moved and the peaking gate lost its drive. Trimmed with them the board
+  is as good as before. `BoardSpec.RealChips`; `Sold` turns the capacitance a match asks for into the part that gives it with its inductance. Anything that looks for `C:` lines in a bench has to know `SRLC:` too (`PathStability`).
+- **A choke in a modulated bench falsifies its drain efficiency.** 10 µH and 10 µF ring at 16 kHz, far slower than a record of 0.1 ms: the supply current was wherever the start left it (0.2 to 0.6 A over one record at constant output), so the reported
+  efficiency was of nothing. The packaged board's supplies are 3 nH and 5 mΩ now. ACLR was not affected.
+- **Draft accuracy has an error of its own at −54 dBc in the adjacent channels** with a 100 MHz carrier at 983 MS/s: any design looks like it stops correcting there. Standard, twice the time, is at −80 dBc.
+- **Another peaking gate voltage keeps the tuned input and the trimmed board** (`TuneStep.Kept`). It is a knob on the bench, and the first one to turn when DPD falls short: 0.35 V earlier was worth about 1 dB of ACLR for 1 to 2 points of efficiency.
+- **"Too far off to go on from" is relative to what the trim had reached** (`BoardStep.Reached`), not a fixed VSWR: a design may be best at 2.8.
+- **Peak power and efficiency do not rank boards for DPD.** The last trim took boards whose gain fell 4 to 5 dB from turn-on to peak at one band edge. `BoardAmAm` adds that fall to the score, and the peak power came out higher as well.
+- **The first of several lines at a lead has the lead's width limit, and so does the only one.** With one peaking line the limit was read for a line that did not exist, and the trim widened the real one onto the next pad.
+- **A trim is no start once the drawing rules have moved.** From one at VSWR 6.6 the fit stops at once, in a minimum of its own. Design board starts again when what it kept is over 2.5.
+
+## The combiner inside a leadless package, and the average over a signal
+
+- **A quarter wave between two dies is mostly wire.** Main wire, line on a passive die, wire on to the peaking's pad: the wires are part of the line, so they may be 0.6 to 1.1 nH and the die's line short. Asking for short wires was the wrong problem.
+- **The joined network has no tee, no main lead and one supply.** `Common` holds everything after the peaking die's pad; `OUT_M` does not exist, and every bench that named it falls back to `OUT_P` (`PackagedPlacement.PathBench`, `PackagedPaths.Network`,
+  `PathStability`: a path alone is seen at the one output, beside the other device's Cds).
+- **A trim whose penalty for "cannot be drawn" is a wall stands still at it.** The start is often at an edge (two lines as short as their corners). Every damped step went through the wall and cost 100 times what it saved, so the trim ended after four refusals
+  with nothing moved and no word. `Walls` gives the shortfall with its sign, and `Stepped` solves again with each wall that was hit as an equation, so the step goes along it. Same design, same start: 50.6 to 54.0 % worst in band.
+- **The input is part of the efficiency.** Moved for its S-parameters only, at VSWR 1.6 to 2.5 against the tuned sources, it gave the peaking gate the wrong share. On leadless packages the last trim moves it on the model as well, and takes the gain goal in.
+- **The gate feed is in the match.** 75° of 80 Ω into 24 Ω takes a third of a gate's power there; the capacitor match is found for what is left (leadless packages only, so that saved boards of flanged ones keep their numbers).
+- **A gate lead with 0.9 nH in front of it asks for a source that no C-line-C match gives.** A DC block of its own, 0.6 pF, takes the reactance out (`BoardSpec.GateBlock`).
+- **A wedge foot lies along its wire.** A wire that leaves a drain pad sideways hung 40 µm over the pad's edge with its foot as near the edge as a straight one's (`SideFoot`). Two rows of feet on one capacitor stand 0.4 mm apart (`InFoot`), two wires side by side
+  0.17 mm (`ToolTip`).
+- **Parts beside a die can leave the exposed pad**, which is narrower than the package's leads suggest and stepped: a capacitor stood half on the board, 0.5 mm lower, and its wire went through the pad's edge. `OffPad` says it with Simulate wires.
+- **The average over a signal needs the whole slot.** The envelope run without a predistorter is the DPD bench with `Iterations=0`: it finds the drive, reduces the crest and gives `Idc_A [state, probe]`, the mean current into the device at each baseband probe.
+  A 0.5 ms slot of 20 MHz fills the distribution; a few symbols do not. With supplies of 3 nH and 5 mΩ the current settles within the warm-up.
+- **Side by side, before and after a correction, is the same run twice.** The band's DPD keeps the middle's run when it was made on the same amplifier, signal and settings (`run15` holds `how`), and each state its own supply currents, channels, crest and peak.
+  The uncorrected state is found to 0.1 dB of the power (`AverageStep.At`), as Run average does, so the two agree to the last digit.
+- **A long shunt wire that runs back past the die couples into the gate wires.** 2.8 mm beside them gave 0.14 nH of mutual with the gate array, and μ of the main path fell to −4.9 between the board's connectors. The answer is no main shunt wire at all: a small main device's Cds goes into its lines,
+  at a point of efficiency at most, and its supply comes through the node. A count of 0 in the wires table says so (`Inputs.Shunts`); a path cut at the tee then needs a choke across the cut (`PathStability`).
+- **An output network sized at three drives can hide a dip between them.** Efficiency at the average, two thirds and full drive read 0.67, 0.65, 0.70 while it was 0.50 between the first two, where an 8 dB signal spends most of its power. Four drives, evenly spaced from the average up, cost a third more and gave 4 to 7 points.
+- **A leadless package's assembly drawings are turned a quarter** (`render --turn 90`): the product stands gates left on the board, and a person bonding it reads gates at the bottom. Only the sheets turn; places in the layout do not.
+- **Series and shunt wires beside each other need the tool's width between their feet**, not the pitch of one array (`PlacePackaged.ShareBeside`), and a blocking capacitor's ends stay free for the wires that leave it sideways.

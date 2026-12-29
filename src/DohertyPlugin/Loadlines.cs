@@ -27,13 +27,13 @@ internal static partial class Loadlines
     /// <summary>How far below the most power there is the near-full-power state stands, dB.</summary>
     public const double Below = 0.5;
 
-    [GeneratedRegex(@"^define \S*_die_(main|peak) .*?ComposedFET:M1 [^\n]*?File=""([^""]+)""([^\n]*)", RegexOptions.Multiline | RegexOptions.Singleline)] private static partial Regex Fet();
+    [GeneratedRegex(@"^define \S*_die_(main|peak|driver) .*?ComposedFET:M1 [^\n]*?File=""([^""]+)""([^\n]*)", RegexOptions.Multiline | RegexOptions.Singleline)] private static partial Regex Fet();
     [GeneratedRegex(@"^RFfreq\s*=")] private static partial Regex Frequency();
     [GeneratedRegex(@"^temp\s*=\s*(\S+)", RegexOptions.Multiline)] private static partial Regex Temperature();
     [GeneratedRegex(@"(\w+)=(\S+)")] private static partial Regex Setting();
 
     /// <summary>The bench at the band's centre over drive, from which the two drives are picked, or null where the transistors are not fitted models.</summary>
-    public static string? Bench(string cnl, double f0) => Fet().Matches(cnl).Select(m => m.Groups[1].Value).Distinct().Count() < 2 ? null
+    public static string? Bench(string cnl, double f0) => Fet().Matches(cnl).Select(m => m.Groups[1].Value).Where(n => n != "driver").Distinct().Count() < 2 ? null
         : With(cnl, f0, 5, "analysis SWD type=parametric_sweep Var=vn Start=0.05 Stop=1.6 Step=0.025 Inner=HB1");
 
     // drives from the one to the other: each starts from the solution before, and one jump between them does not always converge
@@ -60,10 +60,9 @@ internal static partial class Loadlines
     internal static (int Off, int Full) Drives(double[] pout, double[] peakingDc)
     {
         double Db(int i) => 10 * Math.Log10(pout[i] / pout.Max());
-        int full = Enumerable.Range(0, Array.IndexOf(pout, pout.Max()) + 1).MinBy(i => Math.Abs(Db(i) + Below));
-        int off = 0;
-        while (off < full && peakingDc[off + 1] <= Off * peakingDc[full]) off++;
-        return (off, full);
+        int[] ran = [.. Enumerable.Range(0, Array.IndexOf(pout, pout.Max()) + 1).Where(i => double.IsFinite(pout[i]))];    // a drive that did not converge is no drive to show
+        int full = ran.MinBy(i => Math.Abs(Db(i) + Below));
+        return (ran.TakeWhile(i => i == ran[0] || i <= full && peakingDc[i] <= Off * peakingDc[full]).Last(), full);
     }
 
     /// <summary>The two drives, as the source's own setting, from the run over drive.</summary>
@@ -75,7 +74,8 @@ internal static partial class Loadlines
         return (vn[off], vn[full]);
     }
 
-    /// <summary>The main device with the peaking device off and near full power, and the peaking device near full power, from the run at those two drives.</summary>
+    /// <summary>The main device with the peaking device off and near full power, and the peaking device near full power, from the run at those two drives;
+    /// then the driver's at the same two, where the bench has one: its load is what the final stage's input is while its own load is modulated.</summary>
     /// <param name="bands">How many frequencies the run has.</param>
     public static State[] Of(string cnl, Npy npy, int bands, Func<JsonObject, JsonObject> ask)
     {
@@ -92,7 +92,7 @@ internal static partial class Loadlines
         // a point of the run: the frequency, then the drive, the first or the last
         int drives = pout.Length / bands;
         int At(int f, bool full) => drives * f + (full ? drives - 1 : 0);
-        (string Die, bool Full)[] states = [("M", false), ("M", true), ("P", true)];
+        (string Die, bool Full)[] states = [("M", false), ("M", true), ("P", true), .. fets.ContainsKey("driver") ? new[] { ("D", false), ("D", true) } : []];
         double most = states.Max(q => Wave(Between(At(bands / 2, q.Full), q.Die, "di")).Max());
         double[] grid = [.. Enumerable.Range(0, (int)Math.Ceiling(most / 10) * 10 + 1).Select(v => (double)v)];
 
@@ -101,11 +101,13 @@ internal static partial class Loadlines
 
         return [.. states.Select(q =>
         {
-            var fet = fets[q.Die == "M" ? "main" : "peak"];
+            var fet = fets[q.Die switch { "M" => "main", "P" => "peak", _ => "driver" }];
             var set = new JsonObject();
             // what the run itself sets by a variable is whether the dies heat themselves, and here they are at the bench's temperature
             foreach (Match m in Setting().Matches(fet.Groups[3].Value)) if (m.Groups[1].Value != "SelfHeating") set[m.Groups[1].Value] = m.Groups[2].Value;
             State? centre = null;
+            // the combining tee's cell, wherever it is
+            string? tee = npy.Rows("I").FirstOrDefault(l => l.EndsWith(".INODEM", StringComparison.Ordinal))?[..^"INODEM".Length];
             var loads = Enumerable.Range(1, 3).Select(_ => new Complex[bands]).ToArray();
             for (int f = 0; f < bands; f++)
             {
@@ -130,8 +132,8 @@ internal static partial class Loadlines
                 string held = string.Join(", ", (r["held"] as JsonObject ?? []).Select(h => $"{((double)h.Value!).ToString("0", CultureInfo.InvariantCulture)} V"));
                 centre = new State(10 * Math.Log10(pout[point] * 1000), v, i, mm, top, grid, curves, top - (curves.Length - 1) * Step, held, loads)
                 {
-                    Phasors = (volts[1], volts[1] / loads[0][f], nets.FirstOrDefault(l => l.EndsWith(".XB.cn", StringComparison.Ordinal)) is { } cn ? npy.At("V", point, cn, 1) : null,
-                        npy.Rows("I").FirstOrDefault(l => l.EndsWith($".XB.INODE{q.Die}", StringComparison.Ordinal)) is { } arm ? npy.At("I", point, arm, 1) : 0),
+                    Phasors = (volts[1], volts[1] / loads[0][f], tee is not null && nets.FirstOrDefault(l => l == tee + "cn") is { } cn ? npy.At("V", point, cn, 1) : null,
+                        tee is not null && npy.Rows("I").FirstOrDefault(l => l == $"{tee}INODE{q.Die}") is { } arm ? npy.At("I", point, arm, 1) : 0),
                     Device = new JsonObject { ["network"] = r["network"]!.DeepClone(), ["pins"] = r["pins"]!.DeepClone(), ["capacitance"] = r["capacitance"]!.DeepClone() },
                 };
             }

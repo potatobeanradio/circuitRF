@@ -43,7 +43,17 @@ internal static partial class ReviewStep
         {
             var (off, full) = Loadlines.Pick(drives);
             Designer.Stage("Loadlines", most, to);
-            return Run(inp, id, Loadlines.Bench(cnl, fs, off, full), "doherty-report-loadline", messages) is { } npy ? (Loadlines.Of(cnl, npy, fs.Length, call => Designer.Host!(id, call)), null) : (null, null);
+            if (Run(inp, id, Loadlines.Bench(cnl, fs, off, full), "doherty-report-loadline", messages, partial: true) is not { } npy) return (null, null);
+            // the drives between the two only lead from one to the other, so one of them lost is no loss
+            double[] p = npy.Reals("Pout_W").Values;
+            int drives1 = p.Length / fs.Length;
+            foreach (int b in Enumerable.Range(0, fs.Length))
+                if (!double.IsFinite(p[b * drives1]) || !double.IsFinite(p[(b + 1) * drives1 - 1]))
+                {
+                    messages.Add(Designer.Msg("warning", $"Loadlines: harmonic balance did not converge at {fs[b] / 1e6:0} MHz."));
+                    return (null, "The loadlines could not be drawn.");
+                }
+            return (Loadlines.Of(cnl, npy, fs.Length, call => Designer.Host!(id, call)), null);
         }
         catch (Exception e) when (e is FormatException or InvalidOperationException or KeyNotFoundException)
         {
@@ -144,9 +154,11 @@ internal static partial class ReviewStep
     /// <summary>The drive-up bench of the packaged design as it stands, on its board where that is cut.</summary>
     private static (string Cnl, string Product, bool Board)? Bench(Inputs inp, Heavy h, Phase4 p4, Phase4In q, JsonNode? id, JsonNode? state)
     {
-        if (Networks.PackagedPlan(inp, h, id) is not { } plan) return null;
         try
         {
+            if (ModuleStep.On(inp))
+                return ModuleStep.Cells(inp, CircuitStep.Spec(inp, p4, q)) is var own && DohertyModule.Product(CircuitStep.Name(inp)) is var module ? (own.First(c => c.Name == module + "_driveup").Cnl, module, true) : null;
+            if (Networks.PackagedPlan(inp, h, id) is not { } plan) return null;
             var cells = PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, CircuitStep.Spec(inp, p4, q)));
             string product = cells.First(c => c.Role == "product").Name;
             return cells.FirstOrDefault(c => c.Name == CircuitStep.Name(inp) + "_board_driveup") is { } on ? (on.Cnl, product, true)
@@ -170,7 +182,7 @@ internal static partial class ReviewStep
         double[] fs = [lo, f0, hi];
         var made = new JsonObject { ["design"] = CircuitStep.DesignOf(bench.Cnl), ["f"] = Numbers(fs), ["dieC"] = Loadlines.DieC(bench.Cnl) };
 
-        var (all, why) = States(inp, id, bench.Cnl, fs, 0.01, 0.6, messages);
+        var (all, why) = States(inp, id, bench.Cnl, fs, 0.01, 0.6, messages, partial: true);
         if (all is null)
         {
             if (why is not null && messages.Count == 0) messages.Add(Designer.Msg("warning", why));
@@ -181,7 +193,7 @@ internal static partial class ReviewStep
             ["dbm"] = Math.Round(s.Dbm, 2), ["v"] = Numbers(s.V), ["a"] = Numbers(s.A.Select(a => a * s.Mm)), ["loads"] = new JsonArray([.. s.Loads.Select(l => (JsonNode)new JsonArray([.. l.Select(z => (JsonNode)Pair(z))]))]),
         })]);
         // every other volt of the curves is enough to draw them
-        made["iv"] = new JsonArray([.. new[] { all[1], all[2] }.Select(s => (JsonNode)new JsonObject
+        made["iv"] = new JsonArray([.. new[] { all[1], all[2] }.Concat(all.Skip(4)).Select(s => (JsonNode)new JsonObject
         {
             ["v"] = Numbers(s.GridV.Where((_, i) => i % 2 == 0)), ["low"] = s.Lowest, ["high"] = s.Top, ["a"] = new JsonArray([.. s.Curves.Select(c => (JsonNode)Numbers(c.Where((_, i) => i % 2 == 0).Select(a => a * s.Mm)))]),
         })]);
@@ -260,10 +272,10 @@ internal static partial class ReviewStep
         }
         Complex Load(int k, int n) => Pair(states[k]["loads"]![n]![1]);
         static string Z(Complex z) => $"{F(z.Real, "0.0")}{(z.Imaginary < 0 ? "−" : "+")}j{F(Math.Abs(z.Imaginary), "0.0")} Ω".Replace('-', '−');
-        (int K, string Name)[] each = [(0, "Main, peaking off"), (1, "Main, full power"), (2, "Peaking, full power")];
+        (int K, string Name)[] each = [(0, "Main, peaking off"), (1, "Main, full power"), (2, "Peaking, full power"), .. states.Length > 4 ? new[] { (3, "Driver, final backed off"), (4, "Driver, final at full power") } : []];
         foreach (var (k, name) in each)
             Row(name + ", f0 load", Z(Load(k, 0)), Designer.Grade(Math.Max(0, Math.Abs(Phasing.Degrees(Load(k, 0))) - 25), 20, 90), "real");
-        foreach (var (k, name) in each[1..])
+        foreach (var (k, name) in each[1..3])
             Row(name + ", 2f0 load", Z(Load(k, 1)), Designer.Grade(Math.Max(0, Load(k, 1).Real / Load(k, 1).Magnitude - 0.25), 0.25, 1), "reactive");
         GateSource[] gates = [.. (made["gates"] as JsonArray ?? []).Select(g => new GateSource((string)g!["name"]!, Doubles(g["f"]), [.. Doubles(g["r"]).Zip(Doubles(g["x"]), (r, x) => new Complex(r, x))]))];
         for (int k = 0; k < gates.Length; k++)
@@ -295,11 +307,12 @@ internal static partial class ReviewStep
         steps["review"] = same ? Designer.Worst(rows) : "attention";
         if (!same) return;
 
-        // ── the loads: one reference for the three charts, as in the report ──
-        double z0 = Reference([.. states.Select(s => s["loads"]!.AsArray().Select(l => l!.AsArray().Select(Pair).ToArray()).ToArray())]);
+        // ── the loads: one reference for the final stage's three charts, as in the report ──
+        double[] refs = [.. new[] { states.Take(3), states.Skip(3) }.Where(q => q.Any()).Select(q => Reference([.. q.Select(s => s["loads"]!.AsArray().Select(l => l!.AsArray().Select(Pair).ToArray()).ToArray())]))];     // the driver's loads are far from the final's
         (string Name, string Glyph, string Color)[] harmonics = [("f0", "circle", "blue"), ("2f0", "triangle", "red"), ("3f0", "square", "green")];
         foreach (var (k, name) in each)
         {
+            double z0 = refs[k / 3];
             var d = new PlotData(payload).Axis("freq", "Hz", fs);
             var traces = new JsonArray();
             for (int n = 0; n < 3; n++)
@@ -372,6 +385,7 @@ internal static partial class ReviewStep
             });
         }
         Lines(made, states, views, payload);
+        if (states.Length > 4) views["rvDriver"] = DriverLines(made, states, payload);
 
         static string Deg(double a) => $"{F(a, "0")}°".Replace('-', '−');
         static JsonObject Line(string cube, string label, string color) => new() { ["cube"] = cube, ["label"] = label, ["color"] = color };
@@ -411,10 +425,32 @@ internal static partial class ReviewStep
         }
     }
 
+    /// <summary>The driver's loadlines while the final stage is backed off and at full power, on the driver's curves.</summary>
+    private static JsonObject DriverLines(JsonObject made, JsonObject[] states, List<double> payload)
+    {
+        var family = made["iv"]![2]!;
+        double[] grid = Doubles(family["v"]), beyond = [.. grid, 2 * grid[^1]];
+        double[][] curves = [.. family["a"]!.AsArray().Select(Doubles)];
+        var d = new PlotData(payload).Axis("vIV", "V", [.. curves.SelectMany((_, n) => n % 2 == 0 ? beyond : beyond.Reverse())])
+            .Real("IV", ["vIV"], [.. curves.SelectMany((c, n) => c.Append(c[^1]).ToArray() is var a && n % 2 == 0 ? a : a.Reverse())], "A");
+        var traces = new JsonArray(new JsonObject { ["cube"] = "IV", ["label"] = $"IV, Vgs {F((double)family["low"]!, "0.0")} to {F((double)family["high"]!, "0.0")} V", ["color"] = "gray", ["width"] = 0.8 });
+        foreach (var (k, label, color) in new[] { (3, "final backed off", "orange"), (4, "final at full power", "red") })
+        {
+            double[] x = Doubles(states[k]["v"]), y = Doubles(states[k]["a"]);
+            d.Axis("v" + k, "V", [.. x, x[0]]).Real("Sim" + k, ["v" + k], [.. y, y[0]], "A");
+            traces.Add(new JsonObject { ["cube"] = "Sim" + k, ["label"] = $"{label}, {F((double)states[k]["dbm"]!, "0.0")} dBm", ["color"] = color, ["width"] = 2 });
+        }
+        return d.View(new JsonObject
+        {
+            ["title"] = "Driver loadlines", ["x"] = new JsonObject { ["label"] = "Vds (V)", ["min"] = 0, ["max"] = grid[^1] }, ["y"] = new JsonObject { ["label"] = "Id (A)" }, ["traces"] = traces,
+        });
+    }
+
     /// <summary>The chart reference, Ω, that keeps every load nearest the circle while the fundamental ones are not crowded at its left edge.</summary>
     internal static double Reference(Complex[][][] loads)
     {
         double Reach(double z, int from, int to) => loads.Max(q => q[from..to].Max(h => h.Max(v => ((v - z) / (v + z)).Magnitude)));
-        return ((double[])[5, 10, 20, 50]).Where(z => z == 5 || Reach(z, 0, 1) < 0.85).MinBy(z => Reach(z, 0, 3));
+        double[] all = [5, 10, 20, 50, 100], fit = [.. all.Where(z => Reach(z, 0, 1) < 0.85)];
+        return fit.Length > 0 ? fit.MinBy(z => Reach(z, 0, 3)) : all.MinBy(z => Reach(z, 0, 1));
     }
 }

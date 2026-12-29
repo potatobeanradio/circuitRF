@@ -229,7 +229,7 @@ internal static class InputStep
         info.Add($"Level 1 on the output network, matched {at}.");
         info.Add(q.Designed is null ? "Not designed yet." : q.Split is null ? "Designed." : $"Designed, through the {inp.Splitter}.");
         if (q.Split is { } sp)
-            info.Add($"Line {F(Math.Abs(sp.Design.LineDeg), "0")}° in the {(sp.Design.LineDeg >= 0 ? "peaking" : "main")} input ({F(Math.Abs(sp.DelaySeconds) * 1e12, "0")} ps); worst error {F(sp.WorstErrorDeg, "0")}°");
+            info.Add($"Line {F(Math.Abs(sp.Design.LineDeg) % 360, "0")}° in the {(sp.Design.LineDeg >= 0 ? "peaking" : "main")} input ({F(Math.Abs(sp.DelaySeconds) * 1e12, "0")} ps); worst error {F(sp.WorstErrorDeg, "0")}°");
         if (q.Loading.Length > 0) info.Add(q.Loading);
         if (inp.EtBias != 0) info.Add($"Envelope bias {F(inp.EtBias, "+0.0;-0.0")} V at peak: its bandwidth is the signal's ({inp.Signal}).");
         info.Add($"θPM {F(q.ThetaPm, "0")}°: {(q.ThetaPm >= 0 ? "helps" : "hurts")} this branch.");

@@ -46,12 +46,28 @@ internal static class TuneStep
         string.Join("|", InputStep.TuneKey(inp, p4, state), Path.GetFileName(inp.Model), F(inp.GateRMm, "R"), F(inp.MainVgs, "R"), F(inp.PeakVgs, "R"), F(inp.DieTempC, "R"), F(inp.TuneRatio, "R"))
             + (inp.PadTempC == PackagedPlacement.PadTempC ? "" : "|" + F(inp.PadTempC, "R"));   // absent from the key of a design saved before it could be set
 
+    /// <summary>Whether a design is still the one that was tuned. The peaking gate's voltage is a knob on the bench, so another one keeps the input and the
+    /// board; <paramref name="gate"/> is then the voltage they were tuned at.</summary>
+    internal static bool Kept(string? was, string now, out string? gate)
+    {
+        gate = null;
+        if (was == now) return true;
+        string[] a = was?.Split('|') ?? [], b = now.Split('|');
+        int k = Array.FindLastIndex(b, v => v.EndsWith(".cmodel", StringComparison.OrdinalIgnoreCase)) + 3;     // the model, gate R, main's voltage, peaking's
+        if (a.Length != b.Length || k < 3 || k >= b.Length || a.Where((v, i) => i != k && v != b[i]).Any()) return false;
+        gate = a[k];
+        return true;
+    }
+
+    /// <summary>The peaking gate's voltage at the last tuning, where the design now has another; else null.</summary>
+    public static string? TunedGate(Inputs inp, Phase4 p4, JsonNode? state) => Kept((string?)state?["tuned"]?["key"], Key(inp, p4, state), out string? gate) ? gate : null;
+
     /// <summary>The input was tuned, and the design has changed since.</summary>
     public static bool Stale(Inputs inp, Phase4 p4, JsonNode? state) => state?["tuned"] is JsonObject && inp.Model.Length > 0 && Read(inp, p4, state) is null;
 
     public static Tuned? Read(Inputs inp, Phase4 p4, JsonNode? state)
     {
-        if (state?["tuned"] is not JsonObject o || inp.Model.Length == 0 || (string?)o["key"] != Key(inp, p4, state)) return null;
+        if (state?["tuned"] is not JsonObject o || inp.Model.Length == 0 || !Kept((string?)o["key"], Key(inp, p4, state), out _)) return null;
         double[] A(string n) => [.. ((JsonArray)o[n]!).Select(v => (double)v!)];
         var (r, x, e) = (A("r"), A("x"), A("emf"));
         return new Tuned([(r[0], x[0], e[0]), (r[1], x[1], e[1])], (double)o["lag"]!, (double)o["ratio"]!, (JsonObject)o["table"]!.DeepClone());
@@ -66,7 +82,10 @@ internal static class TuneStep
         if (partial) call["partial"] = true;
         var reply = Designer.Host!(id, Designer.OnBar(call));
         if ((string?)reply["result"] is not { } result) { messages.Add(Designer.Msg("error", $"{what}: {(string?)reply["error"] ?? "no result"}")); return null; }
-        return new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging!, result));
+        var npy = new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging!, result));
+        // a sweep taken with points missing has no measurements at all where none of them solved
+        if (partial && cnl.Contains("measure Pout_W", StringComparison.Ordinal) && !npy.Has("Pout_W")) { messages.Add(Designer.Msg("error", $"{what}: harmonic balance did not converge anywhere.")); return null; }
+        return npy;
     }
 
     /// <summary>μ and μ′ of a two-port: how far the nearest unstable load, and the nearest unstable source, is from the middle of the Smith chart.

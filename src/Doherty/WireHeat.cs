@@ -24,6 +24,7 @@ public static class WireHeat
         {
             var p = paths[k];
             ArrayCurrent? series = null, shunt = null;
+            bool joined = d.Joined && k == 1;
             for (int fi = 0; fi < g.Nf; fi++)
             {
                 double f = g.Frequencies[fi], w = 2 * Math.PI * f;
@@ -36,12 +37,14 @@ public static class WireHeat
                     ish[xi] = sh.Magnitude;
                     iser[xi] = (g.Current[i] - v * new Complex(0, w * p.Cds) - sh).Magnitude;
                     idc[xi] = g.DevicePdc[i] / d.Vdd;
+                    // joined inside the package, the peaking's wires to the lead carry both devices, and no direct current: the shunt wires bring that
+                    if (d.Joined && k == 1) (iser[xi], idc[xi]) = ((v / d.NodeLoad(f)).Magnitude, (g.DevicePdc[i] + g.DevicePdc[i - 1]) / d.Vdd);
                 }
                 var (avgSer, pkSer) = OverSignal(g, fi, iser, signal, averagePower);
                 var (avgSh, pkSh) = OverSignal(g, fi, ish, signal, averagePower);
                 var (avgDc, pkDc) = OverSignal(g, fi, idc, signal, averagePower);
-                if (series is null || avgSer > series.AverageRf) series = new($"{p.Name} series", f, avgDc, avgSer, pkDc, pkSer);
-                if (p.HasShunt && (shunt is null || avgSh > shunt.AverageRf)) shunt = new($"{p.Name} shunt", f, 0, avgSh, 0, pkSh);
+                if (series is null || avgSer > series.AverageRf) series = new($"{p.Name} series", f, joined ? 0 : avgDc, avgSer, joined ? 0 : pkDc, pkSer);
+                if (p.HasShunt && (shunt is null || avgSh > shunt.AverageRf)) shunt = new($"{p.Name} shunt", f, joined ? avgDc : 0, avgSh, joined ? pkDc : 0, pkSh);
             }
             if (series is not null) list.Add(series);
             if (shunt is not null) list.Add(shunt);

@@ -204,6 +204,8 @@ public sealed record OutputDesign
     public required OutputPath Peaking { get; init; }
     /// <summary>The common network from the combining node to the termination.</summary>
     public IReadOnlyList<Element> Common { get; init; } = [];
+    /// <summary>The paths join inside the package (<see cref="PackageCombiner"/>): the common network then starts with the peaking's wires and lead.</summary>
+    public bool Joined { get; init; }
     public double Termination { get; init; } = 50;
     public double Vdd { get; init; } = 40;
     /// <summary>The peaking device's supply; null for the main's.</summary>

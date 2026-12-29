@@ -22,14 +22,22 @@ public sealed record BoardSpec
     /// Then there are no <see cref="Gates"/> or <see cref="Outs"/>, the lines' own lengths set the lag, and
     /// <see cref="LagDeg"/> is only what a trim adds to it.</summary>
     public IReadOnlyList<(double Gate, double Splitter)> Caps { get; init; } = [];
+    /// <summary>The bias lines are cut where their capacitors stand, so the circuit has the line between them; off, all stand at the line's start.</summary>
+    public bool Tapped { get; init; }
+    /// <summary>How much further on one path's splitter capacitor may stand than the other's, m: the line before it delays that path.</summary>
+    public double Apart { get; init; } = 4e-3;
     /// <summary>What the gates' lines show on the board, main then peaking, where the input is too long in lines and no pair of capacitors matches it within
     /// the limit; empty otherwise.</summary>
     public IReadOnlyList<System.Numerics.Complex> Unmatched { get; init; } = [];
+    /// <summary>What such a match was asked for beside the loads: the peaking gate's power over the main's, and its lag in degrees.</summary>
+    public (double Power, double LagDeg) Asked { get; init; }
     /// <summary>Two capacitors to ground, F each, one either side of the last line after the node, at its 50 Ω end; 0 for none.</summary>
     public double OutputShunt { get; init; }
     /// <summary>The longest the board may be either side of the package's centre, m; 0 for no limit.</summary>
     public double MostInput { get; init; }
     public double MostOutput { get; init; }
+    /// <summary>The output lines meet on the peaking device's axis, not the main's.</summary>
+    public bool NodeAtPeaking { get; init; }
     /// <summary>How much longer the peaking input is than the main's between the splitter and the matches, degrees; negative, the main's.</summary>
     public required double LagDeg { get; init; }
     /// <summary>Width of a 50 Ω line, and what a degree of one is long.</summary>
@@ -40,9 +48,19 @@ public sealed record BoardSpec
     public IReadOnlyList<Strip> Outs { get; init; } = [];
     /// <summary>The line under each gate lead on the product, main then peaking, m wide.</summary>
     public required IReadOnlyList<double> GateWidths { get; init; }
+    /// <summary>The board's chip capacitors have their own resistance and inductance, and the ones that only pass or short RF are chosen to be in series resonance at the centre.</summary>
+    public bool RealChips { get; init; }
     public double OutputCap { get; init; } = 33e-12;
+    /// <summary>Each gate's own DC block, main then peaking, F: small enough, it also takes out the inductance the lead shows. 0 is a short in band, as at the output.</summary>
+    public (double Main, double Peaking) GateBlock { get; init; }
+    public double Block(int k) => (k == 0 ? GateBlock.Main : GateBlock.Peaking) is > 0 and var c ? c : OutputCap;
+    /// <summary>What a gate's own block adds in series at a frequency, Ω; 0 for one that is a short.</summary>
+    public static double BlockX(double farads, bool chips, double hz) => !(farads > 0) ? 0 : (chips ? 2 * Math.PI * hz * DohertyBoard.Chip("0805").L : 0) - 1 / (2 * Math.PI * hz * farads);
     public double SupplyCap { get; init; } = 10e-6;
     public double SupplyBypass { get; init; } = 12e-12;
+    /// <summary>Each drain's supply line where the package has no lead for it, main then peaking: from the start of the device's first output line out to its
+    /// bypass. A quarter wave shows the drain nothing; a shorter one is a shunt inductance.</summary>
+    public IReadOnlyList<Strip> DrainFeeds { get; init; } = [];
     /// <summary>The gates' bias line, a quarter wave of thin line, and the bypass capacitor behind its resistor.</summary>
     public required Strip GateFeed { get; init; }
     public double GateShort { get; init; } = 12e-12;
@@ -107,7 +125,7 @@ public static class TwoWayFit
 /// <summary>
 /// The amplifier on its board: the packaged product with its splitter, input matches, combiner, output line and bias parts, all in microstrip and chip
 /// parts, as one cell with a schematic and a layout. The schematic is the circuit that is simulated and the layout is made from it, so there is one
-/// board and not two. The main's lines run straight from its drain lead to the node on its own axis; the peaking lines come up to the node from beside it.
+/// board and not two. One device's lines run straight from its drain lead to the node on its own axis; the other's come across to the node from beside it.
 /// </summary>
 public static class DohertyBoard
 {
@@ -116,6 +134,20 @@ public static class DohertyBoard
     private const double Stub = 1.4e-3, Turn = 2e-3;
     // the loss of a high-Q chip capacitor near 2 GHz, Ω: the output's pair carries amperes
     private const double ChipR = 0.07;
+
+    /// <summary>A mounted chip capacitor's own resistance, Ω, and inductance, H, by size: typical figures, between its pads' centres on a board about 0.5 mm thick (assumed).</summary>
+    internal static (double R, double L) Chip(string size) => size switch { "0402" => (0.07, 0.3e-9), "0603" => (ChipR, 0.4e-9), "0805" => (ChipR, 0.45e-9), _ => (0.01, 1e-9) };
+    private const double ViaL = 0.1e-9;         // from a capacitor's far pad to the ground plane
+
+    /// <summary>The capacitor that, with a chip's and its via's inductance, is <paramref name="farads"/> at the frequency.</summary>
+    public static double Sold(double farads, double hz, string size = "0603")
+    {
+        double w = 2 * Math.PI * hz, l = Chip(size).L + ViaL;
+        return farads / (1 + w * w * l * farads);
+    }
+
+    /// <summary>The capacitor in series resonance with a chip's own inductance, to a tenth of a picofarad.</summary>
+    private static double Resonant(double hz, double l) => Math.Round(1e13 / (Math.Pow(2 * Math.PI * hz, 2) * l)) / 1e13;
     // a damper in a gate's line: the line either end that its branch leaves from, how far beside the line the branch runs, and the width of what joins them
     private const double Tap = 1e-3, Beside = 2.1e-3, Join = 0.8e-3;
 
@@ -140,18 +172,29 @@ public static class DohertyBoard
     }
 
     /// <summary>How far a gate this far from the board's axis stands from its splitter output, m.</summary>
-    public static double Rise(double gate, double fifty) => Math.Abs(gate - Grid((2 * Half("0603") + Even(fifty)) / 2));
+    public static double Rise(double gate, double fifty) => Math.Abs(gate - Port(gate, fifty));
+
+    /// <summary>How far each splitter output stands from the board's axis, m: as near as its resistor allows, or on the gate's own axis where the step between
+    /// the two would be less than the two corners that make it.</summary>
+    private static double Port(double gate, double fifty)
+    {
+        double near = Grid((2 * Half("0603") + Even(fifty)) / 2), step = Math.Abs(gate) - near;
+        return step > 1e-6 && step < 1.1 * fifty ? Grid(Math.Abs(gate)) : near;
+    }
 
     /// <summary>How far along the board two lines of these lengths go, each up its own way to its gate: the longer round by a detour, or straight where the
     /// two are close; the shorter always straight, starting that much nearer its gate. Null where they cannot.</summary>
-    public static double? Across(double main, double peaking, double riseMain, double risePeaking, double width, double tallMain = Highest, double tallPeaking = Highest)
+    public static double? Across(double main, double peaking, double riseMain, double risePeaking, double width, double tallMain = Highest, double tallPeaking = Highest, double apart = 4e-3)
     {
         double[] left = [main - riseMain, peaking - risePeaking];
         double way = left.Max(), round = 2 * Turn + 2.25 * width, folded = Math.Max(left.Min(), round);
-        // a detour shorter than its own corners is not one
-        if (way - folded > 2.4 * width) way = folded;
-        return left.Min() >= Turn + 1.5 * width && way - left.Min() <= 4e-3 && left.Max() - way <= 2 * (main - riseMain > peaking - risePeaking ? tallMain : tallPeaking) ? way : null;
+        // a detour shorter than its own corners is not one, and a path that is to wait stands further on instead of the other going round
+        if (way - folded > 2.4 * width && !Waits(way - left.Min(), apart)) way = folded;
+        return left.Min() >= Turn + 1.5 * width && way - left.Min() <= apart + 1e-9 && left.Max() - way <= 2 * (main - riseMain > peaking - risePeaking ? tallMain : tallPeaking) ? way : null;
     }
+
+    /// <summary>Whether one path's capacitor stands further on than the other's to delay it, by a difference that is allowed.</summary>
+    private static bool Waits(double by, double apart) => apart > 4e-3 && by <= apart + 1e-9;
 
     // the tallest detour that stays clear of the gate's bias line above it
     private const double Highest = 6e-3;
@@ -167,11 +210,25 @@ public static class DohertyBoard
 
     /// <summary>What keeps the lines between the capacitors from being drawn, mm, for a trim to stay away from: each path's shortfall on the way to its gate,
     /// and how much too tall the longer one's detour is.</summary>
-    public static double[] Undrawable(BoardSpec s, double rise)
+    public static double[] Undrawable(BoardSpec s, double rise) => [.. Walls(s, rise).Select(v => Math.Max(0, v))];
+
+    /// <summary>The same with a minus where there is room, so a trim can go along the edge of what can be drawn.</summary>
+    public static double[] Walls(BoardSpec s, double rise)
     {
         double main = Way(s, 0) - rise, peaking = Way(s, 1) - rise;
         double least = Turn + 1.5 * s.Fifty + 0.2e-3, way = Math.Max(Math.Min(main, peaking), 2 * Turn + 2.25 * s.Fifty);
-        return [Math.Max(0, least - main) * 1e3, Math.Max(0, least - peaking) * 1e3, Math.Max(0, Math.Max(main, peaking) - way - 2 * Tallest(s, main > peaking ? 0 : 1) + 0.4e-3) * 1e3];
+        return [(least - main) * 1e3, (least - peaking) * 1e3, Waits(Math.Abs(main - peaking), s.Apart) ? -1 : (Math.Max(main, peaking) - way - 2 * Tallest(s, main > peaking ? 0 : 1) + 0.4e-3) * 1e3];
+    }
+
+    /// <summary>How far the node is short of room for the line that comes across to it from the other device, mm: its first turn has to clear its own last line.</summary>
+    public static double NodeShort(BoardSpec s) => Math.Max(0, NodeWall(s));
+
+    /// <summary>The same with a minus where there is room.</summary>
+    public static double NodeWall(BoardSpec s)
+    {
+        var (straight, beside) = s.NodeAtPeaking ? (s.Peaking, s.Main) : (s.Main, s.Peaking);
+        if (beside.Count == 0) return -1;
+        return (1.25 * beside[^1].Width - (straight.Sum(l => l.Length) - beside.Take(beside.Count - 1).Sum(l => l.Length))) * 1e3;
     }
 
     /// <summary>How long the input is from the package's edge to the connector with matches in lines, or with capacitors when their lines go
@@ -184,7 +241,7 @@ public static class DohertyBoard
     }
 
     /// <summary>How long the output is from the package's edge to the connector, m.</summary>
-    public static double OutputLength(BoardSpec s) => s.Main.Sum(l => l.Length) + s.Common.Sum(l => l.Length) + 2 * Half("0805") + Edge + 1e-3;
+    public static double OutputLength(BoardSpec s) => (s.NodeAtPeaking ? s.Peaking : s.Main).Sum(l => l.Length) + s.Common.Sum(l => l.Length) + 2 * Half("0805") + Edge + 1e-3;
 
     /// <summary>The parts of the board in netlist lines, each with where its layout stands.</summary>
     private sealed class Artwork
@@ -193,9 +250,17 @@ public static class DohertyBoard
         public readonly List<string> Place = [];
         public double Left, Right, Top, Bottom;
 
+        public bool Chips { get; init; }
+
         public void Put(string line, string name, double x, double y, double turn)
         {
             (x, y) = (Grid(x), Grid(y));
+            // the damper's is left as it is: its inductor is chosen with it
+            if (Chips && !name.StartsWith("CD", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.Match(line, @"^C:(\S+ \S+ \S+) C=(\S+) Footprint=smt:(\w+)@N$") is { Success: true } c)
+            {
+                var (r, l) = Chip(c.Groups[3].Value);
+                line = $"SRLC:{c.Groups[1].Value} R={Placement.N(r)} L={Placement.N(l)} C={c.Groups[2].Value} Footprint=smt:{c.Groups[3].Value}@N";
+            }
             Body.AppendLine("  " + line);
             Place.Add(string.Create(CultureInfo.InvariantCulture, $"{name}={x * 1e3:0.####}mm,{y * 1e3:0.####}mm,{(turn % 360 + 360) % 360:0}"));
             Reach(x, y);
@@ -242,6 +307,9 @@ public static class DohertyBoard
         }
     }
 
+    private const double SupplyClear = 0.3e-3;  // between a drain's output line and the supply line beside it
+    private const double FeedRise = 4e-3;      // a drain's supply line is clear of its output line before it turns along the board
+
     // Everything stands on whole micrometres, and a width is an even number of them: pieces rounded each for itself part by a hair where they meet
     private static double Grid(double m) => Math.Round(m * 1e6) / 1e6;
     private static double Even(double m) => Math.Round(m * 5e5) / 5e5;
@@ -260,41 +328,53 @@ public static class DohertyBoard
         s = s with
         {
             Main = [.. s.Main.Select(Whole)], Peaking = [.. s.Peaking.Select(Whole)], Common = [.. s.Common.Select(Whole)], Runs = [.. s.Runs.Select(Whole)], Gates = [.. s.Gates.Select(Whole)],
-            Arms = [.. s.Arms.Select(Whole)], Outs = [.. s.Outs.Select(Whole)], GateFeed = Whole(s.GateFeed), Fifty = Even(s.Fifty), GateWidths = [.. s.GateWidths.Select(Even)],
+            Arms = [.. s.Arms.Select(Whole)], Outs = [.. s.Outs.Select(Whole)], GateFeed = Whole(s.GateFeed), DrainFeeds = [.. s.DrainFeeds.Select(Whole)], Fifty = Even(s.Fifty), GateWidths = [.. s.GateWidths.Select(Even)],
         };
-        var a = new Artwork();
+        if (s.RealChips) s = s with { OutputCap = Resonant(s.Centre, Chip("0805").L), SupplyBypass = Resonant(s.Centre, Chip("0603").L + ViaL), GateShort = Resonant(s.Centre, Chip("0603").L + ViaL) };
+        var a = new Artwork { Chips = s.RealChips };
         string[] tag = ["M", "P"];
         double w50 = s.Fifty;
+        bool Fed(int k) => k < s.DrainFeeds.Count && !pins.Contains($"VID_{tag[k]}");
         a.Put($"{product}:XP {string.Join(" ", pins.Select(p => p.ToLowerInvariant()))} F=F{(models ? " Heat=Heat" : "")}", "XP", 0, 0, 0);
 
-        // the output: main straight to the node, peaking beside it and up
-        var (mx, my) = pin("OUT_M");
-        var (px, py) = pin("OUT_P");
-        double wm = s.Main[^1].Width, wp = s.Peaking[^1].Width, half = wp / 2;
-        double node = mx + s.Main.Sum(l => l.Length), x = mx;
-        for (int i = 0; i < s.Main.Count; i++)
+        // the output: one device's lines straight to the node on its own axis, the other's beside them and across to it
+        string A = s.NodeAtPeaking ? "P" : "M", B = s.NodeAtPeaking ? "M" : "P", la = A.ToLowerInvariant(), lb = B.ToLowerInvariant();
+        var (straight, beside) = s.NodeAtPeaking ? (s.Peaking, s.Main) : (s.Main, s.Peaking);
+        var (mx, my) = pin($"OUT_{A}");
+        bool one = beside.Count == 0;       // the paths join in the package: one lead, and its lines straight on
+        var (px, py) = one ? (mx, my) : pin($"OUT_{B}");
+        double wm = straight[^1].Width, wp = one ? 0 : beside[^1].Width, half = wp / 2, toward = Math.Sign(my - py);
+        double node = mx + straight.Sum(l => l.Length), x = mx;
+        foreach (var (lines, whose) in new[] { (s.Main, "main"), (s.Peaking, "peaking") })
+            if (lines.Count > 0 && lines[0].Length <= 0) notes.Add($"The {whose} device's first line is shorter than its lead's land.");
+        for (int i = 0; i < straight.Count; i++)
         {
-            bool last = i == s.Main.Count - 1;
-            double l = s.Main[i].Length - (last ? half : 0);
-            a.Put($"MLIN:TLM{i + 1} {(i == 0 ? "out_m" : $"m{i}")} {(last ? "mn" : $"m{i + 1}")} W={Mm(s.Main[i].Width)} L={Mm(l)}", $"TLM{i + 1}", x, my, 0);
+            bool last = i == straight.Count - 1;
+            double l = straight[i].Length - (last ? half : 0);
+            a.Put($"MLIN:TL{A}{i + 1} {(i == 0 ? $"out_{la}" : $"{la}{i}")} {(last ? one ? "cn" : $"{la}n" : $"{la}{i + 1}")} W={Mm(straight[i].Width)} L={Mm(l)}", $"TL{A}{i + 1}", x, my, 0);
             x += l;
         }
         double wc = s.Common[0].Width, arm = Math.Max(wm, wc) / 2 + 0.5e-3;
-        a.Put($"MTEE:TEE mn cn pn W1={Mm(wm)} W2={Mm(wc)} W3={Mm(wp)} L1={Mm(half)} L2={Mm(half)} L3={Mm(arm)}", "TEE", node - half, my, 0);
+        // its branch faces the other device: turned round, the ports of its through line change places
+        if (!one) a.Put(toward > 0 ? $"MTEE:TEE {la}n cn {lb}n W1={Mm(wm)} W2={Mm(wc)} W3={Mm(wp)} L1={Mm(half)} L2={Mm(half)} L3={Mm(arm)}"
+            : $"MTEE:TEE cn {la}n {lb}n W1={Mm(wc)} W2={Mm(wm)} W3={Mm(wp)} L1={Mm(half)} L2={Mm(half)} L3={Mm(arm)}", "TEE", node - toward * half, my, toward > 0 ? 0 : 180);
         x = px;
-        for (int i = 0; i < s.Peaking.Count - 1; i++)
+        for (int i = 0; i < beside.Count - 1; i++)
         {
-            a.Put($"MLIN:TLP{i + 1} {(i == 0 ? "out_p" : $"p{i}")} p{i + 1} W={Mm(s.Peaking[i].Width)} L={Mm(s.Peaking[i].Length)}", $"TLP{i + 1}", x, py, 0);
-            x += s.Peaking[i].Length;
+            a.Put($"MLIN:TL{B}{i + 1} {(i == 0 ? $"out_{lb}" : $"{lb}{i}")} {lb}{i + 1} W={Mm(beside[i].Width)} L={Mm(beside[i].Length)}", $"TL{B}{i + 1}", x, py, 0);
+            x += beside[i].Length;
         }
+        if (!one)
         {
-            string from = s.Peaking.Count > 1 ? $"p{s.Peaking.Count - 1}" : "out_p";
+            string from = beside.Count > 1 ? $"{lb}{beside.Count - 1}" : $"out_{lb}";
             // to the tee's branch, its length counted to the edge of the line it meets
-            double dx = node - x, up = my - arm - py, want = s.Peaking[^1].Length - 0.5e-3, spare = want - dx - up, least = 2.25 * wp;   // half of it holds two bends' halves, and a little line between
-            if (dx < 1.2 * wp) notes.Add("The peaking lines are longer than the main's, so the board cannot bring them to the node.");
+            double dx = node - x, up = Math.Abs(my - py) - arm, want = beside[^1].Length - 0.5e-3, spare = want - dx - up, least = 2.25 * wp;   // half of it holds two bends' halves, and a little line between
+            if (dx < 1.2 * wp) notes.Add($"The {(s.NodeAtPeaking ? "main" : "peaking")} lines are longer than the {(s.NodeAtPeaking ? "peaking device" : "main")}'s, so the board cannot bring them to the node.");
             if (spare < least) spare = spare > least / 2 ? least : 0;
-            double got = spare > 0 ? a.Path("TPN", from, "pn", wp, x, py, true, dx / 2, -spare / 2, dx / 2, up + spare / 2) : a.Path("TPN", from, "pn", wp, x, py, true, dx, up);
-            if (Math.Abs(got - want) > 0.5e-3) notes.Add(string.Create(CultureInfo.InvariantCulture, $"The board's last peaking line is {(got - want) * 1e3:+0.0;−0.0} mm from the design's."));
+            // where the node is too near for two runs across the board side by side, the line goes on past it and comes back
+            double got = spare > 0 && dx / 2 < 1.4 * wp && up > 3 * wp ? a.Path($"T{B}N", from, $"{lb}n", wp, x, py, true, dx + spare / 2, toward * up / 2, -spare / 2, toward * up / 2)
+                : spare > 0 ? a.Path($"T{B}N", from, $"{lb}n", wp, x, py, true, dx / 2, -toward * spare / 2, dx / 2, toward * (up + spare / 2)) : a.Path($"T{B}N", from, $"{lb}n", wp, x, py, true, dx, toward * up);
+            if (Math.Abs(got - want) > 0.5e-3) notes.Add(string.Create(CultureInfo.InvariantCulture, $"The board's last {(s.NodeAtPeaking ? "main" : "peaking")} line is {(got - want) * 1e3:+0.0;−0.0} mm from the design's."));
         }
         x = node + half;
         for (int i = 0; i < s.Common.Count; i++)
@@ -316,14 +396,53 @@ public static class DohertyBoard
             string vid = $"VID_{tag[k]}";
             if (!pins.Contains(vid)) continue;
             var (vx, vy) = pin(vid);
-            double out1 = k == 0 ? 1 : -1, wide = 2.1e-3;
+            // where the lead stands close beside the drain's, no wider than clears the output line
+            double out1 = k == 0 ? 1 : -1, clear = Math.Abs(vy - pin($"OUT_{tag[k]}").Y) - (k == 0 && !one ? s.Main : s.Peaking)[0].Width / 2 - SupplyClear, wide = Even(Math.Clamp(2 * clear, 0.6e-3, 2.1e-3));
+            if (s.Tapped)
+            {
+                // clear of the output line where that widens after the node, by a step away from it
+                string net = vid.ToLowerInvariant();
+                // the step stands between the lead and the wider line: no wider than leaves it clear of both
+                bool straightOn = one || my == pin($"OUT_{tag[k]}").Y;
+                if (one || straightOn && SupplyClear + wide / 2 + wc / 2 > Math.Abs(vy - pin($"OUT_{tag[k]}").Y)) wide = Even(Math.Clamp((node - half - vx - SupplyClear) / 1.05, 0.6e-3, wide));
+                double over1 = SupplyClear + wide / 2 + (my == pin($"OUT_{tag[k]}").Y ? wc / 2 : 0) - Math.Abs(vy - pin($"OUT_{tag[k]}").Y);
+                if (over1 > 0)
+                {
+                    double most = node - half - vx - wide / 2 - (straightOn ? SupplyClear : 0), aside = Math.Max(over1, 1.1 * wide);
+                    a.Path($"TLJ{tag[k]}", net, $"vj{tag[k].ToLowerInvariant()}", wide, vx, vy, true, Math.Max(most, 0.55 * wide), out1 * aside, 0.75 * wide);
+                    (net, vx, vy) = ($"vj{tag[k].ToLowerInvariant()}", Grid(vx + Math.Max(most, 0.55 * wide) + 0.75 * wide), Grid(vy + out1 * aside));
+                }
+                var at = Taps(a, $"TLS{tag[k]}", net, $"VDD{tag[k]}", wide, vx, vy, 0, 9e-3, 1.2e-3, 5e-3);
+                Shunt(a, $"CS{tag[k]}", at[0], "C", s.SupplyBypass, vx + 1.2e-3, vy + out1 * wide / 2, out1, "0603");
+                Shunt(a, $"CB{tag[k]}", at[1], "C", s.SupplyCap, vx + 5e-3, vy + out1 * wide / 2, out1, "1210");
+                a.Reach(vx + 9e-3, vy);
+                continue;
+            }
             a.Put($"MLIN:TLS{tag[k]} {vid.ToLowerInvariant()} VDD{tag[k]} W={Mm(wide)} L=9 mm", $"TLS{tag[k]}", vx, vy, 0);
             Shunt(a, $"CS{tag[k]}", vid.ToLowerInvariant(), "C", s.SupplyBypass, vx + 1.2e-3, vy + out1 * wide / 2, out1, "0603");
             Shunt(a, $"CB{tag[k]}", vid.ToLowerInvariant(), "C", s.SupplyCap, vx + 5e-3, vy + out1 * wide / 2, out1, "1210");
         }
 
+        // or off the start of each output line, out past it and along, to the same two capacitors
+        for (int k = 0; k < 2; k++)
+        {
+            if (!Fed(k)) continue;
+            string t = tag[k];
+            var (dx, dy) = pin($"OUT_{t}");
+            var supply = s.DrainFeeds[k];
+            double out1 = k == 0 ? 1 : -1, wide = 2.1e-3, edge = dy + out1 * (k == 0 ? s.Main : s.Peaking)[0].Width / 2, fx = dx + supply.Width / 2;
+            double rise = Math.Min(supply.Length, Math.Max(supply.Length / 2, FeedRise)), along = supply.Length - rise, ex = fx, ey = edge + out1 * rise;
+            if (along > supply.Width) { a.Path($"TLF{t}", $"out_{t.ToLowerInvariant()}", $"vd{t.ToLowerInvariant()}", supply.Width, fx, edge, false, out1 * rise, along); ex += along; }
+            else a.Put($"MLIN:TLF{t}1 out_{t.ToLowerInvariant()} vd{t.ToLowerInvariant()} W={Mm(supply.Width)} L={Mm(supply.Length)}", $"TLF{t}1", fx, edge, 90 * out1);
+            if (along <= supply.Width) ey = edge + out1 * supply.Length;
+            // the supply's own line from there, away from the drains
+            a.Put($"MLIN:TLS{t} vd{t.ToLowerInvariant()} VDD{t} W={Mm(wide)} L=9 mm", $"TLS{t}", ex, ey, 0);
+            Shunt(a, $"CS{t}", $"vd{t.ToLowerInvariant()}", "C", s.SupplyBypass, ex + 1.2e-3, ey + out1 * wide / 2, out1, "0603");
+            Shunt(a, $"CB{t}", $"vd{t.ToLowerInvariant()}", "C", s.SupplyCap, ex + 5e-3, ey + out1 * wide / 2, out1, "1210");
+        }
+
         // the gates: a chip part in the line, the quarter-wave line, and 50 Ω back to the splitter, the longer way round for the device that waits
-        double gap = 2 * Half("0603"), port = Grid((gap + w50) / 2);
+        double gap = 2 * Half("0603"), port = Port((pin("IN_M").Y - pin("IN_P").Y) / 2, w50), join = port - Grid((gap + w50) / 2);     // join: from an output to its end of the resistor
         double[] back = new double[2], over = new double[2];         // over: how far beyond its gate each line's detour goes
         bool caps = s.Caps.Count == 2;
         for (int k = 0; k < 2; k++)
@@ -333,7 +452,7 @@ public static class DohertyBoard
             string n = t.ToLowerInvariant();
             var damper = s.Damper(k);
             bool damped = damper.R > 0;
-            double q = Series(a, $"C:CG{t} {g} {(damped ? $"{n}d1" : $"q{n}")} C={Placement.N(s.OutputCap)}", $"CG{t}", gx, gy, 180, "0805");
+            double q = Series(a, $"C:CG{t} {g} {(damped ? $"{n}d1" : $"q{n}")} C={Placement.N(s.Block(k))}", $"CG{t}", gx, gy, 180, "0805");
             if (damped)
             {
                 // the resistor in the line; the inductor and the capacitor beside it, on the side toward the other device, clear of the match's own capacitor
@@ -370,7 +489,7 @@ public static class DohertyBoard
         {
             double[] rise = [Math.Abs(gm - mid - port), Math.Abs(mid - port - gp)];
             double[] line = [Way(s, 0), Way(s, 1)];
-            if (Across(line[0], line[1], rise[0], rise[1], w50, Tallest(s, 0), Tallest(s, 1)) is not { } way)
+            if (Across(line[0], line[1], rise[0], rise[1], w50, Tallest(s, 0), Tallest(s, 1), s.Apart) is not { } way)
             {
                 notes.Add("The input lines between the capacitors are too short to reach from the splitter to the gates.");
                 way = Math.Max(4.5e-3, Math.Max(line[0] - rise[0], line[1] - rise[1]));
@@ -384,6 +503,7 @@ public static class DohertyBoard
                 Shunt(a, $"CN{t}", $"s{n}", "C", s.Caps[k].Splitter, at, y0 + out1 * w50 / 2, out1, "0603");
                 if (round > w50 * 1.2) over[k] = round;
                 if (over[k] > 0) a.Path($"TS{t}", $"s{n}", $"u{n}", w50, at, y0, true, Turn, out1 * (rise[k] + round), wide - 2 * Turn, -out1 * round, Turn);
+                else if (rise[k] < 1e-6) a.Path($"TS{t}", $"s{n}", $"u{n}", w50, at, y0, true, wide);
                 else a.Path($"TS{t}", $"s{n}", $"u{n}", w50, at, y0, true, Turn, out1 * rise[k], wide - Turn);
                 a.Reach(at, y0 + out1 * (rise[k] + Math.Max(round, 0)));
             }
@@ -398,14 +518,20 @@ public static class DohertyBoard
             var damper = s.Damper(k);
             // it stands clear of a detour below it, which a short feed would otherwise lie on
             double out1 = k == 0 ? 1 : -1, by = gy + out1 * s.GateWidths[k] / 2, wf = s.GateFeed.Width, bias = Grid(s.GateFeed.Length * damper.Feed), rise = Math.Clamp(over[k] > 0 ? over[k] + w50 / 2 + BiasClear - s.GateWidths[k] / 2 : 0, Math.Min(4e-3, bias / 3), Math.Max(bias / 3, bias - BiasRun));
-            a.Path($"TLB{t}", g, $"vr{n}", wf, gx + wf / 2 + 0.2e-3, by, false, out1 * rise, -(bias - rise));
-            double vx = gx + wf / 2 + 0.2e-3 - (bias - rise), vy = by + out1 * rise;
+            double fx = gx + wf / 2 + 0.2e-3;
+            // off the coupling capacitor's pad, beside the package's land and not on it
+            if (s.Tapped) (fx, by) = (gx - wf / 2, gy + out1 * Math.Min(s.GateWidths[k] / 2, 0.6e-3));
+            a.Path($"TLB{t}", g, $"vr{n}", wf, fx, by, false, out1 * rise, -(bias - rise));
+            double vx = fx - (bias - rise), vy = by + out1 * rise;
             vx = Series(a, $"R:RG{t} vr{n} vb{n} R={Placement.N(damper.FeedR)}", $"RG{t}", vx, vy, 180, "0603");
             double pad = caps ? 6e-3 : 9e-3;
-            a.Put($"MLIN:TLV{t} vb{n} VG{t} W=1.6 mm L={Mm(pad)}", $"TLV{t}", vx, vy, 180);
+            string[] tap = [$"vb{n}", $"vb{n}"];
+            var (cv, cw) = s.Tapped ? (1.5e-3, 4e-3) : (0.9e-3, 3.4e-3);
+            if (s.Tapped) tap = Taps(a, $"TLV{t}", $"vb{n}", $"VG{t}", 1.6e-3, vx, vy, 180, pad, cv, cw);
+            else a.Put($"MLIN:TLV{t} vb{n} VG{t} W=1.6 mm L={Mm(pad)}", $"TLV{t}", vx, vy, 180);
             a.Reach(Grid(vx - pad), vy);
-            Shunt(a, $"CV{t}", $"vb{n}", "C", s.GateShort, vx - 0.9e-3, vy + out1 * 0.8e-3, out1, "0603");         // clear of the resistor's body
-            Shunt(a, $"CW{t}", $"vb{n}", "C", s.SupplyCap, vx - 3.4e-3, vy + out1 * 0.8e-3, out1, "1210");
+            Shunt(a, $"CV{t}", tap[0], "C", s.GateShort, vx - cv, vy + out1 * 0.8e-3, out1, "0603");         // clear of the resistor's body
+            Shunt(a, $"CW{t}", tap[1], "C", s.SupplyCap, vx - cw, vy + out1 * 0.8e-3, out1, "1210");
         }
 
         double Around()
@@ -421,6 +547,7 @@ public static class DohertyBoard
             string n = tag[k].ToLowerInvariant();
             if (detour[k] > w50 * 1.2) over[k] = detour[k];
             if (over[k] > 0) a.Path($"TS{tag[k]}", $"w{n}", $"s{n}", w50, start, y0, true, 3e-3, out1 * (rise + detour[k]), wide - 6e-3, -out1 * detour[k], 3e-3);
+            else if (rise < 1e-6) a.Path($"TS{tag[k]}", $"w{n}", $"s{n}", w50, start, y0, true, wide);
             else a.Path($"TS{tag[k]}", $"w{n}", $"s{n}", w50, start, y0, true, 3e-3, out1 * rise, wide - 3e-3);
             a.Reach(start, y0 + out1 * (rise + detour[k]));
         }
@@ -439,8 +566,8 @@ public static class DohertyBoard
             string t = tag[k], n = t.ToLowerInvariant();
             a.Path($"PDA{t}", $"a{n}", $"e{n}", wk, tee, mid + out1 * w50 / 2, false, out1 * (High + more - w50 / 2), across, -out1 * (High + more - port - w50 / 2));
             string branch = s.Outs.Count > 0 ? $"o{n}" : $"w{n}";
-            a.Put($"MTEE:PDO{t} {(k == 0 ? $"r{n} e{n}" : $"e{n} r{n}")} {branch} W1={Mm(wk)} W2={Mm(wk)} W3={Mm(w50)} L1={Mm(w50 / 2)} L2={Mm(w50 / 2)} L3={Mm(stub)}", $"PDO{t}",
-                joint, mid + out1 * port - w50 / 2, 90);
+            a.Put($"MTEE:PDO{t} {(k == 0 ? $"r{n} e{n}" : $"e{n} r{n}")} {branch} W1={Mm(wk)} W2={Mm(wk)} W3={Mm(w50)} L1={Mm(w50 / 2 + (k == 0 ? join : 0))} L2={Mm(w50 / 2 + (k == 0 ? 0 : join))} L3={Mm(stub)}", $"PDO{t}",
+                joint, mid + out1 * port - w50 / 2 - (k == 0 ? join : 0), 90);
             if (s.Outs.Count > 0) a.Put($"MLIN:PDQ{t} o{n} w{n} W={Mm(s.Outs[k].Width)} L={Mm(last1)}", $"PDQ{t}", joint + stub, mid + out1 * port, 0);
         }
         a.Put($"R:RW rp rm R={Placement.N(split.Z0 * (root + 1 / root))} Footprint=smt:0603@N", "RW", joint, mid, 90);
@@ -453,7 +580,7 @@ public static class DohertyBoard
         foreach (var (side, is_, most) in new[] { ("input", size.Input, s.MostInput), ("output", size.Output, s.MostOutput) })
             if (most > 0 && is_ > most + 5e-5) notes.Add(string.Create(CultureInfo.InvariantCulture, $"The board's {side} side is {is_ * 1e3:0.0} mm from the package's centre, over its limit of {most * 1e3:0.0} mm."));
 
-        var supplies = tag.Where(t => pins.Contains($"VID_{t}")).Select(t => "VDD" + t);
+        var supplies = tag.Where((t, k) => pins.Contains($"VID_{t}") || Fed(k)).Select(t => "VDD" + t);
         var b = new StringBuilder(productText);
         b.AppendLine($"define {name} (RF RFOUT {string.Join(" ", supplies)} VGM VGP)");
         b.AppendLine("  parameters F=" + Placement.N(split.Centre) + (models ? " Heat=1" : ""));
@@ -482,6 +609,20 @@ public static class DohertyBoard
         double sign = turn == 0 ? 1 : -1, h = Half(chip);
         a.Put($"{line} Footprint=smt:{chip}@N", name, x + sign * h, y, turn);
         return x + sign * 2 * h;
+    }
+
+    /// <summary>A line cut where something joins it, at each of <paramref name="at"/> from its start; the nets there, in order.</summary>
+    private static string[] Taps(Artwork a, string name, string from, string to, double w, double x, double y, double turn, double length, params double[] at)
+    {
+        double done = 0, sign = turn == 0 ? 1 : -1;
+        string[] nets = [.. at.Select((_, i) => $"{name.ToLowerInvariant()}{i + 1}")];
+        for (int i = 0; i <= at.Length; i++)
+        {
+            double end = i < at.Length ? at[i] : length;
+            a.Put($"MLIN:{name}{i + 1} {(i == 0 ? from : nets[i - 1])} {(i < at.Length ? nets[i] : to)} W={Mm(w)} L={Mm(end - done)}", $"{name}{i + 1}", x + sign * done, y, turn);
+            done = end;
+        }
+        return nets;
     }
 
     /// <summary>A chip part from a line's edge out to a ground via.</summary>

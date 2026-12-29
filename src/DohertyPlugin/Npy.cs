@@ -48,7 +48,7 @@ internal sealed partial class Npy
     };
 
     /// <summary>The number of sweep points of <paramref name="cube"/> (its first axis).</summary>
-    public int Points(string cube) => _fields[cube].Shape[0];
+    public int Points(string cube) => Of(cube).Shape[0];
 
     /// <summary>A complex curve over one axis as a result circuitRF plots, on a Smith chart where it is a reflection.</summary>
     public static void WriteComplex(string path, string axis, string unit, double[] x, string name, Complex[] y)
@@ -68,13 +68,15 @@ internal sealed partial class Npy
         return new Complex(BitConverter.ToDouble(_data, o), BitConverter.ToDouble(_data, o + 8));
     }
 
+    private (string Dtype, int[] Shape, int Offset) Of(string cube) => _fields.TryGetValue(cube, out var f) ? f : throw new FormatException($"{Path.GetFileName(File)} has no {cube}.");
+
     /// <summary>Whether the result has <paramref name="cube"/>.</summary>
     public bool Has(string cube) => _fields.ContainsKey(cube);
 
     /// <summary>A real cube's values, flattened in row-major order, with its shape.</summary>
     public (double[] Values, int[] Shape) Reals(string cube)
     {
-        var f = _fields[cube];
+        var f = Of(cube);
         int n = f.Shape.Aggregate(1, (a, b) => a * b);
         var v = new double[n];
         for (int i = 0; i < n; i++) v[i] = BitConverter.ToDouble(_data, f.Offset + 8 * i);
@@ -84,7 +86,7 @@ internal sealed partial class Npy
     /// <summary>A complex cube's values, flattened in row-major order.</summary>
     public Complex[] Complexes(string cube)
     {
-        var f = _fields[cube];
+        var f = Of(cube);
         int n = f.Shape.Aggregate(1, (a, b) => a * b);
         var v = new Complex[n];
         for (int i = 0; i < n; i++) v[i] = new Complex(BitConverter.ToDouble(_data, f.Offset + 16 * i), BitConverter.ToDouble(_data, f.Offset + 16 * i + 8));

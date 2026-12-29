@@ -36,7 +36,7 @@ internal static class FormFactor
     private static readonly Setting[] Settings =
     [
         new("power", "Average power", 100.0, [80.0, 10.0, 8.0, 5.0]),
-        new("process", "Process", "48 V GaN", [null, null, "28 V GaN", "28 V GaN"]),
+        new("process", "Process", "48 V GaN", [null, null, null, "28 V GaN"]),
         new("package", "Package", "none", ["TO-248-6-2", "DFN-7x10-10", "LGA-10x6-26", null]),
         new("stages", "Stages", "final only", [null, null, "with driver", "with driver"]),
         new("inPkg", "Input match in package", "none", ["T match", null, null, null]),
@@ -52,7 +52,8 @@ internal static class FormFactor
         new("splitter", "Splitter", "Wilkinson + line", [null, null, "lumped Wilkinson", "lumped Wilkinson"]),
         // a device matched partly in its package and partly on the board is judged at the board; a module or an MMIC is matched inside
         new("pathStable", "Each path must be unconditionally stable", true, [null, null, false, false]),
-        new("smt", "Chip parts", "none", [null, null, "008004", null]),
+        new("smt", "Chip parts", "none", [null, null, "01005", null]),
+        new("boardChips", "Board capacitors", "ideal", [null, "real", null, null]),
         new("products", "Die plan", Dies(40, 60, 80, 100), [null, Dies(10), Dies(8), Dies(5)]),
     ];
 
@@ -170,7 +171,7 @@ internal static class FormFactor
     {
         0 => "Flange package, matched in the package and on the PCB. Place: dies, capacitors and wires in the package.",
         1 => "Leadless plastic package, matched on the PCB. Place: dies wired to the pads.",
-        2 => "Dies on a laminate, matched on it. Place: the outline, pads and dies, and the splitter and input matches in chip parts; arrange them, and draw the driver and combiner.",
+        2 => "Dies on a laminate, matched on it. The Module page designs it all in chip parts and laminate lines and Place draws it.",
         3 => "All on one die. Place: schematics only; draw the artwork from them.",
         _ => "Pick one to fill in the settings that usually go with it. Yours are never overwritten.",
     };

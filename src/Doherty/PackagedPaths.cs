@@ -100,6 +100,8 @@ public sealed record PackagedPaths(double[] F, Abcd[][] Gate, Abcd[][] Drain)
     /// left for <see cref="InputMatching.Match"/>, with <see cref="GateSegments"/> as the chain behind the match.</summary>
     public DohertyProblem Network(DohertyProblem p, OutputDesign d)
     {
+        // joined in the package the two drain paths are one network, which the design states already, its wires as they were solved
+        if (d.Joined) return p;
         if (p.Network is not StarNetwork star) throw new ArgumentException("The packaged product needs a network of element chains.");
         var paths = new List<IReadOnlyList<Element>>();
         for (int k = 0; k < star.Paths.Count; k++)

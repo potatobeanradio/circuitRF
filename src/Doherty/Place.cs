@@ -45,17 +45,20 @@ public sealed record PlaceSpec
     /// <summary>The die temperature the packaged benches hold the models at, °C: a modulated signal is far quicker than the die, which stays at
     /// what the average power makes it.</summary>
     public double DieTempC { get; init; } = 100;
+    /// <summary>The available input power at full drive, W, where the amplifier's input is not the one the devices' own sources give it (a line-up); 0 takes theirs.</summary>
+    public double DrivePower { get; init; }
 }
 
 /// <summary>A device's composed model as it is placed: its file (a whole path, forward slashes), the fingers of one die, its gate bias (V) and the
 /// resistance added at each die's gate (Ω).</summary>
 public sealed record PlacedModel(string File, int Fingers, double Vgs, double GateOhm);
 
-/// <summary>What the DPD bench runs: the average output power it drives to (dBm), the learning iterations, the signal
-/// record (s; one record is one envelope run, so it sets the cost; an NR carrier's is at least one 0.5 ms slot, whatever is
-/// asked) and the linearizer's model (DPD analysis keys).</summary>
-public sealed record DpdBench(double PoutDbm, int Iterations = 1, double RecordS = 5e-4, string Model = "DVR", double CfrDb = 8)
+/// <summary>What the DPD bench runs: the average output power it drives to (dBm), the learning iterations, the linearizer's model (DPD analysis
+/// keys) and the peak to average ratio its reference is held to. One record of <see cref="Carrier"/> is one envelope run, so it sets the cost.</summary>
+public sealed record DpdBench(double PoutDbm, int Iterations = 1, string Model = "DVR", double CfrDb = 8)
 {
+    /// <summary>The signal, which the modulated bench plays too.</summary>
+    public NrCarrier Carrier { get; init; } = new(20);
     /// <summary>The model's size. DVR's is its amplitude zones: a Doherty's gain bends sharply where the peaking amplifier turns on, which straight
     /// pieces follow and one polynomial does not.</summary>
     public int Order => Model == "DVR" ? 10 : 9;
@@ -304,10 +307,13 @@ public static class Placement
     /// <summary>The amplifier as the modulated benches simulate it (DOH-15): each drain's harmonic short a 1 Ω tank rather
     /// than 30 mΩ. A tank that is a short at 2F has a bandwidth at F of its impedance over the die's load: 30 mΩ gives a few
     /// megahertz, so a 20 MHz signal's own sidebands were cut by the stand-in (gain 12 dB down at ±8 MHz), not by the
-    /// design. 1 Ω keeps the gain within 0.6 dB over ±8 MHz and moves HB by about 1 %.</summary>
-    internal static string EnvelopeShort(string amp) => amp
-        .Replace("  L:LT D dt L=0.03/(2*pi*F)", "  L:LT D dt L=1/(2*pi*F)")
-        .Replace("  C:CT D 0 C=1/(2*pi*F*0.03)", "  C:CT D 0 C=1/(2*pi*F)");
+    /// design. 1 Ω keeps the gain within 0.6 dB over ±8 MHz and moves HB by about 1 %. A wider carrier takes as much more.</summary>
+    internal static string EnvelopeShort(string amp, NrCarrier carrier)
+    {
+        string x = N(Math.Max(1, Math.Round(carrier.ChannelMHz / 20, 2)));
+        return amp.Replace("  L:LT D dt L=0.03/(2*pi*F)", $"  L:LT D dt L={x}/(2*pi*F)")
+            .Replace("  C:CT D 0 C=1/(2*pi*F*0.03)", $"  C:CT D 0 C=1/(2*pi*F*{x})");
+    }
 
     /// <summary>A level-1 device block, one die of <paramref name="dies"/>: the SDD generator, its input and output
     /// elements and the ideal harmonic short; with <paramref name="supply"/>, the drain fed from VDD through a choke.</summary>
@@ -424,7 +430,7 @@ public static class Placement
 
     /// <summary>The output path of device <paramref name="k"/> after its device side (D to N): what follows the packaged
     /// product's drain pin. A path with no device side is written whole.</summary>
-    internal static PlacedCell LinesBlock(PlaceSpec s, int k, string name, double onProduct = 0)
+    internal static PlacedCell LinesBlock(PlaceSpec s, int k, string name, double onProduct = 0, BiasFeed? feed = null)
     {
         var p = s.Problem;
         var star = (StarNetwork)p.Network;
@@ -433,7 +439,19 @@ public static class Placement
         var v = new Dictionary<string, string>();
         var b = new StringBuilder();
         Chain(b, rest, "D", "N", p.Centre, v, "");
+        if (feed is not null) FeedLine(b, v, feed, "D", p.Centre);
         if (b.Length == 0) b.AppendLine("  R:RTHRU D N R=1e-6");
+        return End(Prefix(Block(name, "D N", v), b), name, "block", v);
+    }
+
+    /// <summary>The lines after the node as a block of their own, from the first on: what stands before it is in the package.</summary>
+    internal static PlacedCell CommonBlock(PlaceSpec s, string name, double onProduct)
+    {
+        var v = new Dictionary<string, string>();
+        var b = new StringBuilder();
+        Chain(b, PackagedPaths.Rest(((StarNetwork)s.Problem.Network).LoadChain.SkipWhile(e => e.Kind != ElementKind.Line), onProduct), "D", "nb", s.Problem.Centre, v, "");
+        v["Cout"] = N(1000 / (2 * Math.PI * s.Problem.Centre * ((StarNetwork)s.Problem.Network).Termination.R));
+        b.AppendLine("  C:COUT nb N C=Cout");
         return End(Prefix(Block(name, "D N", v), b), name, "block", v);
     }
 
@@ -443,6 +461,16 @@ public static class Placement
         var p = s.Problem;
         var devs = p.Devices.Cast<Level1Device>().ToArray();
         return Bench(s, devs, ["main", "peak"], ((StarNetwork)p.Network).Termination, ampText, kind, [], ampName, benchName);
+    }
+
+    /// <summary>A path's bias lines as one, with the RF capacitor at their end.</summary>
+    private static void FeedLine(StringBuilder b, Dictionary<string, string> v, BiasFeed f, string at, double centre)
+    {
+        v["Zb"] = N(f.Z0 / f.Lines); v["Eb"] = N(f.Degrees); v["Crf"] = N(f.RfC * f.Lines); v["Lrf"] = N(f.RfLAt(centre) / f.Lines);
+        b.AppendLine($"  TLIN:TB {at} bb Z=Zb E=Eb deg F={N(centre)}");
+        b.AppendLine($"  R:RRF bb bb1 R={N(Math.Max(f.RfR / f.Lines, 1e-6))}");
+        b.AppendLine("  L:LRF bb1 bb2 L=Lrf");
+        b.AppendLine("  C:CRF bb2 0 C=Crf");
     }
 
     internal static int Dies(PlaceSpec s, int k) => k < s.Dies.Count && s.Dies[k] > 0 ? s.Dies[k] : 1;
@@ -459,7 +487,8 @@ public static class Placement
         string nm = s.Name, bn = benchName ?? $"{nm}_{kind}";
         bool modulated = kind is "env" or "dpd";
         if (modulated && s.Splitter is null) return null;
-        if (modulated) amp = EnvelopeShort(amp);
+        var carrier = s.Dpd?.Carrier ?? new NrCarrier(20);
+        if (modulated) amp = EnvelopeShort(amp, carrier);
         // the map drives the gates from two sources even with a splitter: split and phase are its axes (§8.1), and the
         // splitter is then designed to give the best of them
         var sp = kind is "map" or "opt" ? null : s.Splitter;
@@ -480,7 +509,7 @@ public static class Placement
         if (sp is { } split0)
         {
             var m = devs[0].Input;
-            pin = (1 + split0.PowerRatio) * m.Emf * m.Emf / (8 * m.SourceR);
+            pin = s.DrivePower > 0 ? s.DrivePower : (1 + split0.PowerRatio) * m.Emf * m.Emf / (8 * m.SourceR);
             if (modulated) v["Pavg"] = N(Math.Round(10 * Math.Log10(pin * 1000) - 8, 2));
         }
         foreach (var (k, val) in v) b.AppendLine($"{k}={val}");
@@ -491,7 +520,7 @@ public static class Placement
             // peaking device's follows from the split): Pin = (1 + k²)·E²/(8·Rs), V = √(8·Z0·Pin)
             if (kind == "stab") b.AppendLine($"Port:P1 rf 0 Num=1 Z={N(split.Z0)} Ohm");
             else if (modulated)
-                b.AppendLine($"MOD_Source:SRC rf 0 Fc=RFfreq Pavg=Pavg dBm Z={N(split.Z0)} Ohm Carrier[1]=\"NR;BW=20MHz;SCS=30kHz;Mod=64QAM;Off=0;P=0;Seed=1\" Record={(kind == "dpd" ? N(s.Dpd!.RecordS) : "0.001")} Shaping=-80");
+                b.AppendLine($"MOD_Source:SRC rf 0 Fc=RFfreq Pavg=Pavg dBm Z={N(split.Z0)} Ohm Carrier[1]=\"{carrier.Text}\" Record={(kind == "dpd" ? "0.0005" : "0.001")} Shaping=-80");
             else
             {
                 b.AppendLine($"V_1Tone:SRC src 0 Freq=RFfreq V={N(Math.Sqrt(8 * split.Z0 * pin))}*vn Phase=0 deg Vdc=0");
@@ -550,13 +579,13 @@ public static class Placement
             case "dpd":
                 {
                     // L3 and L4 (§9.3): the DPD analysis runs the envelope without DPD, then learns and applies a
-                    // linearizer, both at the stated average output power; one record is one envelope run, at six times the
-                    // 20 MHz carrier (half the analysis's auto rate, half the cost; ACPR1 and ACPR2 still lie inside it). The warm-up is
+                    // linearizer, both at the stated average output power; one record is one envelope run, at five to six times the
+                    // carrier (half the analysis's auto rate, half the cost; ACPR1 and ACPR2 still lie inside it). The warm-up is
                     // stated: auto takes five of the circuit's slowest time constants when it splits the run, and the choke
                     // with the drain block (10 µH, 1 mΩ) is a 10 ms loop that the drain does not see, which made it 50 ms
                     var d = s.Dpd!;
-                    b.AppendLine($"analysis ENV1 type=env Stop={N(d.RecordS)} Step=auto Accuracy=standard MaxHarm=3 MaxMixOrder=7 Segments=auto Warmup=1e-5 Start=0 Tol=1e-6");
-                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} K={d.Order} M={d.Memory} Cfr={N(d.CfrDb)} Rate=122.88e6");
+                    b.AppendLine($"analysis ENV1 type=env Stop={N(d.Carrier.RecordS)} Step=auto Accuracy=standard MaxHarm=3 MaxMixOrder=7 Segments=auto Warmup=1e-5 Start=0 Tol=1e-6");
+                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} K={d.Order} M={d.Memory} Cfr={N(d.CfrDb)} Rate={N(d.Carrier.RateHz)}");
                     return new PlacedCell(bn, "bench", b.ToString(), v) { Arrange = sheet };
                 }
             case "opt":
@@ -835,15 +864,7 @@ public static class Placement
         else Series("LLEAD", "Llead", "m3");
         lead:
         if (o.LeadShuntC > 0) { v["Cpad"] = N(o.LeadShuntC); b.AppendLine($"  C:CPAD {at} 0 C=Cpad"); }
-        if (o.Bias.On && o.Bias.Lines > 0)
-        {
-            var f = o.Bias;
-            v["Zb"] = N(f.Z0 / f.Lines); v["Eb"] = N(f.Degrees); v["Crf"] = N(f.RfC * f.Lines); v["Lrf"] = N(f.RfLAt(centre) / f.Lines);
-            b.AppendLine($"  TLIN:TB {at} bb Z=Zb E=Eb deg F={N(centre)}");
-            b.AppendLine($"  R:RRF bb bb1 R={N(Math.Max(f.RfR / f.Lines, 1e-6))}");
-            b.AppendLine("  L:LRF bb1 bb2 L=Lrf");
-            b.AppendLine("  C:CRF bb2 0 C=Crf");
-        }
+        if (o.Bias.On && o.Bias.Lines > 0) FeedLine(b, v, o.Bias, at, centre);
         _ = w0;
         return at;
     }

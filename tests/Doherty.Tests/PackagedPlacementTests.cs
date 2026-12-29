@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -41,11 +42,21 @@ public sealed class PackagedPlacementTests
     }
 
     private static Dictionary<string, JsonArray> Arrays(PlacedCell product)
+        => Bonds(product.Cnl).ToDictionary(a => (string)a["Name"]!, a => a["Wires"]!.AsArray());
+
+    private static IEnumerable<JsonNode> Bonds(string cnl)
     {
-        string design = Regex.Match(product.Cnl, @"Design=(\S+)").Groups[1].Value;
-        var json = JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(design.PadRight((design.Length + 3) / 4 * 4, '='))))!;
-        return json["Arrays"]!.AsArray().ToDictionary(a => (string)a!["Name"]!, a => a!["Wires"]!.AsArray());
+        string design = Regex.Match(cnl, @"Design\s*=\s*""?([\w+/]+)").Groups[1].Value;
+        return JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(design.PadRight((design.Length + 3) / 4 * 4, '='))))!["Arrays"]!.AsArray().Select(a => a!);
     }
+
+    /// <summary>Each array's first wire: its start, its end and its top over the plane it returns on, micrometres.</summary>
+    internal static Dictionary<string, (double Start, double End, double Top)> Heights(string cnl) => Bonds(cnl).ToDictionary(a => (string)a["Name"]!, a =>
+    {
+        double plane = (double?)a["PlaneZNm"] ?? 0;
+        double[] z = [.. a["Wires"]![0]!["Points"]!.AsArray().Select(q => ((double)q![2]! - plane) / 1000)];
+        return (z[0], z[^1], z.Max());
+    });
 
     private static (double X, double Y) End(JsonNode wire, int at) =>
         ((double)wire["Points"]!.AsArray()[at < 0 ? ^1 : 0]![0]! * 1e-9, (double)wire["Points"]!.AsArray()[at < 0 ? ^1 : 0]![1]! * 1e-9);
@@ -137,6 +148,36 @@ public sealed class PackagedPlacementTests
         Assert.Equal(high[1..], low[1..]);
     }
 
+    /// <summary>A capacitor beside its die and back toward the gate: its wires do not cross, and its decoupling part and the bias wires stand before it.</summary>
+    [Fact]
+    public void ABlockingCapacitorBesideTheDie_IsWiredSidewaysWithNoCrossing()
+    {
+        var s = Spec([null, null]);
+        s = s with { Parts = [.. s.Parts.Where(p => p.Name != "main Cshunt"), new PartRect("main Cshunt", s.Parts.Single(p => p.Name == "main die").X + 2e-3, 0.4e-3, 0.6e-3, 0.5e-3)], Place = s.Place with { Output = s.Place.Output! with { Main = s.Place.Output!.Main with { Decoupling = new Decoupling { On = true, C = 10e-9 } } } } };
+        var arrays = Arrays(PackagedPlacement.Cells(s).Single(c => c.Role == "product"));
+        var wires = arrays["MD2"].Select(w => (From: End(w!, 0), To: End(w!, -1))).OrderBy(w => w.From.X).ToList();
+        Assert.All(wires, w => Assert.InRange(w.To.Y, 0.15e-3, 0.65e-3));
+        for (int i = 1; i < wires.Count; i++) Assert.True(wires[i].To.Y > wires[i - 1].To.Y);      // the one nearest it lands nearest the lead, or they would cross
+        Assert.All(arrays["MB2"], w => Assert.True(End(w!, 0).Y > 0.65e-3));
+    }
+
+    /// <summary>A combiner in the package: the main's drain goes to the line between the dies and from there to the peaking's drain pad, and one drain lead leaves.</summary>
+    [Fact]
+    public void ACombinerInThePackage_JoinsTheDrainsBeforeTheLead()
+    {
+        var s = Spec([null, null]);
+        var line = new PackageCombiner(0.5e-3, 1.2e-3);
+        PartRect main = s.Parts.Single(p => p.Name == "main die"), peaking = s.Parts.Single(p => p.Name == "peaking die"), bar = line.Bar(main, peaking, 1);
+        var joined = PackageCombiner.Join(s.Place.Output!, line.Elements(F0, (_, _) => (45, 6.5), 40), (0.7e-9, 0.7e-9, 0.3e-9), 1.2e-9, 0, [Element.Line(20, 40, F0)]);
+        s = s with { Place = s.Place with { Output = joined }, Combiner = line, Parts = [.. s.Parts.Where(p => p.Name != "main Cshunt"), bar], Wires = new Dictionary<string, (int, double)> { ["main series"] = (2, 50.8e-6) } };
+        var product = PackagedPlacement.Cells(s).Single(c => c.Role == "product");
+        Assert.Matches(@"define \w+ \((?!.*OUT_M).*OUT_P", product.Cnl);
+        var arrays = Arrays(product);
+        Assert.False(arrays.ContainsKey("MD2"));
+        Assert.All(arrays["MD1"], w => Assert.InRange(End(w!, -1).X, bar.X - bar.W / 2, bar.X + bar.W / 2));
+        Assert.All(arrays["MD3"], w => Assert.InRange(End(w!, -1).X, peaking.X - peaking.W / 2, peaking.X + peaking.W / 2));
+    }
+
     private static PlacedCell OddBoard(IReadOnlyList<GateDamper> dampers, Func<BoardSpec, BoardSpec>? change = null)
     {
         static Strip Odd(double w, double l) => new(w * 1.000137e-3, l * 1.000211e-3);
@@ -149,6 +190,131 @@ public sealed class PackagedPlacementTests
         string[] pins = ["IN_M", "IN_P", "OUT_M", "OUT_P", "VD_M", "VD_P"];
         (double, double) Pin(string p) => (p.StartsWith("IN") ? -8.00007e-3 : 8.00007e-3, (p.EndsWith("M") ? 1 : -1) * (p.StartsWith("VD") ? 11.63013e-3 : 4.44513e-3));
         return DohertyBoard.Cell("B", "P", "", pins, Pin, change?.Invoke(spec) ?? spec, new SplitterDesign { Centre = F0, PowerRatio = 1 }, false, []);
+    }
+
+    /// <summary>A package with no bias pads has its drains supplied on the board, off the start of each output line.</summary>
+    [Fact]
+    public void ADrainWithNoBiasLead_IsSuppliedByALineOnTheBoard()
+    {
+        string board = OddBoard([], s => s with { DrainFeeds = [new Strip(0.5e-3, 9e-3), new Strip(0.8e-3, 3e-3)] }).Cnl;
+        Assert.Contains("define B (RF RFOUT VDDM VDDP VGM VGP)", board);
+        Assert.Matches(@"MLIN:TLFM1 out_m ", board);
+        Assert.Matches(@"MLIN:TLFP1 out_p vdp W=0.8 mm L=3 mm", board);
+        Assert.Contains("MLIN:TLSP vdp VDDP", board);
+        Assert.DoesNotContain("TLF", OddBoard([]).Cnl);
+    }
+
+    /// <summary>The output lines can meet on the peaking device's axis: the main's path is then the one with a line across the board, and both reach the tee.</summary>
+    [Fact]
+    public void TheOutputLines_MeetOnEitherDevicesAxis()
+    {
+        string main = OddBoard([]).Cnl, peaking = OddBoard([], s => s with { Main = s.Peaking, Peaking = s.Main, NodeAtPeaking = true }).Cnl;
+        foreach (var (board, straight, across) in new[] { (main, "M", "P"), (peaking, "P", "M") })
+        {
+            Assert.Matches($@"TL{straight}1 ", board);
+            Assert.Contains($"T{across}N", board);
+            Assert.DoesNotContain($"T{straight}N", board);
+        }
+    }
+
+    /// <summary>On a small package's pitch the board's bias lines are cut where their capacitors stand, the supply beside the output steps clear of the line
+    /// after the node, and each splitter output stands on its gate's axis, where the step between them would be less than its own corners.</summary>
+    [Fact]
+    public void ABoardAtASmallPitch_HasItsCapacitorsOnTheLine_AndClearOfTheOutput()
+    {
+        static (double, double) Pin(string p) => (p.StartsWith("IN") ? 0 : 9.7e-3, (p.EndsWith("M") ? 1 : -1) * (p.StartsWith("VID") ? 4e-3 : 2.3e-3));
+        var spec = new BoardSpec
+        {
+            Main = [new(1.1e-3, 0.5e-3), new(0.48e-3, 4.8e-3)], Peaking = [new(1.76e-3, 1.1e-3)], Common = [new(2.56e-3, 2.4e-3), new(2.3e-3, 2.4e-3)], NodeAtPeaking = true, Tapped = true,
+            Runs = [new(1.12e-3, 23e-3), new(1.12e-3, 7e-3)], Gates = [], Caps = [(2e-12, 0.4e-12), (2.5e-12, 2.4e-12)], LagDeg = 0, Fifty = 1.12e-3, PerDegree = 0.144e-3, Apart = 20e-3,
+            Arms = [new(0.46e-3, 13e-3), new(0.77e-3, 13e-3)], GateWidths = [1.9e-3, 1.9e-3], GateFeed = new(0.47e-3, 13e-3), Centre = F0,
+        };
+        var board = DohertyBoard.Cell("B", "P", "", ["IN_M", "IN_P", "OUT_M", "OUT_P", "VID_M", "VID_P"], Pin, spec, new SplitterDesign { Centre = F0, PowerRatio = 1 }, false, []);
+        Assert.Matches(@"C:CSM tlsm1 csm ", board.Cnl);
+        Assert.Matches(@"MLIN:TLSM2 tlsm1 tlsm2 .*L=3\.8 mm", board.Cnl);
+        var at = JsonNode.Parse(board.Derive!)!["place"]!.AsArray().Select(p => Regex.Match((string)p!, @"^(\w+)=([-\d.]+)mm,([-\d.]+)mm")).Where(m => m.Success)
+            .ToDictionary(m => m.Groups[1].Value, m => double.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True(at["TLSP1"] + 0.62 <= at["TLC1"] - 1.28 - 0.29, $"supply at {at["TLSP1"]}");
+        Assert.Equal(2.3, at["TLQM"], 6);
+    }
+
+    /// <summary>Another peaking gate voltage keeps the tuned input, any other change drops it.</summary>
+    [Fact]
+    public void ATunedInput_OutlivesAnotherPeakingGateVoltage()
+    {
+        const string was = "PKG|3.5|a.cmodel|30|-3.27|-5.85|100|1.3";
+        Assert.True(CircuitRF.Doherty.Plugin.TuneStep.Kept(was, was.Replace("-5.85", "-5.5"), out string? gate));
+        Assert.Equal("-5.85", gate);
+        Assert.False(CircuitRF.Doherty.Plugin.TuneStep.Kept(was, was.Replace("|30|", "|20|"), out _));
+        Assert.False(CircuitRF.Doherty.Plugin.TuneStep.Kept(was, was.Replace("-3.27", "-3.2"), out _));
+    }
+
+    /// <summary>With real chips every board capacitor is written with its own R and L, a match's value allows for the L, and the parts that pass or short RF
+    /// are in series resonance; the board is still one the path stability can be read from.</summary>
+    [Fact]
+    public void RealChips_HaveTheirOwnInductance_AndTheMatchAllowsForIt()
+    {
+        string ideal = OddBoard([]).Cnl, real = OddBoard([], s => s with { RealChips = true }).Cnl;
+        Assert.DoesNotContain("SRLC:", ideal);
+        Assert.DoesNotMatch(@"(?m)^ *C:C", real);
+        var pass = Regex.Match(real, @"SRLC:COUT .* L=(\S+) C=(\S+) ");
+        static double V(Group g) => double.Parse(g.Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(1 / (2 * Math.PI * Math.Sqrt(V(pass.Groups[1]) * V(pass.Groups[2]))), 0.98 * F0, 1.02 * F0);
+        double w = 2 * Math.PI * F0, c = DohertyBoard.Sold(2e-12, F0);
+        Assert.Equal(w * 2e-12, 1 / (1 / (w * c) - w * 0.5e-9), 9);
+    }
+
+    /// <summary>The feet of an array wider than its lead draw in to it, in order and as far apart as there is room; one that fits is left alone.</summary>
+    [Fact]
+    public void WiresWiderThanTheirLead_LandOnIt()
+    {
+        Assert.Equal(1.2e-3, PackagedPlacement.OnLead(1.2e-3, 0.9e-3, 1.5e-3, 1.2e-3, 1e-3), 9);
+        double[] feet = [.. new[] { -0.6e-3, 0, 0.6e-3 }.Select(x => PackagedPlacement.OnLead(x, -0.6e-3, 0.6e-3, 0, 1e-3))];
+        Assert.Equal([-0.4e-3, 0, 0.4e-3], feet.Select(x => Math.Round(x, 9)));
+    }
+
+    /// <summary>A trim is kept when the last digit of a calculated number moves, and dropped when a number does.</summary>
+    [Fact]
+    public void ATrim_OutlivesTheLastDigit()
+    {
+        Assert.True(Plugin.BoardStep.Same("0.00724x0.016|3.075386821025097E-12", "0.00724x0.016|3.075386821025098E-12"));
+        Assert.False(Plugin.BoardStep.Same("0.00724x0.016|3.0753E-12", "0.00724x0.016|3.0754E-12"));
+    }
+
+    /// <summary>Two matches turn the phase alike whatever their lines, so a lag comes from a line before one of them: the pair found has it, each still matched.</summary>
+    [Theory]
+    [InlineData(28)]
+    [InlineData(-60)]
+    public void ALagTheMatchesCannotMake_ComesFromALineBeforeOne(double lag)
+    {
+        Complex[] load = [new(23.6, 72.4), new(10.9, 45)];
+        double[] source = [70, 35];
+        IReadOnlyList<ShuntMatch> Of(int k, int by) => [.. ShuntMatch.Of(load[k], source[k], 50, 3.5e9, 0.3e-12, 6e-12, by)];
+        Assert.Null(ShuntMatch.Pair(Of(0, 0), Of(1, 0), lag, (m, p) => 1e-3 * (m + p)));
+        var pair = ShuntMatch.Delayed(Of, lag, 90, (m, p) => 1e-3 * (m + p));
+        Assert.NotNull(pair);
+        var (main, peaking) = pair.Value;
+        Assert.InRange(Math.IEEERemainder(peaking.LateDeg - main.LateDeg - lag, 360), -3, 3);
+        double by = Math.Abs(main.Degrees - peaking.Degrees);
+        // the delayed one, worked out from the source on: it takes all the power there is
+        var (d, k) = main.Degrees < peaking.Degrees ? (main, 0) : (peaking, 1);
+        double w = 2 * Math.PI * 3.5e9;
+        var all = Abcd.Line(50, by * Math.PI / 180) * Abcd.Shunt(new Complex(0, w * d.Splitter)) * Abcd.Line(50, d.Degrees * Math.PI / 180) * Abcd.Shunt(new Complex(0, w * d.Gate));
+        var z = (all.A * load[k] + all.B) / (all.C * load[k] + all.D);
+        Assert.InRange(((z - source[k]) / (z + source[k])).Magnitude, 0, 1e-6);
+    }
+
+    /// <summary>A board no trim can put right is refused with the reason: what Design board says is what Place leaves the board out for.</summary>
+    [Fact]
+    public void ABoardWithNoInputMatch_IsRefused()
+    {
+        var made = new BoardSpec
+        {
+            Main = [], Peaking = [], Common = [], Runs = [], Gates = [], LagDeg = 0, Fifty = 1e-3, PerDegree = 1e-4, Arms = [], GateWidths = [], GateFeed = default, Centre = F0,
+            Unmatched = [new(1, -5), new(1, -4)],
+        };
+        Assert.Contains("the gates show 1.0−j5.0 Ω", Plugin.BoardStep.Refusal(made, new Plugin.Inputs())!);
+        Assert.Null(Plugin.BoardStep.Refusal(made with { Unmatched = [] }, new Plugin.Inputs()));
     }
 
     /// <summary>A short bias line keeps the gate supply's copper off the detour of the line below it, at the same length.</summary>

@@ -61,8 +61,11 @@ public class BasebandBenchTests
         var p = DohertyHb.Feedback(0.04);
         var wanted = InputDesign.WantedLag(p, [2e9], Evaluator.Linspace(0.04, 1, 10), new InputGoal());
         var split = Splitter.Fit(SplitterKind.Wilkinson, p.Centre, 1, [2e9], wanted).Design;
-        var cells = Placement.Cells(new PlaceSpec { Name = "DA", Problem = p, Frequencies = [2e9], Drives = [1.0], Splitter = split, Dpd = new DpdBench(43) });
+        var cells = Placement.Cells(new PlaceSpec { Name = "DA", Problem = p, Frequencies = [2e9], Drives = [1.0], Splitter = split, Dpd = new DpdBench(43) { Carrier = new(100) } });
         Assert.Contains(cells, c => c.Cnl.Contains("Model=DVR") && c.Cnl.Contains("K=10 M=4"));
+        // the carrier is the design's, with a record of a few symbols and a rate that holds two neighbours each side; 20 MHz is what it was
+        Assert.Contains(cells, c => c.Cnl.Contains("BW=100MHz;SCS=30kHz;Mod=64QAM;Symbols=3;") && c.Cnl.Contains("Rate=552960000"));
+        Assert.Equal((122.88e6, 0.5e-3, 18.36, 98.28), (new NrCarrier(20).RateHz, new NrCarrier(20).RecordS, new NrCarrier(20).OccupiedMHz, Math.Round(new NrCarrier(100).OccupiedMHz, 9)));
     }
 
     [Fact]

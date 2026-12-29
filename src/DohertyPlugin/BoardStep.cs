@@ -19,16 +19,50 @@ internal static class BoardStep
 
     /// <summary>What a stored board was trimmed for: every number it starts from.</summary>
     private static string Key(BoardSpec b, SplitterDesign s) => string.Join("|", new[] { b.Main, b.Peaking, b.Common, b.Runs, b.Gates, b.Arms, b.Outs, [b.GateFeed] }
-        .Select(l => string.Join(",", l.Select(q => $"{F(q.Width, "R")}x{F(q.Length, "R")}"))).Append(string.Join(",", b.GateWidths.Append(b.GateShort).Append(b.GateDamp).Append(b.LagDeg).Append(s.PowerRatio).Append(b.OutputShunt).Concat(b.Dampers.SelectMany(d => new[] { d.Feed, d.FeedR, d.R, d.L, d.C })).Concat(b.Caps.SelectMany(c => new[] { c.Gate, c.Splitter })).Select(v => F(v, "R")))));
+        .Select(l => string.Join(",", l.Select(q => $"{F(q.Width, "R")}x{F(q.Length, "R")}"))).Append(string.Join(",", b.GateWidths.Append(b.GateShort).Append(b.GateDamp).Append(b.LagDeg).Append(s.PowerRatio).Append(b.OutputShunt).Concat(b.GateBlock == default ? [] : [b.GateBlock.Main, b.GateBlock.Peaking]).Concat(b.Dampers.SelectMany(d => new[] { d.Feed, d.FeedR, d.R, d.L, d.C })).Concat(b.Caps.SelectMany(c => new[] { c.Gate, c.Splitter })).Select(v => F(v, "R"))))) + (b.RealChips ? "|chips" : "");
+
+    /// <summary>Whether two keys state one board: their numbers to a part in 10⁹, so the last digit of a calculation throws no trim away.</summary>
+    internal static bool Same(string? was, string now)
+    {
+        if (was is null) return false;
+        string[] a = was.Split('|', ',', 'x'), b = now.Split('|', ',', 'x');
+        return a.Length == b.Length && a.Zip(b).All(p => p.First == p.Second
+            || double.TryParse(p.First, NumberStyles.Float, CultureInfo.InvariantCulture, out double x) && double.TryParse(p.Second, NumberStyles.Float, CultureInfo.InvariantCulture, out double y)
+                && Math.Abs(x - y) <= 1e-9 * Math.Max(Math.Abs(x), Math.Abs(y)));
+    }
+
+    /// <summary>The worst VSWR the last trim left, from the table it wrote; 1 without one.</summary>
+    private static double Reached(JsonNode? state) => state?["board"]?["match"]?["rows"] is not JsonArray rows ? 1
+        : rows.OfType<JsonArray>().Where(r => Seen.Contains((string?)r[0])).SelectMany(r => ((string?)r[2] ?? "").Split('/'))
+            .Select(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : 1).DefaultIfEmpty(1).Max();
 
     /// <summary>The board as it was trimmed, or as it is where it never was or the design has changed since.</summary>
     public static BoardSpec Trimmed(BoardSpec b, SplitterDesign s, JsonNode? state)
     {
-        if (state?["board"] is not JsonObject o || (string?)o["key"] != Key(b, s)) return b;
+        if (state?["board"] is not JsonObject o || !Same((string?)o["key"], Key(b, s))) return b;
         return With(b, [.. ((JsonArray)o["x"]!).Select(v => (double)v!)]);
     }
 
-    public static bool Stale(BoardSpec? b, SplitterDesign? s, JsonNode? state) => b is not null && s is not null && state?["board"] is JsonObject o && (string?)o["key"] != Key(b, s);
+    /// <summary>Why a board as it is first cut cannot be made to work by any trim, or null: Design board stops on it, and nothing is placed or reviewed on such a board.</summary>
+    public static string? Refusal(BoardSpec start, Inputs inp)
+    {
+        if (start.Unmatched.Count > 1)
+        {
+            string gates = string.Join(" and ", start.Unmatched.Select(z => $"{F(z.Real, "0.0")}{(z.Imaginary < 0 ? "−" : "+")}j{F(Math.Abs(z.Imaginary), "0.0")} Ω"));
+            return $"No capacitor match for the input can be drawn: the gates show {gates}, the peaking one {F(start.Asked.LagDeg, "0")}° later on {F(10 * Math.Log10(start.Asked.Power), "0.0")} dB more power. Shorten G2, make the input capacitors smaller, narrow the line at the gate lead, or raise the input limit ({F(start.MostInput * 1e3, "0.0")} mm).";
+        }
+        for (int k = 0; k < 2; k++)
+        {
+            if (!(start.Damper(k).R > 0) || !(start.Damper(k).C > 0)) continue;
+            double fr = start.Damper(k).Resonance(DohertyBoard.DamperLines(Networks.LineOf(inp)));
+            // off the band its resistor is in the signal's way, and no trim gets that back
+            if (Math.Abs(fr / start.Centre - 1) >= 0.08)
+                return $"The {(k == 0 ? "main" : "peaking")} damper's L and C resonate at {F(fr / 1e9, "0.00")} GHz with their board lines, not {F(start.Centre / 1e9, "0.00")} GHz. Change L or C in Gate damping.";
+        }
+        return null;
+    }
+
+    public static bool Stale(BoardSpec? b, SplitterDesign? s, JsonNode? state) => b is not null && s is not null && state?["board"] is JsonObject o && !Same((string?)o["key"], Key(b, s));
 
     // the output's ten: width and length of the main's last line, the peaking's first and last, and the two after the node
     private const int Out = 10, In = 7;
@@ -38,7 +72,7 @@ internal static class BoardStep
     {
         static Strip By(Strip s, double w, double l) => new(s.Width * w, s.Length * l);
         List<Strip> main = [.. b.Main], peak = [.. b.Peaking], common = [.. b.Common];
-        main[^1] = By(main[^1], x[0], x[1]);
+        if (main.Count > 0) main[^1] = By(main[^1], x[0], x[1]);
         if (peak.Count > 1) peak[0] = By(peak[0], x[2], x[3]);
         peak[^1] = By(peak[^1], x[4], x[5]);
         common[0] = By(common[0], x[6], x[7]);
@@ -66,29 +100,15 @@ internal static class BoardStep
         var spec = CircuitStep.Spec(inp, p4, q);
         var bare = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
         bare.Remove("board");
+        // said now, not after a trim that cannot put it right
+        if (Networks.Board(inp, p4, spec) is { } cutFirst && Refusal(cutFirst, inp) is { } no) { Error(no); return null; }
         var s = Networks.Packaged(inp, p4, bare, plan, spec);
         if (s.Board is not { } start || spec.PackagedSplitter is not { } split)
         {
             Error("The board needs a PCB technology, a designed input and a Wilkinson splitter.");
             return null;
         }
-        if (start.Unmatched.Count > 1)
-        {
-            // said now, not after a trim that cannot shorten it
-            string gates = string.Join(" and ", start.Unmatched.Select(z => $"{F(z.Real, "0.0")}{(z.Imaginary < 0 ? "−" : "+")}j{F(Math.Abs(z.Imaginary), "0.0")} Ω"));
-            Error($"No capacitor match for the input can be drawn: the gates show {gates}. Shorten G2, make the input capacitors smaller, narrow the line at the gate lead, or raise the input limit ({F(start.MostInput * 1e3, "0.0")} mm).");
-            return null;
-        }
-        for (int k = 0; k < 2; k++)
-        {
-            if (!(start.Damper(k).R > 0) || !(start.Damper(k).C > 0)) continue;
-            double fr = start.Damper(k).Resonance(DohertyBoard.DamperLines(Networks.LineOf(inp)));
-            if (Math.Abs(fr / start.Centre - 1) < 0.08) continue;
-            // off the band its resistor is in the signal's way, and no trim gets that back
-            Error($"The {(k == 0 ? "main" : "peaking")} damper's L and C resonate at {F(fr / 1e9, "0.00")} GHz with their board lines, not {F(start.Centre / 1e9, "0.00")} GHz. Change L or C in Gate damping.");
-            return null;
-        }
-        bool on = state?["board"] is JsonObject was && (string?)was["key"] == Key(start, split);
+        bool on = state?["board"] is JsonObject was && Same((string?)was["key"], Key(start, split));
         (Func<string, double[], string> Package, string All, double[] Loops)? solved = null;
         if (onEm)
         {
@@ -102,7 +122,9 @@ internal static class BoardStep
         {
             if (TuneStep.Run(inp, id, cnl, stem, messages, "Design board") is not { } npy) return null;
             var sm = npy.SMatrix("S", 6).S;
-            return sm.Count == Points ? [.. sm] : null;
+            if (sm.Count == Points) return [.. sm];
+            Error($"{stem} gave {sm.Count} of {Points} frequencies.");
+            return null;
         }
         if (PackagedPlacement.BoardBench(s, false, lo, hi, Points) is not { } wantCnl || Run(wantCnl, "doherty-board-design") is not { } want)
         {
@@ -125,7 +147,7 @@ internal static class BoardStep
                 .. Parts(g[i][a, far] / g[i][b, far] - want[i][a, far] / want[i][b, far], 0.5),
             ]),
             .. Enumerable.Range(from, n).Select(k => 0.01 * (x[k] - 1)),
-            .. start.Caps.Count == 0 ? [] : DohertyBoard.Undrawable(With(start, x), Networks.GateRise(start)).Select(v => 0.5 * v),
+            2 * DohertyBoard.NodeShort(With(start, x)), .. start.Caps.Count == 0 ? [] : DohertyBoard.Undrawable(With(start, x), Networks.GateRise(start)).Select(v => 0.5 * v),
         ];
         double widest = Networks.WidestAtLead(inp);
         bool failed = false;
@@ -136,16 +158,25 @@ internal static class BoardStep
             {
                 double[] full = [.. at];
                 v.CopyTo(full, from);
-                if (failed || Got(full) is not { } g) { failed = true; return [.. Enumerable.Repeat(double.NaN, Points * 8 + n + (start.Caps.Count == 0 ? 0 : 3))]; }
+                if (failed || Got(full) is not { } g) { failed = true; return [.. Enumerable.Repeat(double.NaN, Points * 8 + n + (start.Caps.Count == 0 ? 1 : 4))]; }
                 return Residual(g, a, b, far, full, from, n);
             }, x, low, high);
             x.CopyTo(at, from);
         }
         double Wide(Strip l) => Math.Max(1, Math.Min(1.6, widest / l.Width));
+        // a peaking path of one line has that line at the lead
+        double onlyPeaking = start.Peaking.Count == 1 ? Wide(start.Peaking[0]) : 1.8;
         Designer.Say("Trimming the board's output lines", 0.1);
         // pressed again on the same design, the lines go on from where the last run left them
         if (on) at = [.. ((JsonArray)state!["board"]!["x"]!).Select(v => (double)v!)];
-        else Fit(4, 5, 1, 0, Out, [0.6, 0.6, 0.6, 0.4, 0.5, 0.7, 0.5, 0.6, 0.5, 0.4], [Wide(start.Main[^1]), 1.4, Wide(start.Peaking[0]), 1.6, 1.8, 1.4, 1.5, 1.4, 2, 1.8]);
+        // unless what is drawn from them has changed since: a trim that far off is no place to go on from
+        double left = Math.Max(2.5, 1.1 * Reached(state));
+        if (on && !onEm && (Got(at) is not { } kept || Enumerable.Range(2, 4).Any(port => Enumerable.Range(0, Points).Any(i => Off(kept, port, i) > left))))
+        {
+            (on, at) = (false, [.. Enumerable.Repeat(1.0, Out + In)]);
+            messages.Add(Designer.Msg("info", "The last trim no longer fits this board: started again."));
+        }
+        if (!on) Fit(4, 5, 1, 0, Out, [0.6, 0.6, 0.6, 0.4, 0.5, 0.7, 0.5, 0.6, 0.5, 0.4], [start.Main.Count == 0 ? 1.4 : Wide(start.Main[^1]), 1.4, Wide(start.Peaking[0]), 1.6, onlyPeaking, 1.4, 1.5, 1.4, 2, 1.8]);
         Designer.Say("Trimming the board's input lines", 0.6);
         if (on) { }
         else if (start.Caps.Count == 0) Fit(2, 3, 0, Out, In, [0.5, 0.6, 0.5, 0.6, 0.6, 0.6, 0.5], [2, 1.4, 2, 1.4, 1.6, 1.6, 1.6]);
@@ -172,7 +203,7 @@ internal static class BoardStep
         var (before, after) = (Array.Empty<OnModel>(), Array.Empty<OnModel>());
         if (spec.Models is not null)
         {
-            double[] low = [0.6, 0.6, 0.6, 0.4, 0.5, 0.7, 0.5, 0.6, 0.5, 0.4], high = [Wide(start.Main[^1]), 1.4, Wide(start.Peaking[0]), 1.6, 1.8, 1.4, 1.5, 1.4, 2, 1.8];
+            double[] low = [0.6, 0.6, 0.6, 0.4, 0.5, 0.7, 0.5, 0.6, 0.5, 0.4], high = [start.Main.Count == 0 ? 1.4 : Wide(start.Main[^1]), 1.4, Wide(start.Peaking[0]), 1.6, onlyPeaking, 1.4, 1.5, 1.4, 2, 1.8];
             // on 3D the drains' wires move with the board: the loops' lengths follow the board's numbers, 1 as they are
             double[] has = solved?.Loops ?? [];
             bool wires = has.Length > 0;
@@ -194,20 +225,22 @@ internal static class BoardStep
                 return v;
             }
             double[] all = [.. at, .. known.Select(_ => 1.0)];
-            if (Polish(inp, id, v => s with { Board = With(start, v) }, v => start.Caps.Count == 0 ? 0 : DohertyBoard.Undrawable(With(start, v), Networks.GateRise(start)).Sum(), all, low, high, needed, [lo, (lo + hi) / 2, hi],
-                state?["tuned"] is not null && !TuneStep.Stale(inp, p4, state) ? 1.05 : 1.5, messages, solved, onEm ? Made : v => v) is not { } polished) return null;
+            if (Polish(inp, id, v => s with { Board = With(start, v) }, v => [2 * DohertyBoard.NodeWall(With(start, v)), .. start.Caps.Count == 0 ? [] : DohertyBoard.Walls(With(start, v), Networks.GateRise(start))], all, low, high, needed, [lo, (lo + hi) / 2, hi],
+                state?["tuned"] is not null && !TuneStep.Stale(inp, p4, state) ? 1.05 : 1.5, messages, solved, onEm ? Made : Snapped) is not { } polished) return null;
             at = all[..(Out + In)];
             (before, after) = polished;
         }
 
         // the worst mismatch over the band between what the design and the board show each lead
-        double Apart(Complex[][,] g, int p) => Enumerable.Range(0, Points).Max(i =>
+        double Off(Complex[][,] g, int p, int i)
         {
             var (u, v) = (g[i][p, p], want[i][p, p]);
             double r = ((u - v) / (1 - u * Complex.Conjugate(v))).Magnitude;
             return r < 1 ? (1 + r) / (1 - r) : double.PositiveInfinity;
-        });
-        var rows = Seen.Select((name, k) => new[] { name, F(Apart(first, k + 2), "0.00"), F(Apart(last, k + 2), "0.00") }).ToArray();
+        }
+        double Apart(Complex[][,] g, int p) => Enumerable.Range(0, Points).Max(i => Off(g, p, i));
+        string Over(Complex[][,] g, int p) => string.Join(" / ", Enumerable.Range(0, Points).Select(i => F(Off(g, p, i), "0.00")));
+        var rows = Seen.Select((name, k) => new[] { name, Over(first, k + 2), Over(last, k + 2) }).ToArray();
         if (after.Length > 0)
             rows = [.. rows, .. after.Select((m, i) => new[] { $"{F(m.F / 1e6, "0")} MHz, η avg / peak", $"{F(before[i].Eff, "0.0")} % / {F(Dbm(before[i].Peak), "0.0")} dBm", $"{F(m.Eff, "0.0")} % / {F(Dbm(m.Peak), "0.0")} dBm" })];
         var b = With(start, at);
@@ -250,11 +283,15 @@ internal static class BoardStep
     private static double Dbm(double w) => 10 * Math.Log10(w * 1000);
 
     /// <summary>The board's amplifier on the model at one frequency: efficiency with the signal at average power and on one tone at it, %, and the most power it gives, W.</summary>
-    private readonly record struct OnModel(double F, double Eff, double Tone, double Peak, double Gain);
+    private readonly record struct OnModel(double F, double Eff, double Tone, double Peak, double Gain)
+    {
+        /// <summary>How far the gain falls from its highest to the signal's peak, dB.</summary>
+        public double Drop { get; init; }
+    }
 
     /// <summary>The combiner's lines and the input's lag moved for the worst of the band on the transistor model: the peak power first, then the efficiency with
     /// the signal. The drive runs up to <paramref name="most"/> of the source's: a tuned one is deep in compression at 1 already. Each round simulates all its trial boards in one run, side by side. Null when stopped or failed, with its message.</summary>
-    private static (OnModel[] Before, OnModel[] After)? Polish(Inputs inp, JsonNode? id, Func<double[], PackagedSpec> board, Func<double[], double> undrawable, double[] at, double[] low, double[] high, double peak,
+    private static (OnModel[] Before, OnModel[] After)? Polish(Inputs inp, JsonNode? id, Func<double[], PackagedSpec> board, Func<double[], double[]> walls, double[] at, double[] low, double[] high, double peak,
         double[] fs, double most, JsonArray messages, (Func<string, double[], string> Package, string All, double[] Loops)? solved, Func<double[], double[]?> snapped)
     {
         // a solved package shows the gates something else too, so a rematch moves the input as well
@@ -298,19 +335,44 @@ internal static class BoardStep
                 if (good.Length < 3) return new OnModel(f, 0, 0, 1, 0);
                 double[] gain = [.. good.Select(j => db[(c * fs.Length + i) * nd + j])];
                 (pw, pd) = ([.. good.Select(j => pw[j])], [.. good.Select(j => pd[j])]);
+                // short of the average power there is no efficiency at it, and near no current the ratio is any number
+                if (pw.Max() < inp.AveragePower) return new OnModel(f, 0, 0, Math.Max(pw.Max(), 1e-3), gain.Max());
                 return new OnModel(f, 100 * TuneStep.Averaged(pw, pd, inp.AveragePower, inp.Distribution),
-                    100 * TuneStep.AtPower(pw, [.. pw.Zip(pd, (a, b) => b > 0 ? a / b : 0)], inp.AveragePower), pw.Max(), TuneStep.AtPower(pw, gain, inp.AveragePower));
+                    100 * TuneStep.AtPower(pw, [.. pw.Zip(pd, (a, b) => b > 0 ? a / b : 0)], inp.AveragePower), pw.Max(), TuneStep.AtPower(pw, gain, inp.AveragePower))
+                    { Drop = gain.Max() - TuneStep.AtPower(pw, gain, Math.Min(peak, pw.Max())) };
             }).ToArray())];
         }
         double[] now = [.. at], at0 = [.. at];
+        const double Wall = 20;
         // a tenth of a dB of peak power is worth a few points of efficiency until there is enough of it: it is what the board was asked for
-        double goal = Dbm(peak) + 0.15;
+        double goal = Dbm(peak) + (Networks.Leadless ? 0.3 : 0.15);      // short wires, and few of them: their spread costs a small product more
         double[]? gains = null;     // what the line models gave, for a rematch to come back to
         var off = fs.Select(_ => (Eff: 0.0, Tone: 0.0, Db: 0.0, Gain: 0.0)).ToArray();
         // what the board's own solves add to its line models, as it was at the board solved
         OnModel[] Moved(OnModel[] m) => [.. m.Select((q, i) => q with { Eff = q.Eff + off[i].Eff, Tone = q.Tone + off[i].Tone, Peak = q.Peak * Math.Pow(10, off[i].Db / 10), Gain = q.Gain + off[i].Gain })];
-        double[] Miss(OnModel[] raw, double[] x) => Moved(raw) is var m ? [.. m.Select(q => (66 - q.Eff) / 10), .. m.Select(q => Math.Max(0, goal - Dbm(q.Peak)) * 6), .. m.Select((q, i) => gains is null ? 0 : 0.5 * Math.Max(0, gains[i] - q.Gain)), .. moved.Select(k => 0.1 * (x[k] - at0[k])), 20 * undrawable(x)] : [];
+        double[] Miss(OnModel[] raw, double[] x) => Moved(raw) is var m ? [.. m.Select(q => (66 - q.Eff) / 10), .. m.Select(q => Math.Max(0, goal - Dbm(q.Peak)) * 6), .. m.Select((q, i) => gains is null ? 0 : 0.5 * Math.Max(0, gains[i] - q.Gain)), .. m.Select(q => inp.BoardAmAm > 0 ? 1.5 * Math.Max(0, q.Drop - inp.BoardAmAm) : 0), .. moved.Select(k => 0.1 * (x[k] - at0[k])), .. m.Select(q => Networks.Leadless ? 1.5 * Math.Max(0, inp.GainGoal + 0.2 - q.Gain) : 0), .. walls(x).Select(v => Wall * Math.Max(0, v))] : [];
         double Cost(double[] r) => r.Sum(v => v * v);
+        // a step that would go through a wall of what can be drawn is solved again with that wall in it, so it goes along
+        double[] Stepped(double[] now, double[][] slope, double[] miss, double damping)
+        {
+            double[] at = walls(now);
+            int first = miss.Length - at.Length;
+            var rise = moved.Select(k => { double[] v = [.. now]; v[k] += 1e-3; return walls(v).Select((w, i) => 1e3 * (w - at[i])).ToArray(); }).ToArray();
+            bool[] hit = [.. at.Select(w => w > 0)];
+            double[] to = now;
+            for (int pass = 0; pass <= at.Length; pass++)
+            {
+                double[] r = [.. miss.Select((v, i) => i < first ? v : hit[i - first] ? Wall * at[i - first] : 0)];
+                double[][] g = [.. slope.Select((q, j) => q.Select((v, i) => i < first ? v : hit[i - first] ? Wall * rise[j][i - first] : 0).ToArray())];
+                if (TwoWayFit.Step(g, r, damping) is not { } dx) return [.. now];
+                to = [.. now.Select((v, k) => Array.IndexOf(moved, k) is >= 0 and int j ? Math.Clamp(v + Math.Clamp(dx[j], -0.15, 0.15), Lo(k), Hi(k)) : v)];
+                double[] then = walls(to);
+                bool more = false;
+                for (int i = 0; i < hit.Length; i++) if (then[i] > 0 && !hit[i]) hit[i] = more = true;
+                if (!more) break;
+            }
+            return to;
+        }
 
         Designer.Say("The board on the model", 0.75);
         if (solved is { } em)
@@ -330,14 +392,17 @@ internal static class BoardStep
         const int Rounds = 4;
         // the wires alone first: they have no corners to run into, where a board at the edge of a layout holds back whatever moves with it
         int[] every = moved, loops = [.. moved.Where(k => k >= Out + In)];
-        foreach (int[] set in loops.Length > 0 ? new[] { loops, every } : [every])
+        // a small product's gates are far from the devices the input was matched on, so its input goes where the model wants it as well
+        int[] input = solved is null && Networks.Leadless ? [.. Enumerable.Range(0, Out + In)] : [];
+        foreach (int[] set in loops.Length > 0 ? new[] { loops, every } : input.Length > 0 ? [every, input] : [every])
         {
             moved = set;
+            int rounds = set == input ? 2 * Rounds : Rounds;
             miss = Miss(best, now);
             double damping = 0.3;
-            for (int round = 0; round < Rounds; round++)
+            for (int round = 0; round < rounds; round++)
             {
-                Designer.Say($"{(set == loops ? "The drain wires" : "The board's lines")} on the model, round {round + 1} of {Rounds}: η {F(Moved(best).Min(m => m.Eff), "0.0")} %, peak {F(Dbm(Moved(best).Min(m => m.Peak)), "0.0")} dBm", 0.78 + 0.05 * round);
+                Designer.Say($"{(set == loops ? "The drain wires" : "The board's lines")} on the model, round {round + 1} of {rounds}: η {F(Moved(best).Min(m => m.Eff), "0.0")} %, peak {F(Dbm(Moved(best).Min(m => m.Peak)), "0.0")} dBm", 0.78 + 0.17 * round / rounds);
                 var steps = moved.Select(k => now[k] + Step <= Hi(k) ? Step : -Step).ToArray();
                 double[] Aside(int j, double step) { double[] v = [.. now]; v[moved[j]] += step; return v; }
                 int lag = moved.Length - 1;
@@ -346,8 +411,7 @@ internal static class BoardStep
                 if (Cost(Miss(around[^1], Aside(lag, -steps[lag]))) < Cost(Miss(around[lag], Aside(lag, steps[lag])))) (steps[lag], around[lag]) = (-steps[lag], around[^1]);
                 var slope = moved.Select((k, j) => { var m = Miss(around[j], Aside(j, steps[j])); return m.Select((q, i) => (q - miss[i]) / steps[j]).ToArray(); }).ToArray();
                 double[] dampings = [damping / 9, damping / 3, damping, damping * 3, damping * 9, damping * 40];
-                var trials = dampings.Select(d => TwoWayFit.Step(slope, miss, d) is { } dx
-                    ? now.Select((v, k) => Array.IndexOf(moved, k) is >= 0 and int j ? Math.Clamp(v + Math.Clamp(dx[j], -0.15, 0.15), Lo(k), Hi(k)) : v).ToArray() : [.. now]).ToList();
+                var trials = dampings.Select(d => Stepped(now, slope, miss, d)).ToList();
                 if (Run(trials) is not { } tried) return null;
                 int pick = Enumerable.Range(0, trials.Count).MinBy(i => Cost(Miss(tried[i], trials[i])));
                 var got = Miss(tried[pick], trials[pick]);

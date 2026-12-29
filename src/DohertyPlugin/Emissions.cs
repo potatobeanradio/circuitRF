@@ -5,8 +5,8 @@ namespace CircuitRF.Doherty.Plugin;
 
 internal static class Emissions
 {
-    /// <summary>The DPD bench's own signal, one NR carrier: its channel, and what its adjacent-channel ratio is measured over, MHz.</summary>
-    internal const double ChannelMHz = 20, OccupiedMHz = 18.36;
+    /// <summary>The carrier a DPD run was made with: its channel, and what its adjacent-channel ratio is measured over. Runs saved before it was a setting had 20 MHz.</summary>
+    internal static NrCarrier Carrier(JsonObject run) => new((double?)run["channel"] ?? 20);
 
     /// <summary>The power in <paramref name="width"/> MHz round <paramref name="centre"/>, dBm, of a spectrum whose whole is <paramref name="pout"/> dBm.</summary>
     internal static double Dbm(double[] offset, double[] db, double pout, double centre, double width)
@@ -28,7 +28,7 @@ internal static class Emissions
     {
         double[] D(string key) => [.. ((JsonArray)run[key]!).Select(v => (double)v!)];
         double[] offset = D("offset"), db = D(state == 0 ? "before" : "after");
-        double pout = (double?)run["states"]?[state]?["poutDbm"] ?? double.NaN, edge = ChannelMHz / 2;
+        double pout = (double?)run["states"]?[state]?["poutDbm"] ?? double.NaN, edge = Carrier(run).ChannelMHz / 2;
         double Both(double at) => Math.Max(Dbm(offset, db, pout, -at, 1), Dbm(offset, db, pout, at, 1));
         double most = double.NegativeInfinity;
         for (double at = edge + 1.5; at + 0.5 <= offset[^1]; at += 0.5) most = Math.Max(most, Both(at));

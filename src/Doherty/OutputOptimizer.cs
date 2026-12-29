@@ -39,6 +39,8 @@ public sealed record PathTemplate
 /// and the score's limits.</summary>
 public sealed record OutputSpec
 {
+    /// <summary>The paths join inside the package (<see cref="PackageCombiner"/>).</summary>
+    public bool Joined { get; init; }
     public required double Low { get; init; }
     public required double High { get; init; }
     /// <summary>Frequencies the score is taken at; empty spreads <see cref="ScorePoints"/> from low to high.</summary>
@@ -66,6 +68,8 @@ public sealed record OutputSpec
     public double Zmax { get; init; } = 90;
     /// <summary>The lowest line impedance beside the leads: two devices' lines stand side by side there. NaN for <see cref="Zmin"/>.</summary>
     public double ZminAtLead { get; init; } = double.NaN;
+    /// <summary>The lowest impedance of the line that comes across to the node, clear of the leads. NaN for <see cref="ZminAtLead"/>.</summary>
+    public double ZminAcross { get; init; } = double.NaN;
     /// <summary>The highest line impedance from a lead to the node, which carry a device's whole power. NaN for <see cref="Zmax"/>.</summary>
     public double ZmaxAtLead { get; init; } = double.NaN;
     /// <summary>With the drain leads this far apart on a board, m, the peaking device's second line is as long as its way to the node: across to the
@@ -77,7 +81,11 @@ public sealed record OutputSpec
     public double LandZmax { get; init; } = 45;
     /// <summary>A board line's electrical length, degrees at the centre per metre, by its impedance.</summary>
     public Func<double, double>? DegreesPerMetre { get; init; }
-    internal bool Routed => LeadPitch > 0 && DegreesPerMetre is not null && Main.Lines == 1 && Peaking.Lines == 2;
+    /// <summary>The lines meet on the peaking device's axis and the main's come across to it, instead of the other way round: the peaking path can then be
+    /// short, which its switched-off device loads the main least through.</summary>
+    public bool NodeAtPeaking { get; init; }
+    internal bool Routed => LeadPitch > 0 && DegreesPerMetre is not null && (NodeAtPeaking ? Peaking : Main).Lines == 1 && (NodeAtPeaking ? Main : Peaking).Lines == 2;
+    internal string Across => NodeAtPeaking ? "main" : "peaking";
     public double LineQ { get; init; } = 150;
     public double InductorQ { get; init; } = 100;
     /// <summary>Peak power more than this far below the target is penalised, dB.</summary>
@@ -135,14 +143,14 @@ public static class OutputOptimizer
     private static List<string> Layout(OutputSpec s)
     {
         var v = new List<string>();
-        foreach (var (name, t) in new[] { ("main", s.Main), ("peaking", s.Peaking) })
+        foreach (var (name, t) in s.NodeAtPeaking ? [("peaking", s.Peaking), ("main", s.Main)] : new[] { ("main", s.Main), ("peaking", s.Peaking) })
         {
             if (t.Arrangement != Arrangement.SeriesWires && double.IsNaN(t.ShuntRatio) && double.IsNaN(t.ShuntHeld)) v.Add($"{name} shunt wires");
             if (t.Arrangement != Arrangement.SeriesWires && t.CshuntFree) v.Add($"{name} Cshunt");
             if (t.LeadShuntCMaxOfCds > 0) v.Add($"{name} C at lead");
             if (t.Arrangement == Arrangement.ShuntWiresAndCmatch) { v.Add($"{name} Cmatch wires"); v.Add($"{name} Cmatch"); }
             if (t.Bias.On && t.BiasFree) v.Add($"{name} bias line");
-            for (int i = 0; i < t.Lines; i++) { v.Add($"{name} line {i + 1} Z"); if (!(s.Routed && name == "peaking" && i == 1)) v.Add($"{name} line {i + 1} length"); }
+            for (int i = 0; i < t.Lines; i++) { v.Add($"{name} line {i + 1} Z"); if (!(s.Routed && name == s.Across && i == 1)) v.Add($"{name} line {i + 1} length"); }
         }
         int line = 0;
         foreach (char c in s.Common)
@@ -189,9 +197,9 @@ public static class OutputOptimizer
             var lines = new List<Element>();
             for (int k = 0; k < t.Lines; k++)
             {
-                if (s.Routed && name == "peaking" && k == 1)
+                if (s.Routed && name == s.Across && k == 1)
                 {
-                    double z = atLead * Math.Pow(topAtLead / atLead, Next());
+                    double low = double.IsNaN(s.ZminAcross) ? atLead : s.ZminAcross, z = low * Math.Pow(topAtLead / low, Next());
                     double up = Math.Abs(reach["main"] - reach["peaking"]);
                     lines.Add(Element.Line(z, (s.LeadPitch + up) * s.DegreesPerMetre!(z), fc, s.LineQ));
                 }
@@ -207,8 +215,10 @@ public static class OutputOptimizer
         }
 
         double alpha = s.AlphaValue;
-        var main = PathOf("main", s.Main, s.MainMm);
-        var peak = PathOf("peaking", s.Peaking, alpha * s.MainMm);
+        // the path that comes across is as long as the other one leaves it to be, so it is made second
+        OutputPath main, peak;
+        if (s.NodeAtPeaking) { peak = PathOf("peaking", s.Peaking, alpha * s.MainMm); main = PathOf("main", s.Main, s.MainMm); }
+        else { main = PathOf("main", s.Main, s.MainMm); peak = PathOf("peaking", s.Peaking, alpha * s.MainMm); }
         var common = new List<Element>();
         foreach (char c in s.Common)
             common.Add(c == 'C' ? Element.ShuntBranch(c: Math.Max(Next() * s.CommonCMax, 1e-18)) : Ln(s.Zmin, s.Zmax));

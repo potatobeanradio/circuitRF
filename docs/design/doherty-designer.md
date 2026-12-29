@@ -1584,6 +1584,24 @@ The network here is simpler than in §8.7, one line per path, so absolute values
 - **A lead is a short line, not an inductor.** The ceramic 780's estimate is a line of about 11 Ω, 18° long at 2 GHz. Its capacitance helps as much as its inductance hurts, which is why it does no worse than the overmolded one.
 - **These are estimates.** On a type without corrections, or above the range they hold to, a design that will be built in a package gets one `model=em` run of the package, wires and dies before phase 5 ends.
 
+**A small leadless package at 3.5 GHz.** What §8.7 and the cutout package assume does not carry over to a 7 mm wide body, and the tool now asks for each of these **[built]**:
+
+- The blocking capacitor beside the die (*Blocking capacitor*), not between die and lead: a series wire over it is 1 to 2 nH, 22 to 44 Ω at 3.5 GHz. Beside the die the series wires are 0.6 to 0.8 nH.
+- Loops up to 0.6 mm, inside the mould, and a board line no wider than clears the next pad, used or not.
+- The output lines meet on the peaking device's axis (*Lines join at*): its short line and the main's quarter wave come out of the layout by themselves.
+- A match in the package at the gates. Without it a gate of this size shows a Q of 3 to 5, and the board's match is right at one frequency only.
+- Two C-line-C matches turn the phase alike, so the lag comes from a piece of line before one of them.
+
+The combiner on the board against one inside the package, wires and a line on a passive die, with the same dies (3.0 + 6.5 mm, 48 V, 3.4 to 3.6 GHz, harmonic balance): 56.5 to 57.0 % over an 8.2 dB signal inside and 53.9 to 56.4 % on the board,
+49.5 to 49.6 dBm against 49.4 to 49.8 dBm. Inside is flatter over the band and smaller, but nothing in it can be trimmed. The tool builds both (`PackageCombiner`): in the package the main's drain wire, a line on a passive die, and the wire on to the peaking's drain pad are one quarter wave with Cds at each end, so no wire has
+to be shorter than the bonding rules allow; 1.05 nH, 0.5 × 1.25 mm of line and 0.58 nH did it for 3 and 7 mm of gate at 3.5 GHz.
+
+On a leadless package the last trim, on the transistor model, moves the input too (capacitors, lines, lag). The input is matched first for the source each gate was tuned with, at the lead, and the board's bias feeds and the real drive ratio are
+not in that: moving only the output left 2 to 4 points of efficiency.
+
+The board is trimmed with real chip parts (*Board capacitors*): at 3.5 GHz the inductance of an 0603 is 9 Ω, more than the reactance of a 33 pF DC block. The gain's fall toward peak power is part of the trim's score (*AM-AM max dB* in *Board size*), since efficiency and peak power
+alone accept boards that no DPD likes.
+
 ---
 
 ## 9. Phases 5 and 6 — Circuit, and linearized efficiency

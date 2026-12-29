@@ -141,7 +141,7 @@ step's table shows the usual value beside yours.
 |---|---|---|
 | **High-power discrete** | Flange package, matching capacitors and wires inside it | The packaged product in layout and 3D |
 | **DFN** | Leadless plastic package, matched on the board | The dies on the pad, wired to the leads, in layout and 3D: gates at the bottom, drains at the top |
-| **Laminate module** | 10 × 6 mm module, 26 pads, with driver, lumped splitter | The module's laminate with its pads and dies in layout and 3D, and the splitter and input matches in chip parts |
+| **Laminate module** | 10 × 6 mm module, 26 pads, with driver, lumped splitter | The whole two-stage module on its laminate, once it is designed on the **Module** step; until then its pads, dies, splitter and input matches |
 | **MMIC** | Everything on one die | Schematics only |
 
 What Place writes is a start: a workspace with the schematics, layout and 3D view connected, for you to finish. A design that does not meet its targets
@@ -153,13 +153,31 @@ yet can be placed too.
 - **Gate damping**, on the Circuit step, steadies each gate on the board. *R* goes in the input line; *L* and *C* in series carry the band past it, so set them to resonate at the band.
   Count the board lines that reach them, about 1.7 nH on a 20 mil board: at 2.14 GHz use 3 nH with 1.2 pF. *Design board* stops and says where they resonate if that is more than 8 % off. They need 5 mm of the input.
   *Feed* is the gate bias line's length in degrees and the resistor behind it. Zeros leave a part out. Press **Design board** after a change.
-- **Pads** says which numbered pads of a leadless package are the gates and drains. *auto* takes one side as inputs and the other as outputs.
+- Which pads of a leadless package are the gates and drains is on the [Pinout](#pinout) step. Give each device a bias lead there too (*Main baseband*, *Peaking baseband*): a drain with none is supplied by a thin line
+  on the board from the start of its output line. Board lines are kept clear of the pads beside them, used or not.
 - **A module's laminate** is circuitRF's *Module Laminate 4-Layer*: four metals, 75 µm filled vias, and **bar vias** stacked under each die down
   to the ground pad to take the heat out. The stack, the pinout and the outline are typical values, not one process's: edit the technology, or pick your
   own as **PCB technology**.
 - **Chip parts**, on the Input step, is the case size of a module's lumped parts, 008004 to 0402. The *lumped Wilkinson* splitter is made of them, and so are the input
   matches. An input **IPD** beside each die works in a module too.
-- The output match of a module is wires and lines. The combiner, driver and routing are yours to draw.
+- The **Module** step designs the rest: driver, combiner, output match, drain feeds and bias routes.
+
+## Pinout {#pinout}
+
+Which pin of the package does what. The picture is the package from above, each pin in its function's colour.
+
+| Package | **Standard** | Other choices |
+|---|---|---|
+| Laminate module | The module's own 26 pins | Ready-made pinouts, or **Typed** |
+| Leadless (DFN, QFN) | One side gates, the other drains | **Typed** |
+| Leads or flange | Fixed; nothing to choose | |
+
+- **Typed** opens the table: pick a function for each pin. Start from a ready-made pinout, then change what you need.
+- **A module takes only what its routes can reach.** Main drain goes to pin 10, 11 or 12, and peaking drain to 2 or 3. The other signals stay where they are, because the inner-metal routes would cross. Any
+  unused pin can be ground. A pinout that cannot be routed is an error naming the function and the pins that work, and nothing is placed.
+- **Checks**: every supply, gate and RF pin has a place, RF in is not beside RF out, RF out has ground on both sides, and a supply pin carries no more than 2 A at peak power.
+- The names go to the schematic, the layout, LVS and the report's *Pins* slide.
+- The 26 pins cannot be mirrored or turned yet.
 
 ## Architecture {#arch}
 
@@ -205,6 +223,15 @@ network (decoupling, bias lines, video leads). **Output wires** picks the networ
 the inductance it has against what the network wants: *peaking shunt: 1.19 nH at a 2.0 mm loop, network wants 2.12 nH:
 fewer wires, or the blocking capacitor further.* The heat table gives each wire's and trace's temperature against its limit.
 
+**Where the blocking capacitor stands.** *Before the die* puts it between the die and the lead, so the series wires reach over it. In a small package at 3 GHz and above that length costs
+efficiency: *beside the die* puts it on the bias lead's side, and the series wires go straight to the lead. *Main die to capacitor* and *Peaking die to capacitor* are the gaps, and *back toward the gate*
+moves a capacitor behind the die's drain edge. Both make the shunt wire longer, for one device at a time. A capacitor far enough back has its decoupling part in front of it.
+
+**Lines join at** says whose axis the output lines meet on. The other device's path then has the line across the board.
+
+**Output lines, typed** takes a network you worked out elsewhere: one row for each line, as Ω and degrees at the band's centre, each device's from its lead on, then those after the node.
+With rows there the search does not change the lines; the peaking drive's phase and turn-on are still fitted to them. Clear the table to go back to the optimized ones.
+
 **Input** designs the gate matches, the splitter (Wilkinson or coupler, with a delay line in the peaking input), the
 peaking gate bias and the phase. **Design input** matches each gate at the break point, at peak, or between, and with a
 package matches through the package's gate path.
@@ -230,6 +257,35 @@ it there only. It works in any leaded or leadless package, not in a module or on
 - With **Tune its C and resonance** ticked, **Tune on model** tries half to one and a half times the usual C, and resonances from 0.85 to 1.3 times 2f0. It keeps the pair with the best score at
   the worst frequency in the band, lists what each gains over having none, in points of efficiency less what it loses in gain, peak power and flatness, then draws the wires for it and tunes the rest again. Another C than the usual one has to be clearly better. Untick it to keep the values you typed.
 - Its wires share the gate pad with the input match's, so there are fewer of those, and it loads the gate at the fundamental: run **Tune on model** and **Design board** again after turning it on.
+
+## Module {#module}
+
+For a laminate module with a driver and a fitted transistor model. The step holds every part of the module: the driver and its match, the splitter, both final stages' input
+matches, their drain feeds, the combiner and the output match, in chip parts, laminate lines and bond wires.
+
+- **Design module** moves the values on the module's own simulation, at the edges and the middle of the band, until it meets the efficiency, the peak power and the gain as closely as it can.
+  It also keeps the output rising with the drive: where the main saturates before the peaking device takes over, the output stands still for a few decibels and DPD cannot correct it. If the report
+  lists that, set the peaking gate voltage less negative and design the module again.
+  Bias stays where you set it. Give the main device its class AB bias first.
+  The first values suit 3.5 GHz and about 80 W of peak power; for another band or power, change them before you start.
+- **Module parts** are the values, for you to change. Chip parts keep the series inductance and resistance of their case.
+- **Driver Vgs** and **Full drive** set the driver's bias and the most drive the benches use. The driver's gate width is on the *Driver* step.
+
+**Place** then writes the module, its layout and 3D view, and four benches: the drive-up of the line-up, the final stage's alone (from the splitter's input, without the driver's current), the
+modulated run and the DPD run. *Review* and *Report* read the module too, with the driver's loadlines. The laminate needs four metals or more, the second a ground; circuitRF has
+*Module Laminate 5-Layer (0.4mm)* for it, with its bias routes on the third metal.
+
+The module has 26 pads of 0.4 mm on a 1 mm pitch round one 8 × 4 mm ground pad, numbered counter-clockwise from the upper left, top view. RF comes in on the left and leaves on the right, there between
+ground pads, and each die has its own gate and drain pin. Every pin is reached by laminate copper and vias; wires go only from a die to the lands beside it, with room for a 150 µm bonding tool.
+
+A gate resistance of 10 to 20 Ω·mm on the dies steadies both paths for a decibel or two of gain.
+
+### Metal density {#density}
+
+Laminate suppliers limit how much of each metal is copper, over the panel and in a small window. The limits are **Density** rules of the module's technology: a minimum, a maximum and the window. **Check Design Rules** reports
+every place outside them, and the report has a *Metal density* slide with each metal's share, its least and most in a window, and the places to change: blue has too little copper, red too much.
+
+The technology that comes with circuitRF has 30 to 85 % in a 2 mm window, as warnings. **These are assumed.** Put your supplier's numbers in the technology's design rules.
 
 ## Circuit {#circuit}
 
@@ -276,7 +332,20 @@ the Scoreboard and the efficiency ledger show what the model gives on the board 
 
 **Board size.** *Input side, longest* and *Output side, longest* limit how far the board reaches from the package's centre to each edge. At 0 they come from the frequency, the peak power
 and the package; type your own to change them. *Input shunt capacitors* says how a long input is shortened: with **as needed**, an input that is too long in lines alone gets one short line
-per gate with a chip capacitor to ground at each end. Bends take up what length the phase needs. Design board says what each side came to, and warns when one is over.
+per gate with a chip capacitor to ground at each end. Bends take up what length the phase needs, and where they cannot, one gate's match stands behind a piece of line that delays it. Design board says what each side came to, and warns when one is over.
+
+**Board capacitors.** *ideal* gives the board's chip capacitors no resistance or inductance. *real* gives each the figures of its size, 0.07 Ω and about 0.4 nH for an 0603, and picks the DC blocks and the RF shorts at their
+series resonance. Use *real* above about 2 GHz: at 3.5 GHz, 0.4 nH is 9 Ω. A board trimmed with ideal parts and built with real ones can lose the peaking amplifier's drive, and several dB of peak power with it.
+
+**Combiner in the package.** For a leadless package, *Combiner* set to **in the package** joins the two drains before the leads: wires from the main die to a line on a passive die between the two (**Line width**, **Line length**),
+and on to the end of the peaking die's drain pad. One drain lead leaves for the board, and one supply feeds both devices. The line's wires are part of the combiner, so their loops move it; Simulate wires takes them at their real inductance.
+*Shunt wire loop* sets the peaking die's shunt wire by itself. The board after it is two lines and a DC block.
+
+**Gate DC blocks.** *Main gate DC block* and *Peaking gate DC block* are shorts in band at 0. A small one, 0.5 to 3 pF, takes out the inductance that a leadless package's gate lead shows, and with it a match that no pair of capacitors reaches.
+
+**Moving the turn-on.** Change the peaking gate voltage and press Place: the tuned input and the board stay as they are. A less negative voltage turns the peaking device on earlier, which costs efficiency and helps DPD.
+
+**AM-AM max dB** in *Board size* is how far Design board may let the gain fall between its highest and the signal's peak. At 0 only efficiency and peak power count, and a board can come out that needs far more correction than its figures say. 2 dB is a good start.
 
 **Gate feed.** On the board each gate is biased through a quarter-wave line that ends in **Gate feed R** and then its bypass capacitor. The line turns the resistor into a high impedance in
 band, and below and above the band it damps the gates, where a T-matched GaN device is least stable. More ohms steady it further and cost gain in band; 2 to 8 Ω is usual. If the
@@ -392,6 +461,7 @@ The **Review** tab beside it has:
 
 - **PCB**: the board as it was placed. Pan, zoom and switch layers off; right-click for **Copy** and **Export…** (SVG, PDF, PNG), which take what is on screen. Place again after a change to see it here.
 - **Loads**: the f0, 2f0 and 3f0 loads across the band, for the main with the peaking amplifier off, and for both near full power.
+- **Driver**: a module's driver, its loadline and its loads with the final stage backed off and at full power. The driver works into the final's input, so its load moves too.
 - **Gate source, 2f0**: each gate's source impedance at f0 and 2f0 on a Smith chart, looking back from the gate pad, and its values.
 - **Combiner phase**, **Stability** and **Baseband**: the curves behind the rows.
 
@@ -411,6 +481,10 @@ The efficiency an amplifier is bought on, at four levels:
 L1 and L2 are given at the specified average and at the highest average that meets the limits. L3 and L4 run at the
 centre frequency and the specified average, and take minutes. With a board, **Run DPD** runs on it at the low, middle and high
 frequencies, and can take an hour or more.
+
+**NR carrier**, on the Target step, is the channel the envelope and DPD benches play, 20 to 100 MHz, with 30 kHz subcarriers. The ACLR offset, the emission and the baseband
+impedance follow it. **Run average** plays the same signal without a predistorter, in minutes, and gives what an amplifier is first measured for: average power, efficiency, gain, the average supply current of each device, the peak it reaches and the ACLR as it is.
+The report sets it beside the one-tone power sweep averaged over the same signal. A wide carrier needs its symbols: 100 MHz takes several times as long as 20 MHz for the same accuracy. **PAPR after CFR** is the crest the signal is clipped to before the predistorter.
 
 ## Explain: the working behind each number {#explain}
 
@@ -485,8 +559,8 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
   Run simulates the Designer's own wires; the placed cells carry the wires as the layout seats them, so the two read
   close to, not exactly, the same power.
 - **An MMIC gets no die layout.** Its networks are ideal lines and lumped parts.
-- **A module is a start.** Its splitter and input matches are cells of their own with their own layouts, not yet on the module's laminate.
-- **The two paths join on the board.** A combiner inside a DFN is not designed.
+- **A module's arrangement is fixed.** *Module* moves the values, not the places of the parts, and its lines are model lines: check couplings between neighbours with an EM run.
+- **A combiner inside a flanged package is not designed.** In a leadless one it is one line between the two dies; its line and wires are typed, not searched.
 - A value kept from the schematic is pinned, not taken back into the design's inputs.
 
 ## Common pitfalls {#pitfalls}
@@ -536,7 +610,7 @@ For anyone, or any agent, setting up the runs by hand.
   the main with the peaking path disconnected, the main with it connected and off, and the peaking path with the main disconnected. A path can be below 1 there while the whole amplifier still stands a high VSWR.
 - **A shorter input changes stability above the band.** Read the VSWR both ports stand at once again after shortening it. A few ohms in series with the main input give some of it back, for a few tenths of a dB of gain.
 - **Run LVS on the placed board after Design board.** The simulation reads the schematic, so it does not see two lines that touch in the layout.
-- **Press Design board again if the peak or the efficiency is a little short.** On an unchanged design it goes on from the lines it left. It takes several minutes each time.
+- **Press Design board again if the peak or the efficiency is a little short.** On an unchanged design it goes on from the lines it left, unless they no longer fit the board. It takes several minutes each time.
 - **Run Design board and DPD again after changing the size limits.** Both answers belong to the old input.
 - **Judge stability at the board's connectors**, not only at the package leads: the combiner and the splitter bring reactances the 50 Ω picture of one device does not have.
 - **Do not chase the output resonance with a longer D2.** It moves the blocking capacitor out, D1 has to reach over it, and its extra inductance costs efficiency and peak power.

@@ -111,11 +111,12 @@ internal static class Designer
             "physical" => Networks.Physical(inp, h, msg["id"], state, set, messages),
             "board" => BoardStep.Act(inp, h, msg["id"], state, messages),
             "tune" => TuneStep.Act(inp, h, msg["id"], state, set, messages),
+            "module" => ModuleStep.Act(inp, h, msg["id"], state, set, messages),
             "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
             "rematch" => BoardStep.Act(inp, h, msg["id"], state, messages, onEm: true),
             "runEm" => EmStep.Act(inp, h, msg["id"], state, messages),
             "designInput" => DesignInput(inp, h, msg["id"], state, set, messages),
-            "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" or "runDpd" => Circuit(action, msg["id"], inp, h, state, messages),
+            "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" or "runDpd" or "runAverage" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
         };
         if (action == "report") ReportStep.Act(inp, h, msg["id"], state, messages);
@@ -133,6 +134,8 @@ internal static class Designer
             }
         }
 
+        if (inp.BandRanges.Count > 0 && FrequencySlider(inp) is var band && (inp.F < (double)band["min"]! || inp.F > (double)band["max"]!))
+            set["f"] = JsonValue.Create(F((inp.F = Math.Round(h.Arch.Centre / 1e6) * 1e6) / 1e6, "0") + " MHz");      // the slider's frequency was another band's
         if (inp.CentreMode == "best") set["f0"] = JsonValue.Create(h.Arch.Centre);
         if (inp.RollOffFrom == "from architecture") set["rolloff"] = JsonValue.Create(Math.Round(h.Arch.RollOffDb, 2).ToString("0.00", CultureInfo.InvariantCulture) + " dB");
         if (h.Arch.Refusal is { } why) messages.Add(Msg("error", why));
@@ -182,6 +185,7 @@ internal static class Designer
         // the driver stage (DOH-13): after the input, since its budget and lineup read the designed final stage
         var p13 = DriverStep.Compute(inp, p4, p11, inp.DriverDoc, messages);
         DriverStep.Readouts(inp, p13, ro);
+        ModuleStep.Readouts(inp, ro);
         DriverStep.Views(inp, p13, views, payload);
         if (DriverStep.Changed(msg, inp) is { } changed) messages.Add(Msg("info", changed));
         if (action == "exportChain") Say("Writing the Chain Budget document");
@@ -209,6 +213,7 @@ internal static class Designer
             state = merged; reply["state"] = merged.DeepClone();
         }
         CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
+        PinoutStep.Show(inp, h, set, enabled, pickers, ro, (JsonObject)reply["steps"]!, views, messages);
         LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
         ReviewStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
         EmStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
@@ -266,6 +271,7 @@ internal static class Designer
         double rated = inp.RatedProcess.Supply;
         foreach (var (name, volts) in new[] { ("mainVdd", inp.MainVdd), ("peakVdd", inp.PeakVdd) })
             if (volts > rated + 1e-9 && !(three && name == "peakVdd")) messages.Add(Msg("warning", $"{Inputs.Volts(volts)} on a process rated at {Inputs.Volts(rated)}.", name));
+            else if (volts < 0.6 * rated && !(three && name == "peakVdd")) messages.Add(Msg("warning", $"Only {Inputs.Volts(volts)} on a process rated at {Inputs.Volts(rated)}.", name));
         // the classic design's phase is 90° either way
         bool classic = !three && Architecture.IsClassic(inp.Architecture);
         enabled["thetaPm"] = !classic;
@@ -701,7 +707,7 @@ internal static class Designer
     {
         var p4 = Networks.Compute(inp, h, state);
         // a bench runs a single-input design through its splitter, designed first when it has not been
-        var (q, kept) = action is "runBench" or "runDpd" ? InputStep.Ensure(inp, h, id, p4, state, messages) : (InputStep.Compute(inp, p4, state), null);
+        var (q, kept) = action is "runBench" or "runDpd" or "runAverage" ? InputStep.Ensure(inp, h, id, p4, state, messages) : (InputStep.Compute(inp, p4, state), null);
         var acted = CircuitStep.Act(action, id, inp, p4, q, state, messages);
         if (kept is null) return acted;
         foreach (var (k, v) in acted ?? []) kept[k] = v?.DeepClone();
