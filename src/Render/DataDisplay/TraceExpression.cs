@@ -352,6 +352,14 @@ public static class TraceExpression
         int pos = 0;
         while (pos < expression.Length)
         {
+            // A quoted string is data, even when it names a cube or looks like a display link.
+            // Match the tokenizer and PortPairSpelling: the next double quote closes it.
+            if (expression[pos] == '"')
+            {
+                int close = expression.IndexOf('"', pos + 1);
+                pos = close < 0 ? expression.Length : close + 1;
+                continue;
+            }
             // `@name` outside a slice is a display value (brief-ddl-6 R-ddl6-4): a placeholder, injected with the
             // source's value like a cube reference is — never written into the text. One inside a slice was taken
             // with its cube reference, as a link token.
