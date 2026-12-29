@@ -1500,8 +1500,8 @@ public static partial class SParameterEngine
             // Cures rank-deficient coupled-inductance D-block (zero eigenvalue of inductance matrix).
             var rReg = new Complex(-settings.InductanceRegR, 0.0);
             foreach (var ec in netlist.Components)
-                if (ec.Model is IInductiveBranch im && im.LastBranchIndex >= 0)
-                    mna.AddBranchConstraint(im.LastBranchIndex, im.LastBranchIndex, rReg);
+                foreach (int br in InductorBranch.Of(ec.Model))
+                    mna.AddBranchConstraint(br, br, rReg);
         }
     }
 

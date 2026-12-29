@@ -31,3 +31,21 @@ public interface IInductiveBranch
     /// </summary>
     int LastBranchIndex { get; }
 }
+
+/// <summary>A linear model with inductor branches of its own that nothing couples to: a <see cref="MatchModel"/>'s arms.</summary>
+public interface IInductorBranches
+{
+    /// <summary>The branches the most recent Stamp call assigned.</summary>
+    IReadOnlyList<int> InductorBranches { get; }
+}
+
+/// <summary>Every inductor branch of a model, which inductance regularization puts its small resistance on.</summary>
+public static class InductorBranch
+{
+    public static IEnumerable<int> Of(ComponentModel model) => model switch
+    {
+        IInductiveBranch { LastBranchIndex: >= 0 and var b } => [b],
+        IInductorBranches several => several.InductorBranches,
+        _ => [],
+    };
+}

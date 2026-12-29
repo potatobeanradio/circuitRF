@@ -39,7 +39,7 @@ namespace CircuitRF.Core.Devices;
 /// <see cref="MatchDesign.Order"/>: a surplus or detune element changes the element list, and an
 /// absorbed one is not in the stamped ladder at all.</para>
 /// </summary>
-public sealed class MatchModel : ComponentModel, IReportsWarnings
+public sealed class MatchModel : ComponentModel, IReportsWarnings, IInductorBranches
 {
     /// <summary>One through-path run: a branch from <paramref name="FromSlot"/> to <paramref name="ToSlot"/>
     /// carrying Z = jw*L + 1/(jw*C), with 1/C accumulated as <paramref name="InvC"/> so several series
@@ -60,6 +60,7 @@ public sealed class MatchModel : ComponentModel, IReportsWarnings
     private readonly ShuntElement[] _shunt;
     private readonly bool _throughShort;
     private bool _capacitorVoltages;
+    private readonly List<int> _inductorBranches = [];
     private readonly List<string> _notes;
     private List<(string Key, string Message)>? _pending;
 
@@ -150,6 +151,10 @@ public sealed class MatchModel : ComponentModel, IReportsWarnings
     /// </summary>
     public int InternalNodeCount { get; }
 
+    /// <inheritdoc/>
+    /// <remarks>A transform can leave two shunt inductors side by side: a loop of shorts at DC, which only a resistance in it settles.</remarks>
+    public IReadOnlyList<int> InductorBranches => _inductorBranches;
+
     /// <summary>Whether a capacitor sits in series in a branch: a series arm's, or a shunt inductor's DC block.</summary>
     internal bool HasSeriesCapacitor => _series.Any(a => a.HasC) || _shunt.Any(e => e.BlockFarads > 0.0);
 
@@ -173,6 +178,7 @@ public sealed class MatchModel : ComponentModel, IReportsWarnings
         ArgumentNullException.ThrowIfNull(c);
 
         QueueNotes(c);
+        _inductorBranches.Clear();
 
         int Node(int slot) => slot < c.Nodes.Length ? c.Nodes[slot] : 0;
 
@@ -191,11 +197,12 @@ public sealed class MatchModel : ComponentModel, IReportsWarnings
         {
             if (_capacitorVoltages && arm.HasC)
             {
-                SeriesCapacitorFormModel.StampBranch(mna, Node(arm.FromSlot), Node(arm.ToSlot), 0.0, arm.L, 1.0 / arm.InvC, omega);
+                _inductorBranches.Add(SeriesCapacitorFormModel.StampBranch(mna, Node(arm.FromSlot), Node(arm.ToSlot), 0.0, arm.L, 1.0 / arm.InvC, omega));
                 continue;
             }
 
             int br = mna.AddBranch();
+            _inductorBranches.Add(br);
             mna.AddBranchCurrent(br, Node(arm.FromSlot), Node(arm.ToSlot));
 
             if (arm.HasC && omega == 0.0)
@@ -233,11 +240,12 @@ public sealed class MatchModel : ComponentModel, IReportsWarnings
             bool blocked = el.BlockFarads > 0.0;
             if (_capacitorVoltages && blocked)
             {
-                SeriesCapacitorFormModel.StampBranch(mna, node, 0, 0.0, el.Value, el.BlockFarads, omega);
+                _inductorBranches.Add(SeriesCapacitorFormModel.StampBranch(mna, node, 0, 0.0, el.Value, el.BlockFarads, omega));
                 continue;
             }
 
             int br = mna.AddBranch();
+            _inductorBranches.Add(br);
             mna.AddBranchCurrent(br, node, 0);
 
             if (blocked && omega == 0.0)

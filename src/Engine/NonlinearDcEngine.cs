@@ -278,6 +278,8 @@ public sealed class NonlinearDcEngine
     private readonly Dictionary<int, string> _branchOwners = [];  // matrix row → owning component
     private readonly Dictionary<string, int[]> _traceShortRows = new(StringComparer.Ordinal);  // DOH-9: each heated strip's DC short
     private readonly double[,] _gAug;      // linear conductance / branch matrix (constant)
+    private readonly List<int> _inductorRows = [];
+    private bool _inductorsRegularized;
     private readonly double[]  _bSource;   // RHS source vector (scaled by sourceFrac)
 
     /// <summary>
@@ -401,6 +403,9 @@ public sealed class NonlinearDcEngine
         // _gAug starts zeroed, so the entries not present are already right.
         foreach (var (row, col, val) in mna.NonZeroEntries())
             _gAug[row, col] = val.Real;
+
+        foreach (var ec in nl.Components)
+            if (ec.Model.Kind == ModelKind.Linear) _inductorRows.AddRange(InductorBranch.Of(ec.Model));
 
         CollectThermalNodes();
 
@@ -1567,7 +1572,8 @@ public sealed class NonlinearDcEngine
 
             SparseLU? lu;
             try   { lu = SparseLU.Create(csc, perm, 1.0); }
-            catch { iterTrace.Add(new IterationRecord(iter, fNorm, double.NaN)); return (false, iter + 1, x, iterTrace); }
+            catch { lu = null; }
+            if (lu is null && RegularizeInductors()) { lambda = 1.0; continue; }   // the same point again, its loop settled
             if (lu is null) { iterTrace.Add(new IterationRecord(iter, fNorm, double.NaN)); return (false, iter + 1, x, iterTrace); }
 
             var rhs = new double[_systemSize];
@@ -1592,6 +1598,19 @@ public sealed class NonlinearDcEngine
             _settings.NonlinearMaxIter,
             SafeResidualVector(x, frac) is { } fLast ? L2(fLast) : double.NaN, 0));
         return (false, _settings.NonlinearMaxIter, x, iterTrace);
+    }
+
+    /// <summary>
+    /// Puts <see cref="AnalysisSettings.InductanceRegR"/> in series with every inductor, once, when the matrix has no pivot: two ideal
+    /// inductors side by side, or any closed loop of them, are a loop of shorts whose currents have no one answer. False when it
+    /// has been done or there is nothing to do it to.
+    /// </summary>
+    private bool RegularizeInductors()
+    {
+        if (_inductorsRegularized || _inductorRows.Count == 0 || _settings.InductanceRegularization == RegularizationMode.Never) return false;
+        _inductorsRegularized = true;
+        foreach (int row in _inductorRows) _gAug[row, row] -= _settings.InductanceRegR;
+        return true;
     }
 
     /// <summary>

@@ -6289,6 +6289,15 @@ range where the overload switch flips. Both say so.
 
 Gates: `SddBranchEquationTests.T9`, `T11`, `T12`, `EnvelopeHeldVoltageTests`, `VacaskPeriodicTests.AnHbThatFailsFromZero_IsRunAgainFromTheDcPoint`.
 
+## Two ideal inductors side by side stopped DC, harmonic balance and the envelope (2026-12-29)
+
+- **What was seen.** "Singular MNA matrix" from harmonic balance and the envelope, and "DID NOT CONVERGE" with every node at 0 V from DC, for two ideal inductors in parallel or any closed loop of them. A `Match` whose
+  transform leaves two shunt inductors on one node has such a loop inside it, so 50 to 10 ohms at order 4 could not run. S-parameters above 0 Hz were never affected.
+- **Cause.** At DC each inductor is V = 0 across it, and in a loop one of those rows is the sum of the others: the voltages are known, how the current divides is not. `InductanceRegularization` exists for it, but harmonic
+  balance only tried it when an interface node came out pinned, after the factorization that had already thrown, and the DC engine had no such step. A `Match`'s inductors were on no list of branches to regularize.
+- **Fix.** The first factorization that finds no pivot at DC is repeated once with `InductanceRegR` in series with every inductor (`HbLinearExtractor.EnsureFactorization`, `NonlinearDcEngine.RegularizeInductors`). The branches
+  come from `InductorBranch.Of`, a `Match`'s included. A circuit with no such loop is solved exactly as before. The loop's DC current divides equally; nothing outside the loop depends on that.
+
 ## A series capacitor written as one part was an open across the envelope's baseband (2026-12-29)
 
 - **What was seen.** A two-stage amplifier's envelope and DPD runs came out 6 dB under the harmonic-balance power sweep, with a cloud for an AM-AM curve. Its output fell while the

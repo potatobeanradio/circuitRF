@@ -962,6 +962,10 @@ public sealed class NdfTests(ITestOutputHelper output)
         // BUMP: a series R and L. BUMPS: R, and coupled L and C between its nets, from the bumps' positions.
         ["BumpModel"]             = Activity.Passive,
         ["BumpsModel"]            = Activity.Passive,
+        ["ImpedanceFormModel"]    = Activity.Passive,
+        ["SeriesCapacitorFormModel"] = Activity.Passive,
+        ["BeadFormModel"]         = Activity.Passive,
+        ["LumpedNetworkModel"]    = Activity.Passive,
         // The four MMIC passives (AA-1): R, L and C networks of non-negative elements with a
         // dielectric loss, all stamped as a plain admittance block — passive by construction.
         ["MimCapModel"]           = Activity.Passive,

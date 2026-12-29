@@ -86,6 +86,7 @@ public sealed class HbLinearExtractor
     // Sticky once IfNecessary mode has engaged: the DC interface was voltage-pinned, so every later
     // ExtractDC stamps with regularization from the start rather than re-discovering it.
     private bool _dcIndRegEngaged;
+    private bool _dcInductorLoop;
     // brief PCH-12: sticky once Z_NN(0) stayed rank-deficient after regularization; every later ExtractDC takes Y_NN(0) and
     // I_src(0) from ForcedDc rather than by inverting Z_NN(0).
     private bool _dcForcedEngaged;
@@ -455,9 +456,9 @@ public sealed class HbLinearExtractor
         var rReg = new Complex(-_settings.InductanceRegR, 0.0);
         foreach (var ec in _netlist.Components)
         {
-            // Every model carrying an inductor branch — L, SRLC, PRLC (IInductiveBranch).
-            if (ec.Model is IInductiveBranch im && im.LastBranchIndex >= 0)
-                mna.AddBranchConstraint(im.LastBranchIndex, im.LastBranchIndex, rReg);
+            // Every model carrying an inductor branch — L, SRLC, PRLC, a Match's arms.
+            foreach (int br in InductorBranch.Of(ec.Model))
+                mna.AddBranchConstraint(br, br, rReg);
 
             // TunerModel's internal RF choke (stamped inline by TunerModel.StampInductor)
             // must also be regularized — it does NOT implement IInductiveBranch, so the check above
@@ -603,8 +604,17 @@ public sealed class HbLinearExtractor
     /// </summary>
     private LuEntry EnsureFactorization(double omega, MnaSystem mna)
     {
+        if (omega == 0.0 && _dcInductorLoop) return EnsureDcFactorization(StampDc(true), true);
         if (_luCache.TryGetValue(omega, out var entry) && mna.MatchesCsc(entry.G)) return entry;
-        return _luCache[omega] = Factorize(mna);
+        try { return _luCache[omega] = Factorize(mna); }
+        catch (SingularMatrixException) when (omega == 0.0 && _settings.InductanceRegularization == RegularizationMode.IfNecessary)
+        {
+            // Two ideal inductors side by side, or any closed loop of them, are a loop of shorts at DC whose currents have no one
+            // answer. The same matrix with their series R; one that is singular for another reason still throws here.
+            entry = EnsureDcFactorization(StampDc(true), true);
+            _dcInductorLoop = true;
+            return entry;
+        }
     }
 
     /// <summary>Factorize the currently-stamped matrix, snapshotting it as the entry's certificate.</summary>
@@ -689,7 +699,7 @@ public sealed class HbLinearExtractor
                 (zNN, _) = ComputeZnnFresh(applyIndReg: true);
                 indReg = true;
             }
-            return (zNN, ComputeVoc(0.0, indReg));
+            return (zNN, ComputeVoc(0.0, indReg || _dcInductorLoop));
         }
 
         var mnaZ = BuildMna(omega, zeroDrive: true);
@@ -723,7 +733,13 @@ public sealed class HbLinearExtractor
     {
         var mnaZ = BuildMna(0.0, zeroDrive: true);
         if (applyIndReg) ApplyInductanceReg(mnaZ);
-        var luZ = mnaZ.Factorize(nodeNamer: _nodeNamer, branchNamer: _branchNamer);
+        SparseLU luZ;
+        try { luZ = mnaZ.Factorize(nodeNamer: _nodeNamer, branchNamer: _branchNamer); }
+        catch (SingularMatrixException) when (!applyIndReg && _settings.InductanceRegularization == RegularizationMode.IfNecessary)
+        {
+            _dcInductorLoop = true;
+            return ComputeZnnFresh(applyIndReg: true);
+        }
         return ZColumns(luZ, mnaZ.Size);
     }
 
