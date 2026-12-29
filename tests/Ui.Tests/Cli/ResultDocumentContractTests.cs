@@ -94,17 +94,11 @@ public sealed class ResultDocumentContractTests(ITestOutputHelper output) : IDis
     // ── R-aut9-2. Per-port Z0 is reported as itself ──────────────────────────
 
     /// <summary>
-    /// A two-port whose second port is 12 Ω. The header used to say <c>Port 2: Z0 = &lt;50; 0&gt;</c>
-    /// — the uniform value printed once per port, which is a positive claim about ports nobody had
-    /// looked at — and <c>read</c> then handed back a <c>Z0</c> cube of <c>[[50,0],[50,0]]</c> for a
-    /// matrix generalized w.r.t. [50, 12].
-    ///
-    /// <para><b>Nothing is renormalized</b> (the brief's own premise: the solve is right and the
-    /// reporting is wrong), so this asserts the S entries are byte-for-byte what the un-narrowed run
-    /// reported, and that the per-port references now survive the file in both directions.</para>
+    /// A two-port whose second port is 12 Ω. A .s2p states one reference, so its data is converted to port 1's 50 Ω and any
+    /// tool reads the circuit from it; a .ts states both ports' and keeps the numbers the run gave.
     /// </summary>
     [Fact]
-    public void Touchstone_ReportsPerPortZ0_AndReadsItBack()
+    public void Touchstone_WithUnequalPorts_IsConvertedInAnS2p_AndKeptInATs()
     {
         Directory.CreateDirectory(_tmp);
         string cnl = Path.Combine(_tmp, "nonuniform.cnl");
@@ -114,36 +108,30 @@ public sealed class ResultDocumentContractTests(ITestOutputHelper output) : IDis
             R:R1  N1 N2  R=25 Ohm
             analysis SP   type=sparam  start=1 GHz stop=1 GHz step=1 GHz
             """);
-        string snp = Path.Combine(_tmp, "nonuniform.s2p");
+        string snp = Path.Combine(_tmp, "nonuniform.s2p"), ts = Path.Combine(_tmp, "nonuniform.ts");
 
         var (exit, runDoc, stderr) = RunCli("sparam", cnl, "-o", snp, "--json", "--only", "S,Z0");
         output.WriteLine(stderr);
         Assert.Equal(0, exit);
+        Assert.Contains("nonuniform.s2p is converted to 50 Ohm", stderr);
 
-        string text = File.ReadAllText(snp);
-        Assert.Contains("!   Port 1: Z0 = <50; 0>", text);
-        Assert.Contains("!   Port 2: Z0 = <12; 0>", text);
-        // The false claim that used to head every non-strict export, regardless of the actual Z0.
-        Assert.DoesNotContain("Original data had complex Z0", text);
+        // 25 Ω in series between 50 Ω ports: S11 = S22 = 1/5, S21 = 4/5.
+        var one = RfCore.TouchstoneIO.ReadFile(snp);
+        Assert.Null(one.Z0PerPort);
+        Assert.Equal(new Complex(50, 0), one.Z0);
+        Assert.Equal(0, (one.Matrices[0][0, 0] - 0.2).Magnitude, 8);
+        Assert.Equal(0, (one.Matrices[0][1, 1] - 0.2).Magnitude, 8);
+        Assert.Equal(0, (one.Matrices[0][1, 0] - 0.8).Magnitude, 8);
 
-        // `run` was already right about the ports; `read` was not.
+        // The run's own document still states each port's reference and its own numbers, and the .ts holds the same.
         var fromRun = Cubes(JsonDocument.Parse(runDoc).RootElement);
-        Assert.Equal(50.0, fromRun.GetProperty("Z0").GetProperty("values")[0][0].GetDouble());
         Assert.Equal(12.0, fromRun.GetProperty("Z0").GetProperty("values")[1][0].GetDouble());
-
-        var fromRead = Cubes(JsonDocument.Parse(
-            RunCli("read", snp, "--json", "--only", "S,Z0").StdOut).RootElement);
-        Assert.Equal(50.0, fromRead.GetProperty("Z0").GetProperty("values")[0][0].GetDouble());
-        Assert.Equal(12.0, fromRead.GetProperty("Z0").GetProperty("values")[1][0].GetDouble());
-
-        // …and no S entry moved: the reporting changed, the computation did not.
-        var ran  = fromRun.GetProperty("S").GetProperty("values");
-        var read = fromRead.GetProperty("S").GetProperty("values");
-        for (int i = 0; i < ran.GetArrayLength(); i++)
-            Assert.Equal(ran[i][0].GetDouble(), read[i][0].GetDouble(), 9);
-
-        Assert.Equal([new Complex(50, 0), new Complex(12, 0)],
-                     RfCore.TouchstoneIO.ReadFile(snp).Z0PerPort!);
+        Assert.Equal(0, RunCli("sparam", cnl, "-o", ts).ExitCode);
+        var two = RfCore.TouchstoneIO.ReadFile(ts);
+        Assert.Equal([new Complex(50, 0), new Complex(12, 0)], two.Z0PerPort!);
+        var ran = fromRun.GetProperty("S").GetProperty("values");
+        for (int i = 0; i < 4; i++)
+            Assert.Equal(ran[i][0].GetDouble(), two.Matrices[0][i / 2, i % 2].Real, 9);
 
         static JsonElement Cubes(JsonElement doc)
             => doc.GetProperty("result").GetProperty("groups").GetProperty("");

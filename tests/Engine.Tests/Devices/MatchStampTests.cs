@@ -494,7 +494,9 @@ public class MatchStampTests(ITestOutputHelper output)
                 RedirectStandardError = true,
                 UseShellExecute = false,
             };
-            foreach (string arg in new[] { cliDll, "sparam", path })
+            // A .ts keeps each port's own reference; an .s2p would be converted to 50 ohms at both.
+            string touchstone = Path.ChangeExtension(path, ".ts");
+            foreach (string arg in new[] { cliDll, "sparam", path, "-o", touchstone })
                 psi.ArgumentList.Add(arg);
 
             using var proc = System.Diagnostics.Process.Start(psi)!;
@@ -506,26 +508,19 @@ public class MatchStampTests(ITestOutputHelper output)
             if (stderr.Length > 0) output.WriteLine("stderr: " + stderr);
             Assert.Equal(0, proc.ExitCode);
 
-            string touchstone = Path.ChangeExtension(path, ".s2p");
             Assert.True(File.Exists(touchstone), "Cli sparam wrote no Touchstone file");
 
             // In band it passes; an octave below it does not. Reading the numbers back is what makes
             // this an end-to-end check rather than an exit-code check.
-            var rows = File.ReadAllLines(touchstone)
-                           .Where(l => l.Length > 0 && (char.IsDigit(l[0]) || l[0] == '-'))
-                           .Select(l => l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-                           .ToList();
-            Assert.Equal(5, rows.Count);
+            var snp = RfCore.TouchstoneIO.ReadFile(touchstone);
+            Assert.Equal(5, snp.FrequencyCount);
+            double S21Db(int k) => 20.0 * Math.Log10(snp.Matrices[k][1, 0].Magnitude);
 
-            double S21Db(string[] r) => 10.0 * Math.Log10(
-                double.Parse(r[3], CultureInfo.InvariantCulture) * double.Parse(r[3], CultureInfo.InvariantCulture) +
-                double.Parse(r[4], CultureInfo.InvariantCulture) * double.Parse(r[4], CultureInfo.InvariantCulture));
-
-            output.WriteLine(string.Join("  ", rows.Select(r => $"{r[0]}GHz {S21Db(r):F2}dB")));
+            output.WriteLine(string.Join("  ", snp.Frequencies.Select((f, k) => $"{f / 1e9}GHz {S21Db(k):F2}dB")));
             // 1.0, 1.5, 2.0, 2.5, 3.0 GHz — the band is 1.8-2.2.
-            Assert.True(S21Db(rows[2]) > -0.2, "2 GHz is mid-band");
-            Assert.True(S21Db(rows[0]) < -20.0, "1.0 GHz is well below the band");
-            Assert.True(S21Db(rows[4]) < -20.0, "3.0 GHz is well above the band");
+            Assert.True(S21Db(2) > -0.2, "2 GHz is mid-band");
+            Assert.True(S21Db(0) < -20.0, "1.0 GHz is well below the band");
+            Assert.True(S21Db(4) < -20.0, "3.0 GHz is well above the band");
             File.Delete(touchstone);
         }
         finally

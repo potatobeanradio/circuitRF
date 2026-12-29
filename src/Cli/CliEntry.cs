@@ -529,7 +529,7 @@ static int RunSparam(string[] args)
     if (input is null)
     {
         int code = JsonRun.Fail(CliDiagnostics.InputRequired("sparam", ".cnl"));
-        Console.Error.WriteLine("Usage: circuitrf sparam <file.cnl|.csch> [--freq start:stop:step] [--set var=expr] [-o out.sNp]");
+        Console.Error.WriteLine("Usage: circuitrf sparam <file.cnl|.csch> [--freq start:stop:step] [--set var=expr] [-o out.sNp|out.ts]");
         return code;
     }
     JsonRun.InputPath = input;
@@ -689,6 +689,16 @@ static int RunSparam(string[] args)
 
         var outPath = output ?? Path.ChangeExtension(input, $".s{snp.Ports}p");
         EnsureOutputDirectory(outPath);
+        // Touchstone 1.x states one reference for every port and other tools read it that way; 2.1 (.ts) states each port's.
+        if (!TouchstoneIO.IsVersion2Path(outPath) && RFNetwork.ToOneRealReference(snp) is var one && !ReferenceEquals(one, snp))
+        {
+            string ports = string.Join(", ", snp.Z0PerPort!.Select(z =>
+                z.Imaginary == 0 ? $"{z.Real:G6}" : $"{z.Real:G6}{(z.Imaginary < 0 ? "-" : "+")}j{Math.Abs(z.Imaginary):G6}"));
+            one.Comments.Add(new CommentEntry(-1, $"Converted to {one.Z0.Real:G6} Ohm at every port. The circuit's ports are {ports} Ohm."));
+            Console.Error.WriteLine($"note: the ports are {ports} Ohm; {Path.GetFileName(outPath)} is converted to {one.Z0.Real:G6} Ohm " +
+                                    "at every port. Write a .ts file to keep each port's own.");
+            snp = one;
+        }
         TouchstoneIO.WriteFile(snp, outPath);
         Console.WriteLine($"Wrote {outPath}");
         JsonRun.AddOutput("touchstone", outPath);
@@ -3355,7 +3365,7 @@ static int PrintHelp()
     Console.WriteLine();
     Console.WriteLine("Commands:");
     Console.WriteLine("  simulate <file.cnl|.csch> [-a name]... [--dry-run]  (every enabled analysis and the measurements, as Simulate runs them)");
-    Console.WriteLine("  sparam <file.cnl|.csch> [--freq start:stop:step] [-o out.sNp]");
+    Console.WriteLine("  sparam <file.cnl|.csch> [--freq start:stop:step] [-o out.sNp|out.ts]   (.ts: Touchstone 2.1, each port's own Z0)");
     Console.WriteLine("           (NDF=yes on the directive adds the normalized determinant function");
     Console.WriteLine("            and the network's right-half-plane pole count)");
     Console.WriteLine("  dc     <file.cnl|.csch> [-o out.{npy,mat,txt}]   (DC operating point; runs the sweep if one wraps it)");

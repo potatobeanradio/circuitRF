@@ -239,7 +239,7 @@ internal static class CliDiagnostics
         "sparam.export.unsupported-format",
         DiagnosticSeverity.Error,
         "sparam: '{path}' — '{extension}' names no format this verb writes. Write a Touchstone " +
-        "(.s1p … .s99p, and the default with no -o), or .npy, .mat, .txt for the cubes.",
+        "(.s1p … .s99p, and the default with no -o; .ts for version 2.1), or .npy, .mat, .txt for the cubes.",
         ("path", path), ("extension", extension));
 
     /// <summary>

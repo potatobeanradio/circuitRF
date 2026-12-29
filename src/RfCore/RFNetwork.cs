@@ -468,6 +468,27 @@ namespace RfCore
             return result;
         }
 
+        /// <summary>
+        /// The same network at port 1's resistance at every port, for a file that states one real reference. Power waves, as
+        /// <see cref="Export.TouchstoneExporter"/> converts, so a complex reference is taken as a simulation states it. The same
+        /// instance back when the ports do not differ, or when a reference has no positive resistance to convert with.
+        /// </summary>
+        public static SNP ToOneRealReference(SNP s)
+        {
+            if (s.Type != MatrixType.S || s.Z0PerPort is not { } refs || refs.Length != s.Ports) return s;
+            Complex z0 = refs[0].Real;
+            if (refs.All(z => z == z0) || refs.Any(z => !(z.Real > 0))) return s;
+
+            var to = Z0Array(z0, s.Ports);
+            var mats = new Mat<Complex>[s.FrequencyCount];
+            Parallel.For(0, s.FrequencyCount, i => mats[i] = SToS(s.Matrices[i], refs, to));
+            var result = new SNP(s.Frequencies, mats, s.Type, s.Format, z0);
+            result.CopyMetadataFrom(s);
+            result.SolvedMask = s.SolvedMask;
+            result.NoiseParameters.AddRange(s.NoiseParameters);   // referred to port 1's resistance already
+            return result;
+        }
+
         /// <summary>S' = (q + p·S)·(p + q·S)⁻¹, with p, q = (r ± 1/r)/2 and r = √z/√z' at each port.</summary>
         private static Mat<Complex> ToOneReference(Mat<Complex> S, Complex[] refs, Complex z0)
         {

@@ -303,9 +303,9 @@ structured document still said the wrong thing, and every one of them is now a r
   it does. Writing format A to a path named B is the option worth removing.
 - **A description of a computation must not contradict it.** A two-port with a 12 Ω second port was
   written and read back as though every port were 50 Ω, so a client renormalising from the reported
-  reference computed a wrong answer from a correct simulation. Touchstone 1.x declares one R; the
-  per-port references travel with the SNP and are written to, and read back from, the file's own
-  header note. **Nothing is renormalized** — the solve was never the problem.
+  reference computed a wrong answer from a correct simulation. Touchstone 1.x declares one R, so
+  `sparam` converts an `.sNp` to port 1's resistance and says so; a `.ts` (2.1), a `.npy` and the result
+  document keep each port's own reference and the numbers the solve gave.
 - **`status: ok` is not a diagnosis, and neither is `status: not-converged`.** A bench whose device
   was inert returned the engine's floor sentinel at all 56 drive points and exited 0 with an empty
   diagnostics array; on that evidence the client wrote up a working component as defective. A run

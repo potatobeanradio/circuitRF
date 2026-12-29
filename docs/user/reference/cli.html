@@ -604,7 +604,7 @@ Without the flag, <strong>Settings ▸ Remote ▸ Run on ▸ Circuit simulation<
 </ul>
 <hr />
 <h2 id="sparam"><code>sparam</code> — S-parameters</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf sparam &lt;file.cnl|.csch&gt; [--freq start:stop:step] [--set var=expr] [-o out.sNp]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf sparam &lt;file.cnl|.csch&gt; [--freq start:stop:step] [--set var=expr] [-o out.sNp|out.ts]</code></pre>
 <pre><code class="language-text">$ circuitrf sparam hero1.cnl --freq 1GHz:3GHz:1GHz -o hero1.s2p
 S-parameter analysis: 3 points, 1–3 GHz
 Wrote hero1.s2p
@@ -627,7 +627,7 @@ Wrote hero1.s2p
 </tr>
 <tr>
 <td><code>-o</code>, <code>--output &lt;path&gt;</code></td>
-<td>Where the result goes, and <strong>its extension picks the format</strong>: <code>.s1p</code>…<code>.s99p</code> for a Touchstone, or <code>.npy</code> / <code>.mat</code> / <code>.ds</code> / <code>.txt</code> for the cubes. Omitted, it is the input file with its extension changed to <code>.sNp</code> for the port count found.</td>
+<td>Where the result goes, and <strong>its extension picks the format</strong>: <code>.s1p</code>…<code>.s99p</code> for a Touchstone, <code>.ts</code> for Touchstone 2.1, which keeps each port's own impedance, or <code>.npy</code> / <code>.mat</code> / <code>.ds</code> / <code>.txt</code> for the cubes. Omitted, it is the input file with its extension changed to <code>.sNp</code> for the port count found.</td>
 </tr>
 </tbody>
 </table>
@@ -649,12 +649,11 @@ WSProbes and <strong>no ports at all</strong> is a legitimate run — it writes 
 asking it for a Touchstone is refused, naming the spellings that do carry the result.</p>
 <div class="callout">
 <span class="label">Ports with different reference impedances</span>
-<p>A Touchstone file declares <b>one</b> reference impedance, and circuitRF writes port&nbsp;1's on
-the option line. When the ports differ, the file also carries a header note listing each port's own
-impedance and saying that the data is referenced to <i>those</i> — and circuitRF reads that note back,
-so <code>circuitrf read</code> on the file reports the real per-port references rather than the
-option line repeated. Nothing is renormalized: the numbers are the ones the solve produced. If you
-want the per-port references in a form every tool reads, write <code>.npy</code> instead.</p>
+<p>A <code>.sNp</code> file states <b>one</b> reference impedance for every port. When the ports differ,
+circuitRF converts the data to port&nbsp;1's resistance, and says so. The file is the same circuit, but its
+numbers are not the ones the run prints: a lossless 50-to-10&nbsp;&Omega; transformer reads about
+&minus;2.5&nbsp;dB in S21 at 50&nbsp;&Omega;, not 0&nbsp;dB. To keep each port's own impedance, write
+<code>-o amp.ts</code> (Touchstone&nbsp;2.1) or <code>.npy</code>.</p>
 </div>
 <h2 id="dc"><code>dc</code> — the operating point</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf dc &lt;file.cnl|.csch&gt; [--set var=expr] [-o out.{npy,mat,txt}]</code></pre>

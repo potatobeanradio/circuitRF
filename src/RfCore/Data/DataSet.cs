@@ -635,8 +635,7 @@ namespace RfCore.Data
                     RFNetwork.Warn(
                         "ToSnp: DataSet has non-uniform per-port Z0 — SNP/Touchstone's option line " +
                         "carries only a single reference impedance; using port-1 value " +
-                        $"({refZ0} \u03A9) for it. The per-port references travel with the SNP, and are " +
-                        "written to and read back from the file's own header note.");
+                        $"({refZ0} \u03A9) for it. The per-port references travel with the SNP.");
                 }
             }
             else
