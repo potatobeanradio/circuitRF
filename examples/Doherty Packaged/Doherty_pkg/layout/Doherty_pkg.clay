@@ -779,7 +779,7 @@
 		},
 		{
 			"CellRef": "../../Doherty_dec_main",
-			"X": 14240000,
+			"X": 13990000,
 			"Y": 6500900,
 			"Rot": "R270",
 			"MirrorX": false,
@@ -863,7 +863,7 @@
 		},
 		{
 			"CellRef": "../../Doherty_dec_peak",
-			"X": 14240000,
+			"X": 13990000,
 			"Y": -7143800,
 			"Rot": "R270",
 			"MirrorX": false,

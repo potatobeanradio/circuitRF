@@ -40,6 +40,9 @@ public static class WasmValidation
             if (value is <= 0)
                 problems.Add($"{name} is {value} nm; a bond-process dimension must be a positive length, " +
                              "so the 3D model ignores it and uses its built-in starting value.");
+        if (wasm.CapillaryTipNm is <= 0 || wasm.CapillaryGapNm is < 0 || wasm.CapillaryConeDegrees is <= 0 or >= 180)
+            problems.Add("The bonding tool's tip must be wider than zero, its gap not negative and its cone between 0 and 180 degrees; " +
+                         "a value outside that is ignored and the built-in one used.");
     }
 
     private static void ValidateEnvelopes(WasmFile wasm, List<string> problems)

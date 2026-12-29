@@ -920,6 +920,7 @@ internal static class Check
         // brief-em3d-93 R-em3d93-5 — what is not modelled (info), and what refers to it: a wire on its pad, every port off under
         // a driven setup, a field plot's face (warning), and the refusals it raised itself (warnings: no run refuses for them).
         foreach (var d in C3dModelled.Findings(doc, e)) f.Add(CliDiagnostics.CheckThreeDFinding(path, d));
+        foreach (var w in e.WireFaults) f.Add(CliDiagnostics.CheckThreeDFinding(path, w.ToDiagnostic()));
         // brief-em3d-101 R-em3d101-8g — a face image on a face its object no longer has: a warning, the record kept.
         foreach (var d in C3dImages.FaceImageFindings(e)) f.Add(CliDiagnostics.CheckThreeDFinding(path, d));
         foreach (string why in C3dPortReports.FaceBoundaryRefusals(doc, e))
@@ -947,7 +948,7 @@ internal static class Check
                 }
                 RunHost.Control?.ThrowIfCancellationRequested();
                 var assembled = C3dProblemAssembly.Assemble(C3dSetups.ForRun(scattering, Path.GetFullPath(path)), doc, Path.GetFullPath(path),
-                                                            DocumentKinds.AncestorCws(Path.GetFullPath(path)));
+                                                            DocumentKinds.AncestorCws(Path.GetFullPath(path)), reportOnly: true);
                 if (assembled.Refusal is { } refused) f.Add(CliDiagnostics.CheckThreeDSetup(path, at + refused));
                 else if (assembled.Problem is { } problem && CircuitRF.Design.Em3d.Em3dPlaneWaves.IntegrationBox(problem, out string? noSurface) is null)
                     f.Add(CliDiagnostics.CheckThreeDSetup(path, at + $"its radar cross-section cannot be read: {noSurface}."));
@@ -970,7 +971,7 @@ internal static class Check
             {
                 RunHost.Control?.ThrowIfCancellationRequested();
                 var run = C3dSetups.ForRun(s, Path.GetFullPath(path));
-                var assembled = C3dProblemAssembly.Assemble(run, doc, Path.GetFullPath(path), DocumentKinds.AncestorCws(Path.GetFullPath(path)));
+                var assembled = C3dProblemAssembly.Assemble(run, doc, Path.GetFullPath(path), DocumentKinds.AncestorCws(Path.GetFullPath(path)), reportOnly: true);
                 if (kernel) AddFidelity(path, f, embedded.Name, run, assembled.Problem);
                 if (assembled.Problem is not { } problem) continue;
                 string solver = s.Solver3D.Runs(CircuitRF.Design.Em3d.PalaceSolver.Id) && s.Solver3D.Runs(CircuitRF.Design.Em3d.EmergeSolver.Id) ? "Palace, EMerge"
@@ -994,7 +995,7 @@ internal static class Check
     {
         var settings = CemOpenEms.ResolveGrid(setup.OpenEms, path);
         if (settings.Problems().Count > 0) return;
-        var assembled = C3dProblemAssembly.Assemble(setup, doc, Path.GetFullPath(path), DocumentKinds.AncestorCws(Path.GetFullPath(path)));
+        var assembled = C3dProblemAssembly.Assemble(setup, doc, Path.GetFullPath(path), DocumentKinds.AncestorCws(Path.GetFullPath(path)), reportOnly: true);
         if (assembled.Problem is not { } problem || problem.Validate().Count > 0) return;
         if (settings.Cylindrical is not null)
         {
@@ -1038,7 +1039,7 @@ internal static class Check
             // brief-icp-6 — `check --component-ports` (or a dry run's list) in place of the setup's own.
             if (ComponentPortsOverride.Value is { Count: > 0 } wanted && EmComponentPorts.Inapplicable(run) is null) run.ComponentPorts = [.. wanted];
             if (run.ComponentPorts.Count == 0) continue;
-            var assembled = C3dProblemAssembly.Assemble(run, doc, full, DocumentKinds.AncestorCws(full));
+            var assembled = C3dProblemAssembly.Assemble(run, doc, full, DocumentKinds.AncestorCws(full), reportOnly: true);
             string at = $"setup '{embedded.Name}': ";
             if (assembled.ComponentPorts is not { } build)
             {
@@ -1077,7 +1078,7 @@ internal static class Check
             RunHost.Control?.ThrowIfCancellationRequested();
             var run = C3dSetups.ForRun(s, full);
             string at = $"setup '{embedded.Name}': ";
-            var assembled = C3dProblemAssembly.Assemble(run, doc, full, DocumentKinds.AncestorCws(full));
+            var assembled = C3dProblemAssembly.Assemble(run, doc, full, DocumentKinds.AncestorCws(full), reportOnly: true);
             if (assembled.Problem is not { } problem)
             {
                 if (assembled.Refusal is { } why) f.Add(CliDiagnostics.CheckThreeDPortRefused(path, at + why));
@@ -1106,10 +1107,8 @@ internal static class Check
     /// <summary>
     /// The design rules, run exactly as <c>LayoutEditorViewModel.RunDrc</c> runs them — the same
     /// flatten, the same engine, the same waiver store (R-aut4-3), and the workspace's assembly rules for
-    /// bumps, which are in the artwork. What is deliberately NOT here is
-    /// the wire half: a <c>WBondCheckContext</c> needs the wBond design the layout editor's document
-    /// installs at runtime, which is a property of what is OPEN rather than of the artwork, so a
-    /// headless check of a `.clay` alone has no wires to check and says so by checking none.
+    /// bumps, which are in the artwork. The wires are those of the `.wBond` beside the layout, against its own assembly rules
+    /// or the workspace's, and against the solids of its 3D view, where the wires of the placed cells count too.
     /// </summary>
     private static void RunDrc(
         string path, LayoutView view, string fullPath, Technology? tech, Findings f, TechnologyCache cache,
@@ -1163,7 +1162,19 @@ internal static class Check
             foreach (string wrong in rules.Diagnostics) f.Add(CliDiagnostics.CheckDrcNote(path, wrong));
             bumps = new BumpCheckContext(parts, rules.Rules, view.DbuPerMicron, view.DisplayUnit);
         }
-        try { result = DrcEngine.Run(flat.Shapes, tech, view.DrcWaivers, bumps: bumps); }
+        WBondCheckContext? wires = null;
+        var design = PlacedWires.Read(WBondCell.FindFor(fullPath));
+        var solid = WireSolidCheck.OfLayout(fullPath, view, design, null, tech, out string? unread);
+        if (unread is not null) f.Add(CliDiagnostics.CheckDrcNote(path, unread));
+        if (design is { WireCount: > 0 } || solid.Count > 0)
+        {
+            var rules = CircuitRF.Design.Layout.Em3d.WireBondWorkspace.ForFile(fullPath).RulesOf(design);
+            foreach (string wrong in rules.Diagnostics) f.Add(CliDiagnostics.CheckDrcNote(path, wrong));
+            var extent = Bbox.Empty;
+            foreach (var s in flat.Shapes) extent = extent.Union(LayoutGeometry.BboxOf(s));
+            wires = new WBondCheckContext(design ?? new CircuitRF.WBond.WBondDesign(), rules.Rules, tech, view.DbuPerMicron, null, extent) { Solids = solid };
+        }
+        try { result = DrcEngine.Run(flat.Shapes, tech, view.DrcWaivers, wires: wires, bumps: bumps); }
         catch (Exception ex) { f.Add(CliDiagnostics.CheckDrcNote(path, ex.Message)); return; }
 
         foreach (var d in result.Diagnostics)
@@ -1193,14 +1204,14 @@ internal static class Check
         // A die-side rule's value is in DBU; a wire rule states its own measurement in words.
         string? required = v.IsAssembly || v.Layer is null || v.Kind == DrcRuleKind.MustBeEmpty
             ? null : Spell(v.RequiredDbu);
-        string? measured = v.MeasuredText ?? (v.MeasuredDbu is { } m ? Spell(m) : null);
+        string? measured = v.MeasuredText is { } said && v.WireGroups.Count > 0 ? $"{string.Join(" and ", v.WireGroups)}: {said}" : v.MeasuredText ?? (v.MeasuredDbu is { } m ? Spell(m) : null);
         bool touching    = v.MeasuredDbu == 0 && v.NetA is not null && v.NetB is not null && v.NetA != v.NetB;
 
         var b = v.Marker;
         string region = $"({Spell(b.MinX)}, {Spell(b.MinY)})–({Spell(b.MaxX)}, {Spell(b.MaxY)})";
 
         return CliDiagnostics.CheckDrcViolation(
-            path, v.RuleName, v.Section?.ToString() ?? v.Kind.ToString(),
+            path, v.RuleName, v.Section?.ToString() ?? (v.WireGroups.Count > 0 ? "Wires" : v.Kind.ToString()),
             // A WAIVED violation is reported and does not count (§9A.1: waiving must be "persisted,
             // and visible"), so it lands as a note rather than at the rule's own severity — which is
             // what keeps a fully-waived design exiting 0.

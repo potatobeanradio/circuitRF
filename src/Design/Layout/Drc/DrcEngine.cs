@@ -1150,7 +1150,7 @@ public static class DrcEngine
     /// <summary>Whether a run's diagnostic is information (<see cref="SkippedAnnotation"/>) rather than something to look at.</summary>
     public static bool IsInformational(string diagnostic)
         => diagnostic.EndsWith(SkippedAnnotationTail, StringComparison.Ordinal) || diagnostic.EndsWith(NetCountTail, StringComparison.Ordinal)
-        || diagnostic.EndsWith(DrcBumpCheck.NotNeededTail, StringComparison.Ordinal) || diagnostic.EndsWith(DrcBumpCheck.NoRulesTail, StringComparison.Ordinal);
+        || diagnostic.EndsWith(DrcWireCheck.NoHouseRulesTail, StringComparison.Ordinal) || diagnostic.EndsWith(DrcBumpCheck.NotNeededTail, StringComparison.Ordinal) || diagnostic.EndsWith(DrcBumpCheck.NoRulesTail, StringComparison.Ordinal);
 
     /// <summary>The tail of the net count a run with net-scoped rules reports: what was read, never a finding (brief-pk-7:
     /// `check` reported it as a warning on every such layout).</summary>

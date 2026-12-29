@@ -198,6 +198,16 @@ public sealed partial class LayoutEditorViewModel
                 LayoutExtent: ExtentOf(flat.Shapes))
             : null;
 
+        // Against what stands round them: the solids the 3D view draws, with this layout and its wires as they are now.
+        if (CurrentLayoutPath is { } clay)
+        {
+            var solid = WireSolidCheck.OfLayout(clay, Model, WireDesign ?? new WBondDesign(), WorkspaceRootFinder.FindAncestorCws(System.IO.Path.GetDirectoryName(clay)!),
+                                                Technology, out string? notChecked);
+            if (notChecked is not null) diagnostics.Add(notChecked);
+            if (wires is not null || solid.Count > 0)
+                wires = (wires ?? new WBondCheckContext(new WBondDesign(), null, Technology, Model.DbuPerMicron, null, ExtentOf(flat.Shapes))) with { Solids = solid };
+        }
+
         // The built-in rule set's clearance is a USER preference (WBondWireClearance), so it is read
         // here rather than defaulted inside the engine — the engine's own default is circuitRF's
         // half a mil, which is the right answer for a caller that has no user to ask.

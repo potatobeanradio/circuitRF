@@ -6,6 +6,7 @@
 // shell bridges and the co-simulation data are the .c3d's. Every other setup is the generator's, unchanged.
 
 using CircuitRF.Design.Layout;
+using CircuitRF.Design.Layout.Assembly;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Em3d;
 using CircuitRF.Design.Workspace;
@@ -35,9 +36,10 @@ public static class Em3dSetupProblem
     /// <param name="portsOptional">For a picture, never for a solve: on the generator, as <see cref="Em3dGenerator.Generate"/>
     /// takes it; through the view, a refusal draws the layout without component ports, the refusal in
     /// <see cref="Em3dGenerationResult.PortRefusal"/>.</param>
+    /// <param name="reportOnly">For a picture: a bond wire inside something is a warning (<see cref="C3dProblemAssembly.Assemble"/>).</param>
     /// <param name="workspaceCws">The technology walk's fallback; null walks up from the layout.</param>
     public static Em3dGenerationResult Of(EmSetup setup, EmLayoutSource source, Technology tech, bool portsOptional = false,
-                                          string? workspaceCws = null, TechnologyCache? cache = null)
+                                          string? workspaceCws = null, TechnologyCache? cache = null, bool reportOnly = false)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(source);
@@ -46,9 +48,14 @@ public static class Em3dSetupProblem
         {
             var plain = setup;
             if (plain.ComponentPorts.Count > 0) { plain = setup.Clone(); plain.ComponentPorts = []; }
-            return Em3dGenerator.Generate(plain, source, tech, portsOptional: portsOptional);
+            var made = Em3dGenerator.Generate(plain, source, tech, portsOptional: portsOptional);
+            if (made is not { Problem: { } solved, Wires.Count: > 0 }) return made;
+            var wires = WireSolidCheck.Run(made.Wires, solved.Solids, solved.Sheets, solved.Materials, []);
+            // The same words a .c3d gets. A picture shows the wire with what is wrong with it.
+            return !portsOptional && !reportOnly && WireSolidCheck.Refusal(wires) is { } inside ? made with { Problem = null, Refusal = inside }
+                 : wires.Count == 0 ? made : made with { Warnings = [.. made.Warnings, .. wires.Select(w => w.Text)] };
         }
-        var built = ThroughThreeDView(setup, source, tech, workspaceCws, cache);
+        var built = ThroughThreeDView(setup, source, tech, workspaceCws, cache, portsOptional || reportOnly);
         if (built.Problem is not null || !portsOptional) return built;
         var drawn = setup.Clone();
         drawn.ComponentPorts = [];
@@ -76,7 +83,7 @@ public static class Em3dSetupProblem
     }
 
     private static Em3dGenerationResult ThroughThreeDView(EmSetup setup, EmLayoutSource source, Technology tech, string? workspaceCws,
-                                                         TechnologyCache? cache)
+                                                         TechnologyCache? cache, bool reportOnly = false)
     {
         string clay = Path.GetFullPath(source.AbsolutePath);
         workspaceCws ??= WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(clay));
@@ -91,7 +98,7 @@ public static class Em3dSetupProblem
             LayoutsInMemory = new Dictionary<string, LayoutView> { [clay] = source.View },
             LayoutRegions = setup.SolveRegion is { } region ? new Dictionary<string, EmSolveRegion> { [clay] = region } : null,
         };
-        var g = C3dProblemAssembly.Assemble(setup, document, view.Path, workspaceCws, elaborator, fromCem: true);
+        var g = C3dProblemAssembly.Assemble(setup, document, view.Path, workspaceCws, elaborator, fromCem: true, reportOnly: reportOnly);
         // The elaborator's note that a placed cell brings no ports is about a .c3d's instance; here the setup's drawn ports were
         // carried into the view, so the note would say the opposite.
         return g with

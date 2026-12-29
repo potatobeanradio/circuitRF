@@ -30,6 +30,10 @@
 // and the user can change it (`WBondWireClearance`). Any FURTHER rule wanting a number of its own has
 // to clear the same bar, and almost none will.
 //
+// Two more clear it, both measured in 3D by `WireSolidCheck`. A wire through a die or the board is the first kind: geometry, no number.
+// Room for the bonding tool has three numbers of circuitRF's, so it is a WARNING, says so each time, and a `.wasm` overrides them
+// (`CapillaryTipNm`, `CapillaryConeDegrees`, `CapillaryGapNm`). How high a loop must be stays a house's statement.
+//
 // Framework-free, like everything else in this folder.
 
 using CircuitRF.WBond;
@@ -95,8 +99,14 @@ public static class WBondBuiltInRules
         "geometry error in the design rather than a clearance close to somebody's limit — it is " +
         "reported whether or not an assembly house states a spacing rule.");
 
+    public static readonly WBondBuiltInRule ThroughSolid = new("Bond wire through a solid", DrcSeverity.Error,
+        "A wire's metal is inside a die, a part, the board or other metal than the pads it lands on.");
+
+    public static readonly WBondBuiltInRule ToolRoom = new("Room for the bonding tool", DrcSeverity.Warning,
+        "Something stands closer to a foot than the bonding tool needs.");
+
     /// <summary>Every built-in rule, in the order they are checked.</summary>
-    public static IReadOnlyList<WBondBuiltInRule> All { get; } = [WireClearance];
+    public static IReadOnlyList<WBondBuiltInRule> All { get; } = [WireClearance, ThroughSolid, ToolRoom];
 
     /// <summary>
     /// The one sentence a surface shows when this set is the only thing that ran — the built-in twin

@@ -1,5 +1,17 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A bond wire through a die was reported by nothing (2026-12-29)
+
+A module was drawn with every loop inside its die. Its feet were right: resolution sets each foot on its pad (`Em3dWires.Resolve`) and leaves the loop where the `.wBond` has it, so a loop
+drawn for a pad 100 µm lower goes through the die in 3D, while the file alone looks sound. `circuitrf check` did not run the wire rules on a `.clay` either.
+
+- **`WireSolidCheck.Run`** compares the resolved wires with the resolved solids. `check`, the layout's DRC, the 3D editor and every 3D and thermal run call it, and nothing else does this comparison.
+  A `.clay` has no solids of its own, so it is elaborated alone first (`LayoutIn3d`, shared with the Side View).
+- **The faults are not in `C3dElaboration.Refusals`.** That would hide the ports, the exports and the thermal view of a model that only needs a loop raised. They are `WireFaults`, and the run paths refuse on them.
+- **What encloses a foot is not an obstacle** (a mould, a glob top), and air built after an insulator is a hole in it: a ceramic package's lid is one block with the cavity in it, and was reported 1.4 mm deep at first.
+- **No rule for a low loop.** The height a loop must have is a house's (`loop_height`). What a low loop does wrong is touch the die or leave the tool no room at the far foot, and both are found.
+- **Wires of one array are held to the tool's tip only.** At the full cone and gap every array there is would be reported; their pitch is a rule of its own (`foot_pitch`).
+
 ## The partial points of an EM sweep were labelled with port 1's reference only (issue #155, 2026-12-28)
 
 A planar sweep keeps its solved points in `<name>.partial.sNp`. The points are in each port's own reference, and `EmPartialPoints.Writer` wrote them unchanged under port 1's, so with

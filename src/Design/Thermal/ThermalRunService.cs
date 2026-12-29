@@ -142,6 +142,7 @@ public static partial class ThermalRunService
             notes.AddRange(e.Notes);
             if (!e.Ok) return Refuse(string.Join(" ", e.Refusals));
             if (findings.Count > 0) return Refuse(string.Join(" ", findings));
+            if (Layout.Assembly.WireSolidCheck.Refusal(e.WireFaults) is { } wireInside) return Refuse(wireInside);
             if (e.Technology is null) return Refuse("This 3D view's technology did not resolve, so no material states a thermal conductivity.");
             // brief-em3d-87 R-em3d87-2 — what this result is solved from, hashed now; kept beside it when the run succeeds.
             var inputs = C3dRunInputs.Take(document, path, e.FilesRead);

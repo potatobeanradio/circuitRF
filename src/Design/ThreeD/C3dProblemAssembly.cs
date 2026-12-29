@@ -461,8 +461,10 @@ public static class C3dProblemAssembly
     /// </summary>
     /// <param name="fromCem">True when the setup is a <c>.cem</c> pointing at the document (its embedded setups
     /// are then not consulted, and a note says so).</param>
+    /// <param name="reportOnly">For a picture or a check, never for a solve: a bond wire inside something is a warning, so
+    /// that what is wrong can be looked at.</param>
     public static Em3dGenerationResult Assemble(EmSetup setup, C3dDocument document, string path, string? workspaceCws,
-                                                C3dElaborator? elaborator = null, bool fromCem = false)
+                                                C3dElaborator? elaborator = null, bool fromCem = false, bool reportOnly = false)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(document);
@@ -549,6 +551,8 @@ public static class C3dProblemAssembly
                 portDocument = WithComponentPorts(document, components);
             }
         }
+        // A wire inside a die is solved as a different circuit without a word. After the component ports, which a picture still shows.
+        if (!reportOnly && Layout.Assembly.WireSolidCheck.Refusal(e.WireFaults) is { } wireInside) return No(wireInside, e.Warnings) with { ComponentPorts = components };
         // PWL-3 — the setup's own Wave/Wall choice for the ports on the air box's faces, on copies of them.
         portDocument = C3dWallPorts.ApplySetupKinds(portDocument, setup, out string? kindRefusal,
                                                     d => PortContext(setup, d, e, AirBox(setup, e, out _, d)));
@@ -760,7 +764,7 @@ public static class C3dProblemAssembly
             CoSimPorts = components is null ? null : EmCoSimNetlist.PortsOf(problem.Ports, document, components),
             ResultPorts = EmCoSimNetlist.PortsOf(problem.Ports, document, components),
             GeometryFindings = geometry,
-            Warnings = [.. e.Warnings, .. components?.Warnings ?? [], .. Em3dGeometryCheck.Sentences(geometry), .. Em3dThinMetalLoss.ForRun(problem, setup),
+            Warnings = [.. e.Warnings, .. e.WireFaults.Select(w => w.Text), .. components?.Warnings ?? [], .. Em3dGeometryCheck.Sentences(geometry), .. Em3dThinMetalLoss.ForRun(problem, setup),
                         .. CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(problem, setup)],
             Wires = e.Wires,
             Origins = e.Origins,

@@ -242,6 +242,12 @@ public sealed record C3dElaboration(
     /// <summary>A layout instance's bond-wire reports, renamed into the parent, and every drawn wire's (brief-em3d-50).</summary>
     public IReadOnlyList<Em3dWireReport> Wires { get; init; } = [];
 
+    /// <summary>The bond wires that go through something, and the feet the bonding tool has no room at. Found when first asked for, once for
+    /// each elaboration.</summary>
+    public IReadOnlyList<Layout.Assembly.WireSolidFinding> WireFaults => _wireFaults.GetValue(this, static e => Layout.Assembly.WireSolidCheck.Of(e));
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<C3dElaboration, IReadOnlyList<Layout.Assembly.WireSolidFinding>> _wireFaults = new();
+
     /// <summary>The parts a placed layout holds that are built from a layout of their own, at every depth: <c>U1/PKG1/D1</c>.</summary>
     public IReadOnlyList<string> Parts { get; init; } = [];
 

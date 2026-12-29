@@ -36,7 +36,7 @@ internal sealed record Em3dSetupSource(
         string? cws = DocumentKinds.AncestorCws(full);
         // brief-em3d-42 R-em3d42-5b — one field, two kinds of geometry: a LayoutRef naming a .c3d elaborates it.
         if (C3dSetups.IsThreeDView(EmSetupResolver.ResolveLayoutPath(full, setup.LayoutRef, cws)))
-            return FromCemOnThreeDView(full, setup, cws);
+            return FromCemOnThreeDView(full, setup, cws, reportOnly: true);
         var resolution = EmSetupResolver.Resolve(full, setup.LayoutRef, cws, new TechnologyCache());
         return From(full, setup, resolution);
     }
@@ -67,7 +67,7 @@ internal sealed record Em3dSetupSource(
                 return Drawing(full, setup, embedded.Count, elaborator.Elaborate(doc, full, cws,
                     new C3dElaborationOptions(null, setup.OperatingTempC ?? EmSetup.DefaultOperatingTempC)), thermal: true);
             Stage("lowering the 3D view to its problem");
-            var generated = C3dProblemAssembly.Assemble(setup, doc, full, cws, elaborator);
+            var generated = C3dProblemAssembly.Assemble(setup, doc, full, cws, elaborator, reportOnly: true);
             Stage("elaborating the 3D view at the sweep's top");
             var e = elaborator.Elaborate(doc, full, cws, new C3dElaborationOptions(generated.Problem?.Frequency.StopHz,
                                                                                    setup.OperatingTempC ?? EmSetup.DefaultOperatingTempC)
@@ -118,7 +118,7 @@ internal sealed record Em3dSetupSource(
 
     /// <summary>brief-em3d-42 R-em3d42-5b — a <c>.cem</c> whose LayoutRef names a <c>.c3d</c>: that document,
     /// elaborated and assembled with this setup; its own embedded setups are not consulted.</summary>
-    public static Em3dSetupSource FromCemOnThreeDView(string full, EmSetup setup, string? cws)
+    public static Em3dSetupSource FromCemOnThreeDView(string full, EmSetup setup, string? cws, bool reportOnly = false)
     {
         string c3d = EmSetupResolver.ResolveLayoutPath(full, setup.LayoutRef, cws)!;
         if (!File.Exists(c3d))
@@ -136,7 +136,7 @@ internal sealed record Em3dSetupSource(
                                        $"this setup is a planar analysis, and {C3dSetups.PlanarRefusal}.");
         var elaborator = new C3dElaborator();
         Stage("lowering the 3D view to its problem");
-        var generated = C3dProblemAssembly.Assemble(setup, doc, c3d, DocumentKinds.AncestorCws(c3d), elaborator, fromCem: true);
+        var generated = C3dProblemAssembly.Assemble(setup, doc, c3d, DocumentKinds.AncestorCws(c3d), elaborator, fromCem: true, reportOnly: reportOnly);
         Stage("elaborating the 3D view at the sweep's top");
         var e2 = elaborator.Elaborate(doc, c3d, DocumentKinds.AncestorCws(c3d),
                                       new C3dElaborationOptions(generated.Problem?.Frequency.StopHz, setup.OperatingTempC ?? EmSetup.DefaultOperatingTempC)
@@ -176,7 +176,7 @@ internal sealed record Em3dSetupSource(
                 EmDiagnostics.NoTechnology(setup.LayoutRef).Render());
 
         Stage("generating the 3D problem from the layout");
-        var generated = Em3dSetupProblem.Of(setup, source, tech, workspaceCws: DocumentKinds.AncestorCws(full));
+        var generated = Em3dSetupProblem.Of(setup, source, tech, workspaceCws: DocumentKinds.AncestorCws(full), reportOnly: true);
         Stage("generated the 3D problem");
         return new Em3dSetupSource(full, setup, resolution, generated,
             generated.Problem is null ? generated.Refusal ?? "the 3D problem could not be built." : null);

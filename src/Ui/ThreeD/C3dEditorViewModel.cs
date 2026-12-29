@@ -344,6 +344,7 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
                                                       .. records.ComponentPorts.Select(c => c.Result?.Resolved).OfType<Em3dPort>()], box,
                                                      e.CylinderSheets) with { PlaneWave = records.PlaneWave };
         var notes = new List<string>(e.Refusals);
+        notes.AddRange(e.WireFaults.Select(f => f.Text));
         notes.AddRange(e.Warnings);
         notes.AddRange(e.Notes);
         return Scene3DBuilder.Build(problem, generation, e.Origins, e.Technology, inputs.Theme, inputs.Variant, notes,
@@ -412,8 +413,15 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
     private void PostNewRefusals(C3dElaboration e)
     {
         var now = new HashSet<string>(e.Refusals.Where(r => !e.NotModelledRefusals.Contains(r)), StringComparer.Ordinal);
+        // A bond wire inside a die: no run starts on it. One the bonding tool cannot make is a warning.
+        now.UnionWith(e.WireFaults.Select(f => f.Text));
+        var errors = e.WireFaults.Where(f => f.IsError).Select(f => f.Text).ToHashSet(StringComparer.Ordinal);
         foreach (string r in now)
-            if (!_postedRefusals.Contains(r)) PostMessage?.Invoke(r, true);
+            if (!_postedRefusals.Contains(r))
+            {
+                if (PostError is { } post && errors.Contains(r)) post(r);
+                else PostMessage?.Invoke(r, true);
+            }
         _postedRefusals = now;
     }
 

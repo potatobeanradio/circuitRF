@@ -93,28 +93,10 @@ public sealed class LayoutSideView
     public static LayoutSideView Build(string clayPath, LayoutView view, WBondDesign? wires, string? workspaceCws, Technology? technology = null,
                                        CancellationToken cancel = default)
     {
-        const string root = "L";
-        string clay = Path.GetFullPath(clayPath);
+        const string root = LayoutIn3d.Root;
         var cache = new TechnologyCache();
-        var (tech, _) = TechnologyResolver.ResolveForDocument(view.TechRef, clay, workspaceCws, cache);
-        if (technology is not null && tech.ResolvedPath is { } techPath)
-        {
-            cache.SetLive(techPath, technology);
-            (tech, _) = TechnologyResolver.ResolveForDocument(view.TechRef, clay, workspaceCws, cache);
-        }
-        var elaborator = new C3dElaborator(cache)
-        {
-            LayoutsInMemory = new Dictionary<string, LayoutView> { [clay] = view },
-            WiresInMemory = wires is null ? null : new Dictionary<string, WBondDesign> { [clay] = wires },
-            LayoutFiles = new HashSet<string> { clay },
-        };
-        var document = new C3dDocument
-        {
-            DbuPerMicron = view.DbuPerMicron,
-            Instances = [new C3dInstance { Name = root, CellRef = clay, View = C3dInstanceView.Layout }],
-        };
-        var e = elaborator.Elaborate(document, Path.Combine(Path.GetDirectoryName(clay)!, "side.c3d"), workspaceCws,
-                                     new C3dElaborationOptions { PadsOptional = true, Cancellation = cancel });
+        var e = LayoutIn3d.Elaborate(clayPath, view, wires, workspaceCws, technology, cache, cancel);
+        var (tech, _) = TechnologyResolver.ResolveForDocument(view.TechRef, Path.GetFullPath(clayPath), workspaceCws, cache);
 
         string Local(string name) => name.StartsWith(root + "/", StringComparison.Ordinal) ? name[(root.Length + 1)..] : name;
         // The longest first, so a die's solid is the die's and not its package's.

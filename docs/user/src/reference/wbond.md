@@ -164,6 +164,28 @@ Two consequences worth knowing before you type a number:
   rise-above-chord coincide and so do span and chord length. The ordinary chip-and-wire case is the one
   that separates them.
 
+### A loop inside the die, and room for the bonding tool {#wire-check}
+
+**Check Design Rules**, [`check`](cli.html#check) and the 3D view compare every wire with the die, the parts and the board around it, as the 3D view
+draws them. That is not always as the wire was drawn: in 3D each foot is moved onto its pad and the loop is not, so a loop drawn for a lower pad can end
+up inside the die with both feet in place. Each array gets one line, with its worst wire and how many of its wires are affected.
+
+- **Bond wire through a solid** is an **error**. The wire's metal is inside a die, a chip part, the board, other metal or another wire. The pads it lands
+  on do not count, and neither does a mould compound or air. No 3D simulation starts until it is fixed. To run without the wire, turn off its **Model**.
+- **Room for the bonding tool** is a **warning**. The tool that presses a foot down is taken as a cone standing on the foot: 150 µm wide at the tip,
+  opening by 30°. It should keep 135 µm from everything that stands higher than the foot, and from the wires of the arrays before this one. Wires of one
+  array are only required to stay clear of the tip.
+
+The three numbers for the tool are circuitRF's starting values, not an assembly house's. Your own go in the assembly rule file (`.wasm`):
+
+```json
+"CapillaryTipNm": 100000,
+"CapillaryConeDegrees": 20,
+"CapillaryGapNm": 50000
+```
+
+There is no limit on how low a loop may be. That is your assembly house's to state, as a `loop_height` rule in the same file.
+
 ## The alt-drag {#alt-drag}
 
 <div class="callout warn">

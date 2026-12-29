@@ -157,6 +157,7 @@ string? impedance = null, finding = null;
 var impedanceLayers = new List<string>();
 bool impedancePanel = false;
 string? reviewPanel = null;
+string? drcPanel = null;   // --drc-panel <x.clay>: the Design Rules panel after Check on that layout, with its wires
 string? netsPanel = null;
 string? tabMenu = null;
 string? ipc2581Steps = null, ipc2581Report = null;
@@ -368,6 +369,7 @@ for (int i = 0; i < args.Length; i++)
         case "--finding" when i + 1 < args.Length: finding = args[++i]; break;
         case "--impedance-layer" when i + 1 < args.Length: impedanceLayers.Add(args[++i]); break;
         case "--impedance-panel": impedancePanel = true; break;
+        case "--drc-panel" when i + 1 < args.Length: drcPanel = Path.GetFullPath(args[++i]); break;
         case "--review-panel" when i + 1 < args.Length: reviewPanel = args[++i]; break;
         case "--nets-panel" when i + 1 < args.Length: netsPanel = args[++i]; break;
         case "--tab-menu" when i + 1 < args.Length: tabMenu = args[++i]; break;
@@ -1010,6 +1012,12 @@ if (settingsGeneral && output is not null)
     if (dark && Application.Current is { } darkApp) darkApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     return ShowSettingsGeneral(output, sizeGiven ? width : 0, sizeGiven ? height : 0, settingsTopic, settingsSearch, settingsHost);
 }
+if (drcPanel is not null && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    return ShowDrcPanel(drcPanel, output, sizeGiven ? width : 420, sizeGiven ? height : 760);
+}
 if (reviewPanel is not null && output is not null)
 {
     AppBuilder.Configure<SnapshotApp>().UseSkia()
@@ -1189,6 +1197,7 @@ else if (c3dSetups is not null)
             Console.WriteLine($"{(warning ? "warning" : "info")}: {text}");
             c3dMessages.Post(warning ? MessageLevel.Warning : MessageLevel.Info, text);
         },
+        PostError = text => { Console.WriteLine($"error: {text}"); c3dMessages.Post(MessageLevel.Error, text); },
     };
     bool portsChecked = false;
     c3dVm.LayoutPortsChecked += () => portsChecked = true;
@@ -4082,6 +4091,27 @@ static int ShowSettingsGeneral(string path, double w, double h, string? topic = 
 }
 
 // --review-panel: the real Review panel on a seeded layout — no artwork is reviewed, the result is handed in.
+static int ShowDrcPanel(string clay, string path, double w, double h)
+{
+    var model = LayoutPersistence.LoadFromFile(clay);
+    var vm = new LayoutEditorViewModel(model, clay, new ConsoleSink())
+    {
+        Technology = TechnologyResolver.ResolveForDocument(model.TechRef, clay, null, new TechnologyCache()).Resolution.Tech,
+        WireDesign = CircuitRF.Design.Layout.WBondCell.FindFor(clay) is { } wires ? CircuitRF.WBond.WBondIo.ReadFile(wires) : null,
+    };
+    var tool = new CircuitRF.Ui.ViewModels.Dock.DrcTool();
+    tool.SetActiveLayout(vm);
+    var window = new Window { Width = w, Height = h, Content = new CircuitRF.Ui.Views.Drc.DrcToolView { DataContext = tool } };
+    window.Show();
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    vm.RunDrc();
+    Console.WriteLine($"{vm.DrcSummaryText} ({clock.ElapsedMilliseconds} ms)");
+    for (int k = 0; k < 4; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+    window.CaptureRenderedFrame()!.Save(path);
+    Console.WriteLine($"wrote {path}");
+    return 0;
+}
+
 static int ShowReviewPanel(string seed, string path, double w, double h)
 {
     var view = new LayoutView { DisplayUnit = LayoutUnit.Um };

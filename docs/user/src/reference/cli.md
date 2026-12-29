@@ -3241,6 +3241,14 @@ because that is a short rather than a near miss:
 <span class="output">error: Filter.clay: Metal1 Min Spacing (MinSpacing) on Metal1 (1/0) — shapes on nets 'in' and 'sig' touch at (98um, -2um)–(102um, 32um)
 error: Filter.clay: Metal1 Min Spacing (MinSpacing) on Metal1 (1/0) — 2um, needs 4um between nets 'in' and 'out' at (-1.728um, 30um)–(101.728um, 32um)</span></code></pre>
 
+**Bond wires are checked too**, on a `.clay` and on a `.c3d`: a wire that goes through a die, a part or the board is an error, and a foot the bonding
+tool has no room at is a warning ([what is compared](wbond.html#wire-check)). A `.clay` also gets the wire rules of its assembly rule file.
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf check Module/3d/Module.c3d
+<span class="output">error: Module/3d/Module.c3d: Bond wires U1/DD1 go through U1/XD1: 62 µm deep (8 of 8 wires, worst is wire 1). Raise the loop or move the feet.
+warning: Module/3d/Module.c3d: Bond wire U1/DG2: the bonding tool has 103 µm to U1/XD1, 135 µm needed; a circuitRF starting value, not an assembly house's.
+1 document(s) checked: 1 error(s), 1 warning(s), 0 note(s).</span></code></pre>
+
 Under `--json` the same facts are typed arguments: `layer`, `layerName`, `netA`, `netB`, `touching`,
 `measured`, `required`, and the region as `minX`, `minY`, `maxX`, `maxY` in `unit`.
 

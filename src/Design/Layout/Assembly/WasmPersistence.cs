@@ -34,6 +34,9 @@ public sealed class WasmDocumentFile
     public long? DefaultFootLengthNm { get; set; }
     public long? DefaultBallDiameterNm { get; set; }
     public long? DefaultBallHeightNm { get; set; }
+    public long? CapillaryTipNm { get; set; }
+    public double? CapillaryConeDegrees { get; set; }
+    public long? CapillaryGapNm { get; set; }
 }
 
 /// <summary>Reads and writes `.wasm` assembly rule files. Framework-free (no Avalonia / Skia).</summary>
@@ -98,6 +101,9 @@ public static class WasmPersistence
         DefaultFootLengthNm   = w.DefaultFootLengthNm,
         DefaultBallDiameterNm = w.DefaultBallDiameterNm,
         DefaultBallHeightNm   = w.DefaultBallHeightNm,
+        CapillaryTipNm        = w.CapillaryTipNm,
+        CapillaryConeDegrees  = w.CapillaryConeDegrees,
+        CapillaryGapNm        = w.CapillaryGapNm,
     };
 
     private static WasmFile FromFileModel(WasmDocumentFile f) => new()
@@ -112,5 +118,8 @@ public static class WasmPersistence
         DefaultFootLengthNm   = f.DefaultFootLengthNm,
         DefaultBallDiameterNm = f.DefaultBallDiameterNm,
         DefaultBallHeightNm   = f.DefaultBallHeightNm,
+        CapillaryTipNm        = f.CapillaryTipNm,
+        CapillaryConeDegrees  = f.CapillaryConeDegrees,
+        CapillaryGapNm        = f.CapillaryGapNm,
     };
 }

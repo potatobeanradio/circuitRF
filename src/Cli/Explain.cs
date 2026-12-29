@@ -855,7 +855,7 @@ internal static class Explain
         // brief-em3d-42 R-em3d42-5b — LayoutRef names the geometry document, a .clay or a .c3d.
         if (C3dSetups.IsThreeDView(EmSetupResolver.ResolveLayoutPath(full, setup.LayoutRef, cws)))
         {
-            var src = Em3dSetupSource.FromCemOnThreeDView(full, setup, cws);
+            var src = Em3dSetupSource.FromCemOnThreeDView(full, setup, cws, reportOnly: true);
             walks.Add(new ResolutionStepJson("3D view", setup.LayoutRef, src.Resolution.LayoutPath,
                 cws is null ? "relative to the .cem's own directory — no ancestor workspace"
                             : "relative to the .cem's ancestor workspace"));

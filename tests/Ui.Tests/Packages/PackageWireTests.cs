@@ -206,7 +206,10 @@ public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
         Assert.True(withDie.Ok, string.Join(" ", withDie.Refusals));
         var metal = withDie.Solids.Where(s => s.Name.StartsWith("D1/") && s.Role == Em3dRole.Conductor).MaxBy(s => Em3dProblem.Bounds(s.Primitive).Item6)!;
         long dieTop = Nm(Em3dProblem.Bounds(metal.Primitive).Item6);
-        var spot0 = On(0);
+        // On the same lead as G1, off to the side of G1's wire that the pad is on.
+        var (spot0, next) = (On(0), On(1));
+        spot0 = Math.Abs(next.X - spot0.X) > Math.Abs(next.Y - spot0.Y) ? spot0 with { Y = spot0.Y + Math.Sign(py - spot0.Y) * 100_000 }
+                                                                        : spot0 with { X = spot0.X + Math.Sign(px - spot0.X) * 100_000 };
         doc.Objects.Add(new C3dWire { Name = "w1", Material = "Gold", DiameterUm = 25.4, Points =
             [new(spot0.X, spot0.Y, Nm(leadTop)), new((spot0.X + px) / 2, (spot0.Y + py) / 2, Math.Max(dieTop, Nm(leadTop)) + 300_000), new(px, py, dieTop)] });
         var all = Elaborate(doc);

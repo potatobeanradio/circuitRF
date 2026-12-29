@@ -114,27 +114,27 @@ needed for any number below.</p>
 </tr>
 <tr>
 <td>1896 MHz</td>
-<td>90.6 W</td>
+<td>90.8 W</td>
 <td>36 %</td>
-<td>90.6 W, 36 %</td>
+<td>90.8 W, 36 %</td>
 </tr>
 <tr>
 <td>1987.5 MHz</td>
-<td><strong>27.3 W</strong> (0.8 of full drive)</td>
+<td><strong>27.6 W</strong> (0.8 of full drive)</td>
 <td><strong>29 %</strong></td>
-<td>5.9 W, 5 %</td>
+<td>5.1 W, 4 %</td>
 </tr>
 <tr>
 <td>2079 MHz</td>
-<td>44.7 W</td>
+<td>45.0 W</td>
 <td>48 %</td>
-<td>44.7 W, 48 %</td>
+<td>45.0 W, 48 %</td>
 </tr>
 <tr>
 <td>2170 MHz</td>
-<td>37.6 W</td>
+<td>37.7 W</td>
 <td>57 %</td>
-<td>37.6 W, 57 %</td>
+<td>37.7 W, 57 %</td>
 </tr>
 </tbody>
 </table>
@@ -151,13 +151,14 @@ them as touching no copper. 24 and 36 are the most that pass.</li>
 <li><strong>The input.</strong> With the package, the evaluator and HB agree on peak power to within 10 % at four of the five
 frequencies, but by up to twice apart at some drives: the coupling between each die's gate and drain inside the
 package is not in the evaluator.</li>
-<li><strong>At the band centre the output falls past 0.8 of full drive</strong>, from 27 W to 6 W at full drive.</li>
+<li><strong>At the band centre the output falls past 0.8 of full drive</strong>, from 28 W to 5 W at full drive.</li>
 <li><strong>The tool's own Packaged run reads close to, not exactly, these numbers</strong> (176 / 91 / 12 / 44 / 37 W at full drive):
 the Designer simulates its own wires, and the drawn cell carries the wires as the layout seats them.</li>
 <li><strong><code>Doherty_driveup</code> gives about 9 W.</strong> The bare amplifier carries the input match designed through the package, without
 the package. Read the packaged bench.</li>
 </ul>
-<p><code>circuitrf check .</code> reports no errors; each block warns that it has no analysis, as a block does. <code>circuitrf lvs Doherty_pkg</code>
+<p><code>circuitrf check .</code> reports no errors. It warns that each block has no analysis, as a block does, and that the bonding tool has little room
+at some wire feet. <code>circuitrf lvs Doherty_pkg</code>
 reports no errors and one warning: the flange, which carries no pin.</p>
 
 </main>

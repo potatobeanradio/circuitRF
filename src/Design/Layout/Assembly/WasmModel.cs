@@ -186,6 +186,17 @@ public sealed class WasmFile
     /// <summary>The flattened ball's height above its pad, nm.</summary>
     public long? DefaultBallHeightNm { get; set; }
 
+    // The bonding tool, for WireSolidCheck: null is circuitRF's starting value (WireToolLimits.BuiltIn).
+
+    /// <summary>How wide the tool's tip is at the pad, nm.</summary>
+    public long? CapillaryTipNm { get; set; }
+
+    /// <summary>The full angle the tool opens by above its tip, degrees.</summary>
+    public double? CapillaryConeDegrees { get; set; }
+
+    /// <summary>The least gap the tool keeps to anything beside it, nm.</summary>
+    public long? CapillaryGapNm { get; set; }
+
     /// <summary>Every rule, section by section in WB32's own order. The checker's flat view.</summary>
     public IEnumerable<(WasmSection Section, WasmRule Rule)> AllRules()
     {

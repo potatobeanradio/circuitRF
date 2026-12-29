@@ -197,6 +197,7 @@ public partial class WorkspaceViewModel
             vm.EditMaterialRequested = EditMaterial;    // brief-em3d-94
             // brief-em3d-101 — an image's notes and warnings go to Messages; Replace Image… and Resolve Path… open the picker.
             vm.PostMessage = (text, warning) => { if (warning) Messages.Warning(text, vm.FilePath); else Messages.Info(text, vm.FilePath); };
+            vm.PostError = text => Messages.Error(text, vm.FilePath);
             vm.Viewer.PostMessage = vm.PostMessage;    // brief-dfr31-5 R-dfr31-5-3 — a build that failed says so once
             vm.UnsavedSetupFiles = () => [.. UnsavedSetupsNaming(clay => vm.Elaboration?.FilesRead.Contains(Path.GetFullPath(clay), StringComparer.OrdinalIgnoreCase) == true)
                                                  .Select(d => Path.GetFileName(d.FilePath))];

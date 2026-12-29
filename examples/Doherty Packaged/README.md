@@ -48,10 +48,10 @@ Simulate `Doherty_pkg_driveup` (about 20 s). The highest output over the drive s
 | Frequency | Highest output | Drain efficiency there | At full drive |
 |---|---|---|---|
 | 1805 MHz | 136 W | 41 % | 136 W, 41 % |
-| 1896 MHz | 90.6 W | 36 % | 90.6 W, 36 % |
-| 1987.5 MHz | **27.3 W** (0.8 of full drive) | **29 %** | 5.9 W, 5 % |
-| 2079 MHz | 44.7 W | 48 % | 44.7 W, 48 % |
-| 2170 MHz | 37.6 W | 57 % | 37.6 W, 57 % |
+| 1896 MHz | 90.8 W | 36 % | 90.8 W, 36 % |
+| 1987.5 MHz | **27.6 W** (0.8 of full drive) | **29 %** | 5.1 W, 4 % |
+| 2079 MHz | 45.0 W | 48 % | 45.0 W, 48 % |
+| 2170 MHz | 37.7 W | 57 % | 37.7 W, 57 % |
 
 The design asked for 57.3 dBm (540 W) peak and 62 % at 8 dB back-off, which the evaluator reaches with the network's
 own values.
@@ -67,11 +67,12 @@ own values.
 - **The input.** With the package, the evaluator and HB agree on peak power to within 10 % at four of the five
   frequencies, but by up to twice apart at some drives: the coupling between each die's gate and drain inside the
   package is not in the evaluator.
-- **At the band centre the output falls past 0.8 of full drive**, from 27 W to 6 W at full drive.
+- **At the band centre the output falls past 0.8 of full drive**, from 28 W to 5 W at full drive.
 - **The tool's own Packaged run reads close to, not exactly, these numbers** (176 / 91 / 12 / 44 / 37 W at full drive):
   the Designer simulates its own wires, and the drawn cell carries the wires as the layout seats them.
 - **`Doherty_driveup` gives about 9 W.** The bare amplifier carries the input match designed through the package, without
   the package. Read the packaged bench.
 
-`circuitrf check .` reports no errors; each block warns that it has no analysis, as a block does. `circuitrf lvs Doherty_pkg`
+`circuitrf check .` reports no errors. It warns that each block has no analysis, as a block does, and that the bonding tool has little room
+at some wire feet. `circuitrf lvs Doherty_pkg`
 reports no errors and one warning: the flange, which carries no pin.

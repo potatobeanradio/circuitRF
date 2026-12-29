@@ -77,6 +77,9 @@ public sealed class WireBondWorkspace
 
     internal WasmResolution RulesFor(WBondDesign design) => RulesFor(design.AssemblyRef);
 
+    /// <summary>The rules a design's wires are checked against: its own, or the workspace's.</summary>
+    public WasmResolution RulesOf(WBondDesign? design) => RulesFor(design?.AssemblyRef);
+
     /// <summary>brief-em3d-50 — the assembly rules a document with no AssemblyRef of its own bonds under: the workspace's
     /// DefaultAssemblyRef, resolved. The Wire tool reads its first allowed diameter.</summary>
     public WasmResolution WorkspaceRules() => RulesFor((string?)null);

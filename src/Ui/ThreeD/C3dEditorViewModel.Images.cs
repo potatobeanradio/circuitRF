@@ -38,6 +38,9 @@ public sealed partial class C3dEditorViewModel
     /// <summary>Messages for the Messages panel — (text, is a warning). The shell posts them; a test reads them.</summary>
     public Action<string, bool>? PostMessage { get; set; }
 
+    /// <summary>As <see cref="PostMessage"/>, for what no run starts on. Null posts it there, as a warning.</summary>
+    public Action<string>? PostError { get; set; }
+
     /// <summary>Image sheets placed, by any of the three gestures.</summary>
     public int ImagePlacements { get; private set; }
 
