@@ -663,6 +663,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "cli.plugin.permission-not-recorded",
         "cli.plugin.placed-nothing",
         "cli.plugin.placement-refused",
+        "cli.plugin.placement-stopped",
         "cli.plugin.refused",
         "cli.plugin.stderr",
         "cli.plugin.unavailable",
@@ -670,6 +671,9 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "cli.plugin.view-not-written",
         // brief-gdf-6 R-gdf6-4: a per-module --python no kit in the run used.
         "cli.python.module-unused",
+        "cli.report.deck-unreadable",
+        "cli.report.needs-pdf",
+        "cli.report.picture-failed",
         "cli.run.failed",
         "cli.verb.none",
         "cli.verb.unknown",
@@ -1125,6 +1129,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "plot.size.malformed",
         // brief-yield-8 R-ya8-6 — the statistical pictures.
         "plot.spec-lines.no-goals",
+        "plot.text-scale.malformed",
         "plot.title-size.malformed",
         "plot.trace.axis-unknown",
         "plot.trace.axis-value-malformed",
@@ -1310,6 +1315,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "render.detail.not-applicable",
         "render.document.empty",
         "render.document.unreadable",
+        "render.drawing",
         // brief-em3d-5 — `render` on a 3D EM setup.
         "render.em3d.multiple-views",
         "render.em3d.not-3d",
@@ -1349,6 +1355,9 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "render.field.view-disagrees",
         "render.fit-layers.empty",
         "render.fit-layers.not-fitting",
+        "render.heat.unreadable",
+        "render.hide.needs-filled",
+        "render.hide.unknown",
         "render.layer-colors.bad-color",
         "render.layer-colors.malformed",
         "render.layers.conflict",
