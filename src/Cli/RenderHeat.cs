@@ -20,7 +20,7 @@ namespace CircuitRF.Cli;
 internal static class RenderHeat
 {
     /// <summary>Colour bands across the range.</summary>
-    public const int Bands = 64;
+    public const int BandCount = 64;
 
     private const int Steps = 64;
 

@@ -274,7 +274,7 @@ public class RailWindowChromeTests
 
         // Applied when the variant changes AND once when the view model arrives — a window opened
         // in dark mode never raises the change event.
-        Assert.Contains("ActualThemeVariantChanged += (_, _) => SyncPlotTheme();", shell);
+        Assert.Contains("ThemeChrome.Follow(this, SyncPlotTheme)", shell);   // the variant, and a switch of the color theme
         Assert.Contains("SyncPlotTheme();", shell);
     }
 

@@ -87,7 +87,7 @@ internal static class RenderEm3dFilled
         }
         // drawn large and brought down to the page, so an edge is thin beside a bond wire
         var picture = Em3dDrawingExport.Picture(problem, projection, colours, theme, omit, maxSide: Fine * Math.Max(req.Width, req.Height), window: window,
-            transparency: see.Count > 0 ? see : null, fills: true, edges: true, fields: heat, bands: heat is null ? Em3dFieldBands.Count : RenderHeat.Bands, ct: RunHost.Cancellation);
+            transparency: see.Count > 0 ? see : null, fills: true, edges: true, fields: heat, bands: heat is null ? Em3dFieldBands.Count : RenderHeat.BandCount, ct: RunHost.Cancellation);
         if (picture.Note is { } note) Console.Error.WriteLine("note: " + note);
 
         // the page asked for, the drawing at its centre

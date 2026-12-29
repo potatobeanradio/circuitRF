@@ -6325,3 +6325,16 @@ Gates: `SddBranchEquationTests.T9`, `T11`, `T12`, `EnvelopeHeldVoltageTests`, `V
 - **DPD's drive check** asked for 150 dBm after such a run. A drive over what the signal's peaks are held to is now a refusal, `dpd.drive.out-of-reach`, which names the loss and the decoupling.
 - **DPD keeps only what it reads.** `EnvelopeParams.Only`: the output, node A and the supplies. On a placed design the wires', lines' and device limits' samples at every step came to over 3 GB.
 - **Harmonic balance's work arrays are kept per thread** (`HbNewton.PassBuffers`, `HbFft`): they were allocated anew at every pass.
+
+## A sweep with a refused point left its lock held, and the next sweep never ended (2026-12-29)
+
+- **What was seen.** The engine tests stopped at no processor use: five sweeps waiting for `ParametricSweepEngine.ElaborateGate`, held several deep by a thread that had ended. In the application the same is a sweep that never
+  starts, after an earlier one had a point whose elaboration was refused (a channel model outside its range, a device value out of bounds).
+- **Cause.** `lock (gate) own = ....Elaborate(tb);` stood inside the sweep's own very long method, under a `try` with a filtered `catch` and a `finally`. The compiled IL is right; when the elaboration threw, the lock was not given back,
+  every time, at every tiering setting. Small copies of the shape do give it back, so it is the size or the nesting of the method.
+- **Fix.** The lock is in a short method of its own that is never inlined (`ElaboratePoint`). `SweepRefusedPointsTests` asks after the run whether the lock is free. A lock in a long method with nested handlers is worth the same treatment.
+
+## The resistance on ideal inductors was added to circuits with no loop (2026-12-29)
+
+`RegularizeInductors` ran whenever the DC matrix had no pivot at a trial point, which a transistor model can cause by itself at an extreme bias. Its lead inductors then kept 1 µΩ each, about 1 part in 10^7 of the
+drain current. It now asks first whether an inductor joins two nodes already joined by other inductors, sources and shorts (`AnInductorClosesALoop`). `CompiledVerilogATests` compares a model with its Verilog-A to 1 part in 10^9 and caught it.

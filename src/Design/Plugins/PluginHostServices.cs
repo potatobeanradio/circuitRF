@@ -261,7 +261,7 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
 
         // read, not yet bound: the technology its lines and vias name their layers in is given to it below
         TestBench tb;
-        try { (_, tb) = CircuitRF.Core.Netlist.CnlReader.ReadFile(path!, "tb"); }
+        try { (_, tb) = CnlTechnologyBinding.ReadUnbound(path!); }
         catch (Exception e) when (e is not OutOfMemoryException) { return Error($"{Path.GetFileName(path)} could not be read: {e.Message}"); }
 
         // DOH-16: the staging folder lies in no workspace, so a staged line resolved no technology and took the

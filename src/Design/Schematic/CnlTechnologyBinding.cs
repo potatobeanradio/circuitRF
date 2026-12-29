@@ -61,6 +61,9 @@ public static class CnlTechnologyBinding
         return (lib, tb);
     }
 
+    /// <summary>A netlist read as it stands, for a caller that gives it its technology before it is bound.</summary>
+    public static (Library Library, TestBench TestBench) ReadUnbound(string path, string testBenchName = "tb") => CnlReader.ReadFile(path, testBenchName);
+
     /// <summary>Binds every microstrip and via instance in <paramref name="tb"/> and in every cell
     /// <paramref name="lib"/> defines, resolving the technology from <paramref name="directory"/> — and first
     /// emits every <c>SpiceModel</c> line, a SPICE model or a vendor part, exactly as a schematic's SpiceModel

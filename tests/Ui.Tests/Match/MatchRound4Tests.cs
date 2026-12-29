@@ -674,8 +674,8 @@ public sealed class MatchRound4Tests(ITestOutputHelper output)
         var (_, _, d) = Open();
 
         d.PlotHost.Theme = RenderTheme.Dark;
-        Assert.Same(RenderTheme.Dark, d.MagnitudeContainer.Theme);
-        Assert.Same(RenderTheme.Dark, d.PhaseContainer.Theme);
+        Assert.Equal(RenderTheme.Dark, d.MagnitudeContainer.Theme);
+        Assert.Equal(RenderTheme.Dark, d.PhaseContainer.Theme);
 
         var sync = Between(Code(), "private void SyncPlotTheme()");
         Assert.Contains("ActualThemeVariant", sync, StringComparison.Ordinal);
@@ -683,7 +683,7 @@ public sealed class MatchRound4Tests(ITestOutputHelper output)
         Assert.Contains("RenderTheme.Light", sync, StringComparison.Ordinal);
         Assert.Contains("PlotControl.PlotThemeProperty", sync, StringComparison.Ordinal);
 
-        Assert.Contains("ActualThemeVariantChanged", Code(), StringComparison.Ordinal);
+        Assert.Contains("ThemeChrome.Follow(this, SyncPlotTheme)", Code(), StringComparison.Ordinal);
 
         d.Dispose();
     }

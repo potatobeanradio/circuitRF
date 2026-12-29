@@ -323,9 +323,7 @@ public static class ParametricSweepEngine
                     //
                     // Safe because what RunInner returns is a DataSet of numbers: nothing downstream
                     // holds a model, and the warm-start seed is a plain complex array.
-                    ElaboratedNetlist own;
-                    lock (ElaborateGate) own = new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(tb);
-                    using var netlist = own;
+                    using var netlist = ElaboratePoint(lib, tb, baseDirectory);
                     thermal.Drive = DriveText(sweep.SweepVarName, val, effUnit, baseUnit, outerDrive);
                     netlist.WireThermal = thermal;
                     datasets.Add(RunInner(inner, lib, tb, netlist, settings, baseDirectory, writeState,
@@ -437,7 +435,14 @@ public static class ParametricSweepEngine
     /// <summary>The cores a nested harmonic-balance sweep may still take, so that a sweep of sweeps of sweeps does not multiply them; null at the top.</summary>
     private static readonly AsyncLocal<int?> _cores = new();
     /// <summary>One elaboration at a time across points: it reads the library, whose cells keep what they have worked out.</summary>
-    private static readonly object ElaborateGate = new();
+    internal static readonly object ElaborateGate = new();
+    /// <summary>One point's netlist, under <see cref="ElaborateGate"/>. A method of its own, never inlined: written as a lock inside the sweep's own
+    /// long method, the lock was not given back when the elaboration threw (a point the design refuses), and every sweep on another thread waited for ever.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static ElaboratedNetlist ElaboratePoint(Library lib, TestBench tb, string? baseDirectory)
+    {
+        lock (ElaborateGate) return new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(tb);
+    }
     /// <summary>How many outer points the last nested sweep on this thread ran at once; 1 when it took them in turn.</summary>
     [ThreadStatic] internal static int LastNestedConcurrency;
 
@@ -488,7 +493,7 @@ public static class ParametricSweepEngine
                         int at = own.GlobalVariables.FindIndex(v => v.Name == sweep.SweepVarName);
                         if (at >= 0) own.GlobalVariables[at] = point; else own.GlobalVariables.Add(point);
                         ElaboratedNetlist netlist;
-                        lock (ElaborateGate) netlist = new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(own);
+                        netlist = ElaboratePoint(lib, own, baseDirectory);
                         nets[si] = netlist;
                         netlist.WireThermal = new CircuitRF.WBond.Thermal.WireThermalSession { Drive = DriveText(sweep.SweepVarName, sweepValues[si], effUnit, baseUnit, outerDrive) };
                         points[si] = RunInner(inner, lib, own, netlist, settings, baseDirectory, writeState, null, out _, control, null, runOtherInner);

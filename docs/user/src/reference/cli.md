@@ -3935,6 +3935,7 @@ from. A cube the file does not hold is refused, listing the ones it does.
 | `--x lo:hi`, `--y lo:hi`, `--y2 lo:hi` | Axis windows. An axis you leave out autoscales. Refused on a Smith or Polar chart, whose window is the complex plane. |
 | `--axis <name>:<key>=<value>,…` | One axis of a rectangular plot: `x`, `x2`, `y`, `y2`, `y3` or `y4`. See [below](#plot-axes). Repeatable. |
 | `--size WxH`, `--scale`, `--dpi` | The page. Default 792×612 points — the same page **File ▸ Export** writes. `--scale`/`--dpi` are `.png` only. |
+| `--text-scale n` | The lettering against its usual size, 0.5 to 3. |
 | `--variant light\|dark`, `--background opaque\|transparent` | As `render`. |
 | `--outline-text` | `.svg` only: labels as glyph outlines, so no viewer substitutes a font. As [`render`](#render). |
 | `--radial linear\|db` | How a **polar** plot's radius is read. `db` makes it an antenna pattern plot. Refused on any other `--type`. |

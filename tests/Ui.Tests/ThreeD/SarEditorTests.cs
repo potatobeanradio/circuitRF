@@ -217,6 +217,7 @@ public sealed class SarEditorTests : IDisposable
         ClickAt(vm, 20, 10, 0);
         ClickAt(vm, 40, 30, 0);
         vm.Disarm();
+        Settle(vm);   // the scene's rebuild after the placement makes the tree's rows again: read them once it has landed
         Assert.Single(vm.Document.LumpedElements);
         return vm;
     }

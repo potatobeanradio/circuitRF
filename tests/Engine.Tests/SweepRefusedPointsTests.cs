@@ -40,6 +40,7 @@ public sealed class SweepRefusedPointsTests
         }
 
         var s = ParametricSweepEngine.Run(dists, lib, tb, diagnosticsInto: nl).Cubes["S"];
+        Assert.False(Monitor.IsEntered(ParametricSweepEngine.ElaborateGate), "a refused point kept the elaboration lock: the next sweep would wait for ever");
         int perDist = s.ComplexValues.Length / 14;
         for (int d = 0; d < 14; d++)
         {

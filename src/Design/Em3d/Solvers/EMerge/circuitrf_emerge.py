@@ -560,9 +560,9 @@ def thin_fit():
     except ImportError:
         return
     svd = np.linalg.svd
-    linalg = types.SimpleNamespace(**{k: getattr(np.linalg, k) for k in dir(np.linalg) if not k.startswith("__")})
+    linalg = types.SimpleNamespace(**{k: v for k, v in vars(np.linalg).items() if not k.startswith("__")})
     linalg.svd = lambda a, *args, **k: svd(a, *args, **k) if args or k else svd(a, full_matrices=a.shape[-2] < a.shape[-1])
-    fit.np = types.SimpleNamespace(**{k: getattr(np, k) for k in dir(np) if not k.startswith("__")})
+    fit.np = types.SimpleNamespace(**{k: v for k, v in vars(np).items() if not k.startswith("__")})
     fit.np.linalg = linalg
 
 

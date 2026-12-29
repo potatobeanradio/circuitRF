@@ -30,7 +30,7 @@ namespace CircuitRF.Ui.Tests.VendorLibraries;
 /// library verifies, names what changed, and refuses what does not verify; and the format page alone is enough to
 /// verify one. Every part, key and publisher here is synthetic.
 /// </summary>
-[Collection(CellStatGlobalsCollection.Name)]
+[Collection(ExternalDeviceRegistryCollection.Name)]   // it runs models through the registry other classes there end
 public sealed class ProtectedModelTests : IDisposable
 {
     private const string FakeOsdi = "tools/fake-osdi-model/fake_osdi.osdi";
@@ -43,7 +43,7 @@ public sealed class ProtectedModelTests : IDisposable
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "crf-vl15-" + Guid.NewGuid().ToString("N")[..12]);
 
-    public ProtectedModelTests() => Directory.CreateDirectory(_dir);
+    public ProtectedModelTests() { Directory.CreateDirectory(_dir); LinkDriverHost.Ensure(); }
 
     public void Dispose() { try { Directory.Delete(_dir, recursive: true); } catch { } }
 

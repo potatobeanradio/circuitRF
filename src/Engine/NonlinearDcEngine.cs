@@ -1650,8 +1650,37 @@ public sealed class NonlinearDcEngine
     {
         if (_inductorsRegularized || _inductorRows.Count == 0 || _settings.InductanceRegularization == RegularizationMode.Never) return false;
         _inductorsRegularized = true;
+        if (!AnInductorClosesALoop()) return false;   // the pivot is missing for another reason, and the resistance would only move the answer
         foreach (int row in _inductorRows) _gAug[row, row] -= _settings.InductanceRegR;
         return true;
+    }
+
+    /// <summary>Whether an inductor joins two nodes that other inductors, sources and shorts already join.</summary>
+    private bool AnInductorClosesALoop()
+    {
+        var parent = Enumerable.Range(0, _nodeCount + 1).ToArray();   // the last is ground
+        int Root(int n) { while (parent[n] != n) n = parent[n] = parent[parent[n]]; return n; }
+        // the two nodes a branch's equation holds a voltage between; null where the equation says anything else
+        (int A, int B)? Ends(int row)
+        {
+            int a = _nodeCount, b = _nodeCount, found = 0;
+            for (int c = 0; c < _systemSize; c++)
+            {
+                if (_gAug[row, c] == 0) continue;
+                if (c >= _nodeCount || ++found > 2) return null;
+                if (found == 1) a = c; else b = c;
+            }
+            return found == 0 ? null : (a, b);
+        }
+        var inductors = _inductorRows.ToHashSet();
+        foreach (int row in Enumerable.Range(_nodeCount, _systemSize - _nodeCount).OrderBy(inductors.Contains))
+        {
+            if (Ends(row) is not var (a, b)) continue;
+            (a, b) = (Root(a), Root(b));
+            if (a == b && inductors.Contains(row)) return true;
+            parent[a] = b;
+        }
+        return false;
     }
 
     /// <summary>
