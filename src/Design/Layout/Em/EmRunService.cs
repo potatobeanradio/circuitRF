@@ -1520,7 +1520,7 @@ public static class EmRunService
             {
                 EmPartialPoints.Remove(partialPath);
                 // Said with the first point it holds, not before: a run declined for its size writes none.
-                var write = EmPartialPoints.Writer(partialPath, ports.Ports[0].Z0);
+                var write = EmPartialPoints.Writer(partialPath, [.. ports.Ports.Select(p => p.Z0)]);
                 bool said = false;
                 solveSettings = solveSettings with
                 {
@@ -1774,9 +1774,8 @@ public static class EmRunService
             if (data.CubesIn(g).ContainsKey("S")) { group = g; break; }
         if (group is null) throw new InvalidOperationException("the solved DataSet carries no S cube");
 
-        double z0 = ports.Count > 0 ? ports[0].Z0.Real : 50;
         var opts = new TouchstoneExportOptions(
-            Z0Ohms:         z0 > 0 ? z0 : 50,
+            Z0Ohms:         EmPartialPoints.FileReferenceOhms([.. ports.Select(p => p.Z0)]),
             Digits:         10,
             DigitFormat:    'g',
             MatrixFormat:   MatrixFormat.RI,
@@ -1831,9 +1830,8 @@ public static class EmRunService
             if (data.CubesIn(g).ContainsKey("S")) { group = g; break; }
         if (group is null) throw new InvalidOperationException("the solved DataSet carries no S cube");
 
-        double z0 = problem.Ports[0].Z0.Real;
         var opts = new TouchstoneExportOptions(
-            Z0Ohms:         z0 > 0 ? z0 : 50,
+            Z0Ohms:         EmPartialPoints.FileReferenceOhms([.. problem.Ports.Select(p => p.Z0)]),
             Digits:         10,
             DigitFormat:    'g',
             MatrixFormat:   MatrixFormat.RI,
