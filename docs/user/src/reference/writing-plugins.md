@@ -102,7 +102,7 @@ contains. The same plugin runs headless with `circuitRF plugin run example.quart
 
 | Field | Required | Meaning |
 |---|---|---|
-| `apiVersion` | yes | The message set you wrote against: `1`; `2` for documents, tables, step lists and cursors; `3` for toolbar buttons; `4` for [toolbar tabs, windows and slider notches](#toolbar4). A whole number |
+| `apiVersion` | yes | The message set you wrote against: `1`; `2` for documents, tables, step lists and cursors; `3` for toolbar buttons; `4` for [toolbar tabs, windows and slider notches](#toolbar4); `5` for [pickers, technologies from anywhere and placed drawings](#toolbar5). A whole number |
 | `id` | yes | Unique, reverse-DNS-like: lower-case letters, digits, `.` and `-` only, starting and ending with a letter or digit (`yourname.coupled-filter`). The key for permission, the list, the CLI and every result |
 | `name` | yes | What the menu shows |
 | `version` | yes | Your version, e.g. `0.3.0`. An update is a new version |
@@ -326,7 +326,9 @@ empty except in a reply carrying a layout view. [Writing a plugin in C#](#compil
 
 - **stdout is frames and nothing else.** One stray print corrupts the stream and circuitRF ends the session. Send
   logging to **stderr**: it is your log. circuitRF keeps the last 200 lines and shows them under the panel's messages
-  when the plugin fails; `plugin run` prints the last five when the plugin fails or replies with an error.
+  when the plugin fails; `plugin run` prints the last five when the plugin fails or replies with an error. A
+  [window plugin](#window) that exits with a code other than 0, or breaks the protocol, gets its last five in Messages,
+  with a link to its whole log ([Testing a plugin](#testing)).
 - **A pipe returns partial reads.** Loop until you have the whole header, then the whole JSON, then the whole payload.
   A reader that treats a short read as the end works in testing and fails under load.
 - **Flush after every frame.** circuitRF is waiting for it.
@@ -649,13 +651,33 @@ send, with an `id` of your own (count up from 1):
 | You send | circuitRF answers |
 |---|---|
 | `placed {id, cells}` — placed exactly as above | `placedReply {id, cells: [the names they were placed under]}` or `placedReply {id, error}` |
-| `open {id, path}` — a document in your staging folder or the workspace | `openReply {id}` or `openReply {id, error}` |
+| `open {id, path, reload?, focus?}` — a document in your staging folder or the workspace | `openReply {id}`, `openReply {id, reloaded: true}` or `openReply {id, error}` |
 | `host {id, call, …}` | `hostReply`, as above, with no deadline |
+| `progress {id, text?, fraction?}` while you start, before `hello` and after it | nothing: Messages shows it on the "Starting" row (below) |
+
+**`open` on a document that is already open** brings its tab forward and does not read the file again. For a live preview,
+write the staged file again and send `open` with `"reload": true`: circuitRF reads it again, its tab keeps its place in
+the main tab strip, and it answers `reloaded: true`. A tab the user moved to a floating window or a side pane comes back
+in the main strip. A document that is not open yet is simply opened. circuitRF answers an `open` once the document is
+open, and takes them one at a time. One with changes not yet saved in circuitRF is left as it is, answered `error: "<file>
+has unsaved changes in circuitRF, so it was not read again."`; stage a fresh name if you still want it shown. A kind it
+does not reopen (a Smith chart, a harmonicaRF or a wBond document) is answered `error: "circuitRF cannot read <file> again
+while it is open."`. Write the file beside its name and rename it over (`os.replace`),
+so circuitRF never reads half of it. `"focus": false` brings no circuitRF window forward, so the keyboard stays in yours:
+the tab is selected in its strip, and a reloaded one stays selected or not as it was. An older circuitRF ignores
+both fields and never answers `reloaded`, which is how you tell. The `window` example's `reload` mode does this.
 
 Your ids are your own: count up from 1, one per message, and match each answer by it; they never collide with
 circuitRF's. Between `hello` and `bye` circuitRF sends a window plugin nothing but these answers. `placed` cannot
 name a layout view (a window has no reply for it to come from): stage a `.clay`. A window gets no parameters: to read
 a value the user typed with a unit, ask `evaluate` with `unit` (`{"expr": "2.4G", "unit": "Hz"}` → 2.4e9).
+
+**While you start.** If you have not answered `hello` within a moment, Messages shows a "Starting *name*" row, and its
+Cancel closes your program. The row goes when you answer `hello`. If you send `progress` with a `text`, a `fraction` or
+both before `hello` (an interpreter and a GUI toolkit can take seconds to load), the row shows them, and stays after
+`hello` until you send `progress` with `fraction: 1`, your first `placed` or `open`, or you exit. A `progress` with
+neither changes nothing here. So send `fraction: 1` once your window shows. Once the row has gone, `progress` is not shown, and neither is
+circuitRF's own "Simulating" for a `simulate` you ask for.
 
 There is one instance per plugin: choosing it again while it runs says it is already running (circuitRF cannot raise
 another program's window). When circuitRF exits it sends `bye`, waits 2 s, then kills. A window plugin that exits by
@@ -931,6 +953,9 @@ copies the plugin and installs its packages as a user's computer will.
   - Exit code 0; 1 for a refusal, an error message from your plugin, or a failure; 130 when cancelled.
   - Your stderr is not shown when a run succeeds. To look at what circuitRF sent you while developing, put it in a
     readout: it is printed and written to `readouts.json`.
+- **Your log.** When the window runs your plugin, everything it writes to stderr is also written to
+  `logs/plugin-<id>.log` in circuitRF's per-user state folder ([where that is](settings.html#where)). The file starts
+  again at each start of the plugin and holds at most 1 MB. When a window plugin fails, its line in Messages opens it.
 - `CRF_PLUGIN_PATH` (folders separated by `:` on macOS and Linux, `;` on Windows) links plugin folders for one run of
   circuitRF, without touching Settings.
 

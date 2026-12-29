@@ -10,6 +10,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Design.Schematic;
+using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.Plugins;
 using CircuitRF.Ui.Schematic;
 using CircuitRF.Ui.Views.Dialogs;
@@ -122,6 +123,47 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     /// <summary>The <c>schematic</c> host call's answer, likewise.</summary>
     private Task<PluginSchematic?> OpenSchematicForPluginAsync(string? path, CancellationToken ct)
         => Dispatcher.UIThread.InvokeAsync(() => OpenSchematicForPlugin(path), DispatcherPriority.Normal, ct).GetTask();
+
+    /// <summary>
+    /// A plugin's <c>open</c> (<c>plugins.md</c> §8): <see cref="OpenDocumentByPath"/>, but a document already open here is
+    /// read again with <c>reload</c>, through <see cref="ReloadDocumentsAt"/> as a restore is, unless it has unsaved changes,
+    /// which are never dropped. With <c>focus: false</c> its tab is selected, or a reloaded one keeps whether it was, and no
+    /// window comes forward: a plugin that refreshes a preview on every edit must not take its own window's keyboard away.
+    /// One at a time, and answered once the document is open: a layout is read off the UI thread, and a plugin's next
+    /// <c>open</c> of it, sent as soon as this one is answered, must find its tab.
+    /// </summary>
+    internal async Task<(string? Error, bool Reloaded)> OpenForPluginAsync(PluginOpen open)
+    {
+        await _pluginOpens.WaitAsync();
+        try
+        {
+            string path = Path.GetFullPath(open.Path), name = Path.GetFileName(path);
+            if (FindOpenDocument(path) is not { } tab)
+            {
+                if (!path.EndsWith(".clay", StringComparison.OrdinalIgnoreCase))
+                    return (OpenDocumentByPath(path) ? null : $"circuitRF could not open {name}.", false);
+                await OpenOrActivateLayoutAsync(path);
+                return (null, false);
+            }
+            if (open.Reload)
+            {
+                if (UnsavedFiles().Contains(path, StringComparer.OrdinalIgnoreCase))
+                    return ($"{name} has unsaved changes in circuitRF, so it was not read again.", false);
+                await ReloadDocumentsAt([path]);
+                if (FindOpenDocument(path) is not { } again) return ($"circuitRF could not read {name} again.", false);
+                // the same tab: a kind ReloadDocumentsAt does not reopen (a Smith chart, harmonicaRF, wBond), or a close that failed
+                if (ReferenceEquals(again, tab)) return ($"circuitRF cannot read {name} again while it is open.", false);
+                if (open.Focus) ActivateOpenDocument(again);
+                return (null, true);
+            }
+            if (open.Focus) ActivateOpenDocument(tab);
+            else _factory.SetActiveDockable(tab);
+            return (null, false);
+        }
+        finally { _pluginOpens.Release(); }
+    }
+
+    private readonly SemaphoreSlim _pluginOpens = new(1, 1);
 
     /// <summary>
     /// The schematic at <paramref name="path"/>, or the one in front for null, extracted as Simulate extracts it: from the open session where
@@ -316,17 +358,32 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     /// Starts a <c>window</c> plugin (brief-plg-4 §3): <c>hello</c>, then circuitRF draws nothing and answers what it
     /// sends — <c>placed</c> places as a commit does, <c>open</c> opens a document, <c>host</c> calls are answered — until
     /// it exits. One at a time per plugin; a second start says it is running, since its window is not ours to raise.
+    /// While it starts, a "Starting" row in Messages (once the start is slow) has a Cancel that ends it; when that row
+    /// settles is <see cref="WindowPluginStart"/>'s rule.
     /// </summary>
     private async Task OpenWindowPluginAsync(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
-        var log = PluginLog.Open(manifest.Id);
+        // Not opened for a plugin already running, which Start refuses: opening empties the file that session is writing.
+        var log = PluginWindows.IsRunning(manifest.Id) ? null : PluginLog.Open(manifest.Id);
+        string title = $"Starting {manifest.Name}", running = $"{manifest.Name} {manifest.Version} is running in its own window.";
+        var stop = new CancellationTokenSource();
+        var cancellation = new RunCancellation($"starting {manifest.Name}", stop.Cancel);
+        var row = new DeferredProgressRow(Messages, title, TimeSpan.FromMilliseconds(LayoutOpenProgressAppearsAfterMs), cancellation);
+        var start = new WindowPluginStart();
+        void Settle(MessageLevel level, string text)   // UI thread: the row says it, or Messages does when the row never appeared
+        {
+            cancellation.Finish();
+            if (!row.Finish(level, text)) Messages.Post(level, text);
+        }
+        void Started() { if (start.Settle()) Settle(MessageLevel.Info, running); }
         var started = PluginWindows.Start(entry, new PluginStartOptions
         {
-            Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
+            Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log is null ? null : log.Write,
             Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
+                Started();
                 if (workspaceDir is null) return new PluginWindowAnswer([], "Open a workspace to place what this plugin makes.");
                 var answer = await PlaceStagedAsync(owner, entry, workspaceDir, placed, null, context);
                 foreach (var m in answer.Messages.Where(m => m.IsError)) Messages.Error($"{manifest.Name}: {m.Text}");
@@ -334,35 +391,78 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                     ? new PluginWindowAnswer(answer.Cells, null)
                     : new PluginWindowAnswer([], string.Join(" ", answer.Messages.Select(m => m.Text)));
             }),
-            WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>
-                OpenDocumentByPath(path) ? null : $"circuitRF could not open {Path.GetFileName(path)}.").GetTask(),
+            WindowOpen = open => Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                Started();
+                return OpenForPluginAsync(open);
+            }),
         });
         if (started.Failure is { } refused)
         {
-            log.Dispose();
-            if (refused.Kind == PluginFailureKind.AlreadyRunning) Messages.Info(refused.Sentence);
-            else Messages.Warning($"{manifest.Name}: {refused.Sentence}");
+            log?.Dispose();
+            start.Settle();
+            if (refused.Kind == PluginFailureKind.AlreadyRunning) Settle(MessageLevel.Info, refused.Sentence);
+            else Settle(MessageLevel.Warning, $"{manifest.Name}: {refused.Sentence}");
             return;
         }
 
         var session = started.Value!;
+        bool reported = false;
+        void Closed(PluginFailure f)   // UI thread: said once, whether Ended or a failed hello gets here first
+        {
+            if (reported) return;
+            reported = true;
+            var (level, text, file) = WindowPluginEnded(manifest, f, session.ExitCode);
+            // A row still up says the start ended; the line under it says why, and links the log (a settled row has no link).
+            if (start.Settle()) { cancellation.Finish(); row.Finish(level, $"{manifest.Name} closed while it was starting."); }
+            Messages.Post(level, text, file);
+        }
         session.Ended += f =>
         {
+            Dispatcher.UIThread.Post(() => Closed(f));
+            _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => log?.Dispose(), TaskScheduler.Default);
+        };
+        // Counted here, on the session's reader, so a progress sent before hello is counted before hello's answer is,
+        // whatever order the UI thread then runs the two in.
+        string? said = null;
+        session.Progress += p =>
+        {
+            bool settles = start.Progress(p.Fraction, p.Text);
             Dispatcher.UIThread.Post(() =>
             {
-                if (f.Kind == PluginFailureKind.Exited && session.ExitCode is null or 0) Messages.Info(f.Sentence);
-                else Messages.Warning($"{manifest.Name}: {f.Sentence}");
+                if (settles) { Settle(MessageLevel.Info, running); return; }
+                said = p.Text ?? (p.Fraction is null ? null : said);   // a clear empties the row's text
+                row.Report(title, said, p.Fraction * 100, p.Fraction is null);   // a no-op once the row has settled
             });
-            _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => log.Dispose(), TaskScheduler.Default);
         };
-        var hello = await session.HelloAsync();
+        // Cancel, before hello or after it: hello stops waiting, and the plugin is sent bye and then killed.
+        stop.Token.Register(() =>
+        {
+            if (start.Settle()) Settle(MessageLevel.Info, $"{manifest.Name} was stopped while it was starting.");
+            _ = session.ByeAsync().ContinueWith(_ => log?.Dispose(), TaskScheduler.Default);
+        });
+        var hello = await session.HelloAsync(stop.Token);
         if (hello.Failure is { } hf)
         {
-            Messages.Warning($"{manifest.Name}: {hf.Sentence}");
+            if (hf.Kind != PluginFailureKind.Cancelled) Closed(hf);
             await session.ByeAsync();
             return;
         }
-        Messages.Info($"{manifest.Name} {manifest.Version} is running in its own window.");
+        if (start.Hello()) Settle(MessageLevel.Info, running);
+    }
+
+    /// <summary>What Messages says when a window plugin's session ends. A clean exit is its one sentence. Any other end
+    /// (a non-zero exit code, a protocol error, a deadline) adds the last five stderr lines, as
+    /// <see cref="PluginFailedAnswer"/> does, and links the session's log (<see cref="PluginLog"/>) so one click opens
+    /// the rest.</summary>
+    internal static (CircuitRF.Ui.Messages.MessageLevel Level, string Text, string? Log) WindowPluginEnded(PluginManifest manifest, PluginFailure f, int? exitCode)
+    {
+        if (f.Kind == PluginFailureKind.Exited && exitCode is null or 0) return (CircuitRF.Ui.Messages.MessageLevel.Info, f.Sentence, null);
+        string log = PluginLog.PathOf(manifest.Id);
+        // "<name> closed (exit code 3)." names the plugin already; other sentences ("The plugin exited …") do not
+        string head = f.Sentence.StartsWith(manifest.Name, StringComparison.Ordinal) ? f.Sentence : $"{manifest.Name}: {f.Sentence}";
+        string text = string.Join("\n  ", f.StderrTail.TakeLast(5).Prepend(head));
+        return (CircuitRF.Ui.Messages.MessageLevel.Warning, text, File.Exists(log) ? log : null);
     }
 
     /// <summary>The open panel windows, by plugin id — choosing an open plugin again raises its window.</summary>
@@ -418,8 +518,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                 Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
                 Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
                     : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
-                WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>
-                    OpenDocumentByPath(path) ? null : $"circuitRF could not open {Path.GetFileName(path)}.").GetTask(),
+                WindowOpen = open => Dispatcher.UIThread.InvokeAsync(() => OpenForPluginAsync(open)),
             });
             return started.Ok ? PluginOutcome<IPluginPanelSession>.Of(started.Value!) : PluginOutcome<IPluginPanelSession>.Fail(started.Failure!);
         }, new PluginPanelOptions
@@ -561,9 +660,44 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         return _openDocsByPath.Keys.FirstOrDefault(p => Path.GetFullPath(p).StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// When a window plugin's "Starting" row settles. At <c>hello</c>, unless the plugin has sent a <c>progress</c> by
+    /// then: that row stays up until a <c>progress</c> with <c>fraction</c> 1, the plugin's first <c>placed</c> or
+    /// <c>open</c>, or its end (<see cref="Settle"/>). A clear (neither text nor fraction), which is how circuitRF's own
+    /// "Simulating" ends, never settles it. Any thread: a <c>progress</c> is counted on the session's reader.
+    /// </summary>
+    internal sealed class WindowPluginStart
+    {
+        private readonly object _gate = new();
+        private bool _answered, _waiting, _settled;
+
+        /// <summary>The plugin answered <c>hello</c>. True when the row settles now.</summary>
+        public bool Hello()
+        {
+            lock (_gate) { _answered = true; return !_waiting && Settle(); }
+        }
+
+        /// <summary>A <c>progress</c>. True when it settles the row.</summary>
+        public bool Progress(double? fraction, string? text)
+        {
+            lock (_gate)
+            {
+                if (_settled || fraction is null && text is null) return false;
+                _waiting = fraction is not >= 1;
+                return _answered && !_waiting && Settle();
+            }
+        }
+
+        /// <summary>Settles the row, whatever it waits for. True when this call did, false when it had settled already.</summary>
+        public bool Settle()
+        {
+            lock (_gate) { if (_settled) return false; return _settled = true; }
+        }
+    }
+
     /// <summary>A plugin session's stderr, as its run log: <c>logs/plugin-&lt;id&gt;.log</c>, one session per file, capped
     /// so a plugin that floods stderr cannot fill the disk.</summary>
-    private sealed class PluginLog : IDisposable
+    internal sealed class PluginLog : IDisposable
     {
         private const long Cap = 1024 * 1024;
         private readonly StreamWriter? _writer;
@@ -572,13 +706,16 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
 
         private PluginLog(StreamWriter? writer) => _writer = writer;
 
+        /// <summary>Where plugin <paramref name="id"/>'s log is: <c>logs/</c> in the per-user state directory.</summary>
+        public static string PathOf(string id) => Path.Combine(AppDataRoot.SubDir(CircuitRF.Ui.Messages.MessagesLog.DirName), $"plugin-{id}.log");
+
         public static PluginLog Open(string id)
         {
             try
             {
-                string dir = AppDataRoot.SubDir(CircuitRF.Ui.Messages.MessagesLog.DirName);
-                Directory.CreateDirectory(dir);
-                return new PluginLog(new StreamWriter(Path.Combine(dir, $"plugin-{id}.log"), append: false) { AutoFlush = true });
+                string path = PathOf(id);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                return new PluginLog(new StreamWriter(path, append: false) { AutoFlush = true });
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new PluginLog(null); }
         }

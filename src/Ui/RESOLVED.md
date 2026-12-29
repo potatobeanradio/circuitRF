@@ -1,5 +1,29 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A plugin's `open` can read an open document again, and leave the keyboard alone (2026-12-28)
+
+- **`open {path, reload: true}` goes through `ReloadDocumentsAt`**, the restore's own close-and-reopen, after `UnsavedFiles()` says the file has no unsaved
+  changes; one that has them is refused, never dropped. `WorkspaceViewModel.OpenForPluginAsync` serves a window plugin and a panel alike.
+- **`ReloadDocumentsAt` took the front from the document the designer was in.** Each reopen selects its tab, and `RestoreTabPosition` only re-selects a reopened tab
+  that WAS in front, so a document read again in the background ended up in front: after a restore, a rename, or a plugin's preview refresh. The one in front now
+  goes back.
+- **`focus: false` skips `BringDockableWindowToFront`**, which activates the OS window. Selecting a tab still moves circuitRF's own focus to its editor, as any
+  tab change does, but no window comes forward, so the keyboard stays in the plugin's window. A new tab never raised a window.
+- **The layout's pan and zoom are not carried across a reload.** The canvas reads `LastViewport` once, when its document is bound, and that happens while the tab
+  is added, inside the open; carrying it means passing it through the layout open path.
+- **A `.clay` open was answered before its tab existed.** `OpenDocumentByPath` starts a layout read and does not wait, so a plugin's next `open` with `reload` found
+  no tab, started a second read, and that read's `ActivateIfOpen` raised the window despite `focus: false`. `OpenForPluginAsync` now awaits
+  `OpenOrActivateLayoutAsync` for a `.clay` not open yet, and runs one call at a time (a semaphore): `PluginSession` runs each `open` as its own task.
+- **`reloaded: true` for a document that was not read again.** `ReloadDocumentsAt` skips a kind with no `DocumentPathAndKind` (a Smith chart, harmonicaRF, wBond)
+  and keeps a tab whose close threw; the same tab object after the reload is now an error, not `reloaded`.
+- **A tab in a floating window or a side pane comes back in the main strip** on a reload: `ReloadDocumentsAt` captures the front of the main dock only. Left as
+  it is, and documented.
+- **The front-tab guard could select a tab closed while the loop awaited a layout read**; it now checks `CircuitRfDockFactory.IsStillOpen` first.
+- **Each reload still posts an "Opened" line.** The reopen goes through the ordinary openers, and about a dozen of them post `Messages.Info("Opened", …)`
+  directly, with no shared path a single flag could quiet; left for now.
+
+Gates: `CloseTabDeclinedEditsTests.APluginsOpen_…`, `PluginOpenReloadTests`.
+
 ## Rename and duplicate a technology, a material library or a Touchstone file (2026-12-26)
 
 - **Rename… and Duplicate… are on the tree row and on the document tab** for `.ctech`, `.cmat` and `.sNp` (`WorkspaceFileRename`, `WorkspaceViewModel.FileRename`).
@@ -44173,6 +44197,20 @@ Gate: `SymbolEditorViewModelTests` (the issue #152 tests), `RotateSelectionComma
 `check` warns of each pin off the grid (`check.symbol.pin-off-grid`, `SymbolPersistence.OffGridPins`), judged by the symbol's own `GridSize`. Import Schematic
 keeps a finer source's pin spacing but wrote 100 there; it now writes the source's grid, and the symbol editor keeps it on save (`Symbol.GridSize`). A symbol
 imported before this still says 100, so its pins are reported until it is imported again.
+
+## A window plugin says why it closed, and shows that it is starting (2026-12-28)
+
+- **A window plugin that failed before `hello` was reported twice**, once by the session's `Ended` and once by the failed `hello`, which
+  carry the same failure. `OpenWindowPluginAsync` now says it once, from whichever gets there first.
+- **A settled `DeferredProgressRow` cannot carry a file link** (`Finish` drops it), so a session that ends while the "Starting" row is up
+  settles the row with a short line, and the warning with the last stderr lines and the log link goes under it.
+- **A `progress` sent before `hello` is counted on the session's reader thread** (`WindowPluginStart` is locked for it), not in the
+  UI-thread callback. The reader always handles that frame before the `hello` answer, but on the UI thread a `Post` and `hello`'s awaited
+  continuation arrive by different routes, and their order there is not something to rely on.
+- **A crash could be reported as a clean close.** `PluginSession.ExitCode` read the process, which `ByeAsync` disposes, and `PluginWindows` calls `ByeAsync` as
+  soon as the session ends, so the UI thread's later read often got null. The code is now kept once read, and `ByeAsync` reads it before it disposes.
+- **Choosing a running window plugin again emptied its log**: the log was opened (truncating) before `PluginWindows.Start` refused. It is not opened when
+  `PluginWindows.IsRunning` already says so.
 
 ## Issue 156: a cell's variables could not be shown on the schematic
 

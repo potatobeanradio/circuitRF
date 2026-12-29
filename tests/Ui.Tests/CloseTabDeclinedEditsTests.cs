@@ -6,11 +6,13 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CircuitRF.Design.Layout;
+using CircuitRF.Design.Plugins;
 using CircuitRF.Design.Schematic;
 using CircuitRF.Ui.Commands;
 using CircuitRF.Ui.Layout;
 using CircuitRF.Ui.Schematic;
 using CircuitRF.Ui.ViewModels;
+using Dock.Model.Core;
 using Xunit;
 
 namespace CircuitRF.Ui.Tests;
@@ -129,6 +131,52 @@ public sealed class CloseTabDeclinedEditsTests : IDisposable
         Edit(_ws.GetOrCreateSession(Path.Combine(ws, "Board", "schematic", "Board.csch")));
         Assert.NotEqual(saved, _ws.OpenSchematicForPlugin(bench)!.Cnl);
         Assert.Equal(saved, CircuitRF.Design.Plugins.PluginSchematic.FromFile(bench, ws).Cnl);
+    }
+
+    /// <summary>A plugin's <c>open</c> brings an open document forward and does not read it again; with <c>reload</c> it is read
+    /// again in its own tab and place, and with <c>focus: false</c> the document in front stays there.</summary>
+    [Fact]
+    public async Task APluginsOpen_ReadsAnOpenDocumentAgainOnlyWithReload_InItsPlace()
+    {
+        string a = Csch("a"), b = Csch("b");
+        var first = Open(a);
+        var front = Open(b);
+        var strip = (IDock)first.Owner!;
+        int at = strip.VisibleDockables!.IndexOf(first);
+        var model = new SchematicEditModel();
+        model.Components.Add(new EditableComponent { InstanceName = "R1", Symbol = SymbolKind.Resistor });
+        SchematicPersistence.SaveToFile(a, model, "a");
+
+        Assert.Equal((null, false), await _ws.OpenForPluginAsync(new PluginOpen(a, Reload: false, Focus: false)));
+        Assert.Same(first, strip.ActiveDockable);
+        Assert.Empty(first.ViewModel.EditModel.Components);
+
+        Open(b);
+        Assert.Equal((null, true), await _ws.OpenForPluginAsync(new PluginOpen(a, Reload: true, Focus: false)));
+        var again = Assert.Single(strip.VisibleDockables!.OfType<SchematicDocument>(), d => d.FilePath == a);
+        Assert.NotSame(first, again);
+        Assert.Single(again.ViewModel.EditModel.Components);
+        Assert.Equal(at, strip.VisibleDockables!.IndexOf(again));
+        Assert.Same(front, strip.ActiveDockable);
+
+        Assert.Equal((null, true), await _ws.OpenForPluginAsync(new PluginOpen(a, Reload: true, Focus: true)));
+        Assert.Equal(a, ((SchematicDocument)strip.ActiveDockable!).FilePath);
+    }
+
+    /// <summary><c>reload</c> on a document with unsaved changes is refused, and the changes stay.</summary>
+    [Fact]
+    public async Task APluginsOpen_WithReload_LeavesUnsavedChangesAlone()
+    {
+        string a = Csch("a");
+        var doc = Open(a);
+        Edit(doc.ViewModel);
+
+        var (error, reloaded) = await _ws.OpenForPluginAsync(new PluginOpen(a, Reload: true, Focus: false));
+        Assert.Equal("a.csch has unsaved changes in circuitRF, so it was not read again.", error);
+        Assert.False(reloaded);
+        Assert.Same(doc, _ws.ActiveSchematicDocument);
+        Assert.True(doc.IsDirty);
+        Assert.Single(doc.ViewModel.EditModel.Components);
     }
 
     [Fact]

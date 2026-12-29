@@ -148,7 +148,7 @@ contains. The same plugin runs headless with <code>circuitRF plugin run example.
 <tr>
 <td><code>apiVersion</code></td>
 <td>yes</td>
-<td>The message set you wrote against: <code>1</code>; <code>2</code> for documents, tables, step lists and cursors; <code>3</code> for toolbar buttons; <code>4</code> for <a href="#toolbar4">toolbar tabs, windows and slider notches</a>. A whole number</td>
+<td>The message set you wrote against: <code>1</code>; <code>2</code> for documents, tables, step lists and cursors; <code>3</code> for toolbar buttons; <code>4</code> for <a href="#toolbar4">toolbar tabs, windows and slider notches</a>; <code>5</code> for <a href="#toolbar5">pickers, technologies from anywhere and placed drawings</a>. A whole number</td>
 </tr>
 <tr>
 <td><code>id</code></td>
@@ -668,7 +668,9 @@ empty except in a reply carrying a layout view. <a href="#compiled">Writing a pl
 <ul>
 <li><strong>stdout is frames and nothing else.</strong> One stray print corrupts the stream and circuitRF ends the session. Send
 logging to <strong>stderr</strong>: it is your log. circuitRF keeps the last 200 lines and shows them under the panel's messages
-when the plugin fails; <code>plugin run</code> prints the last five when the plugin fails or replies with an error.</li>
+when the plugin fails; <code>plugin run</code> prints the last five when the plugin fails or replies with an error. A
+<a href="#window">window plugin</a> that exits with a code other than 0, or breaks the protocol, gets its last five in Messages,
+with a link to its whole log (<a href="#testing">Testing a plugin</a>).</li>
 <li><strong>A pipe returns partial reads.</strong> Loop until you have the whole header, then the whole JSON, then the whole payload.
 A reader that treats a short read as the end works in testing and fails under load.</li>
 <li><strong>Flush after every frame.</strong> circuitRF is waiting for it.</li>
@@ -1160,19 +1162,38 @@ send, with an <code>id</code> of your own (count up from 1):</p>
 <td><code>placedReply {id, cells: [the names they were placed under]}</code> or <code>placedReply {id, error}</code></td>
 </tr>
 <tr>
-<td><code>open {id, path}</code> — a document in your staging folder or the workspace</td>
-<td><code>openReply {id}</code> or <code>openReply {id, error}</code></td>
+<td><code>open {id, path, reload?, focus?}</code> — a document in your staging folder or the workspace</td>
+<td><code>openReply {id}</code>, <code>openReply {id, reloaded: true}</code> or <code>openReply {id, error}</code></td>
 </tr>
 <tr>
 <td><code>host {id, call, …}</code></td>
 <td><code>hostReply</code>, as above, with no deadline</td>
 </tr>
+<tr>
+<td><code>progress {id, text?, fraction?}</code> while you start, before <code>hello</code> and after it</td>
+<td>nothing: Messages shows it on the &quot;Starting&quot; row (below)</td>
+</tr>
 </tbody>
 </table>
+<p><strong><code>open</code> on a document that is already open</strong> brings its tab forward and does not read the file again. For a live preview,
+write the staged file again and send <code>open</code> with <code>&quot;reload&quot;: true</code>: circuitRF reads it again, its tab keeps its place in
+the main tab strip, and it answers <code>reloaded: true</code>. A tab the user moved to a floating window or a side pane comes back
+in the main strip. A document that is not open yet is simply opened. circuitRF answers an <code>open</code> once the document is
+open, and takes them one at a time. One with changes not yet saved in circuitRF is left as it is, answered <code>error: &quot;&lt;file&gt; has unsaved changes in circuitRF, so it was not read again.&quot;</code>; stage a fresh name if you still want it shown. A kind it
+does not reopen (a Smith chart, a harmonicaRF or a wBond document) is answered <code>error: &quot;circuitRF cannot read &lt;file&gt; again while it is open.&quot;</code>. Write the file beside its name and rename it over (<code>os.replace</code>),
+so circuitRF never reads half of it. <code>&quot;focus&quot;: false</code> brings no circuitRF window forward, so the keyboard stays in yours:
+the tab is selected in its strip, and a reloaded one stays selected or not as it was. An older circuitRF ignores
+both fields and never answers <code>reloaded</code>, which is how you tell. The <code>window</code> example's <code>reload</code> mode does this.</p>
 <p>Your ids are your own: count up from 1, one per message, and match each answer by it; they never collide with
 circuitRF's. Between <code>hello</code> and <code>bye</code> circuitRF sends a window plugin nothing but these answers. <code>placed</code> cannot
 name a layout view (a window has no reply for it to come from): stage a <code>.clay</code>. A window gets no parameters: to read
 a value the user typed with a unit, ask <code>evaluate</code> with <code>unit</code> (<code>{&quot;expr&quot;: &quot;2.4G&quot;, &quot;unit&quot;: &quot;Hz&quot;}</code> → 2.4e9).</p>
+<p><strong>While you start.</strong> If you have not answered <code>hello</code> within a moment, Messages shows a &quot;Starting <em>name</em>&quot; row, and its
+Cancel closes your program. The row goes when you answer <code>hello</code>. If you send <code>progress</code> with a <code>text</code>, a <code>fraction</code> or
+both before <code>hello</code> (an interpreter and a GUI toolkit can take seconds to load), the row shows them, and stays after
+<code>hello</code> until you send <code>progress</code> with <code>fraction: 1</code>, your first <code>placed</code> or <code>open</code>, or you exit. A <code>progress</code> with
+neither changes nothing here. So send <code>fraction: 1</code> once your window shows. Once the row has gone, <code>progress</code> is not shown, and neither is
+circuitRF's own &quot;Simulating&quot; for a <code>simulate</code> you ask for.</p>
 <p>There is one instance per plugin: choosing it again while it runs says it is already running (circuitRF cannot raise
 another program's window). When circuitRF exits it sends <code>bye</code>, waits 2 s, then kills. A window plugin that exits by
 itself has been closed by its user.</p>
@@ -1500,6 +1521,9 @@ does. <code>--cell &lt;name&gt;</code> names the cell; a name that is taken is r
 readout: it is printed and written to <code>readouts.json</code>.</li>
 </ul>
 </li>
+<li><strong>Your log.</strong> When the window runs your plugin, everything it writes to stderr is also written to
+<code>logs/plugin-&lt;id&gt;.log</code> in circuitRF's per-user state folder (<a href="settings.html#where">where that is</a>). The file starts
+again at each start of the plugin and holds at most 1 MB. When a window plugin fails, its line in Messages opens it.</li>
 <li><code>CRF_PLUGIN_PATH</code> (folders separated by <code>:</code> on macOS and Linux, <code>;</code> on Windows) links plugin folders for one run of
 circuitRF, without touching Settings.</li>
 </ul>
