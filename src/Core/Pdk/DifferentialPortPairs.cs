@@ -245,6 +245,7 @@ public static class DifferentialPortPairs
     /// </summary>
     private static Mat<Complex> AdmittanceAtLowestFrequency(SNP network)
     {
+        network = RFNetwork.ToOneReference(network);
         int lowest = 0;
         for (int i = 1; i < network.FrequencyCount; i++)
             if (network.Frequencies[i] < network.Frequencies[lowest]) lowest = i;

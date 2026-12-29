@@ -37,6 +37,9 @@ namespace RfCore
             internal readonly long Length;
             internal readonly SNP  Snp;
 
+            private readonly Lazy<SNP> _oneReference;
+            internal SNP OneReference => _oneReference.Value;
+
             private readonly ConcurrentDictionary<FitKey, Lazy<SnpFit>> _fits = new();
 
             internal Entry(string path, long ticks, long length)
@@ -44,6 +47,7 @@ namespace RfCore
                 Ticks  = ticks;
                 Length = length;
                 Snp    = TouchstoneIO.ReadFile(path);
+                _oneReference = new Lazy<SNP>(() => RFNetwork.ToOneReference(Snp), LazyThreadSafetyMode.ExecutionAndPublication);
                 Interlocked.Increment(ref _parseCount);
             }
 
@@ -55,7 +59,7 @@ namespace RfCore
                            () =>
                            {
                                Interlocked.Increment(ref _fitCount);
-                               return new SnpFit(Snp, k.Method, k.Format, k.InterpolateIn);
+                               return new SnpFit(OneReference, k.Method, k.Format, k.InterpolateIn);
                            },
                            LazyThreadSafetyMode.ExecutionAndPublication)).Value;
         }
@@ -89,6 +93,13 @@ namespace RfCore
         /// The instance is SHARED across callers — do not mutate it.
         /// </summary>
         public static SNP Get(string fullPath) => GetEntry(fullPath).Snp;
+
+        /// <summary>
+        /// The file with every port referred to its <see cref="SNP.Z0"/> (<see cref="RFNetwork.ToOneReference(SNP)"/>), converted
+        /// once: what a circuit stamps or fits, and what <see cref="GetInterpolator"/> interpolates. The same instance as
+        /// <see cref="Get"/> for a file whose ports share one reference, which is nearly every file.
+        /// </summary>
+        public static SNP GetOneReference(string fullPath) => GetEntry(fullPath).OneReference;
 
         /// <summary>
         /// An interpolator over <paramref name="fullPath"/>, reusing the cached spline fit for

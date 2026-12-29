@@ -613,7 +613,7 @@ public sealed class TransientRealization : IDisposable
     {
         var e = new Entry { Tol = Tolerance };
         SNP snp;
-        try { snp = TouchstoneCache.Get(path); }
+        try { snp = TouchstoneCache.GetOneReference(path); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException) { e.Refusal = ex.Message; return e; }
         if (snp.FrequencyCount < 1) { e.Refusal = "it has no frequency points"; return e; }
         var s = snp.Type switch { MatrixType.Z => RFNetwork.ZToS(snp), MatrixType.Y => RFNetwork.YToS(snp), _ => snp };

@@ -195,6 +195,7 @@ public static class GammaMap
             return;
         }
 
+        network = RFNetwork.ToOneReference(network);
         var s2 = NetworkMetrics.TwoPortUniformReal(network.Matrices, RFNetwork.Z0Array(network.Z0, network.Ports), 1, 2);
         int fi = Math.Clamp(cd.FreqIndex, 0, s2.Length - 1);
         var s  = s2[fi];

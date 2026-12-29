@@ -181,6 +181,7 @@ internal sealed partial class SnpRoute
             { why = $"its file cannot be read ({ex.Message.TrimEnd('.')})."; }
         if (data is not null && data.Ports != snp.PortCount) why = $"it has {snp.PortCount} ports and its file {data.Ports}.";
         else if (data is not null && (data.Z0.Imaginary != 0 || !(data.Z0.Real > 0))) why = "its file's reference impedance is not a positive resistance.";
+        else if (data is not null && MixedReferences(data)) why = MixedReferencesRefused("ngspice's xfer");
         string? bug = why is null ? NgspiceTouchstone.Bug(snp.FilePath, data!, frequencies) : null;
         Uses.Add(new SnpUse(ec.InstancePath, snp.FilePath, Analysis.SnpAsFile, null, why, bug));
         if (why is not null) return (null, null, why);
@@ -192,6 +193,12 @@ internal sealed partial class SnpRoute
         Files.Add(new DeckFile(name, snp.FilePath));
         return (data, name, null);
     }
+
+    /// <summary>A file whose ports have references of their own. circuitRF converts it; a program handed the file itself reads one for all of them.</summary>
+    private static bool MixedReferences(SNP data) => data.Type == MatrixType.S && data.Z0PerPort is { } refs && refs.Any(z => z != data.Z0);
+
+    private static string MixedReferencesRefused(string reader) =>
+        $"its file's ports have different reference impedances, and {reader} takes one for all of them. Set Touchstone to fit.";
 
     /// <summary>snp2le's model of a block, or the refusal, or neither when <see cref="LookOnly"/> and it is not converted yet.</summary>
     /// <param name="convert">False looks only: another part is refused already, so the deck will not be written.</param>
@@ -214,6 +221,7 @@ internal sealed partial class SnpRoute
         catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or UnauthorizedAccessException or ArgumentException)
         { return (null, $"its file cannot be read ({ex.Message.TrimEnd('.')})."); }
         if (data.Ports != snp.PortCount) return (null, $"it has {snp.PortCount} ports and its file {data.Ports}.");
+        if (MixedReferences(data)) return (null, MixedReferencesRefused("snp2le"));
         // a hair of gain is a solver's or a file's rounding, which the enforced passivity takes off; more is a part no passive network stands for
         if (!snp.IsThermalOver(ec, [])) return (null, $"its file has gain ({snp.PassivationNote}), and snp2le's model is passive. Set Touchstone to refuse, or run it native.");
         if (_source is null) return (null, SnpModelSource.NoPlugin);
