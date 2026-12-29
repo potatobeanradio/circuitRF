@@ -1532,6 +1532,9 @@ internal static class ToolCatalog
                         new("plot", "--plot", OptKind.Integer, ".cdd only: which plot on that tab, from 1."),
                         new("allTabs", "--all-tabs", OptKind.Flag,
                             ".cdd only: every tab, one page each. pdf only."),
+                        new("requireTraces", "--require-traces", OptKind.Flag,
+                            ".cdd only: refuse, writing nothing, unless every curve on the selected rectangular plots has "
+                          + "finite data to draw. Without it an empty curve is drawn as nothing."),
 
                         // brief-em3d-5: a 3D setup takes exactly one of these two, refused together.
                         new("section", "--section", OptKind.Str,
