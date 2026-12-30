@@ -502,6 +502,9 @@ by default, and set per tab.
   currents, junction voltages, `gm`, `gds` and `region`. All of its values are in the Data Display,
   under the `OP` cube.
 
+A value that would cover a net name is written beside or above it instead. You can also drag a net
+name along its wire, or a little way off it.
+
 Values use engineering prefixes (`4 V`, `40 mA`, `gm = 40 mS`). They come from the run's single-point
 {{anchor: simulations#dc|DC}} analysis, so a run with no DC analysis, or one whose DC is swept, leaves
 the labels as they were.

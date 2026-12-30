@@ -154,7 +154,7 @@ public static class SchematicRenderer
         using var instNamePaint   = new SKPaint { IsAntialias = true,  Color = theme.InstanceNameText };
         using var paramNamePaint  = new SKPaint { IsAntialias = true,  Color = theme.ParameterNameText };
         using var tunedPaint      = new SKPaint { IsAntialias = true,  Color = theme.TunedText };
-        using var netLabelFont    = new SKFont(SkiaFonts.PlexItalic,  Math.Max(4f, (float)(zoom * 65.0)));
+        using var netLabelFont    = new SKFont(SkiaFonts.PlexItalic,  Math.Max(4f, (float)(zoom * DcOpLabelPlacement.NetNameWorldHeight)));
         using var netLabelPaint   = new SKPaint { IsAntialias = true,  Color = theme.NetLabelText };
         using var pinNameFont     = new SKFont(SkiaFonts.PlexRegular, Math.Max(4f, (float)(zoom * PinNameWorldHeight)));
         using var pinNamePaint    = new SKPaint { IsAntialias = true,  Color = theme.ComponentNameText };
@@ -457,7 +457,7 @@ public static class SchematicRenderer
         if (!isLod && !isSimplified && overlay?.DcOpLabels is { Count: > 0 } dcOp)
         {
             using var dcPaint = new SKPaint { IsAntialias = true, Color = overlay.DcOpStale ? theme.TunedText.WithAlpha(90) : theme.TunedText };
-            foreach (var l in dcOp)
+            foreach (var l in DcOpLabelPlacement.Clear(dcOp, model, overlay.NetLabelDragPositions))
             {
                 var (lx, ly) = ToPixel(l.X, l.Y, panX, panY, zoom);
                 canvas.DrawText(l.Text, lx, ly, SKTextAlign.Left, textFont, dcPaint);

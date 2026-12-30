@@ -1,5 +1,12 @@
 # src/Render — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## DC values keep clear of net names (2026-12-29, discussion #157)
+
+`DcOpLabelPlacement` moves a DC operating-point value that would be written over a net name; every other value stays where the run
+put it. It is worked out at draw time, not in `DcOperatingPoint.Build`, because a net name can be dragged after the run. Boxes are
+in world units, so a value does not jump when the zoom changes. The nearest place clear of symbols, their labels and wires wins;
+if there is none, the nearest clear of the net names and the other values.
+
 ## The Side View's picture (2026-12-25)
 
 - **Air is taken out of the insulators' outlines** instead of painted over them, so a cavity is clear in a copy with no background.

@@ -87,6 +87,24 @@ public sealed class DcOperatingPointTests
     }
 
     [Fact]
+    public void AValueOverANetName_IsWrittenClearOfIt_AndTheOthersStay()
+    {
+        var model = new SchematicModel { NetLabels = [new SchematicNetLabel { Id = "n", Name = "p2", X = 150, Y = -20 }] };
+        DcOpLabel over = new(30, -30, "1.667 V"), clear = new(-900, -30, "5 V");
+
+        var drawn = DcOpLabelPlacement.Clear([over, clear], model);
+
+        using var font = new SkiaSharp.SKFont(SkiaFonts.PlexRegular, 70);
+        using var nameFont = new SkiaSharp.SKFont(SkiaFonts.PlexItalic, DcOpLabelPlacement.NetNameWorldHeight);
+        var name = DcOpLabelPlacement.TextBox(nameFont, "p2", 150, -20);
+        Assert.True(name.IntersectsWith(DcOpLabelPlacement.TextBox(font, over.Text, over.X, over.Y)));
+        Assert.False(name.IntersectsWith(DcOpLabelPlacement.TextBox(font, over.Text, drawn[0].X, drawn[0].Y)));
+        Assert.Equal(clear, drawn[1]);
+        // The name dragged away: the value is back at its pin.
+        Assert.Equal(over, DcOpLabelPlacement.Clear([over, clear], model, new Dictionary<string, (double X, double Y)> { ["n"] = (150, -200) })[0]);
+    }
+
+    [Fact]
     public void ARunWithNoSinglePointDc_GivesNoLabels()
     {
         var ds = new DataSet();
