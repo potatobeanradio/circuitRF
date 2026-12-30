@@ -161,7 +161,9 @@ namespace RfCore.Dpd
                 return full;
             }
             int n = xb[0].Length;
-            var mag = xb.Select(x => x.Select(v => v.Magnitude).ToArray()).ToArray();
+            int back = Terms.Max(t => t.M);
+            int At(int r) => (((start + r) % n) + n) % n;
+            var mag = xb.Select(x => Enumerable.Range(-back, count + back).Select(r => x[At(r)].Magnitude).ToArray()).ToArray();
             var cols = new Complex[Count][];
             Parallel.For(0, Count, j =>
             {
@@ -171,7 +173,7 @@ namespace RfCore.Dpd
                 {
                     int i = (((start + r - lag) % n) + n) % n;
                     double env = 1;
-                    for (int o = 0; o < a.Length; o++) if (a[o] > 0) env *= Math.Pow(mag[o][i], a[o]);
+                    for (int o = 0; o < a.Length; o++) if (a[o] > 0) env *= Math.Pow(mag[o][r - lag + back], a[o]);
                     if (v is null) { c[r] = xb[Band][i] * env; continue; }
                     var mix = Complex.FromPolarCoordinates(env, 2 * Math.PI * shift * i / fs);
                     for (int o = 0; o < v.Length; o++)
@@ -188,13 +190,18 @@ namespace RfCore.Dpd
 
         public Complex[] Apply(IReadOnlyList<Complex[]> xb, Complex[] coeffs, double fs = 0)
         {
-            var cols = Columns(xb, 0, xb[0].Length, fs);
+            const int block = 8192;                 // all the columns at once are gigabytes for two wide bands
             var y = new Complex[xb[0].Length];
-            for (int j = 0; j < cols.Length; j++)
+            for (int start = 0; start < y.Length; start += block)
             {
-                var c = coeffs[j]; if (c == Complex.Zero) continue;
-                var col = cols[j];
-                for (int i = 0; i < y.Length; i++) y[i] += c * col[i];
+                int count = Math.Min(block, y.Length - start);
+                var cols = Columns(xb, start, count, fs);
+                for (int j = 0; j < cols.Length; j++)
+                {
+                    var c = coeffs[j]; if (c == Complex.Zero) continue;
+                    var col = cols[j];
+                    for (int i = 0; i < count; i++) y[start + i] += c * col[i];
+                }
             }
             return y;
         }
@@ -397,7 +404,10 @@ namespace RfCore.Dpd
                 var ub = Split(u);
                 for (int i = 0; i < nb; i++)
                 {
-                    var fit = DpdSolve.Solve(basis[i].Columns(zb, 0, teB, fsB, Limit(i)), ub[i].AsSpan(0, teB), o.Solver);
+                    var terms = basis[i];
+                    var target = teB == nB ? ub[i] : ub[i][..teB];
+                    var fit = Limit(i) > 0 ? DpdSolve.Solve(terms.Columns(zb, 0, teB, fsB, Limit(i)), target, o.Solver)      // filtered: whole columns
+                                           : DpdSolve.SolveRows(terms.Count, (start, count) => terms.Columns(zb, start, count, fsB), target, o.Solver);
                     for (int j = 0; j < c[i].Length; j++) c[i][j] += o.Step * (fit.Coeffs[j] - c[i][j]);
                 }
                 if (sub)

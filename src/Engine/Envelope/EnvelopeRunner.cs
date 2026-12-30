@@ -289,8 +289,8 @@ public static class EnvelopeRunner
         int cores = Math.Max(1, Environment.ProcessorCount);
         double warm = double.IsNaN(plan.WarmupS) ? 5e-6 : plan.WarmupS;
         int most = plan.Segments > 0 ? plan.Segments : maxSegments > 0 ? Math.Min(maxSegments, cores) : cores;
-        // never cut a segment shorter than 4x its warm-up or 20 us — the warm-up would dominate
-        int SegmentsFor(double w) => (int)Math.Clamp(Math.Floor(p.StopS / Math.Max(4 * w, 20e-6)), 1, most);
+        // never cut a segment shorter than 4x its warm-up or 20 us — the warm-up would dominate. A number is taken as written.
+        int SegmentsFor(double w) => plan.Segments > 0 ? plan.Segments : (int)Math.Clamp(Math.Floor(p.StopS / Math.Max(4 * w, 20e-6)), 1, most);
         int segs = SegmentsFor(warm);
         if (plan.Segments == 1) segs = 1;
         // Both auto and about to split: the warm-up must outlast the circuit's memory, 5 time constants of the slowest.

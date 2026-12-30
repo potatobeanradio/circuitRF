@@ -3692,8 +3692,8 @@ Owner request: an edge-coupled microstrip pair and a broadside stripline pair as
   parallel-plate form counts strip and ground currents over W only. MCLIN keeps MLIN's form for
   consistency between the two parts; the broadside pairs use the field integral. Not changed in MLIN —
   recorded, not fixed.
-- **`src/Core` is built with optimisation off** (`<Optimize>false</Optimize>` in its project, for every
-  configuration, including the Release CLI), so the solver's banded Cholesky runs ~3.4× slower than the
+- **`src/Core` was built with optimisation off** (`<Optimize>false</Optimize>` in its project, for every
+  configuration, including the Release CLI, until 2026-12-29), so the solver's banded Cholesky runs ~3.4× slower than the
   same loop optimised; `AggressiveOptimization` helps little and `Vector<double>` made it slower. Hence
   the moderate default grid (Z ~0.3 % from converged on thick strips), the process-wide geometry cache,
   and ~200 ms per open (MBCLIN) solve.

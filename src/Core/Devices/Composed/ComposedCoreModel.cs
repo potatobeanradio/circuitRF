@@ -478,6 +478,87 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         }
     }
 
+    [ThreadStatic] private static double[]? t_grid;
+    [ThreadStatic] private static Expressions.GridScratch? t_scratch;
+
+    /// <summary>
+    /// <see cref="Core"/>'s currents and charges without a derivative, each constituent evaluated over the whole grid at once. For the usual
+    /// core: the charge as fitted, and no transit time, drift charge or threshold shift, whose values need a derivative or a second reading
+    /// of the current.
+    /// </summary>
+    public override bool EvaluateGridValues(ReadOnlySpan<double> portVoltages, int sampleCount, Span<double> i, Span<double> q)
+    {
+        if (_late || _p.Drift is not null || _p.Shift is not null || !Switches.Charge || Switches.LinearCharge) return false;
+        int S = sampleCount, width = _p.Width, need = (width + 6) * S;
+        if (t_grid is null || t_grid.Length < need) t_grid = new double[need];
+        var scratch = t_scratch ??= new Expressions.GridScratch();
+        var seeds = t_grid.AsSpan(0, width * S);
+        Span<double> Lane(int k) => t_grid.AsSpan((width + k) * S, S);
+        Span<double> id = Lane(0), gs = Lane(1), gd = Lane(2), qg = Lane(3), qd = Lane(4), rf = Lane(5);
+
+        var vgs = portVoltages[..S];
+        var vds = portVoltages.Slice(S, S);
+        int th = ThermalPort, trapLane = _p.TrapLane;
+        for (int t = 0; t < S; t++)
+        {
+            bool image = _exchange && vds[t] < 0;
+            seeds[t] = image ? vgs[t] - vds[t] : vgs[t];
+            seeds[S + t] = image ? -vds[t] : vds[t];
+        }
+        if (_hasT)
+            for (int t = 0; t < S; t++) seeds[2 * S + t] = _temperatureC + (_heats ? portVoltages[th * S + t] : 0.0);
+        if (_p.AmbientLane is >= 0 and var ambient) seeds.Slice(ambient * S, S).Fill(_temperatureC);
+        Span<double> unread = stackalloc double[3];
+        for (int k = 0; k < _allTraps; k++)
+            for (int t = 0; t < S; t++)
+                seeds[(trapLane + k) * S + t] = _stateScale[k] * (_nodeOf[k] is >= 0 and var node
+                    ? portVoltages[(2 + node) * S + t]
+                    : DcState(k, vgs[t], vds[t], _temperatureC + (_heats ? portVoltages[th * S + t] : 0.0), unread));
+
+        _p.Id.Values(seeds, S, id, scratch);
+        _p.IgGs.Values(seeds, S, gs, scratch);
+        _p.IgGd.Values(seeds, S, gd, scratch);
+        _p.Qg.Values(seeds, S, qg, scratch);
+        _p.Qd.Values(seeds, S, qd, scratch);
+        if (_dispersive) _p.IdRF!.Values(seeds, S, rf, scratch); else rf.Clear();
+
+        i[..(PortCount * S)].Clear();
+        q[..(PortCount * S)].Clear();
+        double k0 = _scale, sum = 0;
+        for (int t = 0; t < S; t++)
+        {
+            double cd = id[t], cs = gs[t], cg = gd[t], g = qg[t], d = qd[t], r = rf[t];
+            sum += cd * 0 + cs * 0 + cg * 0 + g * 0 + d * 0 + r * 0;           // not a number as soon as one value is not finite
+            if (_exchange && vds[t] < 0) { cd = -cd; r = -r; (cs, cg) = (cg, cs); d = -g - d; }
+            i[t] = k0 * (cs + cg);
+            q[t] = k0 * g;
+            q[S + t] = k0 * d;
+            if (!_dispersive) i[S + t] = k0 * (cd - cg);
+            else
+            {
+                double x = portVoltages[2 * S + t];
+                i[S + t] = k0 * (r + x - cg);
+                i[2 * S + t] = x - (cd - r);
+                q[2 * S + t] = _tau * x;
+            }
+        }
+        if (_traps is { } traps)
+        {
+            Span<double> gi = stackalloc double[4], gq = stackalloc double[4];
+            for (int j = 0; j < _trapCount; j++)
+                for (int t = 0; t < S; t++)
+                {
+                    int at = (2 + j) * S + t;
+                    double temperature = _temperatureC + (_heats ? portVoltages[th * S + t] : 0.0);
+                    i[at] = traps.Evaluate(_kept[j], portVoltages[at], vgs[t], vds[t], temperature, gi, out q[at], gq);
+                    sum += i[at] * 0 + q[at] * 0;
+                }
+        }
+        if (_heats)
+            for (int t = 0; t < S; t++) i[th * S + t] = -(i[t] * vgs[t] + i[S + t] * vds[t]);
+        return !double.IsNaN(sum);                                              // the full evaluation then names what is not finite
+    }
+
     /// <summary>
     /// One operating point: port currents <c>i</c>, charges <c>q</c>, and their Jacobians row-major. <paramref name="state"/>
     /// holds the KEPT trap states, in node order.

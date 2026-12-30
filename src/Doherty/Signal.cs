@@ -57,9 +57,9 @@ public sealed record NrCarrier(double ChannelMHz)
     /// <summary>The record, s, close enough to size a run by (the source's is exact).</summary>
     public double RecordS => Symbols is { } n ? n * 35.68e-6 + 0.52e-6 : 0.5e-3;
 
-    /// <summary>The DPD's sample rate, Hz: the fewest steps of 61.44 MHz, which every record here divides, that hold the channel and two neighbours on
-    /// each side. About five times the channel.</summary>
-    public double RateHz => 61.44e6 * Math.Ceiling((4 * ChannelMHz + OccupiedMHz) / 61.44);
+    /// <summary>The DPD's sample rate, Hz: the fewest steps of 61.44 MHz, which every record here divides, that make six times the channel. Five times holds
+    /// the two neighbours on each side and no more: at 100 MHz it left ACPR1 1.4 dB and ACPR2 2.9 dB worse after DPD, for 5 % less time.</summary>
+    public double RateHz => 61.44e6 * Math.Ceiling(6 * ChannelMHz / 61.44);
 
     /// <summary>The carrier as a MOD_Source takes it.</summary>
     public string Text => FormattableString.Invariant($"NR;BW={ChannelMHz:0.#}MHz;SCS=30kHz;Mod=64QAM;{(Symbols is { } n ? $"Symbols={n};" : "")}Off=0;P=0;Seed=1");

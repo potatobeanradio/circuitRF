@@ -36,6 +36,8 @@
 
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using CircuitRF.Core;
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Elaboration;
@@ -64,7 +66,7 @@ public sealed record EnvelopeParams
     /// labeled net (brief ENV-MEAS-3).</summary>
     public string[] Probes { get; init; } = Array.Empty<string>();
     /// <summary>The only nets to record, besides the IProbes and the supplies, and then no wire's, line's or device limit's samples; null
-    /// records them all. A DPD run reads its output alone, and on a placed design the rest came to gigabytes. A name that is no net is skipped.</summary>
+    /// records them all. Of a single envelope the mean and the fundamental are then kept. A DPD run reads its output alone, and on a placed design the rest came to gigabytes. A name that is no net is skipped.</summary>
     public string[]? Only { get; init; }
     /// <summary>brief-paa-6b — N-port blocks (instance paths) whose port branch currents are recorded beside the IProbes, as
     /// <c>path#k</c> for port k from 1, current flowing from the port node into the block. A fields analysis with <c>waves=</c>
@@ -195,7 +197,12 @@ public sealed class EnvelopeEngine
     /// <summary>What one envelope Newton evaluation hands on: the charge and total-injection spectra the step keeps,
     /// and the Jacobian ingredients.</summary>
     private sealed record StepEval(Complex[,] Q, Complex[,] Inj, Complex[,,] G, Complex[,,] Cc,
-                                   IReadOnlyList<HigherWeightBucket> Buckets);
+                                   IReadOnlyList<HigherWeightBucket> Buckets)
+    {
+        /// <summary>The point and the residual, held where the devices are a run's own pass (<see cref="EnvelopeDevices"/>).</summary>
+        public Complex[,]? V { get; init; }
+        public double[]? F { get; init; }
+    }
 
     /// <summary>One product's linear network factored at one <c>alpha</c>: <c>G + (j w + alpha) C</c>.</summary>
     internal sealed class Stage
@@ -316,6 +323,9 @@ public sealed class EnvelopeEngine
 
     /// <summary>Called every 16 steps with the steps taken since the last call; what it throws ends the run.</summary>
     internal Action<int>? Stepped { get; set; }
+
+    /// <summary>Evaluates every device through harmonic balance's own pass: what <see cref="EnvelopeDevices"/> is held to.</summary>
+    internal bool GeneralDevices { get; set; }
 
     /// <summary>Called when a step did not converge whole and is retaken in parts.</summary>
     internal Action? StepRetaken { get; set; }
@@ -478,7 +488,7 @@ public sealed class EnvelopeEngine
         var driveRms = drive.Select(Rms).ToArray();
         var (V, hbX, qPrev) = SteadyStart(extractor, baseband, sources, f0, K, N, ifNodes, gridN, p, s => Drv(s, 0), s => driveRms[s],
                                           out double tolRun);
-        for (int k = 0; k <= K; k++) { products[k].Xm1 = hbX[k]; products[k].Xm2 = hbX[k]; }
+        for (int k = 0; k <= K; k++) { products[k].Xm1 = hbX[k]; products[k].Xm2 = [.. hbX[k]]; }
         lines.Start(hbX);
         channels.Start(hbX);
         var qm1 = qPrev; var qm2 = qPrev;
@@ -509,6 +519,8 @@ public sealed class EnvelopeEngine
         var lOut = new Complex[limitNodes.Length > 0 ? nSteps + 1 : 0][][];
         var dOut = new Complex[sources.Length][];
         for (int s = 0; s < sources.Length; s++) dOut[s] = new Complex[nSteps + 1];
+        // a run that names what it reads reads the mean and the fundamental of it
+        int kept = p.Only is null ? K + 1 : Math.Min(2, K + 1);
         void Record(int step)
         {
             int o = step - nWarm;
@@ -520,9 +532,9 @@ public sealed class EnvelopeEngine
             var pr = new Complex[probeNodes.Length][];
             for (int pi = 0; pi < probeNodes.Length; pi++)
             {
-                pr[pi] = new Complex[K + 1];
+                pr[pi] = new Complex[kept];
                 int row = probeNodes[pi].node - 1;
-                for (int k = 0; k <= K; k++) pr[pi][k] = row >= 0 ? products[k].Xm1[row] : Complex.Zero;
+                for (int k = 0; k < kept; k++) pr[pi][k] = row >= 0 ? products[k].Xm1[row] : Complex.Zero;
                 pr[pi][0] = new Complex(pr[pi][0].Real, 0);
             }
             pOut[o] = pr;
@@ -533,9 +545,9 @@ public sealed class EnvelopeEngine
             var iv = new Complex[iprobes.Length][];
             for (int i = 0; i < iprobes.Length; i++)
             {
-                ic[i] = new Complex[K + 1];
-                iv[i] = new Complex[K + 1];
-                for (int k = 0; k <= K; k++)
+                ic[i] = new Complex[kept];
+                iv[i] = new Complex[kept];
+                for (int k = 0; k < kept; k++)
                 {
                     ic[i][k] = products[k].Xm1[iprobeRows[i]];
                     iv[i][k] = iprobeNodes[i] >= 0 ? products[k].Xm1[iprobeNodes[i]] : Complex.Zero;
@@ -553,38 +565,51 @@ public sealed class EnvelopeEngine
         int dof = 2 * N * (K + 1);
         var judge = HbNewton.JudgeFor(_nl, ifNodes);
         var newton = new EnvelopeNewton(dof, judge);
+        // The devices in a pass of the run's own; null where one of them needs the general one. The Newton holds two evaluations at a time.
+        var devices = GeneralDevices ? null : EnvelopeDevices.For(_nl, ifNodes, N, K, gridN, V);
+        int ringAt = 0;
+        StepEval[] ring = devices is null ? [] : [.. Enumerable.Range(0, 4).Select(_ =>
+            new StepEval(new Complex[N, K + 1], new Complex[N, K + 1], null!, null!, []) { V = new Complex[N, K + 1], F = new double[dof] })];
+        var jacG = new Complex[N, N, devices is null ? 0 : devices.JacobianHarmonics + 1];
+        var jacC = new Complex[N, N, jacG.GetLength(2)];
+        var jac = new double[devices is null ? 0 : dof * dof];
         var vHist = new List<Complex[,]> { (Complex[,])V.Clone() };
         double tolAbs = tolRun;
         bool prof = Environment.GetEnvironmentVariable("CRF_ENV_PROFILE") is not null;
         var swL = new Stopwatch(); var swE = new Stopwatch(); var swF = new Stopwatch(); var swJ = new Stopwatch(); var swU = new Stopwatch();
         int splitSteps = 0, finestSplit = 1;
 
-        // One step from the history (x1, x2, q1, q2) to the new state of every product, with V the starting guess and,
+        // The buffers a step works in. A run takes a million steps on every core at once: allocated per step they kept every segment
+        // waiting on the collector and on the cache its garbage passed through.
+        int size = products[0].Xm1.Length;
+        var hv = new Complex[size]; var bh = new Complex[size]; var xh = new Complex[size];
+        var iSrc = new Complex[K + 1][]; var yEff = new Complex[K + 1][,];
+        for (int k = 0; k <= K; k++) iSrc[k] = new Complex[N];
+        var qh = new Complex[N, K + 1];
+        Complex[][] NewState() => [.. Enumerable.Range(0, K + 1).Select(_ => new Complex[size])];
+
+        // One step from the history (x1, x2, q1, q2) to the new state of every product, written into xNow, with V the starting guess and,
         // on return, the solved interface spectrum. Null when Newton did not converge.
         // delayed(k, b) adds the lines' known delayed waves for product k to its right-hand side.
         // sample is the step's absolute index in the signal record: what the noise and the phase records are read at.
         Complex[][]? Advance(EnvelopeNewton nw, double alpha, double b1, double b2, Func<int, Stage> stageOf,
                              Func<int, Complex> drv, Complex[][] x1, Complex[][] x2, Complex[,] q1, Complex[,] q2,
-                             Complex[,] V, Action<int, Complex[]>? delayed, long sample, out Complex[,] qNow)
+                             Complex[,] V, Action<int, Complex[]>? delayed, long sample, Complex[][] xNow, out Complex[,] qNow)
         {
             delayed = WithNoise(delayed, thermal, sample);
             if (prof) swL.Start();
-            var iSrc = new Complex[K + 1][];
-            var yEff = new Complex[K + 1][,];
-            var xoc = new Complex[K + 1][];
+            var xoc = xNow;
             for (int k = 0; k <= K; k++)
             {
                 var sg = stageOf(k);
                 int n = sg.Xs.Length;
                 // history right-hand side: -C (b1 x(n-1) + b2 x(n-2))
-                var hv = new Complex[n];
-                for (int r = 0; r < n; r++) hv[r] = b1 * x1[k][r] + b2 * x2[k][r];
-                var bh = new Complex[n];
+                Mix(hv, b1, x1[k], b2, x2[k]);
+                Array.Clear(bh);
                 MulCsc(products[k].C, hv, bh, -1.0);
                 delayed?.Invoke(k, bh);
-                var xh = new Complex[n];
                 sg.Lu.Solve(bh, xh);
-                var x = xoc[k] = new Complex[n];
+                var x = xoc[k];
                 for (int r = 0; r < n; r++) x[r] = sg.Xs[r] + xh[r];
                 if (k == 1)
                     for (int s = 0; s < sources.Length; s++)
@@ -594,20 +619,29 @@ public sealed class EnvelopeEngine
                         for (int r = 0; r < n; r++) x[r] += a * u[r];
                     }
                 AddTonePhase(phase, sg.Xu, sources.Length, k * f0, sample, x);
-                var voc = new Complex[N];
-                for (int j = 0; j < N; j++) voc[j] = x[ifNodes[j] - 1];
-                var isrc = new Complex[N];
-                for (int a = 0; a < N; a++) { Complex acc = 0; for (int b = 0; b < N; b++) acc += sg.Y[a, b] * voc[b]; isrc[a] = -acc; }
+                var isrc = iSrc[k];
+                for (int a = 0; a < N; a++) { Complex acc = 0; for (int b = 0; b < N; b++) acc += sg.Y[a, b] * x[ifNodes[b] - 1]; isrc[a] = -acc; }
                 if (k == 0) for (int a = 0; a < N; a++) isrc[a] = new Complex(isrc[a].Real, 0);
-                iSrc[k] = isrc; yEff[k] = sg.Y;
+                yEff[k] = sg.Y;
             }
             if (prof) swL.Stop();
             // device charge history (Gear): b1 q(n-1) + b2 q(n-2)
-            var qh = new Complex[N, K + 1];
             for (int a = 0; a < N; a++) for (int k = 0; k <= K; k++) qh[a, k] = b1 * q1[a, k] + b2 * q2[a, k];
 
             var accepted = nw.Solve(V, tolAbs, v =>
             {
+                if (devices is not null)
+                {
+                    if (prof) swE.Start();
+                    var at = ring[ringAt++ % ring.Length];
+                    Array.Copy(v, at.V!, v.Length);
+                    devices.Values(v, at.Inj, at.Q);
+                    if (prof) { swE.Stop(); swF.Start(); }
+                    for (int a = 0; a < N; a++) for (int k = 0; k <= K; k++) at.Inj[a, k] += alpha * at.Q[a, k] + qh[a, k];
+                    var f = HbNewton.BuildF(v, yEff, iSrc, at.Inj, at.Q, N, K, omega0, into: at.F);
+                    if (prof) swF.Stop();
+                    return (f, at);
+                }
                 if (prof) swE.Start();
                 var (iNl, qNl, G, Cc, buckets) = HbNewton.EvaluateNonlinear(v, N, K, gridN, _nl, ifNodes);
                 if (prof) { swE.Stop(); swF.Start(); }
@@ -628,6 +662,13 @@ public sealed class EnvelopeEngine
             }, e =>
             {
                 if (prof) swJ.Start();
+                if (devices is not null)
+                {
+                    devices.Jacobian(e.V!, alpha, jacG, jacC);
+                    HbNewton.BuildJ(yEff, jacG, jacC, N, K, omega0, into: jac);
+                    if (prof) swJ.Stop();
+                    return jac;
+                }
                 var Gs = new Complex[N, N, e.G.GetLength(2)];
                 for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) for (int m = 0; m < e.G.GetLength(2); m++)
                     Gs[a, b, m] = e.G[a, b, m] + alpha * e.Cc[a, b, m];
@@ -636,7 +677,7 @@ public sealed class EnvelopeEngine
                 return J;
             }, p.MinNewton);
             if (accepted is null) { qNow = null!; return null; }
-            qNow = accepted.Q;
+            qNow = devices is null ? accepted.Q : (Complex[,])accepted.Q.Clone();
 
             if (prof) swU.Start();
             // update linear state: x = x_oc - sum_j Zcol_j * (total device injection)_j. The total is the one the residual
@@ -651,8 +692,7 @@ public sealed class EnvelopeEngine
                 {
                     Complex inj = lin[j, k];
                     if (k == 0) inj = new Complex(inj.Real, 0);
-                    var z = zc[j];
-                    for (int r = 0; r < x.Length; r++) x[r] -= z[r] * inj;
+                    SubtractScaled(x, inj, zc[j]);
                 }
             }
             if (prof) swU.Stop();
@@ -670,7 +710,7 @@ public sealed class EnvelopeEngine
             for (int m = 2; m <= MaxStepSplit; m *= 2)
             {
                 double aSub = m / h;
-                var nw = new EnvelopeNewton(dof, rule);
+                var nw = new EnvelopeNewton(dof, rule) { Limit = EnvelopeNewton.MaxRetakenIterations };
                 var x = products.Select(pr => pr.Xm1).ToArray();
                 var q = qm1;
                 var vs = (Complex[,])vHist[^1].Clone();
@@ -682,7 +722,7 @@ public sealed class EnvelopeEngine
                     var xn = Advance(nw, aSub, -aSub, 0.0, k => SplitStage(k, m, aSub),
                                      s => Drv(s, step - 1) + f * (Drv(s, step) - Drv(s, step - 1)), x, x, q, q, vs,
                                      lines.Any || channels.Any ? (k, b) => { if (lines.Any) lines.AddSplit(k, b, m, i); channels.AddSplit(k, b, m, i); } : null,
-                                     i0 + step, out var qn);
+                                     i0 + step, NewState(), out var qn);
                     if (xn is null) ok = false;
                     else { x = xn; q = qn; lines.PushSub(xn); }
                 }
@@ -705,6 +745,8 @@ public sealed class EnvelopeEngine
             return sg;
         }
 
+        var x1Main = products.Select(pr => pr.Xm1).ToArray(); var x2Main = products.Select(pr => pr.Xm2).ToArray();
+        var spare = NewState();
         for (int step = 1; step < total; step++)
         {
             if ((step & 15) == 0) { control?.ThrowIfCancellationRequested(); Stepped?.Invoke(16); }
@@ -721,10 +763,12 @@ public sealed class EnvelopeEngine
             }
 
             var xNew = Advance(newton, alpha, b1, b2, k => be ? products[k].Be : products[k].G2, s => Drv(s, step),
-                               products.Select(pr => pr.Xm1).ToArray(), products.Select(pr => pr.Xm2).ToArray(), qm1, qm2, V,
-                               delayedMain, i0 + step, out var qNow)
+                               x1Main, x2Main, qm1, qm2, V, delayedMain, i0 + step, spare, out var qNow)
                        ?? Split(step, V, out qNow);
-            for (int k = 0; k <= K; k++) { products[k].Xm2 = products[k].Xm1; products[k].Xm1 = xNew[k]; }
+            // the oldest state's buffers take the next step
+            if (xNew == spare) spare = x2Main;
+            (x1Main, x2Main) = (xNew, x1Main);
+            for (int k = 0; k <= K; k++) { products[k].Xm2 = x2Main[k]; products[k].Xm1 = x1Main[k]; }
             lines.Push(xNew);
             channels.Push(xNew);
             qm2 = qm1; qm1 = qNow;
@@ -887,6 +931,30 @@ public sealed class EnvelopeEngine
         foreach (var v in d.Values ?? []) num = Math.Max(num, v.Magnitude);
         foreach (var v in A.Values ?? []) den = Math.Max(den, v.Magnitude);
         return den > 0 ? num / den : 0;
+    }
+
+    /// <summary>to = a·x + b·y.</summary>
+    internal static void Mix(Complex[] to, double a, Complex[] x, double b, Complex[] y)
+    {
+        var o = MemoryMarshal.Cast<Complex, double>(to.AsSpan());
+        var p = MemoryMarshal.Cast<Complex, double>(x.AsSpan())[..o.Length]; var q = MemoryMarshal.Cast<Complex, double>(y.AsSpan())[..o.Length];
+        int w = Vector<double>.Count, j = 0;
+        var va = new Vector<double>(a); var vb = new Vector<double>(b);
+        for (; j + w <= o.Length; j += w) (va * new Vector<double>(p[j..]) + vb * new Vector<double>(q[j..])).CopyTo(o[j..]);
+        for (; j < o.Length; j++) o[j] = a * p[j] + b * q[j];
+    }
+
+    /// <summary>x −= c·z.</summary>
+    internal static void SubtractScaled(Complex[] x, Complex c, Complex[] z)
+    {
+        ref double o = ref MemoryMarshal.GetReference(MemoryMarshal.Cast<Complex, double>(x.AsSpan()));
+        ref double p = ref MemoryMarshal.GetReference(MemoryMarshal.Cast<Complex, double>(z.AsSpan(0, x.Length)));
+        var re = Vector128.Create(c.Real); var im = Vector128.Create(-c.Imaginary, c.Imaginary);
+        for (nuint j = 0; j < (nuint)(2 * x.Length); j += 2)
+        {
+            var v = Vector128.LoadUnsafe(ref p, j);
+            (Vector128.LoadUnsafe(ref o, j) - re * v - im * Vector128.Shuffle(v, Vector128.Create(1L, 0L))).StoreUnsafe(ref o, j);
+        }
     }
 
     internal static void MulCsc(CompressedColumnStorage<Complex> M, Complex[] x, Complex[] y, double scale)

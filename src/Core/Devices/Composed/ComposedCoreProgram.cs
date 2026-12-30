@@ -305,6 +305,18 @@ internal abstract class ComposedFunction
 {
     public abstract double Evaluate(ReadOnlySpan<double> seeds, Span<double> grad);
 
+    /// <summary>The value alone at <paramref name="count"/> samples, seed lane <c>i</c> at <paramref name="seeds"/><c>[i·count + t]</c>.</summary>
+    public virtual void Values(ReadOnlySpan<double> seeds, int count, Span<double> value, GridScratch scratch)
+    {
+        int width = seeds.Length / count;
+        Span<double> at = stackalloc double[RuntimeEvaluator.MaxInputs], grad = stackalloc double[RuntimeEvaluator.MaxInputs];
+        for (int t = 0; t < count; t++)
+        {
+            for (int i = 0; i < width; i++) at[i] = seeds[i * count + t];
+            value[t] = Evaluate(at[..width], grad);
+        }
+    }
+
     /// <summary>The Hessian over lanes 0 and 1 (<c>vgs</c>, <c>vds</c>) as <c>[h00, h01, h11]</c>, or false when this
     /// function forms none exactly at <paramref name="seeds"/>.</summary>
     public virtual bool Hessian(ReadOnlySpan<double> seeds, Span<double> h) => false;
@@ -320,6 +332,8 @@ internal sealed class ZeroFunction : ComposedFunction
         grad.Clear();
         return 0.0;
     }
+
+    public override void Values(ReadOnlySpan<double> seeds, int count, Span<double> value, GridScratch scratch) => value[..count].Clear();
 
     public override bool Hessian(ReadOnlySpan<double> seeds, Span<double> h)
     {
@@ -337,6 +351,11 @@ internal sealed class EquationFunction(CompiledSddExpr expr, Expr ast, IReadOnly
 
     public override double Evaluate(ReadOnlySpan<double> seeds, Span<double> grad)
         => expr.EvalDualInto(seeds, grad, label);
+
+    public override void Values(ReadOnlySpan<double> seeds, int count, Span<double> value, GridScratch scratch)
+    {
+        if (!expr.EvalValues(seeds, count, value, scratch, label)) base.Values(seeds, count, value, scratch);
+    }
 
     public override bool Hessian(ReadOnlySpan<double> at, Span<double> h)
     {

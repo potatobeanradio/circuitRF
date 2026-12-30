@@ -624,7 +624,7 @@ stripline within 1.2 % (the solver errs low); wide thin strips add exactly the p
 reference of the 25 µm / 18 µm, Hs 76 µm, εr 3.0 stack (C11 3.557e-10, C22 3.445e-10, C12 −1.551e-10 F/m):
 this solver is 2-2.6 % lower on all three; MBCLIN's far-offset strip A is Hammerstad-Jensen's microstrip
 to 1 %; MBCLIN covered at its dielectric surface reproduces BCLIN to 1e-9. Cost: ~25 ms per stripline
-solve, ~200 ms per open solve (two per MBCLIN) — Core is built unoptimised. Shelton's 1966 closed form
+solve, ~200 ms per open solve (two per MBCLIN), measured while Core was built unoptimised; a Release build is optimised since 2026-12-29. Shelton's 1966 closed form
 for thin offset broadside strips was not implemented as a check (its implicit conformal-mapping
 parameters could not be reproduced reliably here); the exact checks above stand in for it.
 

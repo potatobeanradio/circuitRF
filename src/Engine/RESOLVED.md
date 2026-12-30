@@ -6338,3 +6338,29 @@ Gates: `SddBranchEquationTests.T9`, `T11`, `T12`, `EnvelopeHeldVoltageTests`, `V
 
 `RegularizeInductors` ran whenever the DC matrix had no pivot at a trial point, which a transistor model can cause by itself at an extreme bias. Its lead inductors then kept 1 µΩ each, about 1 part in 10^7 of the
 drain current. It now asks first whether an inductor joins two nodes already joined by other inductors, sources and shorts (`AnInductorClosesALoop`). `CompiledVerilogATests` compares a model with its Verilog-A to 1 part in 10^9 and caught it.
+
+## Envelope and DPD runs spent their time evaluating transistor models without optimisation (2026-12-29)
+
+- **What was seen.** A 3-iteration DPD of a Doherty with two composed transistor models (0.5 ms of NR 20 MHz, five envelope runs, 64 points per RF cycle) took most of an hour. The device pass was 92 % of an envelope run; the linear
+  part, the residual, the Jacobian and its LU together were 8 %.
+- **`src/Core` was compiled with `<Optimize>false</Optimize>` in every configuration**, Release included, since the first upload. Every device equation ran as unoptimised code. Taken out: the device pass of the same run fell 6.5 times and
+  the Jacobian 4.5 times, with the same answers. A sampling profiler hid it: it can stop a thread only at certain points, and charged the time to a 2.5 kB `Clear`. What gave it away were one-line inlinable methods as frames of their own.
+- **A Newton iteration that keeps its Jacobian needs no derivative.** `ComponentModel.EvaluateGridValues` gives the currents and charges alone over the whole time grid; a composed core does it with one vector program per equation
+  (`SddValueProgram`: constants folded, registers reused, the same domain guards). Models without that form are evaluated as before.
+- **`EnvelopeDevices` is the run's own device pass**: no allocation, only the harmonics asked for, and the Jacobian by differences of the values, since the residual alone decides what a step converges to. Allocating in the pass stopped all
+  parallel segments for every collection. A model evaluated in batches in another process, or with a `w >= 2` term, takes harmonic balance's pass as before. `EnvelopeDevicesTests` holds the two together.
+- **A coarser grid for the Jacobian was tried and is wrong.** A trap state captures in a spike one or two samples wide. A Jacobian read on half the grid missed it, and ten times as many steps had to be retaken.
+- **Whether a retaken step converged was decided by round-off.** The capture current grows by e every 0.05 V, so when a signal peak opens the gap by volts, each update closes one such interval and the residual falls by a steady factor.
+  50 iterations were not enough for that, and one of twelve attempts happened to make it; a sum in another order in the LU was enough to stop the run. A retaken step may now take 400.
+- **A number of segments was capped as if it were automatic.** It is now taken as written. A DPD whose envelope states its Warmup cuts a short record into segments as short as that warm-up, one per core: a 0.1 ms record ran on two cores of ten.
+- **The predistorted drive was stepped as an ordinary carrier**, at five times its bandwidth taken up the rate ladder. One envelope is now stepped at the DPD rate times the Accuracy. Signals at 6 times their bandwidth on the ladder (20 MHz at
+  122.88 MS/s) step exactly as before; 100 MHz takes 1.6 times fewer steps, with ACPR1 0.1 dB, ACPR2 0.3 dB and EVM 0.002 points different.
+  Two 20 MHz carriers 400 MHz apart at 1966.08 MS/s, one iteration, against half the step: ACPR within 0.04 dB before and 0.2 dB after, EVM 0.02 points, efficiency 0.11 points. Twice the step (`Accuracy=draft`) is not good enough
+  there: 4.6 dB out after DPD, and hundreds of steps retaken.
+- **Accuracy, checked.** All of it but the step rule leaves the 20 MHz result where it was: ACPR, EVM, output power and efficiency to 1e-7, the spectrum to 1e-5 dB. Ten segments of 10 us warm-up, with a trap that remembers 1 ms, were
+  held against one segment warmed up for 1 ms: ACPR1 within 0.05 dB, EVM 0.003 points, efficiency 0.002 points.
+- **Two carriers 400 MHz apart (3.9 million steps a run) no longer need over 8 GB.** `EnvelopeParams.Only` keeps the mean and the fundamental of what it records; the last run's records are collected before the fit starts; and the multi-band
+  fit, which held 220 columns of 245,760 samples three times over, is made from blocks of rows (`DpdSolve.SolveRows`: a QR per block, then one of their triangles). `DpdSolveRowsTests` holds it to the whole-column fit.
+- **Tried, little gain.** Broyden updates of the held Jacobian: 4 %, left out. A larger collector budget (128 MB of generation 0): slower, the garbage no longer fits the cache.
+- **What is left.** Of a run's time now: devices about 45 %, linear part 25 %, Jacobian 20 %. `EnvelopeEngineMt` (the lattice) still uses the general device pass and a dense system of every mixing product, about 1,100 unknowns at
+  order 7 on ten nodes: hours for one run where the single envelope takes minutes. `Plant=single` with `Rate=` just over the third-order products is the way to run two carriers a few hundred MHz apart.

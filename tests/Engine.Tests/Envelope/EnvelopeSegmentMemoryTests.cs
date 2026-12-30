@@ -88,6 +88,15 @@ public sealed class EnvelopeSegmentMemoryTests
     }
 
     [Fact]
+    public void ANumberOfSegments_IsTakenAsWritten()
+    {
+        // 100 us with a 10 us warm-up: automatic would allow two, however many cores stand idle
+        var (plan, elab, first) = Load(BiasFeed("20n", "Segments=7 Warmup=1e-5"));
+        using (first)
+        using (var prepared = EnvelopeRunner.Prepare(plan, elab)) Assert.Equal(7, prepared.Segments);
+    }
+
+    [Fact]
     public void ASlowBiasNetwork_RunsAsOneSegment_MatchingSequential_AndAForcedSplitWarnsNamingTheProbe()
     {
         var (auto, notes) = Run(BiasFeed("20n", "Segments=auto"));
@@ -142,7 +151,7 @@ public sealed class EnvelopeSegmentMemoryTests
         Assert.Equal(all, external);
     }
 
-    private static string CmodelPath([CallerFilePath] string here = "")
+    internal static string CmodelPath([CallerFilePath] string here = "")
     {
         var d = new DirectoryInfo(Path.GetDirectoryName(here)!);
         while (d is not null && !File.Exists(Path.Combine(d.FullName, "circuitRF.slnx"))) d = d.Parent;

@@ -52,7 +52,8 @@ An in-memory hook (a `SignalCache` registration) would avoid the files. That is 
 - **B** is a labeled net voltage, or an IProbe (V, I, or power wave a/b at Z0, from `IProbeVoltage/Current`).
 - All are peak phasors at harmonic 1.
 
-**Time grid.** The envelope step is `1/(signal rate × Accuracy)`, not the file rate. The runner resamples B back
+**Time grid.** The envelope step is `1/(DPD rate × Accuracy)` when that rate is at least 4 × the signal's span (a stated Step is used as written); otherwise, and on the lattice, `1/(signal rate × Accuracy)`. With Segments auto and a stated Warmup, a single envelope is cut into one segment per core,
+none shorter than the warm-up (or 5 µs). The runner resamples B back
 to the record rate (`Fft.ResamplePeriodic`). It trims to `__EnvMeasureFrom_s` and keeps a whole number of records.
 `Stop` must be a multiple of the record length so the record does not wrap mid-run.
 
@@ -240,7 +241,9 @@ circuit yet. Phase 2 = the card, runner, CLI verb, `examples/DPD` and the before
 - `PerBandAlign` (option, off): each band its own delay and gain; no gain seen on the GaN PA.
 - Check (GaN PA, 2 x NR20): lattice vs single envelope at 400 MHz IBW, same probe: P4dB 39.44 vs 39.53 dBm, no-DPD ACPR1
   −26.6 vs −26.9 dBc; 53.5 min single (7.86 GS/s) vs 8.2 min lattice for the same three PA runs. At ±40 MHz: P4dB 39.42 vs
-  39.44 dBm, no-DPD ACPR1 −26.9 in both.
+  39.44 dBm, no-DPD ACPR1 −26.9 in both. These times are from before the envelope's own device pass (`src/Engine/RESOLVED.md`,
+  2026-12-29): the single envelope has it and the lattice has not, so a circuit with many nonlinear nodes now runs many times faster
+  with `Plant=single`.
 - Results: GaN PA, 2 x NR20, K13 M2, 7 BW window, worst ACPR1 (no DPD −26.5): dual-band −79.4 / −79.5 / −79.1 dBc at 400 / 600 / 800 MHz
   IBW (M4 within 0.3 dB, so the DPD_2C400 example uses M = 2); one wide MP K9 M4 over its full bandwidth (`Plant=single`)
   −59.7 / −61.0 / −52.5. On the lattice plant the same wide DPD reads −48.6 / −48.5 / −45.1, because its drive outside the two bands

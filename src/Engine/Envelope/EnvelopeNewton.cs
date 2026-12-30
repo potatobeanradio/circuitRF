@@ -27,6 +27,16 @@ internal sealed class EnvelopeNewton
 {
     public const int MaxIterations = 50;
 
+    /// <summary>
+    /// The limit for a step already being retaken in parts. A trap state's capture is an exponential of a twentieth of a volt, so when a peak
+    /// opens its gap by volts each update closes one such interval and the residual falls by a steady factor: that arrives, but not in
+    /// <see cref="MaxIterations"/>, and which of the parts happened to make it was decided by round-off.
+    /// </summary>
+    public const int MaxRetakenIterations = 400;
+
+    /// <summary>Updates one step may take.</summary>
+    public int Limit { get; init; } = MaxIterations;
+
     private readonly int _dof;
     private readonly HbNewton.LineSearchJudge _judge;
     private DenseLu? _lu;
@@ -46,7 +56,7 @@ internal sealed class EnvelopeNewton
 
     /// <summary>
     /// Iterates <paramref name="V"/> in place to the step's solution and returns the accepted evaluation, or
-    /// null when the step did not converge in <see cref="MaxIterations"/> or the Jacobian was singular. On null
+    /// null when the step did not converge in <see cref="Limit"/> or the Jacobian was singular. On null
     /// <paramref name="V"/> holds the last iterate.
     /// </summary>
     /// <param name="evaluate">The residual at V (real-split, one row per unknown) and whatever the caller needs
@@ -63,7 +73,7 @@ internal sealed class EnvelopeNewton
         var (F, st) = evaluate(V);
         double rn = MaxAbs(F), r0 = double.NaN;
         bool fresh = false;
-        for (int it = 0; it < MaxIterations; it++)
+        for (int it = 0; it < Limit; it++)
         {
             // A stalled residual is accepted only after an update made with a FRESH Jacobian (a true round-off
             // floor). A stalled CHORD iteration means a stale Jacobian: rebuild it instead — accepting there left

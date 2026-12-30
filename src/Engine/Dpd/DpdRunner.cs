@@ -192,6 +192,16 @@ public static class DpdRunner
         // the RF-cycle grid of the device equations: the engine's smallest grid for this MaxHarm, times a whole factor
         int rfPoints = RfPoints(a), rfMin = HarmonicBalance.HbFft.GridSize(plan.Params.MaxHarm, 1), rfOver = Math.Max(1, rfPoints / rfMin);
         plan = plan with { Params = plan.Params with { FftOverSample = rfOver } };
+        // A stated warm-up is what a segment needs to settle, so a short record is cut into as many of that length as there are cores: the
+        // four warm-ups a segment automatic asks for save work on a busy machine, and left a 0.1 ms record on two cores of ten.
+        if (!lattice && plan.Segments == 0 && plan.WarmupS > 0)
+            plan = plan with { Segments = (int)Math.Clamp(rec / Math.Max(plan.WarmupS, 5e-6), 1, Environment.ProcessorCount) };
+        // One envelope is stepped at the DPD rate times the Accuracy's oversampling: that rate is the one whose band holds the drive and what
+        // the PA makes of it. The general rule, five times a carrier's bandwidth taken up the rate ladder, read the predistorted drive as an
+        // ordinary carrier and stepped a 100 MHz signal 1.6 times, and two carriers 400 MHz apart twice, as finely for nothing. A DPD rate under four times
+        // the signal's span is left to that rule.
+        if (!lattice && plan.Params.StepS <= 0 && rate >= 4 * span)
+            plan = plan with { Params = plan.Params with { StepS = 1 / (rate * EnvelopeEngine.Oversample(plan.Params.Oversample, rate, 0.5 * span)) } };
         if (!lattice)
             note?.Invoke($"DPD '{a.Name}': {rfOver * rfMin} time points per RF cycle" + (rfPoints < rfMin ? $" (RfPoints={rfPoints}: the least for {plan.Params.MaxHarm} harmonics is {rfMin})" : ""));
         bool droppedNoted = false;
@@ -253,6 +263,13 @@ public static class DpdRunner
             note?.Invoke($"DPD '{a.Name}': trial at the {at.Count} highest peaks of {what}, up to {peak:0.0} dBm in: converged ({sw.Elapsed.TotalSeconds:0} s)");
         }
         PlantCall Plant(Complex[] u0)
+        {
+            // two carriers far apart are several million steps, gigabytes a run: they go before the fit's own arrays come, not when memory is short
+            var done = PlantRun(u0);
+            if (plan.Params.StepS > 0 && rec / plan.Params.StepS > 1e6) GC.Collect();
+            return done;
+        }
+        PlantCall PlantRun(Complex[] u0)
         {
             control?.Token.ThrowIfCancellationRequested();
             int ic = impCall++;

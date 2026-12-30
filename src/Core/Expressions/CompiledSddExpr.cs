@@ -79,7 +79,7 @@ public sealed class CompiledSddExpr
     /// to <paramref name="value"/>. The one parameter that changes between evaluations is <c>time</c> in a transient run
     /// (<c>SddModel.Time</c>, brief TRN-2); every other parameter is fixed at compile.
     /// </summary>
-    public void SetParameter(int index, double value) => _paramDuals[index] = Dual.Param(value, _n);
+    public void SetParameter(int index, double value) { _paramDuals[index] = Dual.Param(value, _n); _values = null; }
 
     /// <summary>
     /// Compiles <paramref name="ast"/> against a fixed shape: <paramref name="portCount"/> port
@@ -218,6 +218,30 @@ public sealed class CompiledSddExpr
         var grad = new double[_n];
         for (int i = 0; i < _n; i++) grad[i] = result.GetGrad(i);
         return (result.Value, grad);
+    }
+
+    private SddValueProgram? _values;
+
+    /// <summary>
+    /// The equation's value alone at every sample of a time grid (<see cref="SddValueProgram"/>): input <c>i</c> is
+    /// <paramref name="seeds"/><c>[i·count + t]</c>. False when the equation has no register program (it holds a conditional) or reads control
+    /// currents; the caller then evaluates sample by sample.
+    /// </summary>
+    public bool EvalValues(ReadOnlySpan<double> seeds, int count, Span<double> value, GridScratch scratch, string modelName)
+    {
+        if (_code is null || _nC != 0) return false;
+        // built once and shared: two threads building it together make the same program
+        var program = _values;
+        if (program is null)
+        {
+            var constants = new double[_paramDuals.Length];
+            for (int i = 0; i < constants.Length; i++) constants[i] = _paramDuals[i].Value;
+            _values = program = SddValueProgram.Build(_code, _mathFns, _exFns, _n, constants, _rootReg);
+        }
+        var warn = default(GridDomainWarnings);
+        program.Run(seeds, count, value, scratch, ref warn);
+        warn.Emit(modelName);
+        return true;
     }
 
     // ── HB-P4 M1: the whole time grid in one walk of the program ─────────────────────────────

@@ -100,7 +100,54 @@ namespace RfCore.Dpd
             }
 
             var r = HouseholderQr(a, b);                 // r: P x P upper triangular; b[0..P) = Qᴴ d
+            var (coeffs, lambda, cond, _) = FromTriangle(r, b, scale, dd, n, options);
+            return Finish(cols, d, coeffs, lambda, cond, dd);
+        }
 
+        /// <summary>
+        /// The same fit from rows made a block at a time, for a basis whose columns together would take gigabytes. Each block is reduced to its
+        /// own triangle, and one more QR of the triangles gives the R of the whole: the blocks run in parallel and the answer does not depend on
+        /// how many at once. RLS and LMS read the samples in order and take the columns whole.
+        /// </summary>
+        /// <param name="rows">The P basis columns over <c>count</c> samples from <c>start</c>.</param>
+        public static DpdSolveResult SolveRows(int p, Func<int, int, Complex[][]> rows, Complex[] d, DpdSolveOptions? options = null)
+        {
+            options ??= new DpdSolveOptions();
+            int n = d.Length, block = Math.Max(8192, 8 * p);
+            if (options.Solver is DpdSolver.Rls or DpdSolver.Lms || n < 2 * block) return Solve(rows(0, n), d, options);
+
+            int blocks = n / block;
+            var triangles = new Complex[blocks][,];
+            var stacked = new Complex[blocks * p];
+            Parallel.For(0, blocks, k =>
+            {
+                int start = k * block, count = k == blocks - 1 ? n - start : block;
+                var b = d.AsSpan(start, count).ToArray();
+                triangles[k] = HouseholderQr(rows(start, count), b, false);
+                b.AsSpan(0, p).CopyTo(stacked.AsSpan(k * p));
+            });
+            var all = new Complex[p][];
+            var scale = new double[p];
+            for (int j = 0; j < p; j++)
+            {
+                var c = all[j] = new Complex[blocks * p];
+                for (int k = 0; k < blocks; k++)
+                    for (int i = 0; i <= j; i++) c[k * p + i] = triangles[k][i, j];
+                double norm = Math.Sqrt(c.Sum(v => v.Real * v.Real + v.Imaginary * v.Imaginary));   // the whole column's: Q keeps it
+                scale[j] = norm > 0 ? norm : 1;
+                for (int i = 0; i < c.Length; i++) c[i] /= scale[j];
+            }
+            double dd = d.Sum(v => v.Real * v.Real + v.Imaginary * v.Imaginary);
+            var (coeffs, lambda, cond, left) = FromTriangle(HouseholderQr(all, stacked), stacked, scale, dd, n, options);
+            return new DpdSolveResult(coeffs, lambda, cond, Math.Sqrt(coeffs.Sum(v => v.Real * v.Real + v.Imaginary * v.Imaginary)),
+                                      10 * Math.Log10(Math.Max(left, 1e-300) / Math.Max(dd, 1e-300)));
+        }
+
+        /// <summary>The coefficients from R and Qᴴd (the first P of <paramref name="b"/>), and the squared error they leave.</summary>
+        private static (Complex[] Coeffs, double Lambda, double Cond, double Left) FromTriangle(Complex[,] r, Complex[] b, double[] scale, double dd,
+                                                                                                 int n, DpdSolveOptions options)
+        {
+            int p = scale.Length;
             // SVD of R: condition number and the ridge filter
             var rm = new Mat<Complex>(p, p);
             for (int i = 0; i < p; i++)
@@ -149,7 +196,14 @@ namespace RfCore.Dpd
 
             var coeffs = new Complex[p];
             for (int j = 0; j < p; j++) coeffs[j] = z[j] / scale[j];
-            return Finish(cols, d, coeffs, lambda, cond, dd);
+            double left = dd;
+            for (int i = 0; i < p; i++)
+            {
+                Complex e = b[i];
+                for (int j = i; j < p; j++) e -= r[i, j] * z[j];
+                left += e.Real * e.Real + e.Imaginary * e.Imaginary - b[i].Real * b[i].Real - b[i].Imaginary * b[i].Imaginary;
+            }
+            return (coeffs, lambda, cond, left);
         }
 
         private static DpdSolveResult Finish(Complex[][] cols, ReadOnlySpan<Complex> d, Complex[] coeffs, double lambda, double cond, double dd)
@@ -396,7 +450,7 @@ namespace RfCore.Dpd
         /// <summary>In-place complex Householder QR of the columns <paramref name="a"/>; applies Qᴴ to <paramref name="b"/>.
         /// Returns R (P x P). Columns right of the pivot are updated in parallel, each by its own thread, so the result
         /// does not depend on the thread count.</summary>
-        private static Complex[,] HouseholderQr(Complex[][] a, Complex[] b)
+        private static Complex[,] HouseholderQr(Complex[][] a, Complex[] b, bool parallel = true)
         {
             int p = a.Length, n = b.Length;
             var r = new Complex[p, p];
@@ -407,7 +461,7 @@ namespace RfCore.Dpd
                 double norm = 0;
                 for (int i = j; i < n; i++) norm += col[i].Real * col[i].Real + col[i].Imaginary * col[i].Imaginary;
                 norm = Math.Sqrt(norm);
-                if (norm == 0) { r[j, j] = Complex.Zero; continue; }
+                if (norm == 0) { for (int k = j; k < p; k++) r[j, k] = a[k][j]; continue; }
                 var x0 = col[j];
                 var phase = x0.Magnitude > 0 ? x0 / x0.Magnitude : Complex.One;
                 var alpha = -phase * norm;
@@ -421,7 +475,7 @@ namespace RfCore.Dpd
                 r[j, j] = alpha;
                 int jj = j;
                 var vv = v;
-                Parallel.For(j + 1, p, k =>
+                void Update(int k)
                 {
                     var ck = a[k];
                     Complex dot = Complex.Zero;
@@ -429,7 +483,9 @@ namespace RfCore.Dpd
                     dot *= 2;
                     for (int i = jj; i < n; i++) ck[i] -= vv[i] * dot;
                     r[jj, k] = ck[jj];
-                });
+                }
+                if (parallel) Parallel.For(j + 1, p, Update);
+                else for (int k = j + 1; k < p; k++) Update(k);
                 Complex db = Complex.Zero;
                 for (int i = j; i < n; i++) db += Complex.Conjugate(v[i]) * b[i];
                 db *= 2;

@@ -2030,6 +2030,7 @@ src/Core/Expressions/Evaluator.Reductions.cs|cdf(): the second argument names th
 src/Core/Expressions/Evaluator.Reductions.cs|cdf(): this value has the axes {string.Join(
 src/Core/Expressions/Evaluator.Reductions.cs|cdf(): this value's only axis is '{x.Axes[0].Name}', not '{named}'.
 src/Core/Expressions/Evaluator.cs|{cl.Name}(): the channel and the quantity are both quoted, e.g. {cl.Name}(\"CH1\", \"Gain_dB\").
+src/Core/Expressions/SddValueProgram.cs|Unknown register op: {ins.Op}
 
 # ── brief TRN-7: ngspice as a transient solver (2026-11-15) ─────────────────────────────────
 # The ngspice run's refusals are TransientRefusedException, as every other transient refusal is; the rawfile reader's and

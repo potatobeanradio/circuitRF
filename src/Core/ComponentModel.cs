@@ -224,6 +224,14 @@ public abstract class ComponentModel
         => throw new NotSupportedException($"{GetType().Name} does not implement EvaluateInto");
 
     /// <summary>
+    /// The port currents and charges alone at every sample of a time grid, laid out as <see cref="EvaluateGrid"/>'s: what an iteration that
+    /// keeps its Jacobian reads. False when this model has no form of it that is cheaper, and nothing is then to be read from
+    /// <paramref name="i"/> and <paramref name="q"/>; the caller takes <see cref="EvaluateGrid"/>. A model with a weighted term
+    /// (<c>w ≥ 2</c>) returns false.
+    /// </summary>
+    public virtual bool EvaluateGridValues(ReadOnlySpan<double> portVoltages, int sampleCount, Span<double> i, Span<double> q) => false;
+
+    /// <summary>
     /// Evaluate every sample of a time grid in one call, writing into <paramref name="into"/>.
     ///
     /// <para><paramref name="portVoltages"/> is <c>[port][t]</c> and <paramref name="controlCurrents"/>

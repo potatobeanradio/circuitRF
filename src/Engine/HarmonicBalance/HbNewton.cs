@@ -1288,10 +1288,10 @@ public static class HbNewton
 
     public static double[] BuildF(Complex[,] V, Complex[][,] yNN, Complex[][] iSrc,
         Complex[,] iNl, Complex[,] qNl, int N, int K, double omega0,
-        IReadOnlyList<HigherWeightBucket>? higherBuckets = null)
+        IReadOnlyList<HigherWeightBucket>? higherBuckets = null, double[]? into = null)
     {
         int dof = 2 * N * (K + 1);
-        var F = new double[dof];
+        var F = into ?? new double[dof];
 
         for (int n = 0; n < N; n++)
         for (int k = 0; k <= K; k++)
@@ -1321,10 +1321,11 @@ public static class HbNewton
     public static double[] BuildJ(Complex[][,] yNN, Complex[,,] G, Complex[,,] C,
         int N, int K, double omega0, int guardHarmonic = 0,
         IReadOnlyList<HigherWeightBucket>? higherBuckets = null,
-        ControlJacData? ctrlJac = null, ControlCurrentContext? cc = null)
+        ControlJacData? ctrlJac = null, ControlCurrentContext? cc = null, double[]? into = null)
     {
         int dof = 2 * N * (K + 1);
-        var J = new double[dof * dof];
+        var J = into ?? new double[dof * dof];
+        if (into is not null) Array.Clear(into);
 
         // Pre-compute H[w](k·ω₀) cache for each bucket — constant per solve.
         Complex[,]? hkCache = null;

@@ -152,6 +152,18 @@ public sealed class ElaboratedComponent(
         }
     }
 
+    /// <inheritdoc cref="ComponentModel.EvaluateGridValues"/>
+    public bool EvaluateGridValues(ReadOnlySpan<double> portVoltages, int sampleCount, Span<double> i, Span<double> q)
+    {
+        if (!Model.EvaluateGridValues(portVoltages, sampleCount, i, q)) return false;
+        if (HasMultiplier)
+        {
+            foreach (ref double x in i) x *= Multiplicity;
+            foreach (ref double x in q) x *= Multiplicity;
+        }
+        return true;
+    }
+
     private static void ScaleRun(double[] buf, int count, double m)
     {
         for (int k = 0; k < count; k++) buf[k] *= m;
