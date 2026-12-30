@@ -1585,13 +1585,13 @@ public sealed partial class WBondViewModel : ObservableObject
     /// rather than a reconstruction of it. A wire ADDED after the snapshot is simply absent from it
     /// and therefore disappears on undo, with no bookkeeping either way.</para>
     /// </summary>
-    private sealed record ArraySnapshot(string Name, Wire[] Wires, long? FootLengthNm, bool FollowPads);
+    private sealed record ArraySnapshot(string Name, Wire[] Wires, long? FootLengthNm, bool FollowPads, bool AsLowAsPossible);
 
     private DesignSnapshot Capture()
     {
         var wires = _design.AllWires().ToList();
         return new DesignSnapshot(
-            [.. _design.Arrays.Select(a => new ArraySnapshot(a.Name, [.. a.Wires], a.FootLengthNm, a.FollowPads))],
+            [.. _design.Arrays.Select(a => new ArraySnapshot(a.Name, [.. a.Wires], a.FootLengthNm, a.FollowPads, a.AsLowAsPossible))],
             [.. wires.Select(w => w.Points.ToArray())],
             [.. wires.Select(WireProps.Of)]);
     }
@@ -1757,7 +1757,7 @@ public sealed partial class WBondViewModel : ObservableObject
         {
             _design.Arrays.Clear();
             foreach (var a in snapshot.Arrays)
-                _design.Arrays.Add(new WireArray { Name = a.Name, Wires = [.. a.Wires], FootLengthNm = a.FootLengthNm, FollowPads = a.FollowPads });
+                _design.Arrays.Add(new WireArray { Name = a.Name, Wires = [.. a.Wires], FootLengthNm = a.FootLengthNm, FollowPads = a.FollowPads, AsLowAsPossible = a.AsLowAsPossible });
         }
         else
         {

@@ -1,5 +1,15 @@
 # `src/Doherty` — findings
 
+## Solid planes, and wires as low as possible (2026-12-29)
+
+- **A module's ground planes were written as strips.** The openings were left out by cutting the plane into rectangles edge to edge: the same copper, but every picture showed horizontal cuts, and a reader takes them for a process
+  rule. `Plane.Of` traces the outline and writes one polygon with holes. LVS and Check read the same before and after.
+- **The squares on the density slide were the check's own windows**, overlapping, not metal. The drawing shows the metal; the table counts the windows outside the limits.
+- **ALAP is a limit, not a height typed once.** `Inputs.Low` names the arrays; `Networks.Physical` gives those the lowest loop as their upper bound too, so the search moves their wire count and span, and a rematch on 3D does not
+  raise them. `WireArray.AsLowAsPossible` carries it into the `.wBond`, so the drawings can say it beside the height.
+- **A module's cross-sections are cut from its 3D view**, not drawn from the plan (`DieSection`, `DieSectionDrawing`). The layout and the stackup only say where to cut and what each level is called. The cut lies in a straight bond wire
+  that has vias under it, so the wire is cut along its length; between two wires it would show none.
+
 ## Pinouts are data, but only some can be routed (2026-12-29)
 
 `Pinout.Reach` lists the pins each net's route gets to on the module's floorplan; `Pinout.Check` refuses any other before a cell is made, so nothing is drawn wrong. The limit is in `DohertyModule`, not in the pins: the corners of the

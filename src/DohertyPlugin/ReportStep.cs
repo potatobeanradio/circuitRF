@@ -147,7 +147,7 @@ internal static class ReportStep
         if (module) ModuleSlide(inp, ModuleStep.Spec(inp, spec), Slide);
         else Slide("What it is", $"{F(p4.Design.Main.Mm, "0.##")} + {F(p4.Design.Peaking.Mm, "0.##")} mm of gate width in {inp.Package}" + (onBoard ? ", on a board with its splitter and combiner." : "."), [1, 1],
             Item(0, "Parts", Table(["", "Value", ""], made)),
-            Item(1, "Bond wires", Table(["Array", "Wires", "Diameter"], [.. inp.Wires.Where(w => w.Count > 0 && (!inp.Joined || w.Array != "main shunt")).SelectMany(w => inp.Joined && w.Array == "main series" && inp.Wires.All(o => o.Array != "main onward") ? new[] { w, w with { Array = "main onward" } } : [w]).Select(w => new[] { $"{PackagedPlacement.WireGroup(w.Array.Split(' ')[0], w.Array.EndsWith("onward") ? "D3" : w.Array.EndsWith("shunt") ? "D2" : "D1")}, {w.Array}", $"{w.Count}", $"{F(w.Mil, "0.#")} mil" })])),
+            Item(1, "Bond wires", Table(["Array", "Wires", "Diameter", "Loop, mm"], [.. inp.Wires.Where(w => w.Count > 0 && (!inp.Joined || w.Array != "main shunt")).SelectMany(w => inp.Joined && w.Array == "main series" && inp.Wires.All(o => o.Array != "main onward") ? new[] { w, w with { Array = "main onward" } } : [w]).Select(w => new[] { $"{PackagedPlacement.WireGroup(w.Array.Split(' ')[0], w.Array.EndsWith("onward") ? "D3" : w.Array.EndsWith("shunt") ? "D2" : "D1")}, {w.Array}", $"{w.Count}", $"{F(w.Mil, "0.#")} mil", F((s.Low.Contains(w.Array) ? s.LowLoop : s.Loops.GetValueOrDefault(w.Array, s.Loop)) * 1e3, "0.00") + (s.Low.Contains(w.Array) ? " ALAP" : "") })])),
             Item(1, "Input match", Table(["Device", "Capacitor", "Wires"], [.. inp.InParts.Select(w => new[] { Designer.Cap(w.Device), $"{F(w.C * 1e12, "0.#")} pF", $"{w.Count} × {F(w.Mil, "0.#")} mil" })])),
             traps.Length == 0 ? null : Item(1, "2nd harmonic at the gate, in the package", Table(["Device", "Capacitor", "Wires (G3)", "Resonance"], [.. traps.Select(t => new[]
                 { t.Name, $"{F(t.At.C * 1e12, "0.#")} pF", $"{t.At.Count} × {F(t.At.Mil, "0.#")} mil, {F((Networks.WireL(p4, state, $"{t.Name.ToLowerInvariant()} 2f0") ?? t.At.L) * 1e9, "0.00#")} nH", $"{F(t.At.At, "0.00")} × 2f0" })])));
@@ -194,13 +194,16 @@ internal static class ReportStep
                 Picture(0, null, ["render", Draw("doherty-report-routes.clay", ModulePictures.Routes(lam))]),
                 Item(1, "From each pin to the part it feeds", Table(["Pin", "Net", "On metal", "Width, mm", "Length, mm", "mΩ", "nH"], ModuleStep.Ways(inp, spec))));
             // one after another at one place and one scale, so that paging through them flips the layers
-            string[] Level(int n, bool vias) => ["render", laminate, "--layers", ModuleStep.LayersOf(inp, n, vias), "--window", ModulePictures.Frame];
+            string[] Level(int n, bool vias) => ["render", laminate, "--merged", "--layers", ModuleStep.LayersOf(inp, n, vias), "--window", ModulePictures.Frame];
             for (int n = 0; n < lam.Board.Metals.Count; n++)
             {
                 Slide(lam.Board.Metals[n].Name, "Layers from above, all at one place and scale: page up and down to flip through them.", [1], Picture(0, null, Level(n, false)));
                 if (n < lam.Board.Metals.Count - 1) Slide($"Vias, metal {n + 1} to {n + 2}", "Layers from above, all at one place and scale: page up and down to flip through them.", [1], Picture(0, null, Level(n, true)));
             }
-            Slide("Metal density", "Copper of each metal over the module and in a moving window; blue where the window has too little, red where it has too much.", [1], Picture(0, null, Sheet(laminate, "metal-density")));
+            Slide("Metal density", "Copper of each metal over the module, and the least and most of it in a window moved over the module. The limits are assumed: ask the laminate's supplier.", [1], Picture(0, null, Sheet(laminate, "metal-density")));
+            if (File(product, "3d", ".c3d") is not null)
+                foreach (var (what, mark) in new[] { ("driver", "XD1"), ("main, final stage", "XM1"), ("peaking, final stage", "XP1") })
+                    Slide($"Cross-section: {what}", "The laminate and the copper bar vias that carry the die's heat and source current to the ground pad.", [1], Picture(0, null, [.. Sheet(laminate, "die-section"), "--part", mark]));
             Slide("Wires and the bonding tool", "The chips are soldered first, then the dies attached, then the wires bonded. The tool: 150 µm wide at its tip, opening 30°.", [1],
                 Picture(0, null, ["render", Draw("doherty-report-side.clay", ModulePictures.Side(lam, 2))]));
             Slide("Module lines", "Width × length of the wide lines; the rest are in the list on the next slide.", [1], Picture(0, null, Sheet(laminate, "board-lines")));
@@ -215,7 +218,8 @@ internal static class ReportStep
             Slide("Assembly drawing 1: die attach", "Where every die and capacitor goes, before any wire.", [1], Picture(0, null, Assembly(built, "die-attach")));
             Slide("Assembly drawing 2: wire bonding", "Where every row of feet stands, and the pitch of each group.", [1], Picture(0, null, Assembly(built, "wire-bond")));
             Slide("Assembly drawing 2: wire loops", "Span, loop height, and how far each foot is from the pad and die edges.", [1], Picture(0, null, Assembly(built, "wire-loops")));
-            Slide("Assembly drawing 2: wires from the side", "Bonded in this order; the dashed cones are the bonding tool at the feet.", [1], Picture(0, null, Assembly(built, "package-side")));
+            foreach (var (device, mark) in new[] { ("main", "M"), ("peaking", "P") })
+                Slide($"Assembly drawing 2: {device} wires from the side", "Numbered in the order they are bonded; the dashed cones are the bonding tool at the feet.", [1], Picture(0, null, [.. Assembly(built, "package-side"), "--wires", mark]));
             Slide("In-package parts and wire bonds", "Span is foot to foot in plan; loop is the crest above the lower foot.", [1],
                 Picture(0, "Parts", Assembly(built, "package-bom"), 0.45), Picture(0, "Wire bonds", Assembly(built, "wire-table"), 0.55));
             Slide("Assembly drawing 2: every wire", "Both feet of each wire, from the package's centre.", [1], Picture(0, null, Assembly(built, "wire-list")));
@@ -488,7 +492,7 @@ internal static class ReportStep
         string band = string.Join(", ", inp.BandRanges.Select(b => $"{Mhz(b.Low)}–{Mhz(b.High)} MHz"));
         var deck = new JsonObject
         {
-            ["title"] = name.Contains("Doherty", StringComparison.OrdinalIgnoreCase) ? $"{name} design review" : $"{name}: Doherty design review", ["subtitle"] = $"{band}, {F(Dbm(peak), "0.0")} dBm peak, {F(Dbm(average), "0.0")} dBm average", ["footer"] = band, ["note"] = $"Dimensions in {units switch { "mil" => "mils (0.001 inch)", "um" => "µm", _ => "mm" }} unless marked", ["slides"] = slides,
+            ["title"] = name.Contains("Doherty", StringComparison.OrdinalIgnoreCase) ? $"{name} design review" : $"{name}: Doherty design review", ["subtitle"] = $"{band}, {F(Dbm(peak), "0.0")} dBm peak, {F(Dbm(average), "0.0")} dBm average\n{Housed(inp, module)}", ["footer"] = band, ["note"] = $"Dimensions in {units switch { "mil" => "mils (0.001 inch)", "um" => "µm", _ => "mm" }} unless marked", ["slides"] = slides,
         };
         var reply = Designer.Host(id, Designer.OnBar(new JsonObject { ["call"] = "report", ["name"] = $"{name} design review", ["deck"] = deck }));
         if ((string?)reply["error"] is { } err) { Error($"Report: {err}"); return; }
@@ -1010,6 +1014,15 @@ internal static class ReportStep
         ];
         string? what = known.FirstOrDefault(q => name.StartsWith(q.Start, StringComparison.Ordinal)).What;
         return what is null ? name : System.Text.RegularExpressions.Regex.IsMatch(name, @"B\d*$") ? $"{what}, bend" : what;
+    }
+
+    /// <summary>What the amplifier is built in, for the title page.</summary>
+    internal static string Housed(Inputs inp, bool module)
+    {
+        string type = inp.Package.Trim();
+        if (type is "" or "none") return inp.Form == FormFactor.Mmic ? "Package: none, MMIC" : "Package: none";
+        string what = module ? "laminate module" : Laminate.Is(type) ? "laminate package" : Networks.Leadless ? "leadless package" : "flanged package";
+        return $"Package: {type}, {what}" + (inp.Joined && !module ? ", combiner inside" : "");
     }
 
     /// <summary>A quantity where the output reaches a power, drive rising.</summary>

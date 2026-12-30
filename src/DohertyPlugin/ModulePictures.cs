@@ -95,7 +95,7 @@ internal static class ModulePictures
             d.Poly(tool, (side * foot - Tip / 2, 0.02), (side * foot + Tip / 2, 0.02), (side * foot + open, tall), (side * foot - open, tall));
         }
         double high = s.DieTop * 1e3 + s["Hd"] * 1e3;
-        d.Size(half - DohertyModule.Inside - 0.12, top, half - DohertyModule.Inside - 0.12, high, "loop over the die", -0.12, high + 0.08);
+        d.Size(half - DohertyModule.Inside - 0.12, top, half - DohertyModule.Inside - 0.12, high, s.Low ? "loop over the die, ALAP" : "loop over the die", -0.12, high + 0.08);
         d.Size(half, -under - 0.12, foot, -under - 0.12, "foot from the die", half + 0.05, -under - 0.3);
         // the tool's nearest point to a corner: along the cone's normal
         void Room(double corner, double z, int side, string to, double tx, double ty)

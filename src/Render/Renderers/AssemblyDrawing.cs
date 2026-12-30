@@ -80,10 +80,13 @@ public static class AssemblyDrawing
         return new SlideTable(["Item", "Ref", "Qty", "Die or part", "What it is", $"X, {plan.Unit.Name}", $"Y, {plan.Unit.Name}", $"Z, {plan.Unit.Name}", $"Centre X, {plan.Unit.Name}", $"Centre Y, {plan.Unit.Name}", "Turned"], rows);
     }
 
+    /// <summary>A height, and that it is the lowest there is where that was asked for.</summary>
+    internal static string Low(AssemblyWires a, string height) => a.AsLowAsPossible ? height + " ALAP" : height;
+
     /// <summary>Every wire group: how many, of what, from where to where, and its shape.</summary>
     public static SlideTable Bonds(AssemblyPlan plan) => new(
         ["Group", "Wires", "Metal, mil", "From", "To", $"Pitch, {plan.Unit.Name}", $"Span, {plan.Unit.Name}", $"Loop, {plan.Unit.Name}", $"Length, {plan.Unit.Name}", $"First wire X, Y, {plan.Unit.Name}", $"to X, Y, {plan.Unit.Name}"],
-        [.. plan.Wires.Select(a => new[] { a.Name, $"{a.Count}", $"{a.Material}, {Mil(a.DiameterMm)}", a.From.On, a.To.On, a.Count < 2 ? "" : Pitch(plan, a), plan.Unit.Of(a.SpanMm), plan.Unit.Of(a.LoopMm), plan.Unit.Of(a.LengthMm),
+        [.. plan.Wires.Select(a => new[] { a.Name, $"{a.Count}", $"{a.Material}, {Mil(a.DiameterMm)}", a.From.On, a.To.On, a.Count < 2 ? "" : Pitch(plan, a), plan.Unit.Of(a.SpanMm), Low(a, plan.Unit.Of(a.LoopMm)), plan.Unit.Of(a.LengthMm),
             $"{plan.Unit.Of(a.Wires[0][0].X)}, {plan.Unit.Of(a.Wires[0][0].Y)}", $"{plan.Unit.Of(a.Wires[0][^1].X)}, {plan.Unit.Of(a.Wires[0][^1].Y)}" })]);
 
     /// <summary>Both feet of every wire, for the bonder.</summary>
@@ -401,7 +404,7 @@ public static class AssemblyDrawing
     private static void Sections(SKCanvas c, AssemblyPlan plan, float w, float h)
     {
         string Same(AssemblyFoot f) => $"{plan.Unit.Of(f.ToPadEdgeMm)}/{plan.Unit.Of(f.ToPartEdgeMm)}/{plan.Unit.Of(f.BehindMm)}/{plan.Unit.Of(f.HeightMm)}";
-        var kinds = plan.Wires.GroupBy(a => $"{plan.Unit.Of(a.SpanMm)} {plan.Unit.Of(a.LoopMm)} {plan.Unit.Of(a.LengthMm)} {Same(a.From)} {Same(a.To)}").Select(q => q.ToList()).ToList();
+        var kinds = plan.Wires.GroupBy(a => $"{plan.Unit.Of(a.SpanMm)} {plan.Unit.Of(a.LoopMm)} {plan.Unit.Of(a.LengthMm)} {a.AsLowAsPossible} {Same(a.From)} {Same(a.To)}").Select(q => q.ToList()).ToList();
         int cols = kinds.Count <= 3 ? Math.Max(1, kinds.Count) : kinds.Count <= 8 ? 4 : 5, lines = (kinds.Count + cols - 1) / cols;
         float cw = w / cols, ch = (h - 12) / Math.Max(1, lines);
         Note(c, $"{plan.Name}, each group from the side, at its own scale. All dimensions in {plan.Unit.Word}, from the foot to the edge its wire leaves over.{Off(plan)}", h);
@@ -476,7 +479,7 @@ public static class AssemblyDrawing
         // under a line it does not fit in: beside it, it would run into the frame
         if (!fits) s.Say(span, s.X(a.SpanMm / 2), s.Y(-0.12) + 23, color: Dim);
         float right = s.X(end) + 10;
-        string tall = plan.Unit.With(high - floor);
+        string tall = AssemblyDrawing.Low(a, plan.Unit.With(high - floor));
         bool low = s.Y(floor) - s.Y(high) < 14 || s.Y(floor) - s.Y(high) < s.Text.MeasureText(tall) - 6;
         s.Linear(true, s.Y(high), s.Y(floor), right, (s.X(At(a.Wires[0].MaxBy(q => q.Z))), s.X(a.From.HeightMm <= a.To.HeightMm ? 0 : a.SpanMm)), low ? "" : tall);
         // a loop too low for its number between the lines has it above them, inside the frame

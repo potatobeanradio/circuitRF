@@ -271,7 +271,7 @@ public sealed partial class WBondViewModel
 
             if (target is null)
             {
-                target = new WireArray { Name = source.Name, FootLengthNm = source.FootLengthNm, FollowPads = source.FollowPads };
+                target = new WireArray { Name = source.Name, FootLengthNm = source.FootLengthNm, FollowPads = source.FollowPads, AsLowAsPossible = source.AsLowAsPossible };
                 _design.Arrays.Add(target);
             }
 

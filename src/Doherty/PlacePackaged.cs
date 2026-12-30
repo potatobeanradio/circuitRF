@@ -138,6 +138,9 @@ public sealed record PackagedSpec
     public double Loop { get; init; } = 0.3e-3;
     /// <summary>How far the wires from the gate lead to the input match rise over the lead, m.</summary>
     public double LeadLoop { get; init; } = 0.3e-3;
+    /// <summary>The arrays asked for as low as possible, by the same names and "main lead" for a gate lead's own, and how low that is, m.</summary>
+    public IReadOnlySet<string> Low { get; init; } = new HashSet<string>();
+    public double LowLoop { get; init; } = 0.3e-3;
     /// <summary>Make physical's loop heights by array ("main series", "peaking shunt", …), m; an array not named here
     /// takes <see cref="Loop"/>.</summary>
     public IReadOnlyDictionary<string, double> Loops { get; init; } = new Dictionary<string, double>();
@@ -388,6 +391,8 @@ public static class PackagedPlacement
             double inPad = DieMargin + FootIn, padW = dw - 2 * DieMargin;
             double padG = bar.Y - sign * (bar.H / 2 - inPad), padD = bar.Y + sign * (bar.H / 2 - inPad);
 
+            // which array the next group is, for the ones asked for as low as possible
+            string group = "";
             void Array(string name, string from, string to, int count, double dia, Func<int, int, (double X0, double Y0, double Z0, double X1, double Y1, double Z1)> foot, int n)
             {
                 var wires = new JsonArray();
@@ -401,7 +406,9 @@ public static class PackagedPlacement
                         ["Points"] = new JsonArray([.. BondLoop.Arch((x0, y0, z0), (x1, y1, z1), zt).Select(p => (JsonNode)Pt(p.X, p.Y, p.Z))]),
                     });
                 }
-                arrays.Add(new JsonObject { ["Name"] = name, ["Wires"] = wires });
+                var made = new JsonObject { ["Name"] = name, ["Wires"] = wires };
+                if (group.Length > 0 && s.Low.Contains($"{path[k]} {group}")) made["AsLowAsPossible"] = true;
+                arrays.Add(made);
                 pairs.Add((from, to));
             }
             // one array per die (a terminal is one connection, and two dies' pads are two pieces of metal), its wires across the
@@ -429,8 +436,14 @@ public static class PackagedPlacement
             bool leaves = s.Combiner is null || k == 1;      // it has a lead of its own
             var joint = s.Combiner is null ? default : PackageCombiner.Feet(Whole("main die"), Whole("main line"), Whole("peaking die"), sign, Wire(s, "main series").Count, Wire(s, s.Wires.ContainsKey("main onward") ? "main onward" : "main series").Count, Wire(s, "peaking series").Count,
                 Wire(s, "peaking shunt").Count, Beside(Whole("peaking die"), Whole("peaking Cshunt")), DieMargin, DieMargin + FootIn);
-            loop = s.Loop;
-            double LoopOf(string array) => s.Loops.TryGetValue($"{path[k]} {array}", out var h) && h > 0 ? h : s.Loop;
+            Use("");
+            // the height of the next group's loops, and which array it is, so that one asked for as low as possible is drawn and marked so
+            void Use(string array, double? height = null)
+            {
+                group = array;
+                string whole = $"{path[k]} {array}";
+                loop = array.Length == 0 ? s.Loop : s.Low.Contains(whole) ? s.LowLoop : height ?? (s.Loops.TryGetValue(whole, out var h) && h > 0 ? h : s.Loop);
+            }
             var (sc, sd) = Wire(s, $"{path[k]} series");
             var (hc, hd) = Wire(s, $"{path[k]} shunt");
             double aside = o.HasShunt ? Beside(bar, Bar("Cshunt")) : 0;     // its capacitor beside the die, not before it
@@ -453,9 +466,9 @@ public static class PackagedPlacement
                 body.AppendLine($"  {chCell}:CH{T} ch{t}");
                 place.Add(Pose($"CH{T}", ch.X, ch.Y, sign > 0 ? 0 : 180));
                 int others = s.InputMatch[k] is null ? fc : Wire(s, $"{path[k]} gate").Count;
-                loop = LoopOf("2f0");
+                Use("2f0");
                 PerDie(WireGroup(t, "G3"), $"g{t}", $"ch{t}", tc, td, padG, s.DieTop, ch.Y, s.DieTop, j => Share(OnDie(others, j), OnDie(tc, j)).Shunt);
-                loop = s.Loop;
+                Use("");
             }
             if (s.InputMatch[k] is { } im)
             {
@@ -474,13 +487,13 @@ public static class PackagedPlacement
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine(two ? $"  {ciCell}:CI{T} {from} {at}" : $"  {ciCell}:CI{T} {at}");
                 place.Add(Pose($"CI{T}", ci.X, ci.Y, sign > 0 ? 0 : 180));
-                loop = s.LeadLoop;
+                Use("lead", s.LeadLoop);
                 Array(WireGroup(t, "G1"), from, Net(gate, true), gc, gd, (i, n) => ToLead(ci, i, n, ci.Y - sign * foot, gf, ge), gc);
-                loop = LoopOf("gate");
+                Use("gate");
                 PerDie(WireGroup(t, "G2"), $"g{t}", at, gc, gd, padG, s.DieTop, ci.Y + sign * foot, s.DieTop, j => GateAt(gc, j));
-                loop = s.Loop;
+                Use("");
             }
-            else PerDie(WireGroup(t, "G1"), $"g{t}", Net(gate, true), fc, sd, padG, s.DieTop, gf, pk.LeadTop, j => GateAt(fc, j), ge);
+            else { Use("lead", s.Loop); PerDie(WireGroup(t, "G1"), $"g{t}", Net(gate, true), fc, sd, padG, s.DieTop, gf, pk.LeadTop, j => GateAt(fc, j), ge); Use(""); }
             if (!leaves)
             {
                 // to the line between the dies, and from its far end onto the peaking die's drain pad: that pad is the node
@@ -493,7 +506,7 @@ public static class PackagedPlacement
                 place.Add(Pose($"TI{T}", Whole("main line").X, Whole("main line").Y, way > 0 ? 0 : 180));
                 foreach (var (name, array, from, to, stand) in new[] { ("D1", "series", $"d{t}", "li", joint.In), ("D3", "onward", "lo", "dpeak", joint.Onward) })
                 {
-                    loop = LoopOf(array);
+                    Use(array);
                     Array(WireGroup(t, name), from, to, stand.Length, sd, (i, n) => (stand[i].X0, stand[i].Y0, s.DieTop, stand[i].X1, stand[i].Y1, s.DieTop), stand.Length);
                 }
             }
@@ -505,13 +518,13 @@ public static class PackagedPlacement
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine($"  {cmCell}:CM{T} cm{t}");
                 place.Add(Pose($"CM{T}", cm.X, cm.Y, 0));
-                loop = LoopOf("series");
+                Use("series");
                 PerDie(WireGroup(t, "D1"), $"d{t}", $"cm{t}", sc, sd, padD, s.DieTop, cm.Y - sign * cm.H / 5, s.DieTop, SeriesAt);
                 // the T match's second wires leave the capacitor on its lead side, clear of the feet that arrive
                 Array(WireGroup(t, "D3"), $"cm{t}", Net(drain, true), sc, sd, (i, n) => ToLead(cm, i, n, cm.Y + sign * cm.H / 5, df, de), sc);
             }
-            else { loop = LoopOf("series"); PerDie(WireGroup(t, "D1"), $"d{t}", Net(drain, true), sc, sd, padD, s.DieTop, df, pk.LeadTop, SeriesAt, de); }
-            loop = s.Loop;
+            else { Use("series"); PerDie(WireGroup(t, "D1"), $"d{t}", Net(drain, true), sc, sd, padD, s.DieTop, df, pk.LeadTop, SeriesAt, de); }
+            Use("");
 
             if (o.HasShunt && aside != 0)
             {
@@ -522,9 +535,9 @@ public static class PackagedPlacement
                 body.AppendLine($"  {csCell}:CS{T} cs{t}");
                 place.Add(Pose($"CS{T}", cs.X, cs.Y, 0));
                 var feet = Sideways(bar, cs, s.Combiner is not null ? joint.Shunt : ShareBeside(sc, hc, aside, pk.Roles is not null).Shunt, padW, sign, EndsKept(pk.Roles is not null, o.Decoupling.On));
-                loop = LoopOf("shunt");
+                Use("shunt");
                 Array(WireGroup(t, "D2"), $"d{t}", $"cs{t}", hc, hd, (i, n) => (feet[i].X0, padD - sign * SideFoot(pk.Roles is not null), s.DieTop, feet[i].X1, feet[i].Y1, s.DieTop), hc);
-                loop = s.Loop;
+                Use("");
                 if (o.Decoupling.On)
                 {
                     // the decoupling part behind the capacitor, away from the lead; the bias lead's own wires leave the capacitor's outer half
@@ -560,9 +573,9 @@ public static class PackagedPlacement
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine($"  {csCell}:CS{T} cs{t}");
                 place.Add(Pose($"CS{T}", cs.X, cs.Y, 0));
-                loop = LoopOf("shunt");
+                Use("shunt");
                 PerDie(WireGroup(t, "D2"), $"d{t}", $"cs{t}", hc, hd, padD, s.DieTop, cs.Y, s.DieTop, ShuntAt);
-                loop = s.Loop;
+                Use("");
 
                 if (o.Decoupling.On)
                 {

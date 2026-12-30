@@ -58,6 +58,8 @@ public sealed record AssemblyWires(string Item, string Name, double DiameterMm, 
                                    double PitchMm, double PitchMaxMm, double SpanMm, double LoopMm, double LengthMm, IReadOnlyList<(double X, double Y, double Z)[]> Wires)
 {
     public int Count => Wires.Count;
+    /// <summary>Asked for as low as possible: the sheets say so beside its height.</summary>
+    public bool AsLowAsPossible { get; init; }
     /// <summary>The way a wire runs in plan, from its first foot.</summary>
     public (double X, double Y) Along
     {
@@ -74,6 +76,11 @@ public sealed record AssemblyPlan(string Name, PackageBody Package, IReadOnlyLis
 {
     /// <summary>What the sheets write lengths in.</summary>
     public SheetUnit Unit { get; init; } = SheetUnit.Mm;
+
+    /// <summary>The start of the names of the wire groups a side view shows, with the parts they land on; null for all. Marks, colours and the bonding
+    /// order stay the whole package's.</summary>
+    public string? Only { get; init; }
+    public bool Shows(AssemblyWires a) => Only is null || a.Name.StartsWith(Only, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The board the package stands on: its outline with any opening, and its top copper. Empty where the layout draws none.</summary>
     public IReadOnlyList<(double X, double Y)[][]> Board { get; init; } = [];
@@ -208,7 +215,7 @@ public sealed record AssemblyPlan(string Name, PackageBody Package, IReadOnlyLis
             }
             var gaps = wires.Zip(wires.Skip(1), (p, q) => Math.Sqrt(Math.Pow(q[0].X - p[0].X, 2) + Math.Pow(q[0].Y - p[0].Y, 2))).DefaultIfEmpty(0).ToArray();
             groups.Add(new AssemblyWires(named ? a.Name : Letter(groups.Count), a.Name, a.Wires[0].DiameterNm / 1e6, a.Wires[0].Material, Foot(f, ux, uy), Foot(l, -ux, -uy), gaps.Min(), gaps.Max(), span,
-                                         a.Wires.Average(w => w.LoopHeightNm) / 1e6, a.Wires.Average(w => w.PathLengthMetres()) * 1e3, wires));
+                                         a.Wires.Average(w => w.LoopHeightNm) / 1e6, a.Wires.Average(w => w.PathLengthMetres()) * 1e3, wires) { AsLowAsPossible = a.AsLowAsPossible });
         }
         return (new AssemblyPlan(name, pkg.Body, parts, groups) { Unit = unit ?? SheetUnit.For(tech, view), Board = board, Copper = copper }, null);
     }

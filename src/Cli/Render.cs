@@ -160,6 +160,9 @@ internal static class Render
         public string?      Units;
         public readonly List<(string Ref, string Label)> Planes = [];
         public string? Turn;
+        public string? Wires;
+        public string? Part;
+        public bool Merged;
         public readonly List<string> Hide = [], Focus = [];
         public string?      Heat;
         // brief-em3d-92 D5 — name=percent overrides of a .c3d's objects' transparency, for this picture only.
@@ -227,6 +230,9 @@ internal static class Render
         if (ViewportRefusal(o) is { } viewportRefusal) return viewportRefusal;
 
         if (o.Turn is { } turned && (o.Drawing is null || turned is not ("0" or "90" or "180" or "270"))) return JsonRun.Fail(CliDiagnostics.RenderDrawing("--turn takes 0, 90, 180 or 270, for a --drawing sheet."));
+        if (o.Wires is not null && o.Drawing != "package-side") return JsonRun.Fail(CliDiagnostics.RenderDrawing("--wires picks the wire groups of a --drawing package-side sheet."));
+        if (o.Part is not null && o.Drawing != "die-section") return JsonRun.Fail(CliDiagnostics.RenderDrawing("--part names the die of a --drawing die-section sheet."));
+        if (o.Merged && (o.Drawing is not null || Path.GetExtension(o.Path).ToLowerInvariant() is ".cdd" or ".c3d" or ".csch" or ".csym")) return JsonRun.Fail(CliDiagnostics.RenderDrawing("--merged is for a picture of a layout, not a sheet."));
         if (o.Planes.Count > 0 && o.Drawing != "board-planes") return JsonRun.Fail(CliDiagnostics.RenderDrawing("--plane marks a --drawing board-planes sheet."));
         if (o.Units is not null && o.Drawing is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing("--units is what a --drawing sheet is dimensioned in."));
         if (o.Drawing is not null && Path.GetExtension(o.Path).ToLowerInvariant() is ".cdd" or ".c3d") return JsonRun.Fail(CliDiagnostics.RenderDrawing("its sheets are of a layout."));
@@ -254,7 +260,9 @@ internal static class Render
             "                        [--layer-colors name=#rrggbb,...] [--detail full|screen|<px>]\n" +
             "                        [--theme name|file.ccolor] [--variant light|dark]\n" +
             "                        [--background opaque|transparent] [--grid] [--no-rulers]\n" +
-            "  a .clay also takes:   [--drawing sheet [--units mil|um|mm] [--plane line=name]] (a dimensioned drawing or a parts list)\n" +
+            "  a .clay also takes:   [--drawing sheet [--units mil|um|mm] [--plane line=name] [--wires prefix]] (a dimensioned drawing or a parts list)\n" +
+            "                        [--part <ref>] (the die a --drawing die-section sheet cuts through)\n" +
+            "                        [--merged] (what touches on a metal drawn as one piece; no bond wires)\n" +
             "  a .clay also takes:   [--component-ports setup.cem [--solver-geometry]] (the setup's component ports and cut\n" +
             "                        instances as the EM panel marks them; with --solver-geometry, the geometry its run solves)\n" +
             "                        [--outline-text] (svg: text as glyph outlines, so no viewer substitutes a font)\n" +
@@ -455,6 +463,9 @@ internal static class Render
                 case "--drawing" when i + 1 < args.Length: o.Drawing = args[++i]; continue;
                 case "--units" when i + 1 < args.Length: o.Units = args[++i]; continue;
                 case "--turn" when i + 1 < args.Length: o.Turn = args[++i]; continue;
+                case "--wires" when i + 1 < args.Length: o.Wires = args[++i]; continue;
+                case "--part" when i + 1 < args.Length: o.Part = args[++i]; continue;
+                case "--merged": o.Merged = true; continue;
                 case "--plane" when i + 1 < args.Length: { string[] q = args[++i].Split('=', 2); o.Planes.Add((q[0], q[^1])); continue; }
                 case "--hide" when i + 1 < args.Length: o.Hide.AddRange(SplitList(args[++i])); continue;
                 // brief-em3d-92 — repeatable and comma-separated, as --layer-colors is.
@@ -839,13 +850,19 @@ internal static class Render
         {
             var unit = o.Units is { } u ? SheetUnit.Find(u) : null;
             if (o.Units is not null && unit is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing($"--units takes mil, um or mm, got '{o.Units}'."));
-            var (drawSheet, noSheet) = RenderSheet.Of(sheet, view, full, tech, unit, o.Width, o.Height, o.Planes, int.Parse(o.Turn ?? "0"));
+            var (drawSheet, noSheet) = RenderSheet.Of(sheet, view, full, tech, unit, o.Width, o.Height, o.Planes, int.Parse(o.Turn ?? "0"), o.Wires, o.Part);
             if (drawSheet is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing(noSheet!));
             Progress("draw");
             float scale = (float)o.Scale;
             var page = Emit(o, pxW, pxH, canvas => { canvas.Scale(scale); drawSheet(canvas); });
             return Publish(o, t, DocumentKind.Layout, page, new RenderViewportJson("sheet", 0, 0, o.Width, o.Height, "pt", 1, scale, false),
                            new RenderExtentsJson(0, 0, o.Width, o.Height, "pt", 1), new RenderThemeJson("drawing", "light", "sheet"), null, null, null, pxW, pxH);
+        }
+
+        if (o.Merged)
+        {
+            if (tech is null) return JsonRun.Fail(CliDiagnostics.RenderDrawing("--merged needs the layout's technology, which says which layers are metal."));
+            view = MergedMetal.Of(view, full, tech);
         }
 
         // R-rnd3-9: ONE measurement, in CircuitRF.Render, called by this verb and by
@@ -902,7 +919,7 @@ internal static class Render
                                     (o.SolverGeometry ? $", {marks.SolverGeometry?.Count ?? 0} solver shape(s)" : ""));
         }
 
-        var ownWires = PlacedWires.Read(WBondCell.FindFor(full));
+        var ownWires = o.Merged ? null : PlacedWires.Read(WBondCell.FindFor(full));      // the metal as it is made, before anything is bonded to it
         var opts = LayoutOptionsFor(o, theme, baseDir, marks) with { BondWires = ownWires };
 
         RunHost.Cancellation.ThrowIfCancellationRequested();

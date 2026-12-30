@@ -245,6 +245,9 @@ public sealed class WireArray
     /// one, re-spanning and turning the wire to it. True by default; off, every foot stays where it is drawn.
     /// </summary>
     public bool FollowPads { get; set; } = true;
+
+    /// <summary>These wires are asked for as low as possible: the drawings say ALAP beside the height they are drawn at. It changes no calculation.</summary>
+    public bool AsLowAsPossible { get; set; }
 }
 
 /// <summary>

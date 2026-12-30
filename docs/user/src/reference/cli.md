@@ -2901,6 +2901,9 @@ you check an override landed — a colour change is the one thing a picture alon
 | `--component-ports <setup.cem>` | A `.clay` only: draw that EM setup's component ports and cut cell instances as the EM panel marks them on the open layout — each port at its face, each cut instance hatched, each pin's class. The setup must be this layout's; another layout's is refused. |
 | `--solver-geometry` | With `--component-ports`: also draw the geometry that setup's run hands the solver, over the layout. |
 | `--drawing <sheet>` | A `.clay` only: a dimensioned drawing or a parts list of a package or a board instead of the plain picture. `--units mil`, `um` or `mm` sets its units, and a sheet that does not exist is a refusal listing the ones that do. |
+| `--wires <prefix>` | With `--drawing package-side`: only the wire groups whose names start with this, and the parts they land on. |
+| `--part <ref>` | With `--drawing die-section`: the die to cut through. The sheet shows a die on its laminate from the side, cut from the 3D view along the bond wires and across them. |
+| `--merged` | Everything that touches on a metal drawn as one piece, without the edges between parts, lines and pads. Bond wires are left out. |
 | `--turn 90`, `180` or `270` | With `--drawing`, on a package's sheet: turn the drawing counter-clockwise, its dimensions and tables with it. |
 | `--plane <line>=<name>` | With `--drawing board-planes`: draw a reference plane, with that name, at the end of a line. Repeat it for more planes. |
 

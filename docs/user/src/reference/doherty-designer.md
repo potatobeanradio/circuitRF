@@ -140,13 +140,14 @@ step's table shows the usual value beside yours.
 | Form factor | Starts from | Place writes, beside the schematics |
 |---|---|---|
 | **High-power discrete** | Flange package, matching capacitors and wires inside it | The packaged product in layout and 3D |
-| **DFN** | Leadless plastic package, matched on the board | The dies on the pad, wired to the leads, in layout and 3D: gates at the bottom, drains at the top |
+| **DFN** | Leadless plastic package (DFN or QFN), matched on the board | The dies on the pad, wired to the leads, in layout and 3D: gates at the bottom, drains at the top |
 | **Laminate module** | 10 × 6 mm module, 26 pads, with driver, lumped splitter | The whole two-stage module on its laminate, once it is designed on the **Module** step; until then its pads, dies, splitter and input matches |
 | **MMIC** | Everything on one die | Schematics only |
 
 What Place writes is a start: a workspace with the schematics, layout and 3D view connected, for you to finish. A design that does not meet its targets
 yet can be placed too.
 
+- **Bond wires** start at 1 mil in a DFN, a QFN and a laminate module, and at 2 mil in a flanged package. Change them in the wire tables on *Output Assembly* and *Input*.
 - **Package** lists the packages of that family. It makes the later steps use the package's leads and free area.
 - **Each path must be unconditionally stable** makes that a requirement. The report's result slide then says pass or fail
   beside the other goals, or *Not required*. It starts on for a high-power discrete and a DFN, which are matched partly on the board, and off for a laminate module and an MMIC.
@@ -280,10 +281,12 @@ ground pads, and each die has its own gate and drain pin. Every pin is reached b
 
 A gate resistance of 10 to 20 Ω·mm on the dies steadies both paths for a decibel or two of gain.
 
+The report has a *Cross-section* slide for the driver, the main and the peaking die, cut from the module's 3D view: the die, its wires, every metal of the laminate and the copper bar vias down to the ground pad, with their width, length and pitch.
+
 ### Metal density {#density}
 
-Laminate suppliers limit how much of each metal is copper, over the panel and in a small window. The limits are **Density** rules of the module's technology: a minimum, a maximum and the window. **Check Design Rules** reports
-every place outside them, and the report has a *Metal density* slide with each metal's share, its least and most in a window, and the places to change: blue has too little copper, red too much.
+Laminate suppliers limit how much of each metal is copper, over the panel and in a small window. The limits are **Density** rules of the module's technology: a minimum, a maximum and the window. **Check Design Rules** reports every place outside them. The report's *Metal density* slide shows each metal as it is drawn, its share of the module, the least and most in a window,
+and how many windows are outside the limits. Ground planes are solid; if your supplier wants less copper, add openings to the layout.
 
 The technology that comes with circuitRF has 30 to 85 % in a 2 mm window, as warnings. **These are assumed.** Put your supplier's numbers in the technology's design rules.
 
@@ -426,6 +429,8 @@ You can also change the geometry yourself and go round the same way. Only what c
 - **The drain wires come first when efficiency is short.** The drain match inside the package transforms a few ohms with a high Q, so a change of 5 to 10 % in one loop, or in the coupling between the lead wires and the shunt
   capacitor's wires, can double the load the die sees. The board cannot undo that over the whole band; the loops can.
 - **Loops have a range**, 0.1 to 2 mm high. If a loop is already at 2 mm and needs to be longer, use fewer wires in that row or move its capacitor further away, then design again.
+- **As low as possible (ALAP)**, on the page with the wire arrays, holds the ticked wires at the lowest loop that can be bonded: 0.3 mm in a leadless package, 0.1 mm in a cavity package. Optimize then changes their number of
+  wires and the parts around them, not their height, and says so when the inductance is still off. A module has one tick for all its wires. The report and the drawings say ALAP beside the height in mm or mil.
 - **Gate and drain wires couple more in 3D** than the wire model says, because the current also runs down through the dies. It costs gain rather than power. Room between the input and the output wires is what lowers it.
 - **Pad capacitance is counted twice.** The solve sees each chip capacitor's own plate, 0.3 to 2 pF in a typical design, and the capacitor's value includes it as well. It costs about 0.1 dB. For an exact
   number, take the plate's capacitance off the value on the `_em` schematic.

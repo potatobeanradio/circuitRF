@@ -93,6 +93,7 @@ public static class WBondIo
             FootLengthNm = a.FootLengthNm,
             PlaneZNm = a.PlaneZNm,
             FollowPads = a.FollowPads ? null : false,
+            AsLowAsPossible = a.AsLowAsPossible ? true : null,
             Wires = [.. a.Wires.Select(w => new WireDto
             {
                 DiameterNm = w.DiameterNm,
@@ -146,7 +147,7 @@ public static class WBondIo
 
         foreach (var a in doc.Arrays ?? [])
         {
-            var array = new WireArray { Name = a.Name, FootLengthNm = a.FootLengthNm, PlaneZNm = a.PlaneZNm, FollowPads = a.FollowPads ?? true };
+            var array = new WireArray { Name = a.Name, FootLengthNm = a.FootLengthNm, PlaneZNm = a.PlaneZNm, FollowPads = a.FollowPads ?? true, AsLowAsPossible = a.AsLowAsPossible ?? false };
             foreach (var w in a.Wires ?? [])
             {
                 var wire = new Wire
@@ -234,6 +235,9 @@ public static class WBondIo
 
         /// <summary>See <see cref="WireArray.FollowPads"/>. Written only when false; absent means true.</summary>
         public bool? FollowPads { get; set; }
+
+        /// <summary>See <see cref="WireArray.AsLowAsPossible"/>. Written only when true.</summary>
+        public bool? AsLowAsPossible { get; set; }
 
         public List<WireDto>? Wires { get; set; }
     }

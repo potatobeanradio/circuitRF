@@ -20,18 +20,25 @@ internal static class AssemblySideDrawing
         c.Scale(k);
         SlideDeckDocument.Table(c, rows, 0, 0, w / k);
         c.Restore();
-        float room = (h - table * k - 10) / 2;
-        View(c, plan, colors, w, room, front: false);
-        c.Save();
-        c.Translate(0, room);
-        View(c, plan, colors, w, room, front: true);
-        c.Restore();
+        // one device's wires run along one of the two ways as a rule: then that view has all of the height
+        bool[] views = [.. new[] { false, true }.Where(front => plan.Only is null || plan.Wires.Any(a => plan.Shows(a) && Math.Abs(front ? a.Along.X : a.Along.Y) > 0.5))];
+        float room = h - table * k - 10, first = views.Length < 2 ? room : plan.Only is null ? room / 2 : 0.6f * room;
+        View(c, plan, colors, w, first, views[0]);
+        if (views.Length > 1)
+        {
+            c.Save();
+            c.Translate(0, first);
+            View(c, plan, colors, w, room - first, views[1]);
+            c.Restore();
+        }
     }
 
     /// <summary>What a bonding house asks of every loop. A group is bonded before the one under it.</summary>
     private static SlideTable Loops(AssemblyPlan plan) => new(["Bonded", "Wires", "From", "To", "Pitch", "Loop over the start", "Loop over the end", "Foot past the start's edge", "Foot past the end's edge"],
-        [.. plan.Wires.Select((a, i) => (IReadOnlyList<string>)[$"{i + 1}", $"{a.Item}, {a.Count}", a.From.On, a.To.On, a.Count < 2 ? "" : plan.Unit.With(a.PitchMm),
-            plan.Unit.With(a.Wires[0].Max(q => q.Z) - a.From.HeightMm), plan.Unit.With(a.Wires[0].Max(q => q.Z) - a.To.HeightMm), Past(plan, a, a.From), Past(plan, a, a.To)])]);
+        [.. plan.Wires.Select((a, i) => (a, i)).Where(q => plan.Shows(q.a)).Select(q => (IReadOnlyList<string>)Row(plan, q.a, q.i))]);
+
+    private static string[] Row(AssemblyPlan plan, AssemblyWires a, int i) => [$"{i + 1}", $"{a.Item}, {a.Count}", a.From.On, a.To.On, a.Count < 2 ? "" : plan.Unit.With(a.PitchMm),
+            AssemblyDrawing.Low(a, plan.Unit.With(a.Wires[0].Max(q => q.Z) - a.From.HeightMm)), plan.Unit.With(a.Wires[0].Max(q => q.Z) - a.To.HeightMm), Past(plan, a, a.From), Past(plan, a, a.To)];
 
     /// <summary>From the edge a wire crosses on its way to its other foot.</summary>
     private static string Past(AssemblyPlan plan, AssemblyWires a, AssemblyFoot over) => over.Part is null ? "lead" : plan.Unit.With(a.SpanMm - over.ToPartEdgeMm);
@@ -40,8 +47,10 @@ internal static class AssemblySideDrawing
     {
         var body = plan.Package;
         double Along((double X, double Y, double Z) q) => front ? q.X : q.Y;
+        var shown = plan.Wires.Select((a, i) => (Wires: a, Color: colors[i % colors.Count])).Where(q => plan.Shows(q.Wires)).ToList();
+        if (shown.Count == 0) return;
         double half = (double)(front ? body.BodyXMm : body.BodyYMm) / 2, metal = Math.Max(0.1, (double)body.LeadTMm), slug = (double)body.SlugTMm;
-        double crest = plan.Wires.SelectMany(a => a.Wires).SelectMany(q => q).Max(q => q.Z), top = crest + 0.35, low = body.IsLeadless() ? metal : slug > 0 ? slug : metal;
+        double crest = shown.SelectMany(a => a.Wires.Wires).SelectMany(q => q).Max(q => q.Z), top = crest + 0.35, low = body.IsLeadless() ? metal : slug > 0 ? slug : metal;
         float scale = (float)Math.Min((w - 20) / (2 * half + 0.4), (h - 26) / (top + low));
         using var s = new DrawingSheet(c, scale, w / 2, h - 8 - (float)low * scale);
         // the leads stand along X on a small package's sides, along Y on a flanged one
@@ -57,22 +66,22 @@ internal static class AssemblySideDrawing
             double at = body.IsLeadless() ? 0 : (double)body.LeadZMm - slug + metal;
             s.Shape(Rect(Math.Max(v.Min(), -half - 0.2), at - metal, Math.Min(v.Max(), half + 0.2), at), Lead.WithAlpha(150), Ink, 0.4f);
         }
-        foreach (var part in plan.Parts)
+        foreach (var part in plan.Parts.Where(p => plan.Only is null || shown.Any(a => a.Wires.From.Part?.Item == p.Item || a.Wires.To.Part?.Item == p.Item)))
             s.Shape(Rect(front ? part.Box.X0 : part.Box.Y0, part.RestsMm, front ? part.Box.X1 : part.Box.Y1, part.RestsMm + part.ThickMm), Die.WithAlpha(110), Ink, 0.5f);
 
         // the bonding tool at both feet of each group's outer wire
         var tool = WireToolLimits.BuiltIn;
         double tip = tool.TipM * 500, open = Math.Tan(tool.ConeDegrees / 2 * Math.PI / 180);
-        foreach (var a in plan.Wires)
+        foreach (var (a, _) in shown)
             foreach (var q in new[] { a.Wires[0][0], a.Wires[0][^1] })
             {
                 double x = Along(q), up = top - q.Z;
                 s.Shape([(x - tip, q.Z), (x - tip - up * open, top), (x + tip + up * open, top), (x + tip, q.Z)], null, Muted, 0.35f, dashed: true);
             }
-        for (int i = 0; i < plan.Wires.Count; i++)
+        foreach (var (a, color) in shown)
         {
-            using var line = Stroke(colors[i % colors.Count], Math.Clamp((float)plan.Wires[i].DiameterMm * scale, 0.8f, 3));
-            foreach (var wire in plan.Wires[i].Wires)
+            using var line = Stroke(color, Math.Clamp((float)a.DiameterMm * scale, 0.8f, 3));
+            foreach (var wire in a.Wires)
             {
                 using var path = new SKPath();
                 for (int j = 0; j < wire.Length; j++)
@@ -82,13 +91,13 @@ internal static class AssemblySideDrawing
         }
         // each group's mark over its highest point
         var said = new List<float>();
-        for (int i = 0; i < plan.Wires.Count; i++)
+        foreach (var (a, color) in shown)
         {
-            var peak = plan.Wires[i].Wires[0].MaxBy(q => q.Z);
+            var peak = a.Wires[0].MaxBy(q => q.Z);
             float x = s.X(Along(peak)), y = s.Y(peak.Z) - 5;
-            while (said.Any(v => Math.Abs(v - x) < s.Text.MeasureText(plan.Wires[i].Item) + 4)) x += 6;
+            while (said.Any(v => Math.Abs(v - x) < s.Text.MeasureText(a.Item) + 4)) x += 6;
             said.Add(x);
-            s.Say(plan.Wires[i].Item, x, y, color: colors[i % colors.Count]);
+            s.Say(a.Item, x, y, color: color);
         }
     }
 

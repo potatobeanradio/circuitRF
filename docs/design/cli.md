@@ -2686,10 +2686,13 @@ rasterisers' coverage differs at an edge), at least 99 % of pixels must be withi
 | Board | `board`, `board-lines` | outline, opening and part centres; every line named, with its size where there is room |
 | | `board-planes` | the board plain, with a reference plane at each `--plane <line>=<name>`: at the end of that line nearer the package, or nearer another part with `<line>@<ref>=<name>`, named past the board's edge |
 | | `line-list`, `board-bom` | lines; parts by value and size |
-| | `metal-density` | each metal's coverage of the board and in its `Density` rule's window (2 mm without one), the windows outside the limits marked; the vias' coverage. The numbers are the design-rule check's |
+| | `metal-density` | each metal's coverage of the board and in its `Density` rule's window (2 mm without one), the windows outside the limits counted, not drawn; the vias' coverage. The numbers are the design-rule check's |
+| | `die-section` | the die `--part` names, on its laminate: the solids of the cell's 3D view cut along the bond wires and across them, with the stackup named, the vias under the die dimensioned and listed. The cut runs in a straight wire where one has vias under it. A cell with no 3D view, or one whose die stands elsewhere, is a refusal |
 
 - **Two assembly sheets, because two people use them.** Dies are attached first, by someone who needs no wire on the page.
 - **`--turn 90|180|270` turns a package's sheet counter-clockwise**, places, sizes and tables with the picture: a leadless package laid out with its gates at the left is drawn with them at the bottom. A board's sheet is never turned.
+- **`--wires <prefix>` narrows `package-side`** to the wire groups whose names start with it and the parts they land on, so each device of a pair has a view of its own. Marks, colours and the bonding order stay the whole package's; a view no wire runs along is left out.
+- **`--merged` draws a layout's metal as it is made**: what touches on a conductor is one piece, and the bond wires are left out, because they are not metal of any layer. Layout pictures only.
 - **Units are the technology's `DefaultDisplayUnit`** unless `--units` says otherwise. Wire diameter is always in mils.
 - **Leads are cut square a little past the body**, and an empty stretch is drawn shorter between broken lines. The sheet says both.
 - **A wire group is marked with its own name** where every name is six characters or fewer and no two are alike; otherwise with a letter.

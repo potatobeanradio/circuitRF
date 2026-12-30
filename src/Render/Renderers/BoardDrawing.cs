@@ -10,7 +10,7 @@ namespace CircuitRF.Render;
 
 public static class BoardDrawing
 {
-    public static readonly IReadOnlyList<string> Sheets = ["board", "board-lines", "board-planes", "line-list", "board-bom", "metal-density"];
+    public static readonly IReadOnlyList<string> Sheets = ["board", "board-lines", "board-planes", "line-list", "board-bom", "metal-density", "die-section"];
 
     /// <summary>Draws one sheet over a page of that size; false where there is no such sheet.</summary>
     public static bool Draw(SKCanvas c, BoardPlan plan, string sheet, float w, float h)
@@ -28,9 +28,8 @@ public static class BoardDrawing
         }
     }
 
-    private static readonly SKColor TooMuch = new(0xc9, 0x2a, 0x2a), TooLittle = new(0x1c, 0x5f, 0xc4);
-
-    /// <summary>Every metal on its own small board with the windows outside its rule outlined, red for too much and blue for too little, and under them what each covers.</summary>
+    /// <summary>Every metal on its own small board, its copper as it is, and under them what each covers. The windows outside a rule are counted in the table and not
+    /// drawn: there are as many as there are places to put one, and over the copper they read as cuts in it.</summary>
     private static void Density(SKCanvas c, BoardPlan plan, float w, float h)
     {
         var metals = plan.Metals.Where(m => !m.Via).ToList();
@@ -46,7 +45,6 @@ public static class BoardDrawing
             {
                 foreach (var edge in plan.Edge) s.Shape(edge, Laminate, Ink, 0.6f);
                 s.Area([[.. m.Copper]], Flange, null);
-                foreach (var (b, much) in m.Out) s.Shape(Rect(b.X0, b.Y0, b.X1, b.Y1), (much ? TooMuch : TooLittle).WithAlpha(26), much ? TooMuch : TooLittle, 0.4f);
                 s.Say(m.Name, cell / 2, 13, bold: true, patch: false);
             }
             c.Restore();
@@ -61,9 +59,9 @@ public static class BoardDrawing
     public static SlideTable DensityTable(BoardPlan plan)
     {
         static string P(double v) => double.IsFinite(v) ? string.Create(CultureInfo.InvariantCulture, $"{100 * v:0.#} %") : "";
-        return new SlideTable(["Level", "Whole", "Window, mm", "Least", "Most", "Limits", ""],
+        return new SlideTable(["Level", "Whole", "Window, mm", "Least", "Most", "Limits", "Windows outside"],
             [.. plan.Metals.Select(m => m.Via ? new[] { m.Name, P(m.Whole), "", "", "", "", "" } : [m.Name, P(m.Whole), m.WindowMm.ToString("0.##", CultureInfo.InvariantCulture), P(m.Least), P(m.Most),
-                m.Min is null && m.Max is null ? "none set" : $"{(m.Min is { } lo ? P(lo) : "0 %")} to {(m.Max is { } hi ? P(hi) : "100 %")}", m.Min is null && m.Max is null ? "" : m.Out.Count == 0 ? "within" : $"{m.Out.Count(o => !o.High)} low, {m.Out.Count(o => o.High)} high"])]);
+                m.Min is null && m.Max is null ? "none set" : $"{(m.Min is { } lo ? P(lo) : "0 %")} to {(m.Max is { } hi ? P(hi) : "100 %")}", m.Min is null && m.Max is null ? "" : m.Out.Count == 0 ? "none" : $"{m.Out.Count(o => !o.High)} low, {m.Out.Count(o => o.High)} high"])]);
     }
 
     /// <summary>What the board takes: itself, its packages and every fitted part, like parts on one row.</summary>

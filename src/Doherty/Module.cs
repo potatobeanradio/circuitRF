@@ -56,6 +56,8 @@ public sealed record ModuleSpec
     /// <summary>The pins; what the module has unless told otherwise.</summary>
     public IReadOnlyList<ModulePin> Pins { get; init; } = DohertyModule.Pins;
     public ModulePin Pin(string net) => Pins.FirstOrDefault(q => q.Name == net) ?? throw new ArgumentException($"No pin of the module is {net}.");
+    /// <summary>The wires are asked for as low as possible, and the drawings say so.</summary>
+    public bool Low { get; init; }
     public double DieDepth { get; init; } = 0.8e-3;
     public double DieTop { get; init; } = 0.1e-3;
     public double PadTempC { get; init; } = 90;
@@ -338,7 +340,9 @@ public static class DohertyModule
                         ["Points"] = new JsonArray([.. BondLoop.Tall((x0 * U, y0 * U, z0), (x1 * U, y1 * U, z1), Inside * U, z0 + loop).Select(p => (JsonNode)new JsonArray(Nm(p.X), Nm(p.Y), Nm(p.Z)))]),
                     });
                 }
-                arrays.Add(new JsonObject { ["Name"] = t + what, ["Wires"] = wires, ["PlaneZNm"] = Nm(s.Board.Under) });
+                var made = new JsonObject { ["Name"] = t + what, ["Wires"] = wires, ["PlaneZNm"] = Nm(s.Board.Under) };
+                if (s.Low) made["AsLowAsPossible"] = true;
+                arrays.Add(made);
                 pairs.Add((from, to));
             }
             return x + way * (2 * away + depth);
@@ -528,15 +532,14 @@ public static class DohertyModule
             if (net is not null)
                 shapes.Add(new JsonObject { ["$type"] = "Label", ["X"] = Nm((x0 + 0.02) * U), ["Y"] = Nm((y0 + y1) / 2 * U), ["Text"] = net, ["Height"] = 100000, ["Rotation"] = "R0", ["Style"] = "Regular", ["Font"] = "Sans", ["Layer"] = L(layer) });
         }
-        // a plane with rectangles left out of it, cut into strips
-        void Plane(double x0, double y0, double x1, double y1, int[] layer, IReadOnlyList<(double X0, double Y0, double X1, double Y1)> holes)
+        void Ground(double x0, double y0, double x1, double y1, int[] layer, IReadOnlyList<(double X0, double Y0, double X1, double Y1)> holes)
         {
-            double[] ys = [.. holes.SelectMany(h => new[] { h.Y0, h.Y1 }).Where(y => y > y0 && y < y1).Append(y0).Append(y1).Select(y => Math.Round(y, 4)).Distinct().Order()];
-            for (int i = 1; i < ys.Length; i++)
+            static JsonArray Ring((double X, double Y)[] r) => new([.. r.SelectMany(q => new[] { Nm(q.X * U), Nm(q.Y * U) }).Select(v => (JsonNode)v)]);
+            foreach (var piece in Plane.Of(x0, y0, x1, y1, holes))
             {
-                double at = (ys[i - 1] + ys[i]) / 2, x = x0;
-                foreach (var h in holes.Where(h => h.Y0 < at && h.Y1 > at).OrderBy(h => h.X0)) { Rect(x, ys[i - 1], Math.Min(h.X0, x1), ys[i], layer); x = Math.Max(x, h.X1); }
-                Rect(x, ys[i - 1], x1, ys[i], layer);
+                var shape = new JsonObject { ["$type"] = "Poly", ["Xy"] = Ring(piece.Outline), ["Layer"] = L(layer) };
+                if (piece.Holes.Count > 0) shape["Holes"] = new JsonArray([.. piece.Holes.Select(h => (JsonNode)Ring(h))]);
+                shapes.Add(shape);
             }
         }
         foreach (var q in a.Metal.Where(q => q.Metal == 0)) Rect(q.X - q.W / 2, q.Y - q.H / 2, q.X + q.W / 2, q.Y + q.H / 2, m[0].Layer);
@@ -572,7 +575,7 @@ public static class DohertyModule
             List<(double X0, double Y0, double X1, double Y1)> holes = [.. a.Through.Where(q => Metal(q.From) < i && Metal(q.To) > i).Select(q => (q.X - 0.22, q.Y - 0.22, q.X + 0.22, q.Y + 0.22)), .. i < last - 1 ? lines : []];
             if (isBias) foreach (var q in a.Metal.Where(q => q.Metal > 0)) { Rect(q.X - q.W / 2, q.Y - q.H / 2, q.X + q.W / 2, q.Y + q.H / 2, m[i].Layer, q.Net); holes.Add((q.X - q.W / 2 - 0.1, q.Y - q.H / 2 - 0.1, q.X + q.W / 2 + 0.1, q.Y + q.H / 2 + 0.1)); }
             Close(holes, 0.11);
-            Plane(-w + 0.1, -h + 0.1, w - 0.1, h - 0.1, m[i].Layer, holes);
+            Ground(-w + 0.1, -h + 0.1, w - 0.1, h - 0.1, m[i].Layer, holes);
             opened.AddRange(holes);
         }
         // the pins, each reached from a via of its own net in it or beside it, and one whole ground pad under the middle

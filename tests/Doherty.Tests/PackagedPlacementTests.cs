@@ -148,6 +148,19 @@ public sealed class PackagedPlacementTests
         Assert.Equal(high[1..], low[1..]);
     }
 
+    /// <summary>An array asked for as low as possible is drawn at the lowest loop whatever height it had, and marked; the others keep theirs.</summary>
+    [Fact]
+    public void AnArrayAskedForLow_IsAtTheLowestLoop_AndMarked()
+    {
+        var m = PackageInput.Size(12.5 / 18, 21.6e-12, 5, false, 1, F0);
+        var high = Spec([m, m]) with { Loop = 0.5e-3, LowLoop = 0.2e-3 };
+        string Cnl(PackagedSpec s) => PackagedPlacement.Cells(s).Single(c => c.Role == "product").Cnl;
+        var (was, now) = (Heights(Cnl(high)), Heights(Cnl(high with { Low = new HashSet<string> { "main series" } })));
+        Assert.Equal(300, was["MD1"].Top - now["MD1"].Top, 1);
+        Assert.Equal(was.Where(a => a.Key != "MD1"), now.Where(a => a.Key != "MD1"));
+        Assert.Equal(["MD1"], Bonds(Cnl(high with { Low = new HashSet<string> { "main series" } })).Where(a => (bool?)a["AsLowAsPossible"] == true).Select(a => (string)a["Name"]!));
+    }
+
     /// <summary>A capacitor beside its die and back toward the gate: its wires do not cross, and its decoupling part and the bias wires stand before it.</summary>
     [Fact]
     public void ABlockingCapacitorBesideTheDie_IsWiredSidewaysWithNoCrossing()

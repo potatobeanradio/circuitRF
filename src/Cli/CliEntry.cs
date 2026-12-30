@@ -3609,11 +3609,14 @@ static int PrintHelp()
     Console.WriteLine("                          package-on-board, die-attach, wire-bond, wire-loops, package-side, package-bom,");
     Console.WriteLine("                          wire-table, wire-list;");
     Console.WriteLine("                          a board's board, board-lines, board-planes, line-list,");
-    Console.WriteLine("                          board-bom, metal-density");
+    Console.WriteLine("                          board-bom, metal-density, die-section");
     Console.WriteLine("  --plane <line>=<name>   board-planes only, repeatable: mark a reference plane at");
     Console.WriteLine("                          the end of that line nearer the package, or nearer");
     Console.WriteLine("                          another part with <line>@<ref>=<name>");
     Console.WriteLine("  --turn 90|180|270       turn a package's sheet counter-clockwise, its dimensions with it");
+    Console.WriteLine("  --wires prefix          package-side: only the wire groups whose names start with it, and what they land on");
+    Console.WriteLine("  --part <ref>            the die a die-section sheet cuts through");
+    Console.WriteLine("  --merged                a layout's picture with what touches on each metal as one piece, and no bond wires");
     Console.WriteLine("  --units mil|um|mm       what the sheet is in; default the technology's");
     Console.WriteLine("  --detail full|screen|<px>  full (default) pins exact stored geometry;");
     Console.WriteLine("                          screen engages the LOD tiers as a canvas would");

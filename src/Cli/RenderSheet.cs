@@ -12,7 +12,7 @@ namespace CircuitRF.Cli;
 internal static class RenderSheet
 {
     /// <summary>The sheet's drawing, or a sentence saying why there is none.</summary>
-    internal static (Action<SKCanvas>? Draw, string? Refusal) Of(string sheet, LayoutView view, string clayPath, Technology? tech, SheetUnit? unit, float w, float h, IReadOnlyList<(string Ref, string Label)>? planes = null, int turn = 0)
+    internal static (Action<SKCanvas>? Draw, string? Refusal) Of(string sheet, LayoutView view, string clayPath, Technology? tech, SheetUnit? unit, float w, float h, IReadOnlyList<(string Ref, string Label)>? planes = null, int turn = 0, string? wires = null, string? part = null)
     {
         var schematic = SchematicBeside(clayPath);
         if (BoardDrawing.Sheets.Contains(sheet))
@@ -25,12 +25,28 @@ internal static class RenderSheet
                 board = board with { Planes = planes };
             }
             if (board is not null && sheet == "metal-density") board = board with { Metals = MetalDensity.Of(view, clayPath, tech!, board) };
+            if (board is not null && sheet == "die-section")
+            {
+                var (section, none) = DieSection.Of(view, clayPath, tech!, board, part);
+                if (section is null) return (null, none);
+                string solids = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(clayPath))) ?? "", "3d", Path.GetFileNameWithoutExtension(clayPath) + ".c3d");
+                if (!File.Exists(solids)) return (null, "the cell has no 3D view of its layout to cut through.");
+                var loaded = Em3dSetupSource.Load(solids);
+                if (loaded.Generated?.Problem is not { } problem) return (null, loaded.Refusal ?? "the cell's 3D view cannot be built.");
+                if (!DieSectionDrawing.Fits(section, problem)) return (null, $"the 3D view does not have {section.Ref} where the layout has it.");
+                return (c => DieSectionDrawing.Draw(c, section, problem, w, h), null);
+            }
             return board is null ? (null, why) : (c => BoardDrawing.Draw(c, board, sheet, w, h), null);
         }
         if (!AssemblyDrawing.Sheets.Contains(sheet))
             return (null, $"there is no sheet '{sheet}'; a package has {string.Join(", ", AssemblyDrawing.Sheets)}, and a board has {string.Join(", ", BoardDrawing.Sheets)}.");
         var (plan, refusal) = AssemblyPlan.Of(view, clayPath, tech, What(schematic), unit);
         for (int i = 0; i < turn && plan is not null; i += 90) plan = plan.Turned();
+        if (plan is not null && wires is not null)
+        {
+            plan = plan with { Only = wires };
+            if (!plan.Wires.Any(plan.Shows)) return (null, $"no wire group's name starts with '{wires}'; there are {string.Join(", ", plan.Wires.Select(a => a.Name))}.");
+        }
         return plan is null ? (null, refusal) : (c => AssemblyDrawing.Draw(c, plan, sheet, w, h), null);
     }
 

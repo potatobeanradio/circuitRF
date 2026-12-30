@@ -55,6 +55,27 @@ public sealed class FormFactorTests : IDisposable
         Assert.Contains("Kept yours: Process", said[0]!.ToJsonString());
     }
 
+    /// <summary>A plastic package's and a module's wires start at 1 mil, a flanged package's stay at the new design's 2 mil; the panel's own tables are taken for untouched.</summary>
+    [Theory]
+    [InlineData(FormFactor.Discrete, 2)]
+    [InlineData(FormFactor.Dfn, 1)]
+    [InlineData(FormFactor.Module, 1)]
+    public void ItsWires_StartAtItsDiameter(string form, double mil)
+    {
+        var byName = Params(Manifest()).GroupBy(p => (string)p["name"]!).ToDictionary(g => g.Key, g => g.First());
+        string[] tables = ["wires", "inParts", "gate2f0"];
+        var p = new JsonObject { ["form"] = form };
+        foreach (string t in tables)
+        {
+            string[] columns = [.. byName[t]["columns"]!.AsArray().Select(c => (string)c!["name"]!)];
+            p[t] = new JsonArray([.. byName[t]["default"]!.AsArray().Select(r => (JsonNode)new JsonObject(r!.AsArray().Select((c, i) =>
+                KeyValuePair.Create<string, JsonNode?>(columns[i], c is JsonValue v && v.TryGetValue(out string? q) && q!.StartsWith("0 ") ? new JsonObject { ["value"] = 0.0, ["unit"] = q[2..], ["text"] = q } : c!.DeepClone()))))]);
+        }
+        FormFactor.Apply(new JsonObject { ["params"] = p }, [], []);
+        Assert.All(tables.SelectMany(t => p[t]!.AsArray()), r => Assert.Equal(mil, (double)r!["dia"]!));
+        FormFactor.Table(p);
+    }
+
     /// <summary>A goal missed by no more than its margin is near, not failed outright.</summary>
     [Theory]
     [InlineData(59.7, 60, 1, false, true)]

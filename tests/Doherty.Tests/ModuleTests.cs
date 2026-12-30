@@ -36,6 +36,16 @@ public sealed class ModuleTests
         Assert.NotEmpty(DohertyModule.Cells(Spec(new Dictionary<string, double> { ["Ll"] = 1.5e-3 })).SelectMany(c => c.Notes ?? []));
     }
 
+    /// <summary>A ground plane is one shape with its openings cut out of it, not strips laid edge to edge.</summary>
+    [Fact]
+    public void APlaneWithOpenings_IsOneShape()
+    {
+        var p = Assert.Single(Plane.Of(0, 0, 10, 6, [(1, 1, 2, 2), (1.5, 1.5, 3, 3), (8, -1, 11, 2)]));
+        Assert.Single(p.Holes);        // the two that overlap are one opening; the third is a notch in the edge
+        static double Area(IReadOnlyList<(double X, double Y)> q) => Math.Abs(q.Select((a, i) => (a, b: q[(i + 1) % q.Count])).Sum(e => e.a.X * e.b.Y - e.b.X * e.a.Y)) / 2;
+        Assert.Equal(60 - 3 - 4, Area(p.Outline) - Area(p.Holes[0]), 9);
+    }
+
     /// <summary>A main that saturates before the peaking device takes over shows as a flat place in output against drive, and Design module counts it.</summary>
     [Fact]
     public void AFlatPlaceInOutputAgainstDrive_CountsAsShort()

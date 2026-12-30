@@ -149,13 +149,19 @@ internal sealed class Inputs
     /// <summary>The device's resonator, where it has one: a leaded or leadless package has room for it, a module or a bare die does not.</summary>
     public (string Device, bool On, double C, int Count, double Mil, double At)? Trap(string device) =>
         Gate2f0.FindIndex(r => r.Device == device && r.On) is int i and >= 0 && Package.Trim().Length > 0 && !Laminate.Is(Package) ? Gate2f0[i] : null;
+    /// <summary>The wire arrays built as low as possible, by the die plan's names; "main lead" is what runs from a gate lead.</summary>
+    public readonly SortedSet<string> Low = new(StringComparer.Ordinal);
+    /// <summary>The same for every wire of a laminate module.</summary>
+    public bool ModuleLow;
+    /// <summary>The names on the drawings, and the arrays they are.</summary>
+    private static readonly (string Group, string Array)[] LowGroups = [("g1", "lead"), ("g2", "gate"), ("g3", "2f0"), ("d1", "series"), ("d2", "shunt"), ("d3", "onward")];
     /// <summary>What steadies each gate on the board: the bias line's length, degrees, its resistor, and a resistor in the input line with the inductor
     /// and capacitor that carry the band past it; zeros for none.</summary>
     public List<(string Device, double FeedDeg, double FeedR, double R, double L, double C)> GateDamping = [];
     /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
     public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "capAt", "capOutMain", "capOutPeak", "capBackMain", "capBackPeak", "nodeAt", "ownLines", "leadKeep", "partGap", "inGap", "gateLoop", "drainLoop", "boardIn", "boardOut", "boardCaps", "boardChips", "boardAmAm", "outRes", "inRes", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
-        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "drvVgs", "moduleDrive", "moduleParts", "pinout", "pins", "driverDoc", "dpdIter", "avgOver", "dpdModel", "dpdAt", "dpdCfr", "carrier",
+        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "drvVgs", "moduleDrive", "moduleParts", "moduleLow", "alap", "pinout", "pins", "driverDoc", "dpdIter", "avgOver", "dpdModel", "dpdAt", "dpdCfr", "carrier",
         "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads", "inPkg", "inPads", "inPkgR", "inParts", "gate2f0", "gate2Free",
         "dieTemp", "dieFrom", "sinkTemp", "solderLimit", "solderUm", "solderK", "sinkMm", "sinkMetal"];
 
@@ -378,6 +384,8 @@ internal sealed class Inputs
         o.Gate2Free = B(p, "gate2Free", true);
         if (p["ownLines"] is JsonArray typed)
             o.OwnLines = [.. typed.OfType<JsonObject>().Select(r => (S(r, "of", "main"), R(r, "z", 50), R(r, "deg", 30)))];
+        foreach (var r in (p["alap"] as JsonArray ?? []).OfType<JsonObject>()) foreach (var (g, array) in LowGroups) if (B(r, g, false)) o.Low.Add($"{S(r, "device", "main")} {array}");
+        o.ModuleLow = B(p, "moduleLow", false);
         if (p["gate2f0"] is JsonArray traps)
             foreach (var r in traps.OfType<JsonObject>())
                 o.Gate2f0.Add((S(r, "device", "main"), B(r, "on", false), Q(r, "c", 0), (int)Math.Max(1, R(r, "count", 8)), R(r, "dia", 2), Math.Clamp(R(r, "at", 1.1), 0.5, 2)));

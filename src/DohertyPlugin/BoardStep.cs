@@ -212,7 +212,7 @@ internal static class BoardStep
             if (known.Any(h => !(h > 0))) { Error("Press Simulate wires first."); return null; }
             // a loop's length follows its height by about half
             low = [.. low, .. known.Select(h => Math.Max(0.6, 1 - 0.55 * (1 - Networks.LoopMin / h)))];
-            high = [.. high, .. known.Select(h => Math.Clamp(1 + 0.55 * (Networks.LoopMax / h - 1), 1, 1.4))];
+            high = [.. high, .. known.Select((h, k) => inp.Low.Contains(Drains[k]) ? 1 : Math.Clamp(1 + 0.55 * (Networks.LoopMax / h - 1), 1, 1.4))];
             double[]? Made(double[] x)
             {
                 double[] v = Snapped(x);

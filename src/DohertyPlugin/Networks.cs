@@ -560,7 +560,7 @@ internal static class Networks
         return new PackagedSpec
         {
             Artwork = artwork, ChipSize = inp.Smt == "none" ? null : inp.Smt, LineLength = plan.Frame.Laminate ? 1e-3 : ProductLine, LineWidth = plan.Frame.Laminate ? Laminate.LineWidth(inp) : 0.2e-3,
-            Place = spec, PadTempC = inp.PadTempC, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Em = EmStep.Plan(inp, p4), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads, LeadLoop = inp.GateLoop,
+            Place = spec, PadTempC = inp.PadTempC, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Em = EmStep.Plan(inp, p4), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads, LeadLoop = inp.GateLoop, Low = inp.Low, LowLoop = LoopMin,
             Wires = inp.Wires.Select(w => (w.Array, w.Count, w.Mil)).Concat(inp.InParts.Select(r => ($"{r.Device} gate", r.Count, r.Mil))).Concat(inp.Gate2f0.Select(r => ($"{r.Device} 2f0", r.Count, r.Mil)))
                 .GroupBy(w => w.Item1).ToDictionary(g => g.Key, g => (g.First().Item2, g.First().Item3 * 25.4e-6)),
             Board = Board(inp, p4, spec) is { } cut && BoardStep.Refusal(cut, inp) is null && spec.PackagedSplitter is { } fed ? BoardStep.Trimmed(cut, fed, state) : null, Combiner = Combiner(inp), UnderLead = plan.Frame.Laminate ? 0 : UnderLead(), GateWidth = GateLine(inp), InputMatch = InputMatch(inp, p4, state), Gate2f0 = [.. Devices.Select(d => Trap(inp, p4.Design, d) is { } t ? new GateTrap(t.C) : null)], DrainLines = plan.Frame.Laminate ? [] : DrainLines(inp, p4.Design),
@@ -1132,6 +1132,8 @@ internal static class Networks
         };
         var names = new List<string>();
         List<double> lengths = [], spans = [];
+        // a loop asked for as low as possible stays there; what it lacks is made up by the number of wires and the span
+        double High(int k) => inp.Low.Contains(names[k]) ? LoopMin : LoopMax;
         JsonArray Build(IReadOnlyList<double> loops)
         {
             var arrays = new JsonArray();
@@ -1263,7 +1265,7 @@ internal static class Networks
         bool Free(int k) => inp.Joined && !gatesOnly && !OnGate(names[k]) || design && (gatesOnly ? !OnGate(names[k]) : (names[k].EndsWith("series", StringComparison.Ordinal) || inp.Joined));
         var kept = gatesOnly || grow is not null ? Loops(p4, state) : [];
         var target = names.Select(Old).ToArray();
-        var hk = names.Select((_, k) => kept.TryGetValue(names[k], out double was) && was > 0 ? was : Free(k) ? inp.ShuntLoop > 0 && names[k].EndsWith("shunt", StringComparison.Ordinal) ? inp.ShuntLoop : inp.DrainLoop : Loop).ToArray();
+        var hk = names.Select((_, k) => inp.Low.Contains(names[k]) ? LoopMin : kept.TryGetValue(names[k], out double was) && was > 0 ? was : Free(k) ? inp.ShuntLoop > 0 && names[k].EndsWith("shunt", StringComparison.Ordinal) ? inp.ShuntLoop : inp.DrainLoop : Loop).ToArray();
         if (Solve(hk) is not { } sol) return null;
         if (grow is not null)
         {
@@ -1273,7 +1275,7 @@ internal static class Networks
             for (int it = 0; it < 6 && Enumerable.Range(0, hk.Length).Any(k => grow.ContainsKey(names[k]) && Math.Abs(Miss(k)) > 0.005 * was[k]); it++)
             {
                 var to = hk.Select((v, k) => !grow.ContainsKey(names[k]) ? v : Math.Round(Math.Clamp(v + Miss(k)
-                    / (Math.Abs(v - last.H[k]) > 1e-6 && (sol.L[k] - last.L[k]) / (v - last.H[k]) is > 0 and var slope ? slope : 0.6 * sol.L[k] / (v + Loop)), LoopMin, LoopMax) * 1e5) / 1e5).ToArray();
+                    / (Math.Abs(v - last.H[k]) > 1e-6 && (sol.L[k] - last.L[k]) / (v - last.H[k]) is > 0 and var slope ? slope : 0.6 * sol.L[k] / (v + Loop)), LoopMin, High(k)) * 1e5) / 1e5).ToArray();
                 if (to.SequenceEqual(hk)) break;
                 last = (hk, sol.L);
                 hk = to;
@@ -1286,11 +1288,11 @@ internal static class Networks
                 ["grown"] = new JsonObject(names.Select((v, k) => KeyValuePair.Create(v, (JsonNode?)(sol.L[k] - was[k])))),
             };
         }
-        var hPrev = hk.Select((v, k) => Free(k) ? v : v * 2 <= LoopMax ? v * 2 : Math.Max(LoopMin, v / 2)).ToArray();
+        var hPrev = hk.Select((v, k) => Free(k) || High(k) <= LoopMin ? v : v * 2 <= LoopMax ? v * 2 : Math.Max(LoopMin, v / 2)).ToArray();
         if (Solve(hPrev) is not { } solPrev) return null;
         (sol, solPrev) = (solPrev, sol); (hk, hPrev) = (hPrev, hk);   // the files on disk are the last solve's
         // at an end of its range, and wanting to go further
-        bool Ended(int k) => hk[k] <= LoopMin && sol.L[k] > target[k] || hk[k] >= LoopMax && sol.L[k] < target[k];
+        bool Ended(int k) => hk[k] <= LoopMin && sol.L[k] > target[k] || hk[k] >= High(k) && sol.L[k] < target[k];
         for (int it = 0; it < (design && !gatesOnly ? 14 : names.Any(n => n.EndsWith(" 2f0", StringComparison.Ordinal)) ? 10 : 6) && Enumerable.Range(0, hk.Length).Any(k => !Free(k) && (Math.Abs(sol.L[k] / target[k] - 1) > 0.03 && !Ended(k) || Recount(k, false))); it++)
         {
             bool recounted = false;
@@ -1299,9 +1301,9 @@ internal static class Networks
             if (recounted)
             {
                 // another number of wires starts its own secant, a fifth of a loop apart
-                hPrev = hk.Select((v, k) => Free(k) ? v : Math.Clamp(v, Math.Min(0.3e-3, LoopMax / 2), Math.Min(1.2e-3, LoopMax / 1.2))).ToArray();   // free ones keep theirs
+                hPrev = hk.Select((v, k) => Free(k) || High(k) <= LoopMin ? v : Math.Clamp(v, Math.Min(0.3e-3, LoopMax / 2), Math.Min(1.2e-3, LoopMax / 1.2))).ToArray();   // free ones keep theirs
                 if (Solve(hPrev) is not { } s0) return null;
-                hk = hPrev.Select((v, k) => Free(k) ? v : 1.2 * v).ToArray();
+                hk = hPrev.Select((v, k) => Free(k) || High(k) <= LoopMin ? v : 1.2 * v).ToArray();
                 if (Solve(hk) is not { } s1) return null;
                 (solPrev, sol) = (s0, s1);
                 continue;
@@ -1310,7 +1312,7 @@ internal static class Networks
             for (int k = 0; k < hk.Length; k++)
             {
                 double slope = hk[k] == hPrev[k] ? 0 : (sol.L[k] - solPrev.L[k]) / (hk[k] - hPrev[k]);
-                next[k] = Free(k) ? hk[k] : Math.Clamp(slope > 0 ? hk[k] + (target[k] - sol.L[k]) / slope : hk[k], LoopMin, LoopMax);
+                next[k] = Free(k) ? hk[k] : Math.Clamp(slope > 0 ? hk[k] + (target[k] - sol.L[k]) / slope : hk[k], LoopMin, High(k));
             }
             hPrev = hk; solPrev = sol; hk = next;
             if (Solve(hk) is not { } s2) return null;
@@ -1332,7 +1334,7 @@ internal static class Networks
             // cool first: enough wires at the length they have, then the inductance by their span
             int cool = gate || gatesOnly ? LeastWires : Math.Min(room, CoolWires(inp, p4, id, names[k], inp.Wires[at].Mil, lengths[k], hk[k]));
             if (had < cool) { if (make) inp.Wires[at] = inp.Wires[at] with { Count = cool }; return true; }
-            if (Math.Abs(sol.L[k] / target[k] - 1) <= 0.03 || hk[k] > LoopMin && hk[k] < LoopMax) return false;
+            if (Math.Abs(sol.L[k] / target[k] - 1) <= 0.03 || hk[k] > LoopMin && hk[k] < High(k)) return false;
             if (!gate && !gatesOnly && sol.L[k] < target[k])
             {
                 // far enough once the output resonates clear of the band: a longer span lengthens the series wires too, and costs efficiency
@@ -1397,7 +1399,7 @@ internal static class Networks
             double kk = j < 0 ? 0 : z[k, j].Imaginary / w0 / Math.Sqrt(l[k] * l[j]);
             bool off = !design && Math.Abs(l[k] / target[k] - 1) > 0.1;
             if (design) target[k] = l[k];   // the network is fitted to what the wires are
-            rows.Add(new JsonArray(names[k], F(lengths[k] * 1e3, "0.00"), F(hk[k] * 1e3, "0.00"), F(target[k] * 1e9, "0.000"), F(l[k] * 1e9, "0.000") + (off ? " ✗" : ""),
+            rows.Add(new JsonArray(names[k], F(lengths[k] * 1e3, "0.00"), F(hk[k] * 1e3, "0.00") + (inp.Low.Contains(names[k]) ? " ALAP" : ""), F(target[k] * 1e9, "0.000"), F(l[k] * 1e9, "0.000") + (off ? " ✗" : ""),
                 j < 0 ? "—" : $"{F(kk, "0.00")} to {names[j]}"));
             if (off) messages.Add(Designer.Msg("warning", $"{names[k]}: {F(l[k] * 1e9, "0.00")} nH at a {F(hk[k] * 1e3, "0.0")} mm loop, network wants {F(target[k] * 1e9, "0.00")} nH: " +
                 (l[k] > target[k] ? "more or shorter wires" : names[k].EndsWith("shunt", StringComparison.Ordinal) ? "fewer wires, or the blocking capacitor further" : "fewer or longer wires") + "."));
@@ -1475,7 +1477,7 @@ internal static class Networks
         var d = new Dictionary<string, double>();
         if (state?["p4phys"] is JsonObject ph && (string?)ph["shape"] == Shape(p.Spec) && ph["rows"] is JsonArray r)
             foreach (var row in r.OfType<JsonArray>())
-                if ((string?)row[0] is { } name && double.TryParse((string?)row[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double mm)) d[name] = mm * 1e-3;
+                if ((string?)row[0] is { } name && double.TryParse(((string?)row[2])?.Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double mm)) d[name] = mm * 1e-3;
         // what a rematch on 3D made of them
         if (rematched && d.Count > 0 && state?["emLoops"] is JsonObject em && (string?)em["shape"] == Shape(p.Spec))
             foreach (var (name, v) in (JsonObject)em["loops"]!) if (d.ContainsKey(name)) d[name] = (double)v!;
@@ -1492,7 +1494,7 @@ internal static class Networks
         if (state?["p4phys"] is JsonObject ph && (string?)ph["shape"] == Shape(p.Spec) && ph["rows"] is JsonArray r)
             rows.AddRange(r.OfType<JsonArray>().Select(a => a.Select(x => (string?)x ?? "").ToArray()));
         var loops = Loops(p, state);
-        foreach (var row in rows) if (loops.TryGetValue(row[0], out double now) && F(now * 1e3, "0.00") is var mm && mm != row[2]) row[2] = $"{row[2]} → {mm} on 3D";
+        foreach (var row in rows) if (loops.TryGetValue(row[0], out double now) && F(now * 1e3, "0.00") is var mm && mm != row[2].Split(' ')[0]) row[2] = $"{row[2]} → {mm} on 3D";
         return Designer.Table(["Array", "Length mm", "Loop mm", "Network nH", "wBond nH", "Strongest k"], ["", "", "", "", "", ""], [.. rows]);
     }
 

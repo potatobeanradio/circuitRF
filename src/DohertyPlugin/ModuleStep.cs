@@ -47,9 +47,13 @@ internal static class ModuleStep
         {
             Place = place, Driver = new PlacedModel(models[0].File, (int)Math.Round(mm * 4), vgs, inp.GateRMm / mm), Vdd = inp.MainVdd, Board = Board(tech), Layers = die.Layers, DieTop = die.Top,
             Drive = 1e-3 * Math.Pow(10, inp.ModuleDrive / 10), DieMmPerMm = inp.DieMmPerMm, DieDepth = inp.DieDepth, PadTempC = inp.PadTempC,
-            Pins = inp.ModulePins, Set = set ?? inp.ModuleParts.ToDictionary(q => q.Part, q => q.Value * Unit(q.Part)),
+            Pins = inp.ModulePins, Low = inp.ModuleLow, Set = Lowest(set ?? inp.ModuleParts.ToDictionary(q => q.Part, q => q.Value * Unit(q.Part)), inp.ModuleLow),
         };
     }
+
+    /// <summary>The loops at the lowest the module has where that is asked for, whatever height is typed.</summary>
+    private static IReadOnlyDictionary<string, double> Lowest(IReadOnlyDictionary<string, double> set, bool low) =>
+        !low ? set : new Dictionary<string, double>(set) { ["Hg"] = DohertyModule.Values.First(q => q.Name == "Hg").Low, ["Hd"] = DohertyModule.Values.First(q => q.Name == "Hd").Low };
 
     /// <summary>A die's idle current at a gate voltage, A: the main's (0) or the peaking one's (1).</summary>
     public static double Quiescent(Inputs inp, JsonNode? id, IReadOnlyList<PlacedCell> cells, int k, double vdd, double vgs, JsonArray messages)
