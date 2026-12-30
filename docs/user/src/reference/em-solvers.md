@@ -352,7 +352,7 @@ every metal face). All of a run's processes together:
 | SPARTA, direct | every driven run, by default | 430 MB + 18.2 kB per unknown | 2.3 GB | 9.5 GB |
 | SPARTA on the GPU | Device GPU | 330 MB + 17.7 kB per unknown | 2.1 GB | 9.2 GB |
 | CORVID, iterative | `"LinearSolver": "Iterative"`, or the remedy below | 300 MB + 12.0 kB per unknown | 1.5 GB | 6.3 GB |
-| SuperLU, in the eigensolver | every eigenmode run | 300 MB + 19.6 kB per unknown | 2.3 GB | 10.1 GB |
+| Eigenmode solver | every eigenmode run | 300 MB + 19.6 kB per unknown | 2.3 GB | 10.1 GB |
 | SuperLU, direct | a driven run with no faster solver installed | 24.4 kB per unknown | 2.4 GB | 12.2 GB |
 
 Measured on an Apple M4 (16 GB), EMerge 3.0.10, on the 3D Eigenmode Cavity and the 3D Wave Ports Launch and Coupled

@@ -551,8 +551,8 @@ public static class C3dProblemAssembly
                 portDocument = WithComponentPorts(document, components);
             }
         }
-        // A wire inside a die is solved as a different circuit without a word. After the component ports, which a picture still shows.
-        if (!reportOnly && Layout.Assembly.WireSolidCheck.Refusal(e.WireFaults) is { } wireInside) return No(wireInside, e.Warnings) with { ComponentPorts = components };
+        // A wire inside a die is solved as a different circuit without a word. After the component ports, which a picture still shows. Not of a setup that leaves the wires out.
+        if (!reportOnly && setup.BondWires != Em3dBondWires.None && Layout.Assembly.WireSolidCheck.Refusal(e.WireFaults) is { } wireInside) return No(wireInside, e.Warnings) with { ComponentPorts = components };
         // PWL-3 — the setup's own Wave/Wall choice for the ports on the air box's faces, on copies of them.
         portDocument = C3dWallPorts.ApplySetupKinds(portDocument, setup, out string? kindRefusal,
                                                     d => PortContext(setup, d, e, AirBox(setup, e, out _, d)));
@@ -741,7 +741,7 @@ public static class C3dProblemAssembly
             MeshRegions = MeshRegions(document),
             Terminals = terminals,
             GroundObjects = ground,
-            EigenmodeCount = setup.Eigenmode?.Count ?? EmEigenmode3D.DefaultCount,
+            EigenmodeCount = EmEigenmode3D.CountOf(setup.Eigenmode), EigenmodeStopHz = setup.Eigenmode?.StopGHz * 1e9,
             EigenmodeTargetHz = setup.Eigenmode?.TargetGHz is { } target ? target * 1e9 : fMin,
             MeshFrequencyHz = setup.Problem3D == Em3dProblemType.Driven ? setup.MeshFrequencyGHz * 1e9 : null,
             PlaneWave = setup.IsScattering3D ? setup.PlaneWave!.Resolve(out _) : null,
@@ -750,7 +750,7 @@ public static class C3dProblemAssembly
             SolidDensities = sar is null ? new Dictionary<string, double>() : SolidDensities(e, solids),
             ArtworkBarrels = Em3dGenerator.ArtworkBarrels(solids, e.Origins),
         };
-        problem = Em3dGenerator.BondWires(problem, setup, notes);
+        problem = Em3dGenerator.BondWires(Em3dGenerator.WithoutFilms(problem, setup, notes), setup, notes);
         if (Em3dGenerator.MeshFrequencyNote(problem, setup) is { } meshedAt) notes.Add(meshedAt);
         notes.AddRange(Em3dThinMetalLoss.NotesForRun(problem, setup));
         // brief-dfr35-1 R-dfr35-1-7 — what is known to stop Gmsh, as a layout's run says it.
@@ -764,8 +764,8 @@ public static class C3dProblemAssembly
             CoSimPorts = components is null ? null : EmCoSimNetlist.PortsOf(problem.Ports, document, components),
             ResultPorts = EmCoSimNetlist.PortsOf(problem.Ports, document, components),
             GeometryFindings = geometry,
-            Warnings = [.. e.Warnings, .. e.WireFaults.Select(w => w.Text), .. components?.Warnings ?? [], .. Em3dGeometryCheck.Sentences(geometry), .. Em3dThinMetalLoss.ForRun(problem, setup),
-                        .. CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(problem, setup)],
+            Warnings = [.. e.Warnings, .. e.WireFaults.Where(w => w.Fault != Layout.Assembly.WireFault.Landing).Select(w => w.Text), .. components?.Warnings ?? [], .. Em3dGeometryCheck.Sentences(geometry), .. Em3dThinMetalLoss.ForRun(problem, setup),
+                        .. CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(problem, setup, components)],
             Wires = e.Wires,
             Origins = e.Origins,
             MaterialSources = materialSources,

@@ -5258,6 +5258,7 @@ validated, behind a restore point. A cell name that is taken is a refusal naming
 </li>
 <li><strong><code>--export &lt;file | folder/&gt;</code></strong> asks a plugin that makes files for another program for one: it is written there, its figures
 are printed (and are <code>report</code> in <code>--json</code>), and nothing is placed. It does not combine with <code>-o</code>, <code>--place</code> or <code>--action</code>.</li>
+<li><strong><code>--force</code></strong> runs a 3D EM solve the plugin asks for even when it needs more memory than the computer has; without it such a run stops first and says so. <strong><code>--memory-limit &lt;GB&gt;</code></strong> lowers what it may use.</li>
 <li><strong><code>--set name=value</code></strong> is what you would type in the panel: a quantity with an SI prefix or an expression
 (<code>--set f0=&quot;2.4 GHz&quot;</code>), a choice's option, a substrate, technology, cell or result by its picker text or a short name
 that picks one. A parameter you do not set starts where the panel starts it. An unknown name lists the parameters; a

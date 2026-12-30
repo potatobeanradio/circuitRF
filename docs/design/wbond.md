@@ -1004,6 +1004,11 @@ per array because the plane enters the closed forms, the capacitance and the MoM
 built with that height, so a pair is still computed one way and the matrices stay symmetric and positive definite. What is approximate is the
 coupling **between** arrays over planes of different heights: each is taken at its own height over one common plane.
 
+**WB20c. An end's landing** (2026-12-30). `WireArray.StartLanding` / `EndLanding` (`DieOrChip`, `LineOrLead`, null) say what the feet stand on. `DieOrChip` adds one vertical filament a foot, from the
+plane (or `StartLandingNm` below the pad) to the foot, to **L** only: `WireMesh.Landings`, summed in `InductanceMatrix.Below` with its image. It is not a filament of the wire because it has no resistance and no
+capacitance here. Null is the old answer to the bit. It is per array rather than per wire because an array is one pin pair, and its ends are one node each. The MoM kernel leaves it out: its unknowns are charge and
+current on the wire's own metal, and the piece has neither.
+
 Reporting "the inductance of this bond wire" without a stated return path is the single most common way
 a bondwire model is wrong, and the UI states the active return in the panel header at all times.
 

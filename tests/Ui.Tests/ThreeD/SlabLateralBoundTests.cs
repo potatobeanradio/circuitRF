@@ -92,6 +92,20 @@ public sealed class SlabLateralBoundTests
         Assert.True(scene.Objects.Single(o => o.Name == slab.Name).InitiallyVisible);
     }
 
+    /// <summary>The lowest metal of a placed part stays solid where the skin depth would make the rest sheets: as a sheet at its
+    /// underside it left air under the substrate and under whatever stands on it.</summary>
+    [Fact]
+    public void ThePlacedPartsBackMetal_StaysSolid()
+    {
+        var view = LayoutPersistence.Deserialize(Clay(
+            """{ "$type": "Rect", "Layer": { "Layer": 1, "Datatype": 0 }, "X1": 0, "Y1": -500000, "X2": 10000000, "Y2": 500000 }""",
+            """{ "$type": "Rect", "Layer": { "Layer": 2, "Datatype": 0 }, "X1": 0, "Y1": -8000000, "X2": 10000000, "Y2": 8000000 }"""));
+        var r = Em3dLayoutSolids.From(new EmLayoutSource("/nowhere/b.clay", view, Tech2(), view.DbuPerMicron), Tech2(), null, new(1e6, 20, Instance: true));
+        Assert.True(r.Ok, r.Refusal);
+        Assert.Contains("Top", Assert.Single(r.Sheets).Name, StringComparison.Ordinal);
+        Assert.Contains("Bottom", Assert.Single(r.Solids, x => x.Role == Em3dRole.Conductor).Name, StringComparison.Ordinal);
+    }
+
     // ── fixtures ─────────────────────────────────────────────────────────────────────────────
 
     private static Em3dLayoutSolidsOptions Instance() => new(null, 20, Instance: true);

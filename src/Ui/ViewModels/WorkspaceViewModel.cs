@@ -10223,10 +10223,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// </summary>
     private readonly List<IProgressMessage> _emRunRows = [];
 
-    private bool ConfirmEmMemory(CircuitRF.Design.Em3d.Em3dMemoryVerdict verdict)
+    private bool ConfirmEmMemory(CircuitRF.Design.Em3d.Em3dMemoryVerdict verdict) => ConfirmEmMemory(verdict, null);
+
+    /// <param name="over">The window the question belongs to, a plugin's; null is this one's.</param>
+    private bool ConfirmEmMemory(CircuitRF.Design.Em3d.Em3dMemoryVerdict verdict, Window? over)
         => Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            if (ResolveOwner(null) is not { } owner) return false;
+            if ((over ?? ResolveOwner(null)) is not { } owner) return false;
             // brief-dfr27-5 R-dfr27-5-2 — openEMS's time estimate asks through the same door.
             if (verdict.Concern == CircuitRF.Design.Em3d.Em3dRunConcern.Time)
                 return await new Views.Dialogs.SaveChangesDialog(
@@ -10252,6 +10255,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             foreach (var row in _emRunRows) row.Hold(true);
             try
             {
+            if (verdict.Otherwise is { } other)
+            {
+                // a plugin that can do it another way, which is the default: it runs on this computer
+                var way = await OtherwiseDialog(verdict, other, lead, footer).ShowDialog<SaveChangesResult>(owner);
+                verdict.Choice.Otherwise = way == SaveChangesResult.Save;
+                return way == SaveChangesResult.DontSave;
+            }
             // brief-dfr27-5 R-dfr27-5-5 — a remedy the run can take itself and that fits (fewer MPI processes) is the default
             // answer; the subsystem's memory dialog stays on the warning's own row in Messages.
             if (verdict.Applicable is [var fits, ..])
@@ -10278,6 +10288,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 foreach (var row in _emRunRows) row.Hold(false);
             }
         }).GetAwaiter().GetResult();
+
+    internal static Views.Dialogs.SaveChangesDialog OtherwiseDialog(CircuitRF.Design.Em3d.Em3dMemoryVerdict verdict, string other, string lead, string footer)
+        => new(lead, saveLabel: other, dontSaveLabel: "Run Anyway", cancelLabel: "Cancel", title: "This Run May Not Fit in Memory", bullets: verdict.Options, footer: footer);
 
     internal const string MoreMemoryFirstLabel = "Give the Subsystem More Memory First…";
 

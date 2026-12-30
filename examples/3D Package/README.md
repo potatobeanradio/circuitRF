@@ -39,15 +39,15 @@ substrate is the die's own. The board's technology is the workspace default; the
 LVS and the 3D view read each in its own technology.
 
 **Circuit and EM, side by side** (Bench, 0.5–10 GHz). The EM solve took 25 s on the machine below, about 4 GB:
-40,613 tetrahedra, 284,714 unknowns, 13 solves for the 20 points.
+39,838 tetrahedra, 279,196 unknowns, 13 solves for the 20 points.
 
 | | 1 GHz | 3 GHz | 5 GHz | 8 GHz |
 |---|---|---|---|---|
-| S21, circuit | −0.08 dB | −0.31 dB | −0.73 dB | −0.92 dB |
-| S21, EM | −0.06 dB | −0.33 dB | −0.62 dB | −0.29 dB |
-| S11, circuit | −24.0 dB | −13.6 dB | −9.1 dB | −8.2 dB |
-| S11, EM | −24.6 dB | −12.7 dB | −9.8 dB | −35.2 dB |
-| VSWR between the two S11 | 1.01 | 1.16 | 1.48 | 2.20 |
+| S21, circuit | −0.07 dB | −0.30 dB | −0.69 dB | −0.84 dB |
+| S21, EM | −0.09 dB | −0.36 dB | −0.62 dB | −0.30 dB |
+| S11, circuit | −23.1 dB | −13.2 dB | −9.2 dB | −8.4 dB |
+| S11, EM | −24.4 dB | −13.2 dB | −10.4 dB | −37.7 dB |
+| VSWR between the two S11 | 1.03 | 1.15 | 1.43 | 2.16 |
 
 To 5 GHz the two agree within 0.1 dB in S21. EM's S21 lags by about 6° per GHz, though, and above 5 GHz the two
 part: EM finds a match near 8 GHz that the circuit model does not have. **The Package's leads are an estimate

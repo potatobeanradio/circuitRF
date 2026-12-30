@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="clr-namespace:CircuitRF.Ui.WBond"
+             xmlns:wv="clr-namespace:CircuitRF.Ui.Views.WBond"
+             x:Class="CircuitRF.Ui.Views.WBond.WBondLandingFields"
+             x:DataType="wb:WBondLandingRow">
+    <!-- One array's landings, on the wire properties. The parameters dialog has the same row as a table. -->
+    <StackPanel Spacing="4">
+        <Grid ColumnDefinitions="72,*,62">
+            <TextBlock Text="Start landing" VerticalAlignment="Center" FontSize="11"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+            <ComboBox Grid.Column="1" ItemsSource="{x:Static wb:WBondLandingRow.Choices}" SelectedIndex="{Binding StartIndex}"
+                      IsEnabled="{Binding CanSetStart}" ToolTip.Tip="{Binding StartTip}" ToolTip.ShowOnDisabled="True"
+                      HorizontalAlignment="Stretch" FontSize="11"/>
+            <wv:LandingThicknessBox Grid.Column="2" Text="{Binding StartThickness, Mode=OneWay}" PlaceholderText="{Binding StartHeight}"
+                                    IsEnabled="{Binding HasStartThickness}" ToolTip.Tip="Thickness below the pads. Blank: their height over the plane."
+                                    FontSize="11" Padding="4,2" Margin="4,0,0,0"/>
+        </Grid>
+        <Grid ColumnDefinitions="72,*,62">
+            <TextBlock Text="End landing" VerticalAlignment="Center" FontSize="11"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+            <ComboBox Grid.Column="1" ItemsSource="{x:Static wb:WBondLandingRow.Choices}" SelectedIndex="{Binding EndIndex}"
+                      IsEnabled="{Binding CanSetEnd}" ToolTip.Tip="{Binding EndTip}" ToolTip.ShowOnDisabled="True"
+                      HorizontalAlignment="Stretch" FontSize="11"/>
+            <wv:LandingThicknessBox Grid.Column="2" End="True" Text="{Binding EndThickness, Mode=OneWay}" PlaceholderText="{Binding EndHeight}"
+                                    IsEnabled="{Binding HasEndThickness}" ToolTip.Tip="Thickness below the pads. Blank: their height over the plane."
+                                    FontSize="11" Padding="4,2" Margin="4,0,0,0"/>
+        </Grid>
+        <Grid ColumnDefinitions="72,Auto,*">
+            <TextBlock Text="(group)" VerticalAlignment="Center" FontSize="11" ToolTip.Tip="The landings are the whole group's."
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+            <Button Grid.Column="1" Content="From Layout" Command="{Binding FromLayoutCommand}" IsEnabled="{Binding CanReadLayout}"
+                    ToolTip.Tip="Set both from what the feet stand on in the layout." ToolTip.ShowOnDisabled="True" FontSize="11" Padding="6,2"/>
+            <TextBlock Grid.Column="2" Text="{Binding LayoutNote}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="6,0,0,0"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LayoutNote}"/>
+        </Grid>
+    </StackPanel>
+</UserControl>

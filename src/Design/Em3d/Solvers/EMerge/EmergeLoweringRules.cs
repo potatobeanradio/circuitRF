@@ -388,7 +388,7 @@ internal static class EmergeLoweringRules
                 $"a lumped element ({le.Topology.ToString().ToLowerInvariant()} {values}): its impedance as a function of frequency " +
                 $"over a {Mm(r.Width)} × {Mm(r.Height)} sheet"));
         }
-        rows.Add(new("air box", "air box", string.Join(", ", FaceKinds(problem).Select(f => $"{f.Key} {FaceMapping(f.Kind)}"))));
+        rows.Add(new("air box", "air box", string.Join(", ", FaceKinds(problem).Select(f => $"{f.Key} {FaceMapping(f.Kind, NearFace(problem) is not null)}"))));
         foreach (var region in problem.MeshRegions)
             rows.Add(new(region.Name, "mesh region", $"a box size field: elements at most {Mm(region.SizeM)} inside it"));
         rows.Add(new("mesh", "mesh",
@@ -473,11 +473,29 @@ internal static class EmergeLoweringRules
         return $"{C(q.X)}, {C(q.Y)}, {C(q.Z)} mm";
     }
 
-    private static string FaceMapping(Em3dBoundaryKind kind) => kind switch
+    /// <summary>
+    /// How near metal ends to an absorbing face, m, where that is nearer than an eighth of a wavelength at the sweep's lowest frequency; else null. The driver
+    /// then holds the second-order term of EMerge's condition down, which amplifies a near field. Metal that runs through a face, a ground plane, is no
+    /// distance from it.
+    /// </summary>
+    public static double? NearFace(Em3dProblem problem)
+    {
+        double lowest = Em3dRunService.FrequenciesHz(problem.Frequency).Where(f => f > 0).DefaultIfEmpty(0).Min();
+        if (lowest <= 0 || problem.Type != Em3dProblemType.Driven || problem.PlaneWave is not null) return null;
+        var (lo, hi, faces) = (problem.Boundary.Min, problem.Boundary.Max, problem.Boundary.Faces);
+        double Gap(double gap, Em3dBoundaryKind kind) => kind == Em3dBoundaryKind.Absorbing && gap > 1e-6 ? gap : double.PositiveInfinity;
+        double near = problem.Solids.Where(s => s.Role == Em3dRole.Conductor).Select(s => Em3dProblem.Bounds(s.Primitive)).Concat(problem.Sheets.Select(s => s.WorldBounds()))
+            .SelectMany(b => new[] { Gap(b.X0 - lo.X, faces.XMin), Gap(hi.X - b.X1, faces.XMax), Gap(b.Y0 - lo.Y, faces.YMin), Gap(hi.Y - b.Y1, faces.YMax),
+                                     Gap(b.Z0 - lo.Z, faces.ZMin), Gap(hi.Z - b.Z1, faces.ZMax) })
+            .DefaultIfEmpty(double.PositiveInfinity).Min();
+        return near < 299792458 / lowest / 8 ? near : null;
+    }
+
+    private static string FaceMapping(Em3dBoundaryKind kind, bool near) => kind switch
     {
         Em3dBoundaryKind.Pec => "PEC (EMerge's default outer boundary)",
         Em3dBoundaryKind.Pmc => "PMC",
-        Em3dBoundaryKind.Absorbing => "absorbing boundary (second order)",
+        Em3dBoundaryKind.Absorbing => $"absorbing boundary ({(near ? "metal is near: second order from an eighth of a wavelength" : "second order")})",
         Em3dBoundaryKind.Periodic => "periodic (EMerge's periodic cell, the scan's Floquet phase)",
         _ => kind.ToString(),
     };

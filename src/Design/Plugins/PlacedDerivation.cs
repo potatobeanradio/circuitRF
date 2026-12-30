@@ -30,10 +30,13 @@ namespace CircuitRF.Design.Plugins;
 /// <param name="Em">What the 3D view's setup says beyond what it was made with, in a <c>.cem</c>'s own fields: a value replaces the setup's, an object is
 /// joined to it field by field.</param>
 /// <param name="PadPorts"><c>ports3d: "pads"</c>: a board that holds a cell with a package in it has a port on each bond pad of the parts in that package.</param>
+/// <param name="Artwork"><c>artwork: true</c>: the <c>.clay</c> staged with the cell stays under the parts of a cell with <c>at</c> too, e.g. vias under a package's pad.</param>
+/// <param name="Unfed"><c>ports3d: "none"</c>: the view is there to be looked at and has no port and no setup, for a cell whose solve is another cell.</param>
 /// <param name="Ports3d">What feeds that view where the board lines end (<see cref="PackageView3d"/>), or null for a port sheet under each line.</param>
 public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place, string? WiresIn, bool View3d, Em3dPortKind? Ports3d = null,
     IReadOnlyDictionary<string, double>? Turn = null, bool InLayout = false,
-    IReadOnlyDictionary<string, (decimal XMm, decimal YMm)>? At = null, JsonObject? Em = null, bool PadPorts = false)
+    IReadOnlyDictionary<string, (decimal XMm, decimal YMm)>? At = null, JsonObject? Em = null, bool PadPorts = false, bool Artwork = false, bool Unfed = false,
+    IReadOnlyList<C3dObject>? Objects3d = null, IReadOnlyList<C3dVariable>? Variables3d = null)
 {
     /// <summary><c>{place: ["U1=-4.445mm,-1.302mm,0", …], wiresIn: "PKG1", view3d: true}</c>. Null when absent; a
     /// malformed entry is a <paramref name="problem"/>.</summary>
@@ -55,13 +58,13 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
         string? wires = o["wiresIn"] is JsonValue w && w.TryGetValue<string>(out var wn) && wn.Length > 0 ? wn : null;
         bool view3d = o["view3d"] is JsonValue d && d.TryGetValue<bool>(out bool b) && b;
         Em3dPortKind? ports = null;
-        bool pads = false;
+        bool pads = false, unfed = false;
         if (o["ports3d"] is { } kind)
         {
             string? said = kind is JsonValue kv && kv.TryGetValue<string>(out var word) ? word : null;
-            ports = said switch { "wave" => Em3dPortKind.Wave, "wall" => Em3dPortKind.Wall, _ => null };
-            pads = said == "pads";
-            if (ports is null && !pads) { problem = "derive.ports3d is \"wave\", \"wall\" or \"pads\"."; return null; }
+            ports = said switch { "wave" => Em3dPortKind.Wave, "wall" => Em3dPortKind.Wall, "sheet" => Em3dPortKind.Lumped, _ => null };
+            (pads, unfed) = (said == "pads", said == "none");
+            if (ports is null && !pads && !unfed) { problem = "derive.ports3d is \"wave\", \"wall\", \"sheet\", \"pads\" or \"none\"."; return null; }
         }
         Dictionary<string, double>? turn = null;
         foreach (var (part, by) in o["turn"] as JsonObject ?? [])
@@ -78,7 +81,19 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
         string? frame = o["frame"] is JsonValue f && f.TryGetValue<string>(out var fn) ? fn : null;
         if (o["frame"] is not null && frame is not "layout") { problem = "derive.frame is \"layout\", or absent for the package's."; return null; }
         if (o["em"] is not null and not JsonObject) { problem = "derive.em is an object of a .cem setup's fields, e.g. {\"BondWires\": \"Ribbon\"}."; return null; }
-        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null, stands, o["em"]?.DeepClone() as JsonObject, pads);
+        List<C3dObject>? objects = null;
+        List<C3dVariable>? variables = null;
+        try
+        {
+            if (o["objects3d"] is JsonArray bodies) objects = [.. bodies.Select(b => C3dPersistence.DeserializeObject(b!.ToJsonString()))];
+            if (o["variables3d"] is JsonArray vars) variables = C3dPersistence.DeserializeVariables(vars.ToJsonString());
+        }
+        catch (Exception e) when (e is JsonException or C3dReadException or NullReferenceException)
+        {
+            problem = $"derive.objects3d and derive.variables3d are lists of a 3D view's Objects and Variables: {e.Message}";
+            return null;
+        }
+        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null, stands, o["em"]?.DeepClone() as JsonObject, pads, o["artwork"] is JsonValue art && art.TryGetValue(out bool drawn) && drawn, unfed, objects, variables);
     }
 }
 
@@ -95,7 +110,7 @@ public static class PlacedDerivation
         var notes = new List<string>();
         // the artwork staged with the cell: the parts are put on it
         string clay = CellFolder.SiblingView(Path.GetFullPath(schematicPath), ViewType.Schematic, ViewType.Layout).TargetPath;
-        var artwork = d.InLayout && File.Exists(clay) ? LayoutPersistence.LoadFromFile(clay) : null;
+        var artwork = (d.InLayout || d.Artwork) && File.Exists(clay) ? LayoutPersistence.LoadFromFile(clay) : null;
         // a replaced cell's wires are in the layout's frame already: kept, they would be carried a second time, and the new ones never seen
         if (d.WiresIn is not null || d.InLayout)
             foreach (string old in Directory.Exists(Path.GetDirectoryName(clay)) ? Directory.GetFiles(Path.GetDirectoryName(clay)!, "*.wBond") : []) File.Delete(old);
@@ -103,7 +118,7 @@ public static class PlacedDerivation
         if (made.Refusal is null && d.InLayout)
         {
             var at = d.Place.ToDictionary(r => r.Part, StringComparer.Ordinal);
-            foreach (string part in Only(made.LayoutPath, [.. at.Keys], artwork, (inst, layout) =>
+            foreach (string part in Only(made.LayoutPath, [.. at.Keys], artwork, true, (inst, layout) =>
                      {
                          var r = at[inst.SchematicId!];
                          (inst.X, inst.Y) = (LayoutUnits.NmToDbu((long)(r.XMm * 1_000_000m), layout.DbuPerMicron), LayoutUnits.NmToDbu((long)(r.YMm * 1_000_000m), layout.DbuPerMicron));
@@ -113,7 +128,7 @@ public static class PlacedDerivation
         }
         if (made.Refusal is null && (d.Turn is not null || d.At is not null) && !d.InLayout)
         {
-            foreach (string part in Only(made.LayoutPath, [.. (d.Turn?.Keys ?? []).Union(d.At?.Keys ?? [])], null, (inst, layout) =>
+            foreach (string part in Only(made.LayoutPath, [.. (d.Turn?.Keys ?? []).Union(d.At?.Keys ?? [])], artwork, false, (inst, layout) =>
                      {
                          if (d.At is not null && d.At.TryGetValue(inst.SchematicId!, out var at))
                              (inst.X, inst.Y) = (LayoutUnits.NmToDbu((long)(at.XMm * 1_000_000m), layout.DbuPerMicron), LayoutUnits.NmToDbu((long)(at.YMm * 1_000_000m), layout.DbuPerMicron));
@@ -157,9 +172,14 @@ public static class PlacedDerivation
             {
                 if (d.Ports3d is { } kind && d.WiresIn is { } pkg) notes.AddRange(PackageView3d.Feed(c3d, made.LayoutPath, path, pkg, kind));
                 else if (PackageView3d.Seat(c3d, made.LayoutPath, path, d.PadPorts, notes) is { } unseated) notes.Add(unseated);
+                foreach (var v in d.Variables3d ?? []) if (c3d.Variables.All(w => w.Name != v.Name)) c3d.Variables.Add(v);
+                foreach (var b in d.Objects3d ?? [])
+                    if (c3d.Objects.Any(w => w.Name == b.Name)) notes.Add($"3D view: a body named {b.Name} is there already, so the plugin's is left out.");
+                    else c3d.Objects.Add(b);
+                if (d.Unfed) (c3d.Ports, c3d.Setups) = ([], []);
                 if (d.Em is { } em) c3d.Setups = [.. c3d.Setups.Select(s => Joined(s, em))];
                 written.Add(CellCreate.WriteThreeDView(cellDir, name, c3d));
-                notes.AddRange(view.PortsLeftOut.Select(p => $"3D view: port left out, {p}."));
+                if (!d.Unfed) notes.AddRange(view.PortsLeftOut.Select(p => $"3D view: port left out, {p}."));
             }
         }
         return notes;
@@ -178,7 +198,7 @@ public static class PlacedDerivation
     /// <summary>Leaves only <paramref name="parts"/> in a layout just made, on <paramref name="artwork"/> when there is some, each facing the way
     /// <paramref name="pose"/> says (which may move it too), so the next update lays the rest out from them. The facing is the layout's own: the
     /// link to the schematic's is moved with it. The parts the layout does not have are returned.</summary>
-    private static List<string> Only(string clayPath, HashSet<string> parts, LayoutView? artwork, Func<LayoutInstance, LayoutView, double> pose)
+    private static List<string> Only(string clayPath, HashSet<string> parts, LayoutView? artwork, bool asIs, Func<LayoutInstance, LayoutView, double> pose)
     {
         var layout = LayoutPersistence.LoadFromFile(clayPath);
         var missing = parts.Where(k => layout.Instances.All(i => i.SchematicId != k)).ToList();
@@ -192,7 +212,7 @@ public static class PlacedDerivation
         {
             inst.RotationDegrees = LayoutAngle.Normalize(pose(inst, fresh));
             // a pose in the layout's frame is of the part as it is; Update Layout may have mirrored it to follow the drawing
-            if (artwork is not null) inst.MirrorX = false;
+            if (asIs && artwork is not null) inst.MirrorX = false;
             if (inst.OrientationLink is { } link) inst.OrientationLink = link with { LayoutDeg = inst.RotationDegrees, LayoutMirror = inst.MirrorX };
         }
         LayoutPersistence.SaveToFile(clayPath, fresh);
@@ -205,8 +225,8 @@ public static class PlacedDerivation
     /// <summary>
     /// The wBond's wires, drawn in <paramref name="package"/>'s frame (x, y in nm from the body's centre), carried onto the
     /// layout with the package's placement, each foot stood on what is under it there (a lead's bond spot, a die or a
-    /// capacitor placed inside, <see cref="PackageBonds.SeatAt"/>) and the loop kept as high above the higher foot as it
-    /// was drawn. Each array's plane is the package's pad. False, with a note, when the package is not in the layout.
+    /// capacitor placed inside, <see cref="PackageBonds.SeatAt"/>) and the loop kept as it was drawn, as high above
+    /// the higher foot. Each array's plane is the package's pad. False, with a note, when the package is not in the layout.
     /// </summary>
     /// <param name="package">Null where the wires are drawn in the layout's own frame.</param>
     public static bool CarryWires(string clayPath, string wBondPath, string? package, List<string> notes)
@@ -242,6 +262,7 @@ public static class PlacedDerivation
                 var wire = LoopShape.CreateSeedWire(fa, fb, w.DiameterNm, w.Material,
                     Math.Max(fa.Z, fb.Z) - Math.Min(fa.Z, fb.Z) + Math.Max(rise, 0));
                 wire.FootLengthNm = w.FootLengthNm;
+                if (w.Points.Count > 2) Loop(w.Points, wire, fa, fb, rise, p => pkg?.At(p.X / 1e6m, p.Y / 1e6m, dbu) is { } at ? (LayoutUnits.DbuToNm((long)Math.Round(at.X), dbu), LayoutUnits.DbuToNm((long)Math.Round(at.Y), dbu)) : (p.X, p.Y));
                 array.Wires[i] = wire;
             }
             if (bonds.PlaneOf(array, dbu) is { } plane) array.PlaneZNm = plane.ZNm;
@@ -250,5 +271,26 @@ public static class PlacedDerivation
         if (sunk > 0) notes.Add(string.Create(CultureInfo.InvariantCulture, $"{sunk} wire feet drawn on a part land on the flange of {package}: the part has no metal there."));
         WBondIo.WriteFile(wBondPath, design);
         return true;
+    }
+
+    /// <summary>
+    /// Gives <paramref name="wire"/>, a plain arch between its two feet, the loop that was drawn: each point carried as the feet are, its height over
+    /// the line between them stretched so that the loop still stands <paramref name="rise"/> over the higher foot. An arch that is already that loop to
+    /// a few nanometres is left as it is.
+    /// </summary>
+    private static void Loop(IReadOnlyList<Point3> drawn, Wire wire, Point3 fa, Point3 fb, long rise, Func<Point3, (long X, long Y)> carried)
+    {
+        var (a, b) = (drawn[0], drawn[^1]);
+        double dx = b.X - a.X, dy = b.Y - a.Y, span = dx * dx + dy * dy;
+        double[] along = [.. drawn.Select(p => span > 0 ? Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / span, 0, 1) : 0)];
+        double[] over = [.. drawn.Select((p, i) => p.Z - (a.Z + (b.Z - a.Z) * along[i]))], line = [.. along.Select(s => fa.Z + (fb.Z - fa.Z) * s)];
+        double top = Math.Max(fa.Z, fb.Z) + rise;
+        double stretch = Math.Abs(fa.Z - a.Z - (fb.Z - b.Z)) <= 1 || rise <= 0 ? 1
+            : Enumerable.Range(1, drawn.Count - 2).Where(i => over[i] > 0).Select(i => (top - line[i]) / over[i]).DefaultIfEmpty(1).Min();
+        List<Point3> loop = [fa, .. Enumerable.Range(1, drawn.Count - 2).Select(i => { var (x, y) = carried(drawn[i]); return new Point3(x, y, (long)Math.Round(line[i] + stretch * over[i])); }), fb];
+        const long Same = 5;
+        if (loop.Count == wire.Points.Count && loop.Zip(wire.Points).All(q => Math.Abs(q.First.X - q.Second.X) <= Same && Math.Abs(q.First.Y - q.Second.Y) <= Same && Math.Abs(q.First.Z - q.Second.Z) <= Same)) return;
+        wire.Points.Clear();
+        wire.Points.AddRange(loop);
     }
 }

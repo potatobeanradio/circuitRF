@@ -831,7 +831,8 @@ the 3D problem (`Em3dGenerator`) in place of the planar preflight, reports `Em3d
 findings as errors, and names the planar-only fields the setup keeps but does not read, at info.
 The layout's stem-paired `.wBond` is part of that problem (brief-em3d-4): its wires' refusals are the
 generator's, and a foot overhanging its pad or a metal defined differently by the technology and the
-`.wBond` is a warning (`check.em.finding`).
+`.wBond` is a warning (`check.em.finding`). An array end more than 25 µm over
+its ground plane whose landing is not stated is one too (`check.wbond.landing`, `wbond.md` WB20c), per array.
 
 ### 8.5 What the verb does NOT do
 
@@ -5360,6 +5361,8 @@ which the panel's Place in workspace calls too. A comment-stripped source scan o
   substrate, technology, cell or result by its picker text or its short name (a conductor, a folder) when that names one
   choice. An unknown name lists the parameters; a value out of range states the range; a picker value that names nothing
   lists what the workspace offers.
+- **`--force`** and **`--memory-limit <GB>`** are for the 3D EM runs a plugin asks for (`simulate` on a `.cem` or `.c3d`). Past the computer's memory, or past the limit, the run is refused before it is solved, and the
+  refusal names both `--force` and the plugin's own way out when it gave one (`otherwise`). `--force` is the window's *Run Anyway*.
 - **A plugin document** (DOH-3). `run <file>` — a positional that is an existing file, or `--document <file>` — opens a
   plugin document: `PluginDocument.Read` and `.Against`, the plugin the file names (a stated id that differs is a
   refusal), its texts the starting values and its `state` sent with the update. After a successful run the document is
@@ -5740,11 +5743,12 @@ through the `report` host call (`plugins.md` §7).
 - **What a picture leaves out is written under it**, from its `--hide` and `--hide-layers`.
 - **A picture that fails stops the report**, named with its command. No file is left half written.
 - Relative paths are the deck's folder's.
+- **`mark` is a few words at the right of a slide's title**, small, for what its numbers were simulated on.
 - **Items marked `"level": true` start at one height** across their columns, the lowest of them, so two plots side by side line up whatever stands above.
 
 ```json
 {"title": "…", "subtitle": "…", "footer": "…", "note": "on every slide, such as the unit", "slides": [
-  {"title": "…", "takeaway": "one line", "large": false, "columns": [1, 1], "items": [
+  {"title": "…", "takeaway": "one line", "large": false, "mark": "what its numbers stand on", "columns": [1, 1], "items": [
     {"column": 0, "heading": "…", "picture": ["plot", "run.npy", "--trace", "cube=S,i=2,j=1,y=db"], "caption": "…"},
     {"column": 1, "table": {"columns": ["", "2110 MHz"], "rows": [["Peak power", "57.6 dBm"]]}},
     {"column": 1, "figures": [{"value": "60 %", "label": "Efficiency", "goal": "60 %", "met": true}, {"value": "59.7 %", "label": "missed by a little, in orange", "met": false, "near": true}]},
@@ -5753,6 +5757,7 @@ through the `report` host call (`plugins.md` §7).
 
 For the 3D pictures, `render <view>.c3d` takes `--filled` (flat faces with their edges, in vector), `--hide <part,…>`, `--focus <part,…>` (frames the
 picture on those parts) and `--transparency <part=0..1,…>`. A part is an object's name, a material's, or a wire array's.
+Bond wires are drawn as they are in the view, also where a setup solves them as ribbons; `--setup <name>` draws what that setup solves.
 
 `--heat <temps.json>`, with `--filled`, paints temperatures already solved along the bond wires and the placed layout's lines, in 64 colour bands with a
 legend above the picture. Nothing is solved here.

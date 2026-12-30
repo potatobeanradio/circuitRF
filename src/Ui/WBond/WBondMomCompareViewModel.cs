@@ -420,7 +420,14 @@ public sealed partial class WBondMomCompareViewModel : ObservableObject
         // against a denominator of N and leave the bar at 200%. It is milliseconds anyway; it gets a
         // stage label and nothing else.
         run?.BeginStage("computing the lumped model");
-        var lumped = WBondTouchstoneExport.TerminalAdmittances(design, frequencies);
+        // the kernel has no landing (wbond.md WB20c), so the lumped side is taken without: the two are of the same wires
+        var bare = design;
+        if (design.Arrays.Any(a => a.StartLanding is not null || a.EndLanding is not null))
+        {
+            bare = WBondIo.Read(WBondIo.Write(design));
+            foreach (var a in bare.Arrays) (a.StartLanding, a.EndLanding, a.StartLandingNm, a.EndLandingNm) = (null, null, null, null);
+        }
+        var lumped = WBondTouchstoneExport.TerminalAdmittances(bare, frequencies);
 
         var momResult = WBondTouchstoneExport.SolveDistributed(design, frequencies, options, null, cancel, run);
 

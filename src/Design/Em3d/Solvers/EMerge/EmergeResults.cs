@@ -252,6 +252,51 @@ public static class EmergeResults
         }
     }
 
+    /// <summary>S at an element size of zero, from the same sweep on two meshes: the error is taken as proportional to the element size at metal
+    /// (<paramref name="ratio"/>, the coarser's over the finer's). Null with a sentence when the two are not the same sweep.
+    /// <para>Near a resonance the two meshes differ by a turn of phase, and a straight line through them runs out of the unit circle: 2 % between two resonances made
+    /// 1.07 of a passive board. So no singular value is let past 1, or past what the meshes themselves have; a note says where that was more than a rounding.</para></summary>
+    public static EmergeSweep? AtZeroMesh(EmergeSweep coarse, EmergeSweep fine, double ratio, out string? error, Action<string>? note = null)
+    {
+        error = coarse.S.Length == fine.S.Length && coarse.FrequenciesHz.Zip(fine.FrequenciesHz).All(q => Math.Abs(q.First - q.Second) <= 1e-9 * Math.Abs(q.Second)) ? null
+            : "The two meshes of the extrapolated run were not solved at the same frequencies.";
+        if (error is not null) return null;
+        double by = 1 / (ratio - 1);
+        var s = new Complex[fine.S.Length][,];
+        var (held, worst) = (new List<double>(), (Sigma: 1.0, At: 0.0));
+        static Mat<Complex> Of(Complex[,] a)
+        {
+            var m = new Mat<Complex>(a.GetLength(0), a.GetLength(1));
+            for (int i = 0; i < m.RowCount; i++) for (int j = 0; j < m.ColCount; j++) m[i, j] = a[i, j];
+            return m;
+        }
+        static double Largest(Complex[,] a) => Of(a).Svd().S[0];
+        for (int k = 0; k < s.Length; k++)
+        {
+            int n = fine.S[k].GetLength(0);
+            s[k] = new Complex[n, n];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++) s[k][i, j] = fine.S[k][i, j] + by * (fine.S[k][i, j] - coarse.S[k][i, j]);
+            double most = Largest(s[k]);
+            if (most <= 1) continue;
+            double limit = Math.Max(1, Math.Max(Largest(coarse.S[k]), Largest(fine.S[k])));
+            if (most <= limit) continue;
+            if (most > worst.Sigma) worst = (most, fine.FrequenciesHz[k]);
+            if (most > 1.002) held.Add(fine.FrequenciesHz[k]);
+            var svd = Of(s[k]).Svd();
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    Complex sum = 0;
+                    for (int m = 0; m < n; m++) sum += svd.U[i, m] * Math.Min(svd.S[m], limit) * svd.VT[m, j];
+                    s[k][i, j] = sum;
+                }
+        }
+        if (held.Count > 0)
+            note?.Invoke(string.Create(CultureInfo.InvariantCulture, $"S of the two meshes, taken to an element size of zero, would give out power at {held.Count} of {s.Length} frequencies from {held.Min() / 1e9:0.###} to {held.Max() / 1e9:0.###} GHz (σ_max {worst.Sigma:0.####} at {worst.At / 1e9:0.###} GHz): a resonance the meshes put at two frequencies. It is held to a passive S there, which is less exact than elsewhere."));
+        return fine with { S = s };
+    }
+
     /// <summary>
     /// The sweep referred to each port's stated Z0. brief-emw-2 R-emw2-4: first each moved reference plane is shifted, in the
     /// mode's own normalisation (<see cref="WavePortReferences.Shift"/>, with the port's γ), then every port whose stated
@@ -325,7 +370,7 @@ public static class EmergeResults
             portText.Append($"{p.Number}:{p.PositiveObject}:{p.NegativeObject}:{R(p.Min.X)},{R(p.Min.Y)},{R(p.Min.Z)}:" +
                             $"{R(p.Max.X)},{R(p.Max.Y)},{R(p.Max.Z)}:{R(p.Z0.Real)},{R(p.Z0.Imaginary)}|");
         string settingsText = string.Join("|", R(settings.MaxElementWavelengths), R(settings.EdgeRefinement), settings.ElementOrder,
-            settings.AdaptiveSweep, R(settings.Tolerance), settings.MaxSamples, settings.AdaptiveMesh);
+            settings.AdaptiveSweep, R(settings.Tolerance), settings.MaxSamples, settings.AdaptiveMesh) + (settings.MeshExtrapolation > 1 ? "|x" + R(settings.MeshExtrapolation) : "");
 
         // Which numbered port is which named port, first and in the spelling other tools read (Port[N] = name).
         var lines = new List<string>(Em3dPortMap.NameLines(problem.Ports));
@@ -343,7 +388,8 @@ public static class EmergeResults
         lines.AddRange(Em3dPortMap.HeaderLines(problem.Ports, data));
         lines.AddRange(Em3dPortMap.Lines(problem.Ports));
         lines.Add($"circuitRF-EM 3D mesh: {N(facts.Tetrahedra)} tetrahedra, element order {settings.ElementOrder}" +
-                  (problem.MeshFrequencyHz is { } meshedAt ? $", sized at {(meshedAt / 1e9).ToString("R", System.Globalization.CultureInfo.InvariantCulture)} GHz" : ""));
+                  (problem.MeshFrequencyHz is { } meshedAt ? $", sized at {(meshedAt / 1e9).ToString("R", System.Globalization.CultureInfo.InvariantCulture)} GHz" : "") +
+                  (settings.MeshExtrapolation > 1 ? $"; S extrapolated to an element size of zero from this mesh and one {R(settings.MeshExtrapolation)} times as coarse at metal" : ""));
         lines.Add($"circuitRF-EM 3D operating temperature: {R(problem.OperatingTempC)} C");
         lines.Add(Em3dRunService.RunProvenancePrefix + string.Join("; ",
             $"preset {setup.Emerge?.Quality ?? PalaceQuality.Standard}",
@@ -397,9 +443,18 @@ public static class EmergeResults
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(runDir, EmergeScriptWriter.ProblemFile)));
             if (!doc.RootElement.TryGetProperty("eigenmode", out var eig) || !eig.TryGetProperty("targetHz", out var t)) return null;
-            return ReadModes(runDir, out _) is { } m ? FilterModes(m.Frequencies, m.Q, t.GetDouble()) : null;
+            return ReadModes(runDir, out _) is { } m ? FilterModes(m.Frequencies, m.Q, t.GetDouble(), eig.TryGetProperty("stopHz", out var top) && top.GetDouble() > 0 ? top.GetDouble() : null) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>The lowest and highest frequency the driver's own search covered, Hz; null where EMerge's search ran.</summary>
+    public static (double Low, double High)? ReadSpan(string runDir)
+    {
+        string path = Path.Combine(runDir, "span.npy");
+        if (!File.Exists(path)) return null;
+        try { return PlainNpy.ReadReal(path).Values is [var low, var high] ? (low, high) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }
     }
 
     public static (Complex[] Frequencies, double[] Q)? ReadModes(string runDir, out string? error)
@@ -427,14 +482,43 @@ public static class EmergeResults
     /// R-emi5-4b — the modes worth reporting: every solution whose frequency (the real part) is at or above the search start
     /// less <see cref="ModeFloorMargin"/>, in ascending frequency, numbered from 1. What is below is dropped and counted.
     /// </summary>
-    public static EmergeModes FilterModes(IReadOnlyList<Complex> frequencies, IReadOnlyList<double> q, double searchStartHz)
+    /// <param name="stopHz">The top of the range asked for: what is above it is dropped too.</param>
+    public static EmergeModes FilterModes(IReadOnlyList<Complex> frequencies, IReadOnlyList<double> q, double searchStartHz, double? stopHz = null)
     {
         double floor = searchStartHz * (1 - ModeFloorMargin);
         var kept = frequencies.Select((f, i) => (F: f.Real, Q: q[i], I: i))
-                              .Where(m => double.IsFinite(m.F) && m.F >= floor)
+                              .Where(m => double.IsFinite(m.F) && m.F >= floor && !(m.F > stopHz))
                               .OrderBy(m => m.F).ToList();
         return new EmergeModes([.. kept.Select((m, i) => new Em3dMode(i + 1, m.F, m.Q))], frequencies.Count - kept.Count, floor,
                                [.. kept.Select(m => m.I)]);
+    }
+
+    /// <summary>
+    /// Where the eigensolver looks from. It finds what is nearest in frequency SQUARED, and at 0 Hz stands a null space as large as the mesh, which is not modes: up to √2
+    /// times the search frequency a mode is nearer than that, above it the null space hides it. So one search from a little over 1/√2 of the range's top finds all of it.
+    /// </summary>
+    public static double SearchHz(Em3dProblem problem)
+        => problem.EigenmodeStopHz is { } top ? Math.Max(problem.EigenmodeTargetHz, top / 1.3) : problem.EigenmodeTargetHz;
+
+    /// <summary>
+    /// A mode's Q with its metal's loss at the mode's own frequency. EMerge puts a metal's surface impedance and the k0 beside it in at the search frequency, so a mode above that
+    /// has too little of its loss and one below too much: by (f / search)^1.5, on an empty box within 0.2 % of the closed form's Q afterwards. The dielectrics' share,
+    /// <paramref name="dielectric"/> = Σ p·tanδ, does not depend on it.
+    /// </summary>
+    public static double QAtItsFrequency(double q, double hz, double searchHz, double dielectric)
+        => q > 0 && double.IsFinite(q) && hz > 0 && 1 / q > dielectric ? 1 / (dielectric + (1 / q - dielectric) * Math.Pow(hz / searchHz, 1.5)) : q;
+
+    /// <summary>What of a range was not searched, as a sentence; null when all of it was. The solutions are the nearest ones to the search frequency. Fewer than
+    /// <paramref name="count"/> of them: the rest of what the solver found was the null space, which it leaves out, so everything nearer than 0 Hz is there. As many: they reach
+    /// as far as the farthest of them does.</summary>
+    /// <param name="span">What the driver says it searched (<see cref="ReadSpan"/>); null when EMerge's own search ran.</param>
+    public static string? NotCovered(IReadOnlyList<Complex> frequencies, int count, double searchHz, double startHz, double stopHz, (double Low, double High)? span = null)
+    {
+        double far = frequencies.Count < count ? searchHz * searchHz : frequencies.Where(f => double.IsFinite(f.Real)).Select(f => Math.Abs(f.Real * f.Real - searchHz * searchHz)).DefaultIfEmpty(0).Max();
+        double low = Math.Sqrt(Math.Max(0, searchHz * searchHz - far)), high = Math.Sqrt(searchHz * searchHz + far);
+        if (span is { } s) (low, high) = s;
+        return low <= startHz && high >= stopHz ? null
+            : string.Create(CultureInfo.InvariantCulture, $"The modes found fill the search from {low / 1e9:0.##} to {high / 1e9:0.##} GHz, and there may be more in the rest of {startHz / 1e9:0.##} to {stopHz / 1e9:0.##} GHz: raise Eigenmode.Count.");
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────────────

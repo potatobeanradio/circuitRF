@@ -90,4 +90,32 @@ public sealed class ModuleTests
         Assert.Equal(1, Plugin.ModuleStep.Slope(p, steady, -1, 11), 6);
         Assert.Equal(1.0 / 3, Plugin.ModuleStep.Slope(p, shelf, -1, 11), 6);      // one decibel out for three in
     }
+
+    /// <summary>What is solved of a module has a port for every part that stays in the circuit, and the line-up and the final alone both go on it: no line, via
+    /// to ground or wire is left beside the metal that was solved, the driver's ports are open in the final alone, and a chip has not its lands twice.</summary>
+    [Fact]
+    public void AModuleOnItsSolve_KeepsEveryPart_OnAPortOfItsOwn()
+    {
+        var spec = Spec() with { Gate2f0 = [new(0, 1.1, 3, 5e-5), null] };
+        var cells = DohertyModule.Cells(spec);
+        var em = DohertyModule.EmCells(spec, new(25e-6, 1e-4, 3.4, 0.004, 18e-6, 138e-6, 3.4, 0.004, 18e-6, 5.8e7), 9.7, 18e9, 0.25e-3);
+        var view = System.Text.Json.Nodes.JsonNode.Parse(em[^1].Files[em[^1].Name + ".c3d"])!;
+        string[] ports = [.. view["Ports"]!.AsArray().Select(p => (string)p!["Name"]!), .. view["Setups"]![0]!["ComponentPorts"]!.AsArray().Select(p => (string)p!)];
+        Assert.Equal("Round", (string)System.Text.Json.Nodes.JsonNode.Parse(DohertyModule.EmCells(spec, new(25e-6, 1e-4, 3.4, 0.004, 18e-6, 138e-6, 3.4, 0.004, 18e-6, 5.8e7), 9.7, 18e9, 0.25e-3, "Round")[^1].Files[em[^1].Name + ".c3d"])!["Setups"]![0]!["BondWires"]!);
+        Assert.Contains("CTM.T", ports);
+        Assert.Equal(ports.Length, ports.Distinct().Count());
+        foreach (string cell in new[] { DohertyModule.Product("M"), DohertyModule.Final("M") })
+        {
+            string on = DohertyModule.OnEm(cells.Single(c => c.Name == cell).Cnl, "M", "x.s50p", ports, new Dictionary<string, double> { ["M_die_main.G"] = 1e-13 }, 1e-4);
+            string own = on[on.IndexOf($"define {cell} (", StringComparison.Ordinal)..on.IndexOf($"end {cell}", StringComparison.Ordinal)];
+            Assert.DoesNotMatch(@"(?m)^  (MLIN|MMITER|MTEE|VIAGND|wBond):", own);
+            Assert.Matches(@"(?m)^  SRL:LGM at_lgm 0 .* L=Lgm-1\.\d+E-10", own);
+            Assert.Contains("C=-1E-13", own);
+            Assert.Equal(cell == DohertyModule.Final("M"), own.Contains("open_cid 0 R=1e3", StringComparison.Ordinal));
+        }
+        Assert.Throws<ArgumentException>(() => DohertyModule.OnEm(cells.Single(c => c.Name == DohertyModule.Product("M")).Cnl, "M", "x.s50p", [.. ports.Where(p => p != "LGM")], new Dictionary<string, double>(), 1e-4));
+        // the module's cells on the result name the laminate's layers in their vias, so they are placed with its technology and not, as the solved cell, with the solve's
+        var placed = DohertyModule.OnEmCells("M", cells, t => t);
+        foreach (string cell in new[] { "M_module_em", "M_final_em" }) Assert.NotEqual(em[^1].Role, placed.Single(c => c.Name == cell).Role);
+    }
 }

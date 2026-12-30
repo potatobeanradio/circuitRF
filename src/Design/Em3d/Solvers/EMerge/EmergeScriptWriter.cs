@@ -89,7 +89,12 @@ public static partial class EmergeScriptWriter
         e.Key("testedEmerge").Strings(TestedVersions);
         e.Key("problem").Str(problem.Type == Em3dProblemType.Eigenmode ? "eigenmode" : "driven");
         if (problem.Type == Em3dProblemType.Eigenmode)
-            e.Key("eigenmode").BeginObject().Key("count").Int(problem.EigenmodeCount).Key("targetHz").Number(problem.EigenmodeTargetHz).EndObject();
+        {
+            e.Key("eigenmode").BeginObject().Key("count").Int(problem.EigenmodeCount).Key("targetHz").Number(problem.EigenmodeTargetHz);
+            // written only over a range, so every other problem.json is the bytes it was
+            if (problem.EigenmodeStopHz is { } stop) e.Key("searchHz").Number(EmergeResults.SearchHz(problem)).Key("stopHz").Number(stop);
+            e.EndObject();
+        }
         else
             e.Key("frequenciesHz").Numbers(Em3dRunService.FrequenciesHz(problem.Frequency));
         e.Key("sizingHz").Number(GmshGeoWriter.SizingFrequencyHz(problem));
@@ -147,7 +152,9 @@ public static partial class EmergeScriptWriter
         e.Key("box").BeginObject().Key("min").Point(box.Min).Key("max").Point(box.Max)
          .Key("material").Int(materials.Background).Key("faces").BeginObject();
         foreach (var (key, kind) in EmergeLoweringRules.FaceKinds(problem)) e.Key(key).Str(FaceWord(kind));
-        e.EndObject().EndObject();
+        e.EndObject();
+        if (EmergeLoweringRules.NearFace(problem) is { } near) e.Key("nearM").Number(near);     // written only then
+        e.EndObject();
 
         // brief-hzn-16 — a periodic cell: its x and y pairs and its scan; written only on one, so every other problem.json is the
         // bytes it was
@@ -199,6 +206,7 @@ public static partial class EmergeScriptWriter
              .Key("thicknessM").Number(sh.ThicknessM);
             // brief-hzn-18 R-hzn18-1 — written only when true, so every other problem (and its geometry hash) is unchanged
             if (sh.OneSided) e.Key("oneSided").Bool(true);
+            if (sh.Wires is { } row) e.Key("wires").BeginObject().Key("pitchM").Number(row.ShareM).Key("diameterM").Number(row.DiameterM).Key("henry").Number(row.InductanceH).EndObject();
             e
              // brief-emi-11 — its +n (the local +z through World, the side Plot Field ▸ Top side names): the driver orients the
              // sheet's surface current and its triangles by it
@@ -237,14 +245,7 @@ public static partial class EmergeScriptWriter
             if (p.Quad is { } quad)
             {
                 var c = OnPlane(quad.C, quad.A, quad.B, quad.D);
-                var flat = quad with { C = c };
-                var (neg, pos) = flat.Ends(p.Direction);
                 e.Key("corners").BeginArray().Point(quad.A).Point(quad.B).Point(c).Point(quad.D).EndArray();
-                // the two ends the voltage runs between: the driver integrates across the sheet between them itself, since EMerge
-                // starts its own lines at the sheet's nodes of exactly the least projection on the direction, which on a turned sheet
-                // is one corner
-                e.Key("ends").BeginArray().BeginArray().Point(neg.Item1).Point(neg.Item2).EndArray()
-                                          .BeginArray().Point(pos.Item1).Point(pos.Item2).EndArray().EndArray();
             }
             e.Key("widthM").Number(r.Width).Key("heightM").Number(r.Height)
              .Key("direction").Point(p.Direction).Key("z0").Number(p.Z0.Real)

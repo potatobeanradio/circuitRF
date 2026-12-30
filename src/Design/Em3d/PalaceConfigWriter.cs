@@ -177,6 +177,9 @@ public static class PalaceConfigWriter
         var pmc        = new List<int>();
         var absorbing  = new List<int>();
         var conductive = new List<(Em3dGroup Group, Em3dMaterial Metal)>();
+        // a metal's impedance follows frequency, which makes the eigenvalue problem nonlinear: Palace then refines each mode on its own, minutes long, and on an empty box
+        // came back without the second of its modes. A search for all the modes in a range has to have them all, so its metal is perfect
+        bool perfect = problem is { Type: Em3dProblemType.Eigenmode, EigenmodeStopHz: not null };
         foreach (var g in groups)
         {
             switch (g.Kind)
@@ -193,7 +196,7 @@ public static class PalaceConfigWriter
                 {
                     var metal = materials[g.Material!];
                     // A conductor stated with no finite conductivity is a perfect one.
-                    if (!(metal.SigmaSm > 0) || double.IsInfinity(metal.SigmaSm)) pec.Add(g.Attribute);
+                    if (perfect || !(metal.SigmaSm > 0) || double.IsInfinity(metal.SigmaSm)) pec.Add(g.Attribute);
                     else conductive.Add((g, metal));
                     break;
                 }

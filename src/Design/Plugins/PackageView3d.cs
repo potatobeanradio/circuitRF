@@ -11,7 +11,7 @@ namespace CircuitRF.Design.Plugins;
 
 /// <summary>
 /// The 3D view of a package on its board, ready to solve (<c>derive.ports3d</c>, <c>plugins.md</c> §6.3): the board ends where the leads' lines
-/// do, on two sides, or on all four where the bias leads leave the package's ends; each line is fed there by a wave or a wall port on the air box, its reference plane moved to the edge of the board's opening, and each
+/// do, on two sides, or on all four where the bias leads leave the package's ends; each line is fed there by a wave or a wall port on the air box, its reference plane moved to the edge of the board's opening, or by a lumped sheet under its end, and each
 /// bond pad of the parts inside has a lumped port from the metal under its die to its underside.
 /// </summary>
 public static class PackageView3d
@@ -62,8 +62,9 @@ public static class PackageView3d
         var metal = Metal(doc, clayPath, c3dPath);
         if (Ground(doc, metal, layout, tech, pkg) is { } no) { notes.Add(no); return notes; }
 
-        // the lines' ends: each came as a sheet as wide as its line, from the ground under it up to it
-        var fed = doc.Ports.Where(p => p.Kind == Em3dPortKind.Lumped && p.Plane is C3dPlane.YZ or C3dPlane.XZ && !p.Turned).ToList();
+        // the lines' ends: each came as a sheet as wide as its line, from the ground under it up to it. Lines close to each other keep those: wave
+        // ports a fraction of a millimetre apart share their fields, and the answer makes power
+        var fed = kind == Em3dPortKind.Lumped ? [] : doc.Ports.Where(p => p.Kind == Em3dPortKind.Lumped && p.Plane is C3dPlane.YZ or C3dPlane.XZ && !p.Turned).ToList();
         foreach (var face in fed.GroupBy(p => (p.Plane, p.Offset)))
         {
             var (from, to) = face.Key.Plane == C3dPlane.YZ ? (opening.MinX, opening.MaxX) : (opening.MinY, opening.MaxY);
@@ -94,9 +95,12 @@ public static class PackageView3d
     {
         var layout = LayoutPersistence.LoadFromFile(clayPath);
         var (tech, _) = TechnologyResolver.ResolveForDocument(layout.TechRef, clayPath, WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(clayPath)!), new TechnologyCache());
-        if (tech.Tech is not { } t || PlacedPackages.Of(layout, clayPath, t).FirstOrDefault(p => p.Body.Cutout) is not { } pkg) return null;
+        if (tech.Tech is not { } t) return null;
+        // a leadless package stands on the board's own ground: no pocket to make, and its parts have their ports all the same
+        var pkg = PlacedPackages.Of(layout, clayPath, t).FirstOrDefault(p => p.Body.Cutout);
+        if (pkg is null && !pads) return null;
         var metal = Metal(doc, clayPath, c3dPath);
-        if (Ground(doc, metal, layout, t, pkg) is { } no) return no;
+        if (pkg is not null && Ground(doc, metal, layout, t, pkg) is { } no) return no;
         if (pads) PadPorts(doc, metal, NestedPads(layout, clayPath), notes ??= []);
         return null;
     }

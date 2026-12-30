@@ -59,6 +59,8 @@ internal static class FormFactor
         new("pathStable", "Each path must be unconditionally stable", true, [null, null, false, false]),
         new("smt", "Chip parts", "none", [null, null, "01005", null]),
         new("boardChips", "Board capacitors", "ideal", [null, "real", null, null]),
+        // a laminate module's few short wires cost no more memory as they are drawn
+        new("emBond", "Wire bonds in 3D EM", "Ribbon per array", [null, null, "As drawn", null]),
         new("products", "Die plan", Dies(40, 60, 80, 100), [null, Dies(10), Dies(8), Dies(5)]),
     ];
 

@@ -1444,6 +1444,14 @@ public sealed partial class WBondViewModel : ObservableObject
         PushUndo();
         foreach (int index in touched) wires[index].Reverse();
 
+        // What an array's ends stand on turns round with it, when all of it does.
+        var turned = touched.Select(i => wires[i]).ToHashSet();
+        foreach (var array in _design.Arrays.Where(a => a.Wires.Count > 0 && a.Wires.All(turned.Contains)))
+        {
+            (array.StartLanding, array.EndLanding) = (array.EndLanding, array.StartLanding);
+            (array.StartLandingNm, array.EndLandingNm) = (array.EndLandingNm, array.StartLandingNm);
+        }
+
         // Reversing does not change the point COUNT, so it is the drag path — and it negates exactly
         // those wires' off-diagonal mutuals, which the readout must show.
         CommitPointMove(touched);
@@ -1585,13 +1593,16 @@ public sealed partial class WBondViewModel : ObservableObject
     /// rather than a reconstruction of it. A wire ADDED after the snapshot is simply absent from it
     /// and therefore disappears on undo, with no bookkeeping either way.</para>
     /// </summary>
-    private sealed record ArraySnapshot(string Name, Wire[] Wires, long? FootLengthNm, bool FollowPads, bool AsLowAsPossible);
+    private sealed record ArraySnapshot(string Name, Wire[] Wires, WireArray Settings)
+    {
+        public static ArraySnapshot Of(WireArray a) => new(a.Name, [.. a.Wires], new WireArray { Name = a.Name }.WithSettingsOf(a));
+    }
 
     private DesignSnapshot Capture()
     {
         var wires = _design.AllWires().ToList();
         return new DesignSnapshot(
-            [.. _design.Arrays.Select(a => new ArraySnapshot(a.Name, [.. a.Wires], a.FootLengthNm, a.FollowPads, a.AsLowAsPossible))],
+            [.. _design.Arrays.Select(a => ArraySnapshot.Of(a))],
             [.. wires.Select(w => w.Points.ToArray())],
             [.. wires.Select(WireProps.Of)]);
     }
@@ -1757,20 +1768,18 @@ public sealed partial class WBondViewModel : ObservableObject
         {
             _design.Arrays.Clear();
             foreach (var a in snapshot.Arrays)
-                _design.Arrays.Add(new WireArray { Name = a.Name, Wires = [.. a.Wires], FootLengthNm = a.FootLengthNm, FollowPads = a.FollowPads, AsLowAsPossible = a.AsLowAsPossible });
+                _design.Arrays.Add(new WireArray { Name = a.Name, Wires = [.. a.Wires] }.WithSettingsOf(a.Settings));
         }
         else
         {
-            // Same arrays, same order — an array's own foot length and whether it follows pads are the array
+            // Same arrays, same order — an array's own foot length, its landings and whether it follows pads are the array
             // fields an edit changes without changing membership.
             for (int a = 0; a < snapshot.Arrays.Length; a++)
             {
-                if (_design.Arrays[a].FootLengthNm != snapshot.Arrays[a].FootLengthNm)
-                {
-                    _design.Arrays[a].FootLengthNm = snapshot.Arrays[a].FootLengthNm;
-                    structural = true;
-                }
-                _design.Arrays[a].FollowPads = snapshot.Arrays[a].FollowPads;
+                var (live, was) = (_design.Arrays[a], snapshot.Arrays[a].Settings);
+                structural |= live.FootLengthNm != was.FootLengthNm || live.StartLanding != was.StartLanding || live.EndLanding != was.EndLanding
+                              || live.StartLandingNm != was.StartLandingNm || live.EndLandingNm != was.EndLandingNm;
+                live.WithSettingsOf(was);
             }
         }
 

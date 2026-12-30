@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Reflection;
+using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Assembly;
 using CircuitRF.Design.Layout.Em3d;
 using CircuitRF.Engine.Em3d;
@@ -75,13 +76,7 @@ public sealed class WireSolidCheckTests
         string root = Path.Combine(Path.GetTempPath(), "crf-wires-" + Guid.NewGuid().ToString("N"));
         try
         {
-            string from = Path.Combine(CircuitRF.Ui.Tests.Em3d.PalaceBackendTests.RepoRoot(), "examples", "Flip Chip");
-            foreach (string f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-            {
-                string to = Path.Combine(root, Path.GetRelativePath(from, f));
-                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-                File.Copy(f, to);
-            }
+            CopyFlipChip(root);
             string clay = Path.Combine(root, "Compare", "layout", "Compare.clay"), wbond = Path.ChangeExtension(clay, ".wBond");
             Assert.DoesNotContain("Bond wire through a solid", Cli("check", clay));
 
@@ -100,6 +95,60 @@ public sealed class WireSolidCheckTests
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>A die's pad and a board's line, in a layout, in one that places it, and in a 3D view of that: a wrong landing is one line an end, a right one none.</summary>
+    [Fact]
+    public void ALanding_IsHeldAgainstWhatTheFeetStandOn_AtEveryLevel()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "crf-landing-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            CopyFlipChip(root);
+            string clay = Path.Combine(root, "Compare", "layout", "Compare.clay"), wbond = Path.ChangeExtension(clay, ".wBond");
+            string cws = Directory.GetFiles(root, "*.cws").Single(), above = Path.Combine(root, "Above", "layout", "Above.clay");
+            Directory.CreateDirectory(Path.GetDirectoryName(above)!);
+            var inner = LayoutPersistence.LoadFromFile(clay);
+            var outer = new LayoutView { DbuPerMicron = inner.DbuPerMicron, TechRef = inner.TechRef, Instances = { new LayoutInstance { CellRef = "../../Compare", RefDes = "X1" } } };
+            LayoutPersistence.SaveToFile(above, outer);
+            var view = new CircuitRF.Design.ThreeD.C3dDocument
+                { DbuPerMicron = inner.DbuPerMicron, Instances = [new CircuitRF.Design.ThreeD.C3dInstance { Name = "U1", CellRef = "../../Above", View = CircuitRF.Design.ThreeD.C3dInstanceView.Layout }] };
+
+            string[] Said(Action<WireArray> set)
+            {
+                var design = WBondIo.ReadFile(wbond);
+                foreach (var a in design.Arrays) set(a);
+                WBondIo.WriteFile(wbond, design);
+                IReadOnlyList<WireSolidFinding>[] found =
+                [
+                    WireSolidCheck.OfLayout(clay, inner, null, cws, null, out _), WireSolidCheck.OfLayout(above, outer, null, cws, null, out _),
+                    new CircuitRF.Design.ThreeD.C3dElaborator().Elaborate(view, Path.Combine(root, "Above", "3d", "Above.c3d"), cws).WireFaults,
+                ];
+                var each = found.Select(f => f.Where(w => w.Fault == WireFault.Landing)
+                                                 .Select(w => $"{w.Array[(w.Array.LastIndexOfAny(['.', '/']) + 1)..]} {(w.Landing!.End ? "end" : "start")} {w.Landing.Issue}").ToArray()).ToArray();
+                Assert.Equal(each[0], each[1]);
+                Assert.Equal(each[0], each[2]);
+                return each[0];
+            }
+            var (die, line) = (BondLanding.DieOrChip, BondLanding.LineOrLead);
+            // Both arrays start on a line and end on the die.
+            Assert.Equal(["IN end NotStated", "OUT end NotStated"], Said(a => (a.StartLanding, a.EndLanding) = (null, null)));
+            Assert.Empty(Said(a => (a.StartLanding, a.EndLanding) = (line, die)));
+            Assert.Equal(["IN start NotAChip", "IN end NotALine", "OUT start NotAChip", "OUT end NotALine"], Said(a => (a.StartLanding, a.EndLanding) = (die, line)));
+            Assert.Equal(["IN end Thin", "OUT end Thin"], Said(a => (a.StartLanding, a.EndLanding, a.EndLandingNm) = (line, die, 30_000)));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    private static void CopyFlipChip(string root)
+    {
+        string from = Path.Combine(CircuitRF.Ui.Tests.Em3d.PalaceBackendTests.RepoRoot(), "examples", "Flip Chip");
+        foreach (string f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            string to = Path.Combine(root, Path.GetRelativePath(from, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(f, to);
+        }
+    }
+
     private static string Cli(params string[] args)
     {
         string dir = typeof(WireSolidCheckTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "CliDir").Value!;
@@ -110,5 +159,27 @@ public sealed class WireSolidCheckTests
         string text = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
         return text + error.GetAwaiter().GetResult();
+    }
+
+    /// <summary>A slanted loop whose points are whole nanometres has flat sides: the mesher takes no face a tenth of a nanometre out of its plane.</summary>
+    [Fact]
+    public void ASlantedLoop_HasFlatSides()
+    {
+        (long X, long Y, long Z)[] axis = [(6245500, -925000, 1157000), (6289583, -1065333, 1387458), (6333667, -1205667, 1457000), (6377750, -1346000, 1428049), (6421833, -1486333, 1361624), (6465917, -1626667, 1266910), (6510000, -1767000, 1157000)];
+        static Em3dWirePad Pad(string name, long x, long y) => new(name, new PlanarPolygon([new((x - 300_000) * 1e-9, (y - 300_000) * 1e-9), new((x + 300_000) * 1e-9, (y - 300_000) * 1e-9),
+            new((x + 300_000) * 1e-9, (y + 300_000) * 1e-9), new((x - 300_000) * 1e-9, (y + 300_000) * 1e-9)]), 1157e-6);
+        var process = WireBondProcess.Resolve(50_800, null, WireBondWorkspace.None);
+        var made = Em3dWires.Resolve(new Em3dWireInput("w", [.. axis.Select(p => new Point3(p.X * 1e-9, p.Y * 1e-9, p.Z * 1e-9))], Em3dSection.Hexagon, 50.8e-6, BondStyle.Wedge, BondStyle.Wedge,
+                                                       process.FootLength.Nm, process.FootLength.Nm, process, 0), Pad("a", 6245500, -925000), Pad("b", 6510000, -1767000));
+        Assert.True(made.Ok, made.Refusal);
+        var rings = made.Sweep!.Rings;
+        for (int i = 0; i + 1 < rings.Count; i++)
+            for (int k = 0; k < rings[i].Count; k++)
+            {
+                Point3 a = rings[i][k], b = rings[i][(k + 1) % rings[i].Count], c = rings[i + 1][(k + 1) % rings[i].Count], d = rings[i + 1][k];
+                double[] u = [b.X - a.X, b.Y - a.Y, b.Z - a.Z], v = [d.X - a.X, d.Y - a.Y, d.Z - a.Z], w = [c.X - a.X, c.Y - a.Y, c.Z - a.Z];
+                double[] n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+                Assert.InRange(Math.Abs(n[0] * w[0] + n[1] * w[1] + n[2] * w[2]) / Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), 0, 1e-14);
+            }
     }
 }

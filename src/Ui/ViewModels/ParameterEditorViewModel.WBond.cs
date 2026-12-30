@@ -749,6 +749,7 @@ public partial class ParameterEditorViewModel
         RefreshWBondGroundPlane();
         RefreshWBondSync();
         RebuildWBondControlRows(design);
+        RebuildWBondLandingRows(design);
         _isRefreshing = false;
     }
 
@@ -852,6 +853,37 @@ public partial class ParameterEditorViewModel
         }
 
         foreach (var row in WBondControls) row.Pull();
+    }
+
+    /// <summary>One row an array: what its two ends stand on, in the design this component carries.</summary>
+    public ObservableCollection<WBondLandingRow> WBondLandings { get; } = [];
+
+    /// <summary>Pulls the landing rows. The rows stay while the number of arrays does, so a box being typed in is not replaced.</summary>
+    private void RebuildWBondLandingRows(WBondDesign? design)
+    {
+        int count = design?.Arrays.Count ?? 0;
+        while (WBondLandings.Count > count) WBondLandings.RemoveAt(WBondLandings.Count - 1);
+        while (WBondLandings.Count < count)
+        {
+            int index = WBondLandings.Count;
+            WBondLandings.Add(new WBondLandingRow((end, landing, nm) => SetWBondLanding(index, end, landing, nm)));
+        }
+        // An expression in Ground Plane is taken as on: what it comes to is known when it runs.
+        bool plane = WBondGroundPlaneIndex != 2 && (WBondGroundPlaneIndex != 0 || design?.GroundPlane.Enabled != false);
+        for (int i = 0; i < count; i++)
+            WBondLandings[i].Pull(design!, design!.Arrays[i], plane, WBondDocumentViewModel.ToWBondUnit(_schematicVm?.LengthDisplayUnit ?? LayoutUnit.Mil) ?? WBondUnit.Mil);
+    }
+
+    /// <summary>Writes one end's landing into the design the component carries: one undo step, and the very field the wBond editor sets.</summary>
+    private void SetWBondLanding(int index, bool end, BondLanding? landing, long? thicknessNm)
+    {
+        if (_isRefreshing || !TryReadWBondDesign(out var design) || design is null || index >= design.Arrays.Count) return;
+        var a = design.Arrays[index];
+        if (landing != BondLanding.DieOrChip) thicknessNm = null;
+        if ((end ? a.EndLanding : a.StartLanding) == landing && (end ? a.EndLandingNm : a.StartLandingNm) == thicknessNm) return;
+        if (end) (a.EndLanding, a.EndLandingNm) = (landing, thicknessNm);
+        else (a.StartLanding, a.StartLandingNm) = (landing, thicknessNm);
+        CommitWBondDesign(design);
     }
 
     /// <summary>What an UNSET controlling parameter reads as. Never a metal's name, and never "0".</summary>

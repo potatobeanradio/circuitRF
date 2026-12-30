@@ -45,14 +45,14 @@
   },
   "AmplifierWires": {
     "Time": "0.4 s for the sweep through `circuitrf hb`",
-    "Readme": [ "0.4 s", "163.9 °C", "446.1 °C", "486.5 °C", "51.37 dBm", "5.41 A" ],
+    "Readme": [ "0.4 s", "164.7 °C", "436.5 °C", "451.7 °C", "51.04 dBm", "5.17 A" ],
     "Tolerance": 0.05,
     "Recorded": [
-      { "Pin": 10, "WireTemp": 163.914 },
-      { "Pin": 20, "WireTemp": 446.100 },
-      { "Pin": 28, "WireTemp": 486.488 }
+      { "Pin": 10, "WireTemp": 164.726 },
+      { "Pin": 20, "WireTemp": 436.536 },
+      { "Pin": 28, "WireTemp": 451.746 }
     ],
-    "At28": { "Pout_dBm": 51.3687, "Id_A": 5.40500 }
+    "At28": { "Pout_dBm": 51.0373, "Id_A": 5.16568 }
   },
   "DrawnWires": {
     "Time": "24 s",

@@ -591,7 +591,7 @@ public static class C3dPorts
             // brief-emb-2 R-emb2-3 — measured against the outline the run meshes: an edge that touched the artwork as drawn is
             // within Robust meshing's largest move of it, and follows it (below).
             double tol = turned ? C3dTurnedPorts.Tolerance(ctx, port) : ctx.Dbu + ctx.OutlineMoveM;
-            var touching = edges.Select(e => ctx.Conductors.Where(c => ctx.Distance(c, e.Item1, e.Item2) <= tol)
+            var touching = edges.Select(e => OneBody(ctx, [.. ctx.Conductors.Where(c => ctx.Distance(c, e.Item1, e.Item2) <= tol)], e, tol)
                                                            .Select(c => c.Name).ToList()).ToArray();
             contacts = [.. EdgeNames.Select((n, i) => (n, (IReadOnlyList<string>)touching[i]))];
             var valid = new List<int>();
@@ -961,6 +961,48 @@ public static class C3dPorts
             if (ctx.Distance(c, centre, centre, bounded: false) > tol) return k;
         }
         return -1;
+    }
+
+    /// <summary>What an edge touches, with the conductors that meet on it taken as the one piece of metal they are: a pad, the vias that come up in it and
+    /// the bond wires that stand on it, each of which meets the pad and not the next wire. The one that meets the most of them stands for them.</summary>
+    private static IReadOnlyList<C3dPortContext.Conductor> OneBody(C3dPortContext ctx, List<C3dPortContext.Conductor> on, (Point3 A, Point3 B) edge, double tol)
+    {
+        if (on.Count < 2) return on;
+        // the point at t of the edge
+        Point3 At(double t) => new(edge.A.X + t * (edge.B.X - edge.A.X), edge.A.Y + t * (edge.B.Y - edge.A.Y), edge.A.Z + t * (edge.B.Z - edge.A.Z));
+        const int Steps = 16;
+        bool Meet(C3dPortContext.Conductor x, C3dPortContext.Conductor y)
+        {
+            // how far a point of the edge is from the further of them; the least of it is where they meet
+            double Off(double t) => Math.Max(ctx.Distance(x, At(t), At(t), bounded: false), ctx.Distance(y, At(t), At(t), bounded: false));
+            double near = Enumerable.Range(0, Steps + 1).Select(i => (double)i / Steps).MinBy(Off);
+            // a narrow one lies between two steps: from there on the nearest point of either
+            foreach (var c in new[] { x, y })
+            {
+                double own = Least(t => ctx.Distance(c, At(t), At(t), bounded: false), Enumerable.Range(0, Steps + 1).Select(i => (double)i / Steps).MinBy(t => ctx.Distance(c, At(t), At(t), bounded: false)));
+                if (Off(own) < Off(near)) near = own;
+            }
+            return Off(Least(Off, near)) <= tol;
+        }
+        double Least(Func<double, double> of, double near)
+        {
+            double a = Math.Max(0, near - 1.0 / Steps), b = Math.Min(1, near + 1.0 / Steps);
+            for (int i = 0; i < 40 && of(near) > tol; i++)
+            {
+                double p = a + (b - a) / 3, q = b - (b - a) / 3;
+                if (of(p) <= of(q)) b = q; else a = p;
+                near = (a + b) / 2;
+            }
+            return near;
+        }
+        var meets = on.Select(_ => new HashSet<int>()).ToArray();
+        for (int i = 0; i < on.Count; i++)
+            for (int k = i + 1; k < on.Count; k++)
+                if (Meet(on[i], on[k])) { meets[i].Add(k); meets[k].Add(i); }
+        var reached = new HashSet<int> { 0 };
+        for (var next = new Queue<int>([0]); next.TryDequeue(out int i);)
+            foreach (int k in meets[i]) if (reached.Add(k)) next.Enqueue(k);
+        return reached.Count < on.Count ? on : [on[Enumerable.Range(0, on.Count).MaxBy(i => (meets[i].Count, on[i].Area))]];
     }
 
     /// <summary>R-emb3-1 — the refusal when <see cref="StatedPair"/> cannot decide: the port, both ends, and how far each is from

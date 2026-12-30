@@ -42,7 +42,7 @@ internal static class WBondGroupEdits
         if (owner is null) return 0;
 
         long? nm = await WBondValuePromptDialog.PromptLengthAsync(
-            owner, "Set Span", "Foot-to-foot span. The output foot moves; the input foot stays put.",
+            owner, "Set Span", "Foot-to-foot span. The end foot moves; the start foot stays put.",
             SeedNm(editor, arrayIndex, r => r.SpanMm.Value), editor.DisplayUnit);
 
         return nm is { } v ? editor.SetGroupSpan(arrayIndex, v) : 0;

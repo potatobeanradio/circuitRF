@@ -105,8 +105,11 @@ public static class WBondBuiltInRules
     public static readonly WBondBuiltInRule ToolRoom = new("Room for the bonding tool", DrcSeverity.Warning,
         "Something stands closer to a foot than the bonding tool needs.");
 
+    public static readonly WBondBuiltInRule Landing = new("Bond wire landing", DrcSeverity.Warning,
+        "An array's Start landing or End landing is not what its feet stand on.");
+
     /// <summary>Every built-in rule, in the order they are checked.</summary>
-    public static IReadOnlyList<WBondBuiltInRule> All { get; } = [WireClearance, ThroughSolid, ToolRoom];
+    public static IReadOnlyList<WBondBuiltInRule> All { get; } = [WireClearance, ThroughSolid, ToolRoom, Landing];
 
     /// <summary>
     /// The one sentence a surface shows when this set is the only thing that ran — the built-in twin

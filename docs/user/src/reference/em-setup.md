@@ -1066,21 +1066,34 @@ are meshed as drawn. It is on unless a setup says `"RobustMeshing": false`, whic
 on a placed layout is inferred on the outline robust meshing leaves, by `check` and by the run alike, and an edge that
 touched a point the cleanup moved moves with it; the port's line in `check` says by how much.
 
-<a id="ribbon-wires"></a>**Model bond wires as ribbon** (`"BondWires": "Ribbon"`), below Robust meshing on a driven Palace or EMerge setup. Each bond
-wire is solved as a flat ribbon along its own loop, instead of as a round solid. A package with a hundred or more wires can then be
-meshed and solved in the memory a few round wires take. The ribbon's width gives a row of wires the inductance of the round ones: it is
-twice the diameter for a wire alone, and narrower as the wires get closer. Its metal is set so that its resistance is the wire's at 0 Hz, and
-near the wire's at RF, where a flat ribbon's current crowds into its edges.
+<a id="ribbon-wires"></a>**Wire bonds** (`BondWires`), below Robust meshing on a driven Palace or EMerge setup, says what is solved for each bond wire. A package with a
+hundred wires as drawn cannot be meshed on an ordinary computer; as ribbons it can. Where a solver cannot do the one picked, the run says what it solved instead.
 
-On rows of 2 mil wires, meshed finely, the inductances agreed within 1 %. The RF resistance is within about 10 % of round wires in a close row, and
-up to 35 % high in an open one.
+| Choice | In the file | What is solved |
+|---|---|---|
+| **As drawn** | nothing, or `"Round"`: the default | The section each wire is drawn with, a hexagon unless the wire says round. For a few wires that are the whole question. The most memory |
+| **Ribbon per wire** | `"Ribbon"` | Each wire as a flat upright ribbon along its loop, wide enough to have the round wire's inductance beside its neighbours. Its resistance is the wire's at 0 Hz; at RF it is 15 to 20 % above round wires in a close row, as the hexagon is, and up to 35 % in an open one |
+| **Ribbon per array** | `"Row"`, EMerge | The wires of an array that stand in one row as one wide ribbon, with the surface impedance of the row: the wires' own resistance, and the inductance of the field that goes round each of them. It reaches past the outer wires by what a row of round wires does. **The wires' loss reads 1.6 to 2 times too high** (3 in a wide row), because a sheet's current goes to its edges, so an amplifier's efficiency reads low: tune with it, report with one of the other two. A wire alone is a ribbon |
+| **Left out** | `"None"` | No wires at all: for the resonances of a housing round a package, which its wires hardly move |
 
-Ribbon wires get a **mesh region** of their own, on EMerge and Palace alike: elements of at most sixteen wire diameters around them, 0.8 mm for
-2 mil wire. It is a compromise with memory. On a power package's gate and drain rows, a coarse mesh alone reads their coupling about 6 % low and their own inductance 7 to 8 % low; with the region that
-is about 4 % and 6 to 7 %, for a fifth more elements. Elements of 0.25 mm bring all three within about 1 %, at several times the elements. Rows within a loop's height of
-each other share one region, so the coupling from a gate row to the drain row across the die is meshed as one field. To choose the size yourself,
-draw a [mesh region](drawing-in-3d.html#thermal) over the wires: it is used instead. Use round wires when a few wires are the whole question, and ribbons when they are part of a package. A wire that
-is not in one upright plane, or that has a ball, stays round, and the run says which.
+On a fine mesh the three have the same inductance within 0.5 % (eight 2 mil wires, 1 mm high). **It is the mesh that makes bond wires read low**: elements of 0.8 mm round that loop
+read it 8 % low, 0.4 mm 2 % low. So the wires get a **mesh region** of their own: four tenths of the loop's height for a ribbon per array, no less than six wire diameters; sixteen diameters for a
+ribbon per wire, a compromise with memory. Rows within a loop's height of each other share one region, so the coupling of a gate row to the drain row across the die is meshed as one field.
+
+**What this was checked on**: 2 mil gold wires, 2 to 6 diameters apart, loops 0.4 to 2.1 mm high, 0.5 to 4.3 GHz, on dies 0.1 mm thick, against a second solver and against a calculation of the row's cross-section.
+There the own inductance is within 2 % for wires as drawn, 3 % for a ribbon per wire and 5 % for a ribbon per array, and the coupling of a gate row to the drain row across a die within 5 % (20 % for ribbons per array
+whose rows stand between each other's wires). It has not been checked against a measurement, nor for ball bonds, wires nearer than 2 diameters, or higher frequencies.
+
+To choose the size yourself, draw a [mesh region](drawing-in-3d.html#thermal) over the wires: it is used instead. A wire that is not in one upright plane, or that has a ball, stays as drawn, and
+the run says which.
+
+<a id="thin-films"></a>**Thin films** (`"LeaveOutFilmsUm": 5`, in the file only) leaves dielectric films thinner than that many micrometres out of a 3D solve. A die's 1 µm passivation takes a sixth of a
+package's elements and changes no S-parameter in the third digit. Not for a film that is the question, such as a capacitor's.
+
+<a id="walls-near-metal"></a>**How near an absorbing wall may be.** The default padding is a part of the longest wavelength, which on a small board at a low frequency is much more air than it needs. A wall
+can be nearer, but not next to the metal: 4 mm from a 7 mm wide line at 2 GHz it took 1.2 % of the power that the line does not lose, 0.3 % at 8 mm and nothing to speak of at 14 mm. Use 8 to 14 mm;
+the elements this adds are large ones. On EMerge, a wall nearer than an eighth of a wavelength to metal has the second-order part of its absorbing condition held down, because it would give a near
+field power back. The run's list of what each object became says when it is.
 
 <a id="thin-metal-3d"></a>**Thin Metal Correction** (`ThinMetalCorrection`), below Robust meshing on a driven Palace or EMerge
 setup. Neither solver meshes the inside of a conductor: its faces carry the impedance of metal thick against the skin
@@ -1515,6 +1528,7 @@ filled in overrides the preset for that setting only:
 | Largest element (λ) | `MaxElementWavelengths` | The largest element in each material, as a fraction of the wavelength in it at the sweep's top frequency; at most 0.5. *By preset.* |
 | At metal | `EdgeRefinement` | The element size along conductor and sheet edges, as a fraction of the size above. *By preset.* |
 | Element order | `ElementOrder` | 1 or 2 (the default). First order is for quick checks. |
+| – | `MeshExtrapolation` | Written in the file only. A ratio of 1.3 to 3, such as 1.6: the run solves first with elements at metal that many times as large, then with them as set, and S is what the two give at an element size of zero. On thin dielectrics, where the error falls in proportion to the element at a metal's edge, two coarse meshes give what a mesh several times finer would, in the memory of the finer of the two. Near a sharp resonance it is less exact; S is kept passive there and the run says at which frequencies. Needs Refinement passes at 0. |
 | Refinement passes | `AdaptiveMesh` | The most passes in which EMerge refines the mesh itself before the sweep; 0 solves the starting mesh. *By preset.* |
 | Adaptive sweep | `AdaptiveSweep` | On (the default) fits the band from a few solves; off solves every frequency. |
 | Sweep tolerance | `Tolerance` | The adaptive sweep's tolerance on \|S\|. *By preset.* |
@@ -1601,9 +1615,9 @@ centre to ask whether there is a mode in the band, or just below a mode whose Q 
 example, searched from 8 GHz with three modes, the post's 12.84 GHz mode was not found at all, and the Cavity's
 9.957 GHz mode read Q 694; from 10 GHz both were found, and the Cavity's read Q 564 (Palace: 539). Near 0 Hz the
 eigensolver can return solutions that are not resonances, so a solution more than 5 % below `TargetGHz` is dropped,
-and the run's notes say how many were. **Q unloaded** is the least certain number: it takes each port's share, computed
+and the run's notes say how many were. Without lumped ports circuitRF puts each mode's metal loss at the mode's own frequency; EMerge has it at the search frequency for all of them. **Q unloaded** is the least certain number: it takes each port's share, computed
 from the mode's field, out of the loaded Q, and on that example it read 21 % below Palace's for one cavity and 31 %
-above for the other. EMerge solves an eigenmode problem on one core.
+above for the other. An eigenmode problem is factorised with SPARTA, as a driven one is; where that is not installed EMerge does it on one core, which takes many minutes above 200,000 unknowns.
 
 **Fields and the radiation pattern on EMerge.** An EMerge run saves fields as a Palace run does, by the same
 *Save fields at* box, and every field plot draws them. Each saved frequency is a **direct solve of its own** after
@@ -2111,6 +2125,12 @@ table leaves out.
 "Problem3D": "Eigenmode",
 "Eigenmode": { "Count": 5, "TargetGHz": 8 }
 ```
+
+**Every resonance in a range**: give `StopGHz` too, as in `"Eigenmode": { "TargetGHz": 2, "StopGHz": 8 }`. All modes from `TargetGHz` to `StopGHz` are looked for,
+up to `Count` of them (20 when it is left out), and those above are not listed. When `Count` was too few to search the whole range, the run says so: raise it. EMerge
+is given a few searches across the range by circuitRF: a shielded board of 280,000 unknowns took 80 s from 1.7 to 7.6 GHz, meshing included. **Palace solves such a range with perfect metal**, so its Q has no
+metal loss in it: with real metal it refines each mode by itself, takes minutes for a small box, and can come back without one. For one mode's Q on Palace, leave `StopGHz` out.
+
 
 - **f** is each mode's frequency and **Q** Palace's Q: the *loaded* Q, with every loss the problem has —
   finite-conductivity metal, lossy dielectrics, open (absorbing) faces, and each lumped port, which an

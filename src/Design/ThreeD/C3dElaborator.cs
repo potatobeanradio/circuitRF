@@ -251,6 +251,10 @@ public sealed record C3dElaboration(
     /// <summary>The parts a placed layout holds that are built from a layout of their own, at every depth: <c>U1/PKG1/D1</c>.</summary>
     public IReadOnlyList<string> Parts { get; init; } = [];
 
+    /// <summary>Of <see cref="Parts"/> and the placed layouts, whether each is a board (<see cref="CircuitRF.Design.Layout.Footprints.ChipCells.IsBoard"/>).
+    /// The layout itself is never a chip on itself: null then.</summary>
+    public IReadOnlyDictionary<string, bool?> Boards { get; init; } = new Dictionary<string, bool?>();
+
     /// <summary>brief-em3d-50 — each drawn wire that did not resolve, by its elaborated name: the refusal, which is also in
     /// <see cref="Refusals"/>. What the editor flags in its tree and draws in red.</summary>
     public IReadOnlyDictionary<string, string> WireRefusals { get; init; } = new Dictionary<string, string>();
@@ -1081,6 +1085,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 Origins = _origins,
                 Wires = _wires,
                 Parts = _parts,
+                Boards = _boards,
                 WireRefusals = _wireRefusals,
                 KernelRefusals = _kernelRefusals,
                 KernelBuilds = _kernelBuilds,
@@ -1926,6 +1931,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 if (inst.Appearance is { } look) _instanceAppearances = [new Appearance.AppearanceInstanceStatement(prefix + inst.Name, look), .. outerAppearances];
                 _instances.Add(new C3dInstanceFrame(elementPath, w, viewPath, Path.GetFileName(cellDir), Layout: true));
                 Know(layout.Tech, layout.TechName);
+                _boards[elementPath] = layout.Tech.Tech is { } own && CircuitRF.Design.Layout.Footprints.ChipCells.IsBoard(own) == true ? true : null;
                 bool onGrid = exact && integral && layout.DbuPerMicron == _topDbu;
                 // Before the board: where a part's coat and a wire on its pad overlap, the wire is the one that is there.
                 PartsOf(layout, solids, w, "");
@@ -1940,6 +1946,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                         var stands = at.ToLayout.Then(C3dTransform.Identity with { Tz = -held.StackBottomM }).Then(world);
                         string inside = within + at.Path + "/";
                         _parts.Add($"{elementPath}/{within}{at.Path}");
+                        _boards[$"{elementPath}/{within}{at.Path}"] = part.Tech.Tech is { } its ? CircuitRF.Design.Layout.Footprints.ChipCells.IsBoard(its) : null;
                         PartsOf(part, part.Solids!, stands, inside);
                         Layout(part, part.Solids!, part.TechName, viewPath, elementPath, stands, false, inside);
                         if (inst.PackageBodies == C3dPackageBodies.Hidden) HiddenPads(part.Solids!, elementPath, inside);
@@ -2133,6 +2140,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
         }
 
         private readonly List<string> _parts = [];
+        private readonly Dictionary<string, bool?> _boards = new(StringComparer.Ordinal);
         private readonly List<C3dPlacedPackage> _packages = [];
         private readonly HashSet<string> _shownPackageSolids = new(StringComparer.Ordinal), _packageMaterials = new(StringComparer.Ordinal);
 

@@ -7,7 +7,7 @@ using CircuitRF.Doherty;
 
 namespace CircuitRF.Doherty.Plugin;
 
-internal static class ModuleStep
+internal static partial class ModuleStep
 {
     private static string F(double v, string fmt) => v.ToString(fmt, CultureInfo.InvariantCulture);
 

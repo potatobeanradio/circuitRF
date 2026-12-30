@@ -47,6 +47,8 @@ The wires are drawn in the package's frame and carried into the layout's (`Place
 wires, in the layout's frame already, were carried a second time and the new ones were never used. The sign of it was "wire feet stand on nothing". The old file is removed
 first now. Two more from the same work:
 
+- **A placed wire keeps the loop it was written with.** `CarryWires` used only the two feet and the height, and made an arch of `LoopShape`'s between them; a loop with another shape was lost, in the layout, the 3D view and the schematic that is read back from them.
+  Every point is carried now; where the feet stand at other heights than drawn, the loop is stretched to keep its height over the higher foot. An arch that is the same to 5 nm is left as it was, so a design made of arches keeps its drawings and its solves.
 - **A file a staged netlist names is written relative to where the cell goes** (`PlacedNetlist.FromCell`), so a model in the workspace is found after Place.
 - **A Place that stopped partway said nothing was placed.** It names the cells it wrote.
 
@@ -36263,3 +36265,49 @@ left the opened metals' own thickness out: 0.220 mm where the board has 0.256 mm
 field solve of the cross-section with the opening agrees with the greater height. `SubstrateResolver` counts those metals now, **on a board only** (`LandPatternLayers.IsBoardTechnology`):
 a board is pressed level, resin filling the place of the metal. On a die a dielectric is laid over the metals and follows them, so nothing is left where a metal is absent, and the sum
 of the dielectrics is right. A level that carries resistive films is left out on any stack. Test: `SubstrateResolverTests.AMetalOpenUnderTheLineCountsInTheHeight`.
+
+## Two meshes for one 3D run
+
+- **`EMerge.MeshExtrapolation`** solves a driven run twice, the first time with the elements at metal and in the mesh regions that many times as large, and writes S at an element size of zero: fine + (fine - coarse) / (ratio - 1).
+  It suits what has a first-order error, which is metal over a thin dielectric: the charge at an edge is what a coarse element misses. The coarse solve runs first, so a refusal costs little.
+- **What it is not for**: an adaptive mesh (refused, there is no one element size) and a resonance the two meshes put at two frequencies, where a difference of S is not the difference the mesh makes.
+- **A combination of two passive results is not passive by construction.** On a module of 49 ports the greatest singular value was 0.99994 up to 7.5 GHz and 1.0014 at the sweep's top, 18 GHz.
+- **So no singular value of the answer is let past 1**, or past what the two meshes have themselves (`EmergeResults.AtZeroMesh`). A board of 21 ports had a resonance at 4.2 GHz that the meshes put 2 % apart. Both were
+  passive, 0.9993; the straight line through them gave 1.07 there. S on a resonance turns in phase, and the chord leaves the circle. Held, S is within 0.07 of an extrapolation along the turn, where the finer mesh alone is
+  0.26 off. The run's notes say how many frequencies were held when it was more than 0.002, because S is less exact there. Test: `EmergeRunTests.TwoMeshes_AnErrorThatIsLinearInTheElement_IsTakenOff`.
+
+## A chip's port judged as a line, and a 3D view with nothing to solve
+
+- **`EmergeMeshScale` called the 90 µm gap under a chip capacitor a line.** It left component ports out by name, but a port of the problem is `port/48` and never the part's name, so none was left out. It gets the ports that were
+  built for the parts (`C3dComponentPortBuild`) and goes by number. On two meshes an element may be twice the line's width, not 1.5 times: what is in proportion to the element is taken off. Test: `ComponentPortBuildTests.AGapBoundedByACapAndAnArc_GetsLandingsAndAVerifiedSheet`.
+- **`derive.ports3d: "none"`** makes a placed cell's 3D view without ports and without a setup. A cell that is solved as another cell had a Driven setup of its own, made from the pins it happened to have, that could not run.
+
+## A plugin's EM run past the computer's memory is asked about
+
+- **A run a plugin asked for was refused where Simulate would have asked.** `PluginHostServices` had no way to put the question. It has `AskMemory` now, which the application gives its own dialog (`ConfirmEmMemory`), so there is one text and one rule: confirmed, the run
+  has no memory ceiling. The plugin may name another way (`otherwise`), which becomes the dialog's other button; not started, the reply says `reason: "memory"`. Headless, nobody is asked: `plugin run --force` starts it, `--memory-limit` is a limit of one's own.
+- **Of two meshes the coarser is solved first, and the question came at the finer one**, after a solve that was then for nothing. The check of the coarser mesh judges the finer one too, at 1.3 times its counts.
+
+## A bond wire's flat sides, and drawings not yet saved
+
+- **EMerge refused a package with "Could not create surface".** A wire's points are whole nanometres, so a loop slanted in plan was up to a nanometre beside its own line, its section turned along it and a side was 0.08 nm out of flat. The driver takes a side as flat to
+  0.1 nm; the geometry kernel is stricter. `Em3dWires.Straighten` puts a loop that is straight in plan in one upright plane exactly. Test: `WireSolidCheckTests.ASlantedLoop_HasFlatSides`.
+- **A plugin's run read files as last saved, in silence.** The `unsaved` call takes `ask`, what the run is about to read, and asks Save, Use Saved or Cancel once for all of it.
+- **Placing over a design refused while one of its files had a tab, and not where a cell had been edited inside the tab of a cell elsewhere.** That edit has no tab of its own; `UnsavedIn` finds it.
+- *Simulate* on a 3D view takes the view from memory and the layouts under it from their files. Not changed here.
+
+## An array's landing held against what its feet stand on
+
+- **`WireSolidCheck` compares `WireArray.StartLanding` and `EndLanding` with the solids** (`WireFault.Landing`, rule "Bond wire landing"), so the layout's rule check, `check` and the 3D view say the same. A finding is a warning
+  and is left out of a 3D run's own notes: the landing is for the circuit's wire model, a solve sees the metal.
+- **A board and a chip are told apart by the body, not by the copper.** `LandPatternLayers.IsBoardTechnology` is true for any process with a top metal, a GaAs one too, so a die's pad read as a line. `ChipCells.IsBoard`: a solder mask, a
+  silkscreen or a courtyard, or a body with Er under 8, is a board. Alumina and aluminium nitride tell nothing (a substrate with lines on it, or a chip part), and nothing is said.
+- **Nothing is said either** of a foot within 25 µm of the plane, of a package's flange (its largest metal, at its underside), of a pad with no body under it, or of a layout's own metal in a process that is no board.
+- **A placed cell's arrays lost their plane and their settings** when they were taken up into the layout above. They keep both now (`Em3dWireSource`, `WithSettingsOf`), the plane at its height there.
+- The wire properties' *From Layout* reads the same check (`WireSolidCheck.LandingsOf`). Test: `WireSolidCheckTests.ALanding_IsHeldAgainstWhatTheFeetStandOn_AtEveryLevel`: in a layout, one level up, and in a 3D view of that.
+
+## The 0 Hz mesh of a package could run without end
+
+- **A leadless package's 3D EM stood still for 20 minutes before its first frequency.** The DC conduction mesh did not know which cylinders are a layout's drilled vias, so all of them asked for curved second-order elements; eight tetrahedra came out inverted and the elastic
+  repair of 216,000 nodes did not end. The same design a few micrometres different meshed in 15 s, so it looked like chance. `Em3dDcLowering` passes `ArtworkBarrels` on now, as the field solve does, and a mesh that is still curving after one minute is made again
+  straight-sided. Test: `Em3dDcLoweringTests.ALayoutsBarrels_AreNotCurved`.

@@ -92,6 +92,8 @@ public sealed class PluginApi5Tests : IDisposable
     {
         Assert.Equal(CircuitRF.Engine.Em3d.Em3dPortKind.Wall, PlacedDerive.Parse(JsonNode.Parse("""{"wiresIn":"PKG1","view3d":true,"ports3d":"wall"}"""), out var ok)!.Ports3d);
         Assert.Null(ok);
+        Assert.Equal(CircuitRF.Engine.Em3d.Em3dPortKind.Lumped, PlacedDerive.Parse(JsonNode.Parse("""{"wiresIn":"PKG1","view3d":true,"ports3d":"sheet"}"""), out _)!.Ports3d);
+        Assert.True(PlacedDerive.Parse(JsonNode.Parse("""{"frame":"layout","view3d":true,"ports3d":"none"}"""), out _)!.Unfed);
         Assert.Null(PlacedDerive.Parse(JsonNode.Parse("""{"ports3d":"coax"}"""), out var why));
         Assert.Contains("wave", why);
     }

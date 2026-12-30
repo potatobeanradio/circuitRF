@@ -50,7 +50,11 @@ public sealed record Em3dDcElementSpec(string Name, DcLumpedKind Kind, double Oh
 /// <summary>What <see cref="Em3dDcLowering.Build"/> makes: the Gmsh input and script, and everything the mesh is read back with.</summary>
 public sealed record Em3dDcLowered(GmshThermalInput Input, GmshLowering Gmsh, IReadOnlyList<Em3dDcBody> Bodies, IReadOnlyList<Em3dDcSheetBody> Sheets,
                                    IReadOnlyList<Em3dDcPortSpec> Ports, IReadOnlyList<Em3dDcElementSpec> Elements,
-                                   IReadOnlyList<(int Axis, double At, string Face)> PecFaces, double PlaneTolerance, IReadOnlyList<string> Notes);
+                                   IReadOnlyList<(int Axis, double At, string Face)> PecFaces, double PlaneTolerance, IReadOnlyList<string> Notes)
+{
+    /// <summary>The bond wires an RF run solves as sheets, each a resistor here and not meshed.</summary>
+    public IReadOnlyList<Em3dWireLink> Wires { get; init; } = [];
+}
 
 /// <summary>One resolved contact: the object, the Gmsh surfaces it is (empty on a sheet, whose contact is a line of nodes), its
 /// area (m², 0 on a sheet), its nodes, and how it was chosen.</summary>
@@ -115,7 +119,9 @@ public static class Em3dDcLowering
         }
         var sheets = new List<GmshThermalSheet>();
         var sheetBodies = new List<Em3dDcSheetBody>();
-        foreach (var sh in problem.Sheets)
+        // a bond wire's sheet has the wire's impedance and not its metal's shape; meshed here, 185 of them took minutes
+        var wires = problem.WireLinks.Select(w => w.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var sh in problem.Sheets.Where(s => s.Wires is null && !wires.Contains(s.Name)))
         {
             double? sigma = Sigma(sh.Material, out string? why);
             if (why is not null) { refusal = $"Sheet '{sh.Name}' cannot be solved at DC: {why}."; return null; }
@@ -133,7 +139,7 @@ public static class Em3dDcLowering
             var box = new Em3dFacePolygon([new Point3(b.X0, b.Y0, b.Z0), new Point3(b.X1, b.Y1, b.Z1)], [], new Point3(0, 0, 1));
             faces.Add(new GmshThermalFace(SurfaceGroup(solids[i].Name), i, [box], ExteriorOnly: false));
         }
-        var input = new GmshThermalInput(solids, sheets, faces, Exposed: false, [], ThermalLowerings.Sizing(null)) { Voids = voids, SheetsAlone = true, InPlaneElements = InPlaneElements };
+        var input = new GmshThermalInput(solids, sheets, faces, Exposed: false, [], ThermalLowerings.Sizing(null)) { Voids = voids, SheetsAlone = true, InPlaneElements = InPlaneElements, ArtworkBarrels = problem.ArtworkBarrels };
         var gmsh = GmshGeoWriter.WriteThermal(input);
         if (!gmsh.Ok) { refusal = gmsh.Refusal; return null; }
 
@@ -191,7 +197,22 @@ public static class Em3dDcLowering
             elements.Add(new Em3dDcElementSpec(le.Name, kind, le.R ?? 0, new Em3dDcContactSpec($"'{le.Name}' −", null, b, tol),
                                                new Em3dDcContactSpec($"'{le.Name}' +", null, a, tol)));
         }
-        return new Em3dDcLowered(input, gmsh, bodies, sheetBodies, ports, elements, pec, planeTol, notes);
+        return new Em3dDcLowered(input, gmsh, bodies, sheetBodies, ports, elements, pec, planeTol, notes) { Wires = problem.WireLinks };
+    }
+
+    /// <summary>Whether a tetrahedron's corners stand in one plane, to a millionth of its longest edge.</summary>
+    internal static bool IsFlat(double[] nodes, ReadOnlySpan<int> t)
+    {
+        Span<double> e = stackalloc double[9];
+        double longest = 0;
+        for (int k = 0; k < 3; k++)
+        {
+            double sum = 0;
+            for (int c = 0; c < 3; c++) { double d = e[3 * k + c] = nodes[3 * t[k + 1] + c] - nodes[3 * t[0] + c]; sum += d * d; }
+            longest = Math.Max(longest, sum);
+        }
+        double six = e[0] * (e[4] * e[8] - e[5] * e[7]) - e[1] * (e[3] * e[8] - e[5] * e[6]) + e[2] * (e[3] * e[7] - e[4] * e[6]);
+        return Math.Abs(six) <= 6e-6 * longest * Math.Sqrt(longest);
     }
 
     /// <summary>
@@ -212,6 +233,16 @@ public static class Em3dDcLowering
         int nn = order == 2 ? 10 : 4, nf = order == 2 ? 6 : 3;
         var rawTets = order == 2 ? raw.TetsHigh : raw.Tets;
         var rawTris = order == 2 ? raw.TrianglesHigh : raw.Triangles;
+        var rawPhysical = raw.TetPhysical;
+        // a long flat face of a wire can leave the mesher tetrahedra with their corners in one plane: no volume, so no current, and a stiffness without end
+        var solid = Enumerable.Range(0, raw.TetCount).Where(e => !IsFlat(raw.Nodes, rawTets.AsSpan(nn * e, 4))).ToArray();
+        if (solid.Length < raw.TetCount)
+        {
+            notes.Add($"{raw.TetCount - solid.Length} tetrahedra of no volume are left out of the DC mesh.");
+            rawTets = [.. solid.SelectMany(e => rawTets.Skip(nn * e).Take(nn))];
+            rawPhysical = [.. solid.Select(e => raw.TetPhysical[e])];
+        }
+        int nt = solid.Length;
 
         // ── compaction: the nodes a tetrahedron or a kept sheet triangle uses ──
         var keepTri = new bool[raw.TriangleCount];
@@ -226,17 +257,17 @@ public static class Em3dDcLowering
         Array.Fill(map, -1);
         int next = 0;
         void Use(int v) { if (map[v] < 0) map[v] = next++; }
-        for (int e = 0; e < raw.TetCount; e++) for (int k = 0; k < nn; k++) Use(rawTets[nn * e + k]);
+        for (int e = 0; e < nt; e++) for (int k = 0; k < nn; k++) Use(rawTets[nn * e + k]);
         for (int t = 0; t < raw.TriangleCount; t++) if (keepTri[t]) for (int k = 0; k < nf; k++) Use(rawTris[nf * t + k]);
         var nodes = new double[3 * next];
         for (int v = 0; v < raw.NodeCount; v++)
             if (map[v] >= 0)
                 for (int c = 0; c < 3; c++) nodes[3 * map[v] + c] = raw.Nodes[3 * v + c] * GmshGeoWriter.LengthUnitM;
         var tets = new int[rawTets.Length];
-        var region = new int[raw.TetCount];
-        for (int e = 0; e < raw.TetCount; e++)
+        var region = new int[nt];
+        for (int e = 0; e < nt; e++)
         {
-            int attr = raw.TetPhysical[e];
+            int attr = rawPhysical[e];
             if (attr < 1 || attr > nSolids) { refusal = $"The mesh holds a tetrahedron of group {attr}, which is no conductor of the problem."; return null; }
             region[e] = attr - 1;
             for (int k = 0; k < nn; k++) tets[nn * e + k] = map[rawTets[nn * e + k]];
@@ -344,6 +375,26 @@ public static class Em3dDcLowering
                 resistors.Add(new DcResistor(el.Name, a.Nodes, b.Nodes, el.Ohms));
                 notes.Add($"Lumped element '{el.Name}' is a {el.Ohms.ToString("G4", ci)} Ω resistor at DC.");
             }
+        }
+        if (low.Wires.Count > 0)
+        {
+            var on = bodyNodes.Concat(sheetNodes).SelectMany(x => x).Distinct().ToArray();
+            int loose = 0;
+            // the conductors' nodes a wire's foot stands among: those within its reach, else the nearest at its height
+            IReadOnlyList<int> Foot(Point3 f)
+            {
+                foreach (var (axis, at, _) in low.PecFaces) if (Math.Abs(Coord(f, axis) - at) <= Math.Max(low.PlaneTolerance, 1e-6)) return [ground];
+                double Off(int v) => Math.Sqrt(Math.Pow(nodes[3 * v] - f.X, 2) + Math.Pow(nodes[3 * v + 1] - f.Y, 2));
+                var near = on.Where(v => Math.Abs(nodes[3 * v + 2] - f.Z) < 2e-6).Select(v => (Node: v, Off: Off(v))).Where(x => x.Off < 1e-3).OrderBy(x => x.Off).ToList();
+                return near.Count == 0 ? [] : [.. near.TakeWhile(x => x.Off <= 25e-6).Select(x => x.Node).DefaultIfEmpty(near[0].Node)];
+            }
+            foreach (var w in low.Wires)
+            {
+                var (a, b) = (Foot(w.Start), Foot(w.End));
+                if (a.Count == 0 || b.Count == 0) { loose++; continue; }
+                if (w.Ohms > 0) resistors.Add(new DcResistor(w.Name, a, b, w.Ohms)); else ties.Add([.. a, .. b]);
+            }
+            notes.Add($"{low.Wires.Count - loose} bond wire(s) are resistors at DC, each between its feet." + (loose == 0 ? "" : $" {loose} stand on no conductor and carry no DC current."));
         }
         foreach (var c in contacts)
             notes.Add($"{c.Label}: '{c.Object}'" + (c.Surfaces.Count > 0

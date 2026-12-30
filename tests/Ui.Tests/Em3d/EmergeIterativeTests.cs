@@ -122,6 +122,26 @@ public sealed class EmergeIterativeTests(ITestOutputHelper output) : IDisposable
         Assert.DoesNotContain(eigen.Remedies, r => r.Iterative);
     }
 
+    /// <summary>Of two meshes the coarser is made first; where it fits and the finer will not, the question comes then, before anything is solved, and against the user's own limit.</summary>
+    [Fact]
+    public void OfTwoMeshes_TheFinerIsAskedAbout_BeforeTheCoarserIsSolved()
+    {
+        var mesh = new EmergeMeshCounts(60_000, 90_000, 150_000);
+        long one = EmergeMemory.PeakBytes(480_000, EmergeLinearSolve.Sparta), limit = (long)(1.1 * one);
+        Em3dMemoryVerdict? Asked(double finer)
+        {
+            Em3dMemoryVerdict? asked = null;
+            var check = new Em3dRunService.EmergeMeshCheck(new(v => { asked = v; return false; }), new(), EmergeSettings.Default, EmergeSpeedTier.Fast, false, false, null, false,
+                                                           64_000_000_000, ceilingBytes: limit, finer: finer);
+            check.Admit(mesh, new EmergeStageTracker(null, false));
+            Assert.Equal(asked is null, check.Refusal is null);
+            return asked;
+        }
+        Assert.Equal(480_000, EmergeMemory.Unknowns(mesh.Edges, mesh.Triangles, EmergeSettings.Default.ElementOrder));
+        Assert.Null(Asked(1));
+        Assert.Contains("the set limit of " + MachineMemory.Format(limit), Asked(1.3)!.Text, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// A SPARTA run is judged at SPARTA's analysis, not at the mesh: the stand-in is told "solve analyze", reports an analysis, and is
     /// answered there. An analysis predicting a factor too large for the machine is offered CORVID and the answer carries it; one

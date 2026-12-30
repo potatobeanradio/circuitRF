@@ -58,7 +58,7 @@ internal static class Plugin
             "Usage: circuitrf plugin list\n" +
             "       circuitrf plugin describe <id>\n" +
             "       circuitrf plugin run <id | document> [--set name=value]... [--set table[row].column=value]...\n" +
-            "                            [--document <file>] [--save-as <file>] [--action <name>] [--workspace <dir>] [--context <path>] [--instance <schematic>#<instance>]\n" +
+            "                            [--document <file>] [--save-as <file>] [--action <name>] [--force] [--memory-limit <GB>] [--workspace <dir>] [--context <path>] [--instance <schematic>#<instance>]\n" +
             "                            [-o <dir>] [--place <workspace> [--cell <name>] [--replace | --new-name <name>] [--replace-instance <schematic>#<instance>]]\n" +
             "       circuitrf plugin run <id> [--set name=value]... --export <file | dir/>\n" +
             "       circuitrf plugin host <call.json | -> [--workspace <dir>]   or   --call '<json>'\n" +
@@ -240,10 +240,11 @@ internal static class Plugin
 
     private static int RunPlugin(string[] args)
     {
-        const string takes = "--set name=value, --document, --save-as, --action, --workspace, --context, --instance, --replace-instance, -o, --place, --cell, --replace, --new-name and --export";
+        const string takes = "--set name=value, --document, --save-as, --action, --workspace, --context, --instance, --replace-instance, -o, --place, --cell, --replace, --new-name, --force, --memory-limit and --export";
         string? action = null;
         string? id = null, outDir = null, place = null, cell = null, contextPath = null, document = null, saveAs = null, instance = null, replaceInstance = null, export = null;
-        bool replace = false, newName = false;
+        bool replace = false, newName = false, force = false;
+        double? memoryLimit = null;
         var given = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i++)
         {
@@ -268,6 +269,12 @@ internal static class Plugin
                 case "--save-as" when i + 1 < args.Length: saveAs = args[++i]; continue;
                 case "--action" when i + 1 < args.Length: action = args[++i]; continue;
                 case "--replace": replace = true; continue;
+                case "--force": force = true; continue;
+                case "--memory-limit" when i + 1 < args.Length:
+                    if (!double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double gb))
+                        return JsonRun.Fail(CliDiagnostics.EmMemoryLimit($"--memory-limit takes a number of GB, not '{args[i]}'."));
+                    memoryLimit = gb;
+                    continue;
                 case "--export" when i + 1 < args.Length: export = args[++i]; continue;
             }
             if (args[i].StartsWith('-') || id is not null) return JsonRun.Fail(CliDiagnostics.PluginUnknownOption("run", args[i], takes));
@@ -319,6 +326,8 @@ internal static class Plugin
         var options = new PluginStartOptions
         {
             Trust = prefs.Trust(), Policy = prefs.Policy(InstallRoot()), Verbs = PluginVerbs.Instance,
+            // --force answers an EM run's question about memory, as `em --force` does; without it such a run is not started
+            AskMemory = force ? _ => true : null, MemoryLimitBytes = memoryLimit is null ? null : () => CircuitRF.Design.Em3d.Em3dMemoryLimit.Bytes(memoryLimit),
         };
         if (entry.Manifest is { } m0 && doc is not null) doc = PluginDocument.Against(doc, m0);
         if (saveAs is not null && entry.Manifest?.Document is null)

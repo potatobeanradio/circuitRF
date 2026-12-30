@@ -83,6 +83,10 @@ internal static class Designer
         Presets(inp, set, enabled, messages);
         var pickers = new JsonObject();
         FormFactor.Show(p, inp.AveragePower, enabled, pickers, messages);
+        // a module is one solve, and Rematch leaves its wires as they are
+        // with the wires as drawn there is nothing more to solve
+        if (inp.EmBond == "As drawn") enabled["finalEm"] = false;
+        if (ModuleStep.On(inp)) foreach (string unused in (string[])["emHow", "emWires"]) enabled[unused] = false;
         if (inp.Bands.Count == 0 || inp.BandRanges.Count == 0)
         {
             messages.Add(Msg("error", "Give at least one band."));
@@ -98,6 +102,7 @@ internal static class Designer
 
         Stage();
         Networks.Package(inp, h, msg["id"]);
+        ShieldStep.Follow(inp, state, set, messages);
 
         // ── buttons ──
         string action = msg["type"]?.GetValue<string>() == "action" ? msg["name"]?.GetValue<string>() ?? "" : "";
@@ -113,8 +118,11 @@ internal static class Designer
             "tune" => TuneStep.Act(inp, h, msg["id"], state, set, messages),
             "module" => ModuleStep.Act(inp, h, msg["id"], state, set, messages),
             "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
-            "rematch" => BoardStep.Act(inp, h, msg["id"], state, messages, onEm: true),
-            "runEm" => EmStep.Act(inp, h, msg["id"], state, messages),
+            "rematch" when ModuleStep.On(inp) => ModuleStep.Rematch(inp, h, msg["id"], state, set, messages),
+            "rematch" => BoardStep.Act(inp, h, msg["id"], state, messages, onEm: true, set),
+            "resonances" => ShieldStep.Act(inp, h, msg["id"], state, messages),
+            "resonanceHeights" => ShieldStep.ActHeights(inp, h, msg["id"], state, messages),
+            "runEm" or "finalEm" => EmStep.Act(inp, h, msg["id"], state, messages, action == "finalEm", set),
             "designInput" => DesignInput(inp, h, msg["id"], state, set, messages),
             "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" or "runDpd" or "runAverage" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
@@ -125,6 +133,9 @@ internal static class Designer
             // Each button replaces its own part of the state and keeps the rest.
             var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
             foreach (var (k, v) in kept) merged[k] = v?.DeepClone();
+            EmStep.Note(action, inp, h, msg["id"], state, merged);
+            // a design just simulated on 3D is reported and corrected on 3D
+            if (action is "runEm" or "finalEm" && merged["em3d"]?["runs"] is JsonArray) foreach (string on in new[] { "reportOn", "dpdOn" }) set[on] = EmStep.On3dEm;
             state = kept = merged;
             reply["state"] = kept.DeepClone();
             if (action == "extract")
@@ -216,10 +227,12 @@ internal static class Designer
         PinoutStep.Show(inp, h, set, enabled, pickers, ro, (JsonObject)reply["steps"]!, views, messages);
         LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
         ReviewStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
-        EmStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
+        EmStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload, enabled);
         // what there is nothing to draw for yet is said to be empty, so its tab is greyed
         foreach (string later in LaterViews) if (!views.ContainsKey(later)) views[later] = null;
         BoardStep.Judge(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!);
+        if (PlacedBench.Touched(msg["id"], state) is { } touched && ro["score"]?["rows"] is JsonArray last)
+            last.Add(new JsonArray("Placed schematic", touched.Saved ? "edited" : "edited, not saved", "", string.Join(", ", touched.Cells.Take(3)) + (touched.Cells.Length > 3 ? $" and {touched.Cells.Length - 3} more" : "")));
         if (inp.Architecture.Family == ArchitectureFamily.ThreeWayTapped)
         {
             // DOH-14: Devices to Circuit are the two-way twin's until they take three devices
@@ -610,7 +623,7 @@ internal static class Designer
     }
 
     /// <summary>The views a step makes only once it has something to show.</summary>
-    private static readonly string[] LaterViews = ["level2", "level2ph", "baseband", "inSmith", "inBias", "drvSmith", "hbDrive", "hbMap",
+    private static readonly string[] LaterViews = ["resonance", "level2", "level2ph", "baseband", "inSmith", "inBias", "drvSmith", "hbDrive", "hbMap",
         "rvLoad0", "rvLoad1", "rvLoad2", "rvGate0", "rvGate1", "rvPhase", "rvPaths", "rvWhole", "rvBase", "rvPcb", "emEff", "emGain", "emLoad0", "emLoad1", "emLoad2"];
 
     // ── the scoreboard: the design against its specification ───────────────────

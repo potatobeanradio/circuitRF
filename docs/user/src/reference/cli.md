@@ -4295,6 +4295,7 @@ the same placement. It holds no plugin logic of its own.
   validated, behind a restore point. A cell name that is taken is a refusal naming `--replace` and `--new-name`.
 - **`--export <file | folder/>`** asks a plugin that makes files for another program for one: it is written there, its figures
   are printed (and are `report` in `--json`), and nothing is placed. It does not combine with `-o`, `--place` or `--action`.
+- **`--force`** runs a 3D EM solve the plugin asks for even when it needs more memory than the computer has; without it such a run stops first and says so. **`--memory-limit <GB>`** lowers what it may use.
 - **`--set name=value`** is what you would type in the panel: a quantity with an SI prefix or an expression
   (`--set f0="2.4 GHz"`), a choice's option, a substrate, technology, cell or result by its picker text or a short name
   that picks one. A parameter you do not set starts where the panel starts it. An unknown name lists the parameters; a

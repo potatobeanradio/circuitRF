@@ -1,5 +1,44 @@
 # `src/Doherty` — findings
 
+## A shield over the board (2026-12-30)
+
+- **A cover is drawn by the plugin as artwork and 3D objects, not by the solver's box**: ring and vias are copper of the board's layout, so Check and LVS see them; cover and walls are boxes of the 3D view with `ShieldHeight` in their expressions.
+- **The height is in two places, and the view may be edited.** What was placed is kept in the design's state, so of the setting and the view the one that differs from it is the one that was changed (`ShieldStep.Follow`). The height is left out
+  of the key that says the drawing is as designed, and is in the one that says the solve is: another height makes every solve under a cover out of date. The boards' joint cell has a view with the height in it once more, so both are compared.
+- **A supply line ended inside the board**, on a pad. Under a cover it has to come out: it is run on to the nearest edge with a mitre, and the pin is on the new end, so the cell's ports are what they were.
+- **A split into three solves cannot have the shield**: what it adds is the way from the output's lines to the input's. Split under a cover is therefore the package, and both sides of the board in one cell (`Shield.Boards`); what the package's wires
+  couple to the boards by way of the cover is left out, and the page says so.
+- **The solve's floor is the board's ground** (`ZMin` at 0, metal). Left unnamed, the air box went 47 mm below it and a third of the elements were there, behind the ground plane.
+
+## What a report was simulated on (2026-12-30)
+
+- **The report ran on equations whatever had been solved**, and nothing on it said so. *Simulate on* picks (`Inputs.ReportEm`); `EmStep.Ready` gives the solves a design stands on, checked against its drawings, or what to press for them.
+  A report on 3D is refused without them: a fallback to equations would be the old fault again.
+- **Order matters when a bench is put on its solves.** `EmBlocks.On` finds a port by the net of the part's pad, so it goes first; the heat probes (`BasebandBench.Heated`), which rename those nets, and the board's temperature go on after it.
+- **A run knows what it was made on.** DPD and average runs on 3D are kept as `run15em` and `averageEm`, with the design's key and the solver runs' stamps, beside those on equations. The design's key alone is not enough: a new solve of the same circuit has the same one.
+- **"3D EM" alone does not say enough**: the same design is solved with its wires as ribbons for tuning and as drawn at the end, and the two differ. The wires come from the `.cemr` beside each result (`EmSolves.WiresUsed`), never from the panel's
+  pick, which may have moved since. A stored run keeps its wires too: one made on the quick solve stays in a report on the final one (`Solves.Quick`), marked with its own wires, instead of being dropped or passed off as final.
+- **What cannot come from a solved block is marked where it stands**: a block has no wire or line to heat, so those temperatures use a run on equations made beside the one on 3D; a path is cut out of the board's lines, so its board stays on equations round the solved package.
+- **A report's number has to come again when its placed bench is run by itself**, and did not quite: the report swept past the rated drive where the bench stopped at it, so the peak power was another; it took four harmonics where the bench has six; a DPD run
+  asked for its power within 0.1 dB where the bench took the default. The bench now holds what the report asks (`Placement.BenchDrives`, `PoutTol=0.1`) and the report runs it as it is, at the band's edges and centre. Both columns of a report on 3D
+  therefore have their own bench's harmonics: a bench on 3D stops where the solves do.
+- **The placed schematic did not have the wires the cell was written with.** Place carried the feet and drew each loop anew as an arch between them, so a module's loops, straight up off the ball, came out 6.5 % short in the schematic, the layout and the
+  3D view, while the plugin simulated the loops: 0.3 points and 0.3 dB of gain apart, and the solves were of other wires than the equations. Every point is carried now (`src/Design/RESOLVED.md`).
+- **A plain die was 0.1 mm high in the circuit and 0.106 mm in the drawing**, which has 3 µm of metal on each side. Those 6 µm under every foot were worth up to 0.8 points on a combiner that is made of the wires. `DieTechnology.Pads` is the drawing's height; the
+  capacitance to the die's back still takes the body alone.
+- **How it was found**: the report's own netlist run by the CLI gave the report to the last digit, and with the placed schematic's wires put in it, the placed bench. Compare the netlists of both before looking at the simulator.
+- **What a setup asks for the wires is not always what was solved**: a loop no ribbon can be stays as drawn. `EmSolves.WiresUsed` counts the wires in the run's own `problem.json` and says "As drawn", or how many stayed so.
+- **A result is run from the placed schematic** (`PlacedBench.Read`, the host's `schematic` call), not from a netlist the plugin writes beside it, so the two cannot drift and a user's edit is in the report. Two copies had drifted already: a chip's line was solved with
+  the metal the circuit gave it, and in the placed cell with its technology's. Searches (Tune, Rematch, Design board) still write their own. The extraction is respelled (`Tidy`) because what adds the probes and cuts finds its lines by their spelling.
+  An edit is told by the file times of a cell's `.csch` and `.cnl`, which Place writes together, and by the open tabs with changes. A signal or correction chosen on the page after Place takes the bench's place, unless the bench itself was edited.
+- **A bench placed before the final solve goes on reading the quick one**, which has a file of its own. `PlacedBench.Read` compares the names of the S-parameter files with the solves that stand, and refuses with "press Place" where they differ.
+- **The placed cells on 3D EM have names of their own** (`..._em`), and what adds probes, ports and cuts finds the amplifier by the names it has on equations. `PlacedBench.AsDesigned` gives them back in the netlist that runs; the names a user reads are the placed ones.
+- **Stability is judged only on wires as drawn.** The same amplifier with its package solved with one ribbon an array and then with its wires as drawn: the input loss a path needed went from 0.1 to 2.6 dB on the main and from 0.9 to 12.2 dB on the peaking one, since ribbons read the gate to drain
+  coupling about a fifth low from 4 GHz up. On ribbons a pass is therefore shown as "Open", not confirmed, (`EmStep.Solves.Unsteady`); a miss stays a miss.
+- **A picture of a part drew its wires as the solver's ribbons** once a setup asked for those, and a wire's name (a heat map, `--focus MD1`) then named nothing, so the whole report failed. `render --filled` draws the wires of the view; `--setup` draws what is solved.
+- **The table of solves is read from the files, not from the design's state**: header, `.cemr` and `problem.json`. The largest singular value is found by testing s²I − SᴴS for definiteness, which needs no eigenvalue routine and one Cholesky factor for most frequencies.
+- **How often a design was solved and retuned was nowhere.** `emlog` in the state notes each solve that is new, with its worst figures on both, each rematch, and the values before the first solve. *Design board*, *Tune on model* and *Design module* begin without one. An older file has none, and the report says that it is not recorded.
+
 ## A 2nd harmonic capacitor in a laminate module (2026-12-30)
 
 - **It was a packaged design's only.** A module's parts are not the die plan's, so the table did nothing there. `ModuleSpec.Gate2f0` puts a MOS capacitor on the die's own ground pad between the die and the gate's land, with a bar via of its own. The gate's row
@@ -603,8 +642,33 @@ friendly report says so rather than giving 0 %.
 - **What it gave**, solved again in 3D over 2.11 to 2.17 GHz, against a rematch of the board alone: back-off efficiency 62 to 69 % from 47 to 58 %, peak 56.7 to 57.1 dBm from 56.4 to 56.8, gain at back-off 9.2 to 10.6 dB
   from 7.9 to 8.8. The lead wires went to the lowest loop there is and the main shunt wires from 2.0 to 1.6 mm.
 - **The input match's key leaves a rematch's loops out.** Keyed on them, the packaged input read as designed for another package, the board dropped out of Place without a word, and 3D EM said there was no board.
-- **Pad capacitance counted twice is small.** Taking each chip's plate off the solve gave 0.1 dB and one to three points at back-off.
+- **Pad capacitance counted twice is small.** Taking each chip's plate off the solve gave 0.1 dB and one to three points at back-off. That was 2 GHz and pads in a flanged package; on thin dies in a leadless one it is not small (next section but one).
 - **Half boards need the lines' edges meshed** (`EmPlan.BoardHeight`): at 2.6 mm elements on 0.5 mm lines the S matrix was up to 3.4 % active; at 1.6 times the dielectric's height, 0.7 %.
+
+## A flanged package on 3D, fast and near enough (2026-12-30)
+
+What `EmBlocks.Setup`, `Edges` and `Twice` write, and why. A 50 × 25 mm flanged package with 185 wires, 19 ports, 0 Hz to 10.9 GHz, and its two half boards: about 5 minutes and 9 GB in all.
+
+- **A row of wires is one sheet** (`EmPlan.Wires`), 5 µm passivation is left out, open walls stand 10 mm off. Each is in `src/Design/Em3d/RESOLVED.md` with what it was checked on.
+- **Everything is solved on two meshes and taken to elements of no size** (`MeshExtrapolation`). Half boards at 0.5, 0.8, 1.28 and 1.6 mm at metal differ by an rms |ΔS| of 0.0025 to 0.009 at the band's centre, which looks
+  converged; on lines of 3 Ω the amplifier's back-off efficiency goes 50, 52, 55, 58 % and the dies' loads move by a VSWR of 1.08 to 1.26. The error is of first order in the element: the pairs 0.5 with 0.8, 0.8 with 1.28 and
+  0.8 with 1.6 mm give 46.8, 47.1 and 46.8 %, loads within 1.02. **Judge a mesh by the loads at the dies, never by |ΔS|.**
+- **A flanged package has 1.9 and 3.1 mm at metal**, its wires hold the rest fine. 0.8 mm is 105,000 tetrahedra and over 11 GB. Against the iterative solver on 0.8 mm: loads within 1.07, peak power 0.05 dB, efficiency 1.2 points.
+- **What a split leaves out is small.** Board and package in one, 40 ports, the same 1.6 mm mesh, three frequencies on the iterative solver: loads at f0 within 1.08 of the three blocks joined, peak power 0.19 dB, efficiency 1.9 points.
+- **A joint between two sheet-fed blocks has the open end's capacitance and inductance counted twice, not one length** (`EmBlocks.End`, `Joint`): 0.8h − 0.16h·√(h/w) of line for the first, 0.6h/(1 + w/11h) for the second. One mean length is
+  0.1 Ω a joint wrong on a 3 Ω load.
+- **Ideal chip capacitors on the board do not survive 3D.** The strip under a chip has its inductance in the solve and the equations had none: gain fell 7 dB and efficiency by 45 points, where the package alone cost 1.3 dB.
+- **What a package's solve has that its wires' model has not**, found by swapping branches of the Y matrix one group at a time: the coupling between a device's gate, drain and shunt rows is a quarter to a third stronger and rows from chip
+  to chip are 1.2 to 2.6 times as long, pads and paths included. The first costs a decibel, the second next to nothing.
+- **A rematch must search wires that can be made.** Its limit for the lowest loop was a rule of thumb; it expected 57.6 dBm and 62 % with a lead wire 40 % shorter, built 55.6 dBm and 50 %. The lowest loops are simulated once first.
+- **A rematch steers by the efficiency at the peak and by gain too**, each as the line models gave it. By average efficiency and peak power alone it stopped 1 to 2 dB short of what the same parts and wires can do.
+- **A line's move on a solved half board is not an offset in dB.** Three rematches in a row expected 57.6 dBm from other lines and each time the solve gave 56.5. The half board is now its line models with, in parallel, what its solve
+  has beside them (`EmBlocks.Modelled`, `Beside`: Y of the solve less Y of the models, held as a file). Where the lines stay it is the solve. For lines up to 10 % other, S of the next solve came out within 0.003 at the band's centre,
+  where the models alone were 0.025 and 0.058 off.
+- **Chips, wires and the bias trade against each other in a narrow valley**, and step by step the rematch ended in whichever corner was near. `CovarianceSearch` over the same parts, on the same solves, found 0.4 to 0.6 dB and 5 points more.
+- **What it finds has to be stable.** The best by power and efficiency alone had μ of 0.88 at 2.01 GHz, just below the band, with the peaking in class C and none in class AB. The search weighs μ of the whole amplifier in both classes.
+- **Between 0 Hz and the first point solved, an S-parameter block's spline through magnitude and phase gives out power**: |S11| 1.007 at 10 MHz, μ under 1 up to 40 MHz on every design put on solves. By real and imaginary part
+  (`InterpDomain="RI"`, which `EmBlocks.On` writes) it is 1.0000 and up, and in the band nothing moves. Envelope runs live at those frequencies, so they had a wrong bias network as well.
 
 ## A leadless package through the whole flow
 
@@ -660,4 +724,83 @@ friendly report says so rather than giving 0 %.
   at a point of efficiency at most, and its supply comes through the node. A count of 0 in the wires table says so (`Inputs.Shunts`); a path cut at the tee then needs a choke across the cut (`PathStability`).
 - **An output network sized at three drives can hide a dip between them.** Efficiency at the average, two thirds and full drive read 0.67, 0.65, 0.70 while it was 0.50 between the first two, where an 8 dB signal spends most of its power. Four drives, evenly spaced from the average up, cost a third more and gave 4 to 7 points.
 - **A leadless package's assembly drawings are turned a quarter** (`render --turn 90`): the product stands gates left on the board, and a person bonding it reads gates at the bottom. Only the sheets turn; places in the layout do not.
-- **Series and shunt wires beside each other need the tool's width between their feet**, not the pitch of one array (`PlacePackaged.ShareBeside`), and a blocking capacitor's ends stay free for the wires that leave it sideways.
+- **Series and shunt wires beside each other need the tool's width between their feet**, not the pitch of one array (`PlacePackaged.ShareBeside`). It has to be a distance, not a part of the pitch: more wires on the pad drew the rows together until the tool had 22 µm. A blocking capacitor's ends stay free for the wires that leave it sideways.
+
+## A leadless package on 3D EM blocks
+
+- **Most of what 3D "found" at 3.5 GHz was counted twice**, in the circuit and in the solve. In the order of what each was worth:
+  - *A chip's own inductance.* A catalogue value is that of the part on its lands, and the port sheet across the gap has the lands and the gap already (0.46 nH for an 0603). Twice, it took 6 dB off the peak. `EmBlocks.On` takes the strip off (`DohertyBoard.Strip`).
+  - *A bond pad's plate to the back of the die*, 0.16 pF for a 0.2 × 0.55 mm pad and 1.5 pF for a gate capacitor's: 0.7 dB and one to two points. Taken off at each pad's port.
+  - *A line cell inside the package* (the combiner's) is metal in the solve and must not stand beside it.
+  - *Open line ends at a joint* each have their fringe, so the lines that join two blocks are negative by that much.
+- **What the line models lacked is in them now**: a shunt chip's far land to its via, 0.17 nH, and the lands' capacitance beside a solved package. A lead still shows 0.4 to 0.45 nH more than its library figure, the way of the return current.
+- **Ports are sheets under the ends of the lines**, not wave ports (`ports3d: "sheet"`). Wave ports 0.27 mm apart coupled and the block was active at low frequencies.
+- **Ground under the exposed pad needs its field of vias drawn** (`PadVias`); the one via a grounded pin gets gives another source inductance.
+- **A rematch finds what costs no solve first**: board chips, gate capacitors in the package, DC blocks, the peaking gate's voltage and factors on the wire loops, all on the solved blocks. Lines last. An offset between line models and the solve, carried over to other lines,
+  was two points too hopeful at the band's top.
+- **A small output DC block helps only with the combiner in the package.** There it is in series with the one output lead and takes its inductance out. With the combiner on the board each drain lead is inside the combiner, and the same block did harm.
+- **A loop at its lowest height wants more wires, and there may be no room**: three wires that run along a 0.2 mm wide drain pad go through each other, and the mesher refuses.
+- **A change of a wire count, gate resistance or typed value used to drop the tuned input and the trimmed board**, and Place fell back on the untuned ones without the reason. `InputStep.Near`, `TuneStep.Holds` and `BoardStep.Held` keep them where the network, the package and the dies are the same,
+  the load moved by less than a VSWR of 1.15 and the board's start by less than a tenth, and Place says so. A gate capacitor sized to other wires keeps the farads the rematch gave it; a typed value is taken as typed.
+- **A saved design opened again was simulated on another design's solve.** Result files keep their names, and only the drawings' key was compared: going back to the last round but one, *Run 3D EM* took the last round's files as its own. The file's run stamp is kept
+  beside the key now (`EmStep.Own`).
+- **An envelope run cannot step a line of negative length**, and the joints of the blocks were such lines: 101 % off in the signal band by the run's own warning. `EmBlocks.Joint` writes a pi of negative L and C, the same to 0.01 dB in harmonic balance.
+- **ILA can run away on a gain curve that sags 2 dB before peak power** where DLA converges. *Learning* is a choice on the Linearized step.
+- **Below the first solved frequency the blocks are interpolated from 0 Hz.** In magnitude and phase that was active, |S11| 1.011 with both transistors off; in real and imaginary parts it is passive, and both amplifiers read mu 1.000 or more from 10 MHz up. DPD on
+  NR 20 did not change by 0.01 dB, and ILA ran away on both.
+- **A deeper class C bias wins the sweep and loses the DPD**: 0.5 V, one point over the signal, and NR 20 corrected to -52 dBc where it had been -62.
+- **Few drives at even steps lead a rematch astray.** Seven from 0.15 to 1.6 read the efficiency over the signal 3 to 5 points low (the DC power bends between them, and the signal is mostly below the second), and not by the same amount at each frequency
+  or in each design. Fourteen, close at the bottom and wide above, are within 0.03 points of 32 (`BoardStep.Drives`).
+- **Two wires from the line to the peaking die drew together on the way and the second ran through the first one's foot**: apart by the wires' spacing at the start, in one row at the end. They land side by side, the first at the pad's outer edge, the next inward
+  (`PackageCombiner.Feet`). The solve's own check refused it; LVS and the room check alone did not say so.
+- **The cut beside the package costs little.** Package and output board in one piece against the two solves joined 1 mm from the lead, both 0.8 mm at metal and two meshes, 3.5 GHz: loads within a VSWR of 1.04 at the fundamental and 1.5 at the second harmonic, 0.1 dB of
+  peak, 0.4 points. Cut half a board height nearer it is 1.06, at 2 mm 1.03, at 4 mm 1.06 again: there the line's circuit model stands for too much of the line.
+- **One solve is the default, and has the same recipe**: 0.8 mm at metal, two meshes, extrapolated, and a rematch on the difference between the solve and the line models of the whole (`EmBlocks.ModelledWhole`), where each block had its own before. A run past the memory is asked
+  about, never refused outright: *Run Anyway*, *Use Split* or *Cancel*.
+- **A leadless package's One solve had no port on any die pad.** `PackageView3d.Seat` looked for the pocket a flanged package stands in, and without one returned before it made the ports. It had never been seen, since *Split* takes them another way.
+- **The wire models of a whole solve left out the ports of the line between the dies**, so a rematch would have turned the main die's loop between the wrong two pads. `EmBlocks.Metal` has every part's pads as ports, the line's too.
+- **An edit by hand further down than the package's own layout did not make a result old**: the key looked at the board's and the package's files only. It takes in every layout under the view now (`EmStep.Under`), in a second part, so results kept before stay valid.
+  An edited view is solved as it stands and named so. Drawings not yet saved are asked about before a solve, since the solver reads files; a missing port is named before anything is solved (`EmBlocks.Missing`).
+- **One sheet an array hid how unsteady a path is alone.** With the wires as drawn the peaking die's gate to drain coupling is 20 to 27 % more at 4 GHz and the main gate wires have a quarter to a third less resistance; on one leadless design the loss that makes each path
+  unconditional went from 0.1 to 2.6 dB (main) and from 0.9 to 12.2 dB (peaking, class AB). The whole amplifier read the same. Hence *Peaking gate R* (`gateRPeak`, 0 = as the main die's): 6 to 10 Ohm mm on that die alone brings it to 2.2 dB, costs no gain and 0.4 to 0.7 dB of peak, and half a
+  volt less of class C gives the peak back. On a path that is unconditional anyway, less of it is free peak power.
+- **A wire array's landing is not geometry**: it is left out of a solve's key (`EmStep.Geometry`), or stating it would have made every solved design old.
+
+## A laminate module solved in 3D
+
+- **One solve of the whole module, not blocks** (`ModuleEm.cs`, `ModuleEmStep.cs`). Cut into input and output at the dies, each half solved in 20 to 30 s, and put together the final stage read 0.7 to 0.8 dB more gain and up to
+  0.9 points more efficiency than the module in one piece. The parts stand 0.1 mm apart, so what they couple is part of the design.
+- **What makes it small enough**: the grounds under the first one and the vias between them are one solid block, open only where a line has the lower ground; nothing under the lowest ground is solved; the metal under a die with
+  its bars is a block, and a ground via a square post of the same area. The bias lines run between two grounds, so they stay circuit models from their via on. 49 ports, 43 k elements, 92 s and 7.8 GB for the two meshes.
+- **The error is of first order in the element at the metal's edge.** On 0.1 mm of dielectric, elements of 0.40, 0.25, 0.15 and 0.10 mm gave line capacitances of +7.0, +3.5, +1.1 and 0 % and inductances of -3.1, -1.5, -0.5 and
+  0 %. Two solves at a ratio of 1.6 extrapolated to zero (the setup's `MeshExtrapolation`) give the loads of the 0.15 mm mesh within a VSWR of 1.02 at f0 and 1.15 at 2f0.
+- **A strip of the top metal has to stand a little out of the block under a die.** Wholly inside it, the die had no face to stand on.
+- **Every port has one return, straight below.** Vertical sheets from the top metal to the ground under it at the pins, and from a die's pad through the die to the metal it stands on. The device model has the pad's plate
+  capacitance to the die's back already, and so has the solve, so the circuit takes it off once; the same for the strip under a chip between the middles of its lands.
+- **The final alone uses the line-up's solve**: the port on the trunk of the splitter is its input, and the driver's ports are open. In the line-up that port is open.
+- **A ground via that touches the edge a port ends on is no second conductor.** A pad and the post in it both touch the port's edge at the same place, and the port was refused; conductors that touch each other there count as one.
+- **A ground level that is not drawn must not be marked as the ground in the solve's technology.** It then becomes a whole sheet, closes the openings under the wide lines, and the final read 6 dB low with nothing refused; the
+  port on the splitter's trunk also lost its contact at 0 Hz. A block that stands for the grounds is drawn, and its openings with it.
+- **Retuning moves the chips and the gate voltages, on the solve** (`ModuleRematch.cs`): both are outside the solve, so nothing is solved again. Its goal is what the design read on the circuit at the first rematch, kept in the state,
+  for the final by itself and for the line-up: efficiency over the signal, peak power and gain, each in units of its limit, and the worst miss counts most (third power; with the fifth the same number of runs ended 0.4 points lower). With the generic goals of *Design module* it gave 5 dB of the
+  line-up's gain away for efficiency.
+- **The gain at the lowest level is a goal of its own.** Without it the search put the main gate 0.2 to 0.3 V nearer to pinch-off: 0.2 points of efficiency for 10 dB less small-signal gain, and an ACLR after DPD 5 dB worse.
+- **Least squares alone stops short.** The parts trade against each other along a narrow curved valley; the steps ended 3 points of efficiency below what a covariance search (`CovarianceSearch`) then found from the same start. The
+  order is least squares on the final, the search on the final, least squares on the final and the line-up together: the search needs no derivative and no good start, the last steps settle the driver in a few runs.
+- **A generation of trials is one netlist.** Every value that differs is `if(trial==0,…)` and an outermost sweep runs over `trial`; the engine takes the points of an outer sweep side by side, each on its own elaboration. Twelve trials take
+  five times one, to the same last digit.
+- **The cells on the solved result get the laminate's technology, the solved cell gets the solve's.** Both once had one role, and *Place* stopped at the first cell on the result: its vias name layers the solve's technology has not.
+- **A module far from tuned loses a few drive levels in harmonic balance**, and halving the drive step lost more. The search reads up to two lost levels of a sweep between their neighbours.
+- **The module as it is drawn has a 3D view to look at and no setup in it** (`"ports3d": "none"`): its pins are under it and its dies hold transistors, so what is solved is the cell beside it.
+- **Two solves of one geometry, quick and final** (`FinalEm.cs`). The final has the wire bonds as drawn, in a view of its own beside the placed one (`…_drawn.c3d`), so its result and record have a name of their own. Its
+  key is the drawings with `BondWires` taken out of the view: another pick for the quick solve leaves the final valid, another line or wire does not. Whatever reads a solve asks `Solved`, which gives the final where it is valid.
+- **What the final has beside the quick one is kept as a network in parallel** (`EmBlocks.Less`, the difference of the admittances), and put across the next quick solve of the package while Rematch tunes. It is good for longer or
+  shorter loops only, so the ports and the count and diameter of every wire are its key. At 0 Hz it is nothing, since there both are a short.
+- **Of a module, 20 one-mil wires as drawn against one ribbon an array**: 15 % more elements and 14 % more time, no more memory. The wires' inductance is 2 to 4 % lower, the gate to drain mutual inductance the same within 4 %, the
+  loads at f0 within a VSWR of 1.11, and a tuned design read up to 0.9 points less efficiency and 0.14 dB more peak power. So a module starts with *As drawn*, and its retuning has to stand on that.
+- **A drive sweep in even steps reads the efficiency over a signal low, and not equally low on two circuits.** The DC power is taken straight between drives, and at the bottom of a Doherty it bends: 10 to 13 even drives read 1 to 3 points
+  under the placed bench's 32, 0.5 to 0.8 points more on the circuit than on its solve, which moves the goal of a rematch by as much. Fourteen drives, close where the signal is (0.05 to 0.4 by 0.05, then 0.5, 0.6, 0.75, 0.95, 1.25, 1.6), give the same within
+  0.01 points. The solved bench runs as many harmonics as the solve has data for; one more is an extrapolation.
+- **A solve of the whole module has the driver's places in it when the final is run alone.** Left open they ring, and an envelope run diverges there (a drain voltage of 1e24 V) while harmonic balance is fine. Each has 1 kΩ in the placed schematic now; the place of the
+  interstage chip is on the final's input, where that would take 0.2 dB of gain, and stays open.
+- **A tip is at most 100 characters**, and one that is longer keeps the whole plugin from loading.

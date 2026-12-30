@@ -261,9 +261,9 @@ its series inductance for the six wires is 226.6 pH at 2 GHz).
 
 **The quick check, with no 3D run.** The `Amplifier Wires` bench drives the same sweep through a wBond component carrying the six
 wires of `Pads.wBond`, its temperature solved between 125 °C at the die and 85 °C at the lead
-([wBond ▸ Wire temperature](wbond.html#wire-temperature)): the whole sweep takes 0.4 s, and `WireTemp` reads 163.9 °C at 10 dBm,
-446.1 °C at 20 dBm and 486.5 °C at 28 dBm. That is hotter than the 216.9 °C above because no heat leaves through a wire's sides —
-there is no mould — and from a circuit whose output network is the wires alone, which at 28 dBm gives 51.37 dBm from 5.41 A.
+([wBond ▸ Wire temperature](wbond.html#wire-temperature)): the whole sweep takes 0.4 s, and `WireTemp` reads 164.7 °C at 10 dBm,
+436.5 °C at 20 dBm and 451.7 °C at 28 dBm. That is hotter than the 216.9 °C above because no heat leaves through a wire's sides —
+there is no mould — and from a circuit whose output network is the wires alone, which at 28 dBm gives 51.04 dBm from 5.17 A.
 
 **Checks.** The same row drawn as 3D-view wires (the second cell, *Drawn Wires*) reads 385.6 °C at 14 A and runs away at the same
 current. Brief 72's closed form for one isolated wire in air, its ends at the heels' temperature, reads 602.3 °C at the same

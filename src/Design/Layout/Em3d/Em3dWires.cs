@@ -39,6 +39,7 @@
 using System.Globalization;
 using CircuitRF.Engine.Em3d;
 using CircuitRF.Engine.Mom;
+using BondLanding = CircuitRF.WBond.BondLanding;
 using BondStyle = CircuitRF.WBond.BondStyle;
 using Wire = CircuitRF.WBond.Wire;
 using WireArray = CircuitRF.WBond.WireArray;
@@ -81,7 +82,19 @@ public sealed record Em3dWireReport(
     Em3dWireEnd           End,
     WireBondProcessValues Process,
     double                AssemblyLoopHeightM,
-    double                WBondLoopHeightM);
+    double                WBondLoopHeightM)
+{
+    /// <summary>What the wire's array states its feet stand on; null for a wire of no array, or over no plane.</summary>
+    public Em3dWireLanding? Landing { get; init; }
+}
+
+/// <summary>An array's landings, and how high this wire's feet are over the plane below them, nm.</summary>
+public sealed record Em3dWireLanding(BondLanding? Start, BondLanding? End, long? StartNm, long? EndNm, long StartHeightNm, long EndHeightNm)
+{
+    public static Em3dWireLanding? Of(WBondDesign design, WireArray array, Wire wire)
+        => !design.GroundPlane.Enabled || wire.Points.Count == 0 ? null
+         : new(array.StartLanding, array.EndLanding, array.StartLandingNm, array.EndLandingNm, wire.Points[0].Z - design.PlaneZNmOf(array), wire.Points[^1].Z - design.PlaneZNmOf(array));
+}
 
 /// <summary>The wires a 3D problem includes, and where they came from.</summary>
 public sealed record Em3dWireSource(WBondDesign Design, WireBondWorkspace Workspace, string? Path)
@@ -147,7 +160,7 @@ public sealed record Em3dWireSource(WBondDesign Design, WireBondWorkspace Worksp
                             if (inst.Side == PlacementSide.Bottom) { notes.Add($"The wires of {at} are not built: it is placed on the bottom side."); continue; }
                             first ??= WBondCell.FindFor(file!);
                             foreach (var m in design.Materials) if (!materials.Any(k => string.Equals(k.Name, m.Name, StringComparison.OrdinalIgnoreCase))) materials.Add(m);
-                            foreach (var a in design.Arrays) arrays.Add(Placed(a, at.Replace('/', '.'), Out));
+                            foreach (var a in design.Arrays) arrays.Add(Placed(a, design.GroundPlane.Enabled ? design.PlaneZNmOf(a) : null, at.Replace('/', '.'), Out));
                         }
                         Walk(step.SourceView!, CellHierarchy.LayoutBaseDirOf(dir), at + "/", Out);
                     }
@@ -155,9 +168,11 @@ public sealed record Em3dWireSource(WBondDesign Design, WireBondWorkspace Worksp
             }
         }
 
-        static WireArray Placed(WireArray a, string at, Func<double[], double, (double[] Xy, double Z)> to)
+        static WireArray Placed(WireArray a, long? plane, string at, Func<double[], double, (double[] Xy, double Z)> to)
         {
-            var array = new WireArray { Name = $"{at}.{a.Name}", FootLengthNm = a.FootLengthNm };
+            // Its plane goes up with it. With none under it, one through its feet: its landings have nothing to say.
+            var array = new WireArray { Name = $"{at}.{a.Name}" }.WithSettingsOf(a);
+            array.PlaneZNm = (long)Math.Round(to([0, 0], plane ?? a.Wires.SelectMany(w => w.Points).Select(p => p.Z).DefaultIfEmpty(0).Max()).Z);
             foreach (var w in a.Wires)
             {
                 var copy = new Wire { DiameterNm = w.DiameterNm, Material = w.Material };
@@ -369,7 +384,7 @@ public static class Em3dWires
                 var (sweep, balls, report) = (made.Sweep!, made.Balls, made.Report!);
                 build.Solids.Add((name, material!, sweep));
                 foreach (var (ballName, ball) in balls) build.Solids.Add((ballName, material!, ball));
-                build.Reports.Add(report with { Array = array.Name, Member = k + 1, Material = material! });
+                build.Reports.Add(report with { Array = array.Name, Member = k + 1, Material = material!, Landing = Em3dWireLanding.Of(design, array, wire) });
                 // PSV-4 — an end on metal a stackup dielectric still covers there: the pad lookup reads conductors only, so
                 // the solve would connect the wire through the cover. The sentence a wire drawn in a .c3d gets.
                 if (coversAt is not null)
@@ -602,6 +617,7 @@ public static class Em3dWires
             return null;
         }
 
+        Straighten(path);
         var rings = Rings(name, path, section, d, build);
         if (rings is null) return null;
 
@@ -620,6 +636,22 @@ public static class Em3dWires
         var report = new Em3dWireReport(name, "", 0, "", section, d, size, startEnd, endEnd, input.Process,
                                         assembly, input.WBondLoopHeightM);
         return (sweep, balls, report);
+    }
+
+    /// <summary>A loop straight in plan, put in one upright plane exactly. Its points are whole nanometres, so on a slant they stand up to one beside the line, the section turns with
+    /// them, and a side of it is a tenth of a nanometre out of flat: enough for a mesher to refuse the face.</summary>
+    private static void Straighten(List<Point3> path)
+    {
+        var (a, b) = (path[0], path[^1]);
+        double dx = b.X - a.X, dy = b.Y - a.Y, l = Math.Sqrt(dx * dx + dy * dy);
+        if (!(l > 0)) return;
+        (dx, dy) = (dx / l, dy / l);
+        if (path.Any(p => Math.Abs((p.X - a.X) * dy - (p.Y - a.Y) * dx) > 3e-9)) return;      // it turns: drawn so
+        for (int i = 1; i < path.Count - 1; i++)
+        {
+            double along = (path[i].X - a.X) * dx + (path[i].Y - a.Y) * dy;
+            path[i] = path[i] with { X = a.X + along * dx, Y = a.Y + along * dy };
+        }
     }
 
     /// <summary>

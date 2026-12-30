@@ -1,5 +1,5 @@
 // Phase 6 (DOH-15, §9.3): linearized efficiency. L1 and L2 come from the phase-4 grid (and the lineup's, with a driver);
-// L3 and L4 from circuitRF's DPD analysis on the placed design's DPD bench, run by Run DPD and kept in the state as run15.
+// L3 and L4 from circuitRF's DPD analysis on the placed design's DPD bench, run by Run DPD and kept in the state as run15, or run15em on 3D EM.
 // Every number comes from src/Doherty or from the run; this file lays them out, on the step, the ledger and the scoreboard.
 using System.Globalization;
 using System.Text.Json.Nodes;
@@ -37,7 +37,9 @@ internal static class LinearizedStep
         bool fixedPower = inp.View92 == "at output power";
         var a = Band(p4.Grid, inp, fixedPower ? inp.AveragePower : null);
         var lu = drv is null ? null : Band(drv.Lineup.Total, inp, fixedPower ? inp.AveragePower : null);
-        var run = state?["run15"] as JsonObject;
+        // the run on what is chosen here, and never the other's in its place
+        var run = state?[inp.DpdEm ? "run15em" : "run15"] as JsonObject;
+        string runOn = inp.DpdEm ? ", " + EmStep.RanOn(run) : "";
 
         // the table: a few frequencies across the bands, the worst L2 among them
         var pts = a.Points;
@@ -69,7 +71,7 @@ internal static class LinearizedStep
                 ? $"Lineup: not met, {F(ls.ShortfallDb, "0.0")} dB short at {Mhz(ls.Frequency)} MHz; highest {F(lu.MaxAverage, "0")} W, η {F(100 * lu.EffAtMax, "0.0")} %."
                 : $"Lineup: η {F(100 * lu.WorstAtSpec, "0.0")} % at {F(inp.AveragePower, "0")} W; highest {F(lu.MaxAverage, "0")} W, η {F(100 * lu.EffAtMax, "0.0")} %.");
         ro["linInfo"] = string.Join("\n", info);
-        ro["l4Info"] = (string?)run?["conditions"] ?? "Run DPD: the placed design at the average power.";
+        ro["l4Info"] = (string?)run?["conditions"] ?? $"Run DPD: the placed design at the average power, on {(inp.DpdEm ? "3D EM" : "equations")}.";
 
         // L3 and L4: the last DPD run, both states at the same output power
         var l4 = new JsonArray();
@@ -110,7 +112,7 @@ internal static class LinearizedStep
                     ? new JsonArray("L2 perfect linearizer, clipped at P3dB", "not met", null, $"Linearized, {F(s2.ShortfallDb, "0.0")} dB short at {Mhz(s2.Frequency)} MHz")
                     : Row("L2 perfect linearizer, clipped at P3dB", a.WorstAtSpec, ref prev, "Linearized"),
             };
-            string fc = run is null ? "" : $" ({F(((double?)run["f"] ?? 0) / 1e6, "0")} MHz)";
+            string fc = run is null ? "" : $" ({F(((double?)run["f"] ?? 0) / 1e6, "0")} MHz{runOn})";
             add.Add(l3Eff is { } e3 ? Row($"L3 envelope, no DPD{fc}", e3, ref prev, l3Note) : new JsonArray("L3 envelope, no DPD", null, null, "Run DPD"));
             add.Add(l4Eff is { } e4 ? Row($"L4 envelope with DPD{fc}", e4, ref prev, $"{l4Note}{(l4Met ? "" : ", not met")}") : new JsonArray("L4 envelope with DPD", null, null, "Run DPD"));
             if (at >= 0) er.RemoveAt(at);
@@ -147,7 +149,7 @@ internal static class LinearizedStep
             steps["score"] = Designer.Worst(board);
         }
 
-        string fc0() => run is null ? "" : $", {F(((double?)run["f"] ?? 0) / 1e6, "0")} MHz";
+        string fc0() => run is null ? "" : $", {F(((double?)run["f"] ?? 0) / 1e6, "0")} MHz{runOn}";
     }
 
     private static JsonArray Row(string label, double v, ref double prev, string from)

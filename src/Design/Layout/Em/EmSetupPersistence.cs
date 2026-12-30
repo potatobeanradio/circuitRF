@@ -269,6 +269,9 @@ public sealed class CemEigenmode
 
     /// <summary>The frequency above which modes are found, GHz. Omitted is the sweep's start.</summary>
     public double? TargetGHz { get; set; }
+
+    /// <summary>The top of the range, GHz: every mode from the target to here, <see cref="Count"/> (then 20 by default) at the most. Omitted is no range.</summary>
+    public double? StopGHz { get; set; }
 }
 
 /// <summary>
@@ -1836,6 +1839,9 @@ public sealed class CemFile
     /// <summary><see cref="EmSetup.BondWires"/>; null means Round.</summary>
     public Em3dBondWires? BondWires { get; set; }
 
+    /// <summary><see cref="EmSetup.LeaveOutFilmsUm"/>.</summary>
+    public double? LeaveOutFilmsUm { get; set; }
+
     /// <summary>PWL-3 — <see cref="EmSetup.CalibrateWallPorts"/>. <b>Null means ON</b>, so only <c>false</c> is ever written.</summary>
     public bool? CalibrateWallPorts { get; set; }
 
@@ -2123,6 +2129,7 @@ public static class EmSetupPersistence
         RobustMeshing  = s.RobustMeshing ? null : false,
         ThinMetalCorrection = s.ThinMetalCorrection ? null : false,
         BondWires = s.BondWires == Em3dBondWires.Round ? null : s.BondWires,
+        LeaveOutFilmsUm = s.LeaveOutFilmsUm,
         CalibrateWallPorts = s.CalibrateWallPorts ? null : false,
         Conductors     = s.Conductors == Em3dConductorMode.Auto ? null : s.Conductors,
         Palace         = s.Palace,
@@ -2147,8 +2154,8 @@ public static class EmSetupPersistence
                   Return = p.Return is { Length: > 0 } r ? r : null,
               })]
             : null,
-        Eigenmode      = s.Eigenmode is { } e && (e.Count is not null || e.TargetGHz is not null)
-            ? new CemEigenmode { Count = e.Count, TargetGHz = e.TargetGHz } : null,
+        Eigenmode      = s.Eigenmode is { } e && (e.Count is not null || e.TargetGHz is not null || e.StopGHz is not null)
+            ? new CemEigenmode { Count = e.Count, TargetGHz = e.TargetGHz, StopGHz = e.StopGHz } : null,
         Thermal        = s.Thermal,
         Sar            = s.Sar,
     };
@@ -2257,6 +2264,7 @@ public static class EmSetupPersistence
         RobustMeshing         = f.RobustMeshing ?? true,
         ThinMetalCorrection   = f.ThinMetalCorrection ?? true,
         BondWires             = f.BondWires ?? Em3dBondWires.Round,
+        LeaveOutFilmsUm       = f.LeaveOutFilmsUm,
         CalibrateWallPorts    = f.CalibrateWallPorts ?? true,
         Conductors            = f.Conductors ?? Em3dConductorMode.Auto,
         Palace                = f.Palace,
@@ -2271,7 +2279,7 @@ public static class EmSetupPersistence
             ? [.. ps.Select(p => new EmPort3D(p.Port, p.Kind ?? CircuitRF.Engine.Em3d.Em3dPortKind.Lumped, p.Width, p.Height, p.OffsetUm,
                                      p.Return is { Length: > 0 } r ? r : null))]
             : [],
-        Eigenmode             = f.Eigenmode is { } em ? new EmEigenmode3D(em.Count, em.TargetGHz) : null,
+        Eigenmode             = f.Eigenmode is { } em ? new EmEigenmode3D(em.Count, em.TargetGHz, em.StopGHz) : null,
         Thermal               = f.Thermal,
         Sar                   = f.Sar,
     };

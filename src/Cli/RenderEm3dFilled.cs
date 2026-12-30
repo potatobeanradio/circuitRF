@@ -21,7 +21,7 @@ internal static class RenderEm3dFilled
             return JsonRun.Fail(CliDiagnostics.RenderEm3dMultipleViews("--filled and " + (req.Field is not null ? "--field" : req.Realistic ? "--look realistic" : "--section")));
         var (projection, bad) = RenderEm3dField.Direction(req.ViewDir, req.Iso || req.ViewDir is null);
         if (bad is { } malformed) return malformed;
-        if (RenderEm3d.Load(path, req with { Transparency = [] }, out var loaded) is { } notLoaded) return notLoaded;
+        if (RenderEm3d.Load(path, req with { Transparency = [] }, out var loaded, wiresDrawn: req.Setup is null) is { } notLoaded) return notLoaded;
         if (loaded.Refusal is { } why) return JsonRun.Fail(CliDiagnostics.RenderEm3dUnbuildable(path, why));
         var problem = loaded.Generated!.Problem!;
         var (theme, _, _, themeRefusal) = req.themeOf(loaded.Path);

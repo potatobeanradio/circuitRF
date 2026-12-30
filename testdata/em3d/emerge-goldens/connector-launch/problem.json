@@ -69,7 +69,8 @@
       "ymax": "absorbing",
       "zmin": "absorbing",
       "zmax": "absorbing"
-    }
+    },
+    "nearM": 0.002
   },
   "solids": [
     {

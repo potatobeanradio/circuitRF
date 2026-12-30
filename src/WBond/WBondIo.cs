@@ -94,6 +94,10 @@ public static class WBondIo
             PlaneZNm = a.PlaneZNm,
             FollowPads = a.FollowPads ? null : false,
             AsLowAsPossible = a.AsLowAsPossible ? true : null,
+            StartLanding = a.StartLanding,
+            EndLanding = a.EndLanding,
+            StartLandingNm = a.StartLandingNm,
+            EndLandingNm = a.EndLandingNm,
             Wires = [.. a.Wires.Select(w => new WireDto
             {
                 DiameterNm = w.DiameterNm,
@@ -147,7 +151,8 @@ public static class WBondIo
 
         foreach (var a in doc.Arrays ?? [])
         {
-            var array = new WireArray { Name = a.Name, FootLengthNm = a.FootLengthNm, PlaneZNm = a.PlaneZNm, FollowPads = a.FollowPads ?? true, AsLowAsPossible = a.AsLowAsPossible ?? false };
+            var array = new WireArray { Name = a.Name, FootLengthNm = a.FootLengthNm, PlaneZNm = a.PlaneZNm, FollowPads = a.FollowPads ?? true, AsLowAsPossible = a.AsLowAsPossible ?? false,
+                StartLanding = a.StartLanding, EndLanding = a.EndLanding, StartLandingNm = a.StartLandingNm, EndLandingNm = a.EndLandingNm };
             foreach (var w in a.Wires ?? [])
             {
                 var wire = new Wire
@@ -238,6 +243,21 @@ public static class WBondIo
 
         /// <summary>See <see cref="WireArray.AsLowAsPossible"/>. Written only when true.</summary>
         public bool? AsLowAsPossible { get; set; }
+
+        /// <summary>What the wires' first points stand on: <c>DieOrChip</c> (the current goes on down through it, and that piece is part of the inductance) or
+        /// <c>LineOrLead</c> (nothing is added). Absent is not stated, which adds nothing.</summary>
+        [JsonConverter(typeof(JsonStringEnumConverter<BondLanding>))]
+        public BondLanding? StartLanding { get; set; }
+
+        /// <summary>The same at the wires' last points.</summary>
+        [JsonConverter(typeof(JsonStringEnumConverter<BondLanding>))]
+        public BondLanding? EndLanding { get; set; }
+
+        /// <summary>Thickness below the start pads, nanometres, for <c>DieOrChip</c>. Absent is each foot's height over the plane.</summary>
+        public long? StartLandingNm { get; set; }
+
+        /// <summary>The same at the end.</summary>
+        public long? EndLandingNm { get; set; }
 
         public List<WireDto>? Wires { get; set; }
     }

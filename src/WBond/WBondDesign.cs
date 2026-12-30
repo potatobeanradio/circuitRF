@@ -214,6 +214,16 @@ public sealed class Wire
 /// </summary>
 public sealed record PadBond(string Pad, long X, long Y);
 
+/// <summary>What the feet at one end of an array stand on, and so where their current goes on.</summary>
+public enum BondLanding
+{
+    /// <summary>A pad on a die or a chip part: the current goes on straight down through it to the plane.</summary>
+    DieOrChip,
+
+    /// <summary>A line, a strip or a lead: the current goes on along it, and its own model has the loop.</summary>
+    LineOrLead,
+}
+
 /// <summary>
 /// A named group of wires that share a pin pair on the schematic symbol and are reduced together
 /// onto the array basis (wbond.md §3.4). Names like G1, G2, D1, MT are the packaging convention.
@@ -245,6 +255,31 @@ public sealed class WireArray
     /// one, re-spanning and turning the wire to it. True by default; off, every foot stays where it is drawn.
     /// </summary>
     public bool FollowPads { get; set; } = true;
+
+    /// <summary>
+    /// What the wires' first points stand on; null, not stated, computes as before landings existed. <see cref="BondLanding.DieOrChip"/>
+    /// adds the straight piece of the current's path below each foot to the array's own and mutual inductance: a wire's loop
+    /// closes through the thickness it stands on, and without the piece a low loop reads short and two rows on one die
+    /// read as hardly coupled. It adds no resistance and no capacitance.
+    /// </summary>
+    public BondLanding? StartLanding { get; set; }
+
+    /// <summary>The same at the wires' last points.</summary>
+    public BondLanding? EndLanding { get; set; }
+
+    /// <summary>The thickness below the start pads, nanometres; null is each foot's own height over the plane, which is also the most it can be.</summary>
+    public long? StartLandingNm { get; set; }
+
+    /// <summary>The same at the end.</summary>
+    public long? EndLandingNm { get; set; }
+
+    /// <summary>Takes everything but the name and the wires from <paramref name="from"/>: what a split, a copy or an undo must not lose.</summary>
+    public WireArray WithSettingsOf(WireArray from)
+    {
+        (FootLengthNm, PlaneZNm, PlaneName, FollowPads, AsLowAsPossible) = (from.FootLengthNm, from.PlaneZNm, from.PlaneName, from.FollowPads, from.AsLowAsPossible);
+        (StartLanding, EndLanding, StartLandingNm, EndLandingNm) = (from.StartLanding, from.EndLanding, from.StartLandingNm, from.EndLandingNm);
+        return this;
+    }
 
     /// <summary>These wires are asked for as low as possible: the drawings say ALAP beside the height they are drawn at. It changes no calculation.</summary>
     public bool AsLowAsPossible { get; set; }
@@ -378,6 +413,36 @@ public sealed class WBondDesign
 
     /// <summary>The height of the plane under <paramref name="array"/>, nanometres. 0 with the ground plane off: there is none to be over.</summary>
     public long PlaneZNmOf(WireArray array) => GroundPlane.Enabled ? array.PlaneZNm ?? 0 : 0;
+
+    /// <summary>
+    /// The length of current's path below <paramref name="wire"/>'s foot at one end, nanometres: 0 unless that end's landing is
+    /// <see cref="BondLanding.DieOrChip"/> over an enabled plane.
+    /// </summary>
+    public long BelowFootNm(WireArray array, Wire wire, bool end)
+    {
+        if (!GroundPlane.Enabled || (end ? array.EndLanding : array.StartLanding) != BondLanding.DieOrChip || wire.Points.Count == 0) return 0;
+        long height = wire.Points[end ? ^1 : 0].Z - PlaneZNmOf(array);
+        return Math.Max(0, Math.Min(height, (end ? array.EndLandingNm : array.StartLandingNm) ?? height));
+    }
+
+    /// <summary>Over this height a foot whose landing is not stated is worth a word: below it the missing piece is under a tenth of a short wire.</summary>
+    public const long LandingNoteNm = 25_000;
+
+    /// <summary>One sentence for each end of an array whose feet stand over the plane by more than <see cref="LandingNoteNm"/> with no landing stated.</summary>
+    public IReadOnlyList<string> LandingNotes()
+    {
+        var notes = new List<string>();
+        if (!GroundPlane.Enabled) return notes;
+        foreach (var array in Arrays)
+            foreach (bool end in (bool[])[false, true])
+            {
+                if ((end ? array.EndLanding : array.StartLanding) is not null || array.Wires.Count == 0) continue;
+                long height = array.Wires.Where(w => w.Points.Count > 0).Select(w => w.Points[end ? ^1 : 0].Z - PlaneZNmOf(array)).DefaultIfEmpty(0).Max();
+                if (height > LandingNoteNm)
+                    notes.Add($"Array {array.Name}, {(end ? "end" : "start")}: {(height / 1e6).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} mm over the plane and no landing is set.");
+            }
+        return notes;
+    }
 
     /// <summary>Every wire in the design, in array order then member order.</summary>
     public IEnumerable<Wire> AllWires() => Arrays.SelectMany(a => a.Wires);

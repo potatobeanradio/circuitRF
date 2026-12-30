@@ -1,0 +1,186 @@
+using System.Text.Json.Nodes;
+using CircuitRF.Design.Layout;
+using CircuitRF.Design.Plugins;
+using CircuitRF.Doherty.Plugin;
+using CircuitRF.WBond;
+
+namespace CircuitRF.Doherty.Tests;
+
+/// <summary>What a report says of the 3D EM solves under it, and which runs it may use.</summary>
+[Collection("designer host")]
+public sealed class EmReportTests
+{
+    /// <summary>A solve's row comes from the result's own header and matrices, and what nothing states is empty.</summary>
+    [Fact]
+    public void ASolvesRow_IsWhatItsFileSays()
+    {
+        string dir = Directory.CreateTempSubdirectory("crf-solve").FullName;
+        try
+        {
+            // the second matrix has singular values 1.1 and 0.1
+            string file = Path.Combine(dir, "A_pkg Driven.emerge.s2p");
+            File.WriteAllText(file, """
+                ! circuitRF-EM written: 2026-12-30 12:23:11Z
+                ! circuitRF-EM model: EMerge 3.0.10
+                ! circuitRF-EM 3D mesh: 43770 tetrahedra, element order 2, sized at 3 GHz; S extrapolated to an element size of zero from this mesh and one 1.6 times as coarse at metal
+                ! circuitRF-EM 3D run: preset Draft; 43770 tetrahedra; 315526 unknowns; adaptive sweep, 17 frequency sample(s), estimated error 0.00055
+                ! circuitRF-EM 3D run cost: wall 127 s; EMerge peak memory 7.4 GB
+                # GHz S RI R 50
+                0 0 0 1 0 1 0 0 0
+                10.8 0.5 0 0.6 0 0.6 0 0.5 0
+                """);
+            var s = EmSolves.Read("Package", file);
+            Assert.Equal(["Package", "EMerge 3.0.10", "43,770", "315,526", "2", "3 GHz", "", "2", "", "0–10.8 GHz", "17 freq.", "127 s", "7.4 GB", "1.1000"], s.Row()[..14]);
+            Assert.StartsWith("2026-12-", s.Row()[14]);
+            Assert.StartsWith("Refined", ReportStep.MeshSaid("package", false, [s]));
+            Assert.StartsWith("Not refined", ReportStep.MeshSaid("package", false, [s with { Coarser = null }]));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    /// <summary>A DPD run made on 3D is of its solves: it neither stands in for one on equations nor outlives a new solve.</summary>
+    [Fact]
+    public void ADpdRun_BelongsToWhatItRanOn()
+    {
+        var state = new JsonObject { ["run15"] = new JsonObject { ["design"] = "A", ["f"] = 1 }, ["run15em"] = new JsonObject { ["design"] = "A", ["solves"] = "one", ["f"] = 2 } };
+        EmStep.Solves On(string key) => new(c => c, null, key, []);
+        Assert.Equal(1, (int)CircuitStep.DpdOf(state, "A", null)!["f"]!);
+        Assert.Equal(2, (int)CircuitStep.DpdOf(state, "A", On("one"))!["f"]!);
+        Assert.Null(CircuitStep.DpdOf(state, "A", On("two")));
+        Assert.Null(CircuitStep.DpdOf(state, "B", null));
+        // the solve with the wires as drawn takes over; a run on the quick one before it still counts, and says so
+        Assert.NotNull(CircuitStep.DpdOf(state, "A", On("two") with { Quick = ("one", []) }));
+    }
+
+    /// <summary>A result on 3D EM is never said without its wires, and only one with the wires as drawn stands without a reservation.</summary>
+    [Fact]
+    public void AResultOn3D_SaysItsWires()
+    {
+        EmStep.Solves On(string wires) => new(c => c, null, "", [], wires);
+        Assert.Equal(("3D EM, wires As drawn", ""), (On("As drawn").Named, On("As drawn").Unconfirmed));
+        Assert.Equal(("3D EM, wires Ribbon per array", "not confirmed with wires as drawn"), (On("Ribbon per array").Named, On("Ribbon per array").Unconfirmed));
+        Assert.Equal("how the bond wires were solved is not recorded", On("").Unconfirmed);
+        Assert.Equal("3D EM, wires Ribbon per array", EmStep.RanOn(JsonNode.Parse("""{"on":"3D EM","wires":"Ribbon per array"}""")));
+        Assert.Equal("Equations", EmStep.RanOn(new JsonObject()));
+    }
+
+    /// <summary>A retune is told apart from a design as equations gave it, and a design made anew on equations forgets it.</summary>
+    [Fact]
+    public void WhatADesignHasBeenThroughOn3D_IsKept_AndEndsWithANewBoard()
+    {
+        var state = new JsonObject { ["emlog"] = new JsonObject { ["rounds"] = new JsonArray(new JsonObject { ["what"] = "solve" }) } };
+        Assert.False(EmStep.Retuned(state));
+        EmStep.Note("rematch", null!, null!, null, state, state);
+        Assert.True(EmStep.Retuned(state));
+        EmStep.Note("board", null!, null!, null, state, state);
+        Assert.False(EmStep.Retuned(state));
+        Assert.Equal([("C1", "10.0 pF"), ("TI", "2.00 × 5.00 mm"), ("RW", "100 Ω")], EmStep.Lines("  C:C1 a b C=1e-11 Footprint=smt:0603\n  MLIN:TI a in W=2 mm L=5 mm\n  R:RW a b R=100"));
+    }
+
+    /// <summary>A result is of the placed schematic as it is: with an edit in a cell below it, saved or not, and with the page's own signal; another design, or a bench on another solve, is refused.</summary>
+    [Fact]
+    public void AResultIsRunFromThePlacedSchematic()
+    {
+        string ws = Directory.CreateTempSubdirectory("crf-placed-").FullName;
+        var (host, staging, workspace) = (Designer.Host, Designer.Staging, Designer.Workspace);
+        try
+        {
+            string Csch(string cell) => Path.Combine(ws, "D", cell, "schematic", cell + ".csch");
+            void Write(string cell, string cnl)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Csch(cell))!);
+                File.WriteAllText(Path.ChangeExtension(Csch(cell), ".cnl"), cnl);
+                File.WriteAllText(Csch(cell), "");
+            }
+            const string Tail = "end part\nMOD_Source:SRC rf 0 Carrier[1]=\"NR;BW=20MHz\"\nanalysis DPD1 type=dpd Iterations=3\n", Bench = "define part (A B)\n  R:R1 A B R=50\n" + Tail;
+            Write("part", "R:R1 A B R=50\n");
+            Write("x_dpd", Bench);
+            // as circuitRF writes an extraction: two spaces, spaces round a value's =, names from the workspace
+            string drawn = "technology \"tech/a.ctech\"\ndefine part (A B)\n  Rg = 2\n  R:R1  A  B  R=51\n  SnP:S1  A  B  File=\"results/a b.s2p\"\n" + Tail;
+            string[] open = [];
+            (Designer.Staging, Designer.Workspace) = (ws, ws);
+            Designer.Host = (_, call) =>
+            {
+                if ((string?)call["call"] == "unsaved") return new() { ["known"] = true, ["files"] = Designer.Strings(open) };
+                Assert.Equal("D/x_dpd", (string?)call["path"]);
+                File.WriteAllText(Path.Combine(ws, "s.cnl"), drawn);
+                return new() { ["cnl"] = "s.cnl", ["base"] = ws };
+            };
+            var state = new JsonObject { ["p12"] = new JsonObject { ["folder"] = "D" } };
+            PlacedBench Read(string now, EmStep.Solves? on = null) => PlacedBench.Read(null, state, "x_dpd", now, on) is { Bench: { } b } ? b : throw new InvalidOperationException();
+
+            var plain = Read(Bench);
+            Assert.Null(plain.Changed);
+            Assert.Contains("  Rg=2\n  R:R1 A B R=51\n", plain.Cnl);
+            Assert.Contains($"File=\"{Path.GetFullPath("results/a b.s2p", ws).Replace('\\', '/')}\"", plain.Cnl);
+            Assert.False(plain.Signal);
+
+            var wide = Read(Bench.Replace("20MHz", "100MHz"));
+            Assert.True(wide.Signal);
+            Assert.Contains("BW=100MHz", wide.Cnl);
+
+            open = [Csch("part")];
+            Assert.Equal("part edited after Place, not saved", Read(Bench).Changed);
+            var touched = PlacedBench.Touched(null, state)!.Value;
+            Assert.Equal(["part"], touched.Cells);
+            Assert.False(touched.Saved);
+            open = [];
+            File.SetLastWriteTimeUtc(Csch("part"), DateTime.UtcNow.AddMinutes(1));
+            Assert.Equal("part edited after Place", Read(Bench).Changed);
+            // a signal the user drew stays
+            open = [Csch("x_dpd")];
+            Assert.DoesNotContain("BW=100MHz", Read(Bench.Replace("20MHz", "100MHz")).Cnl);
+
+            Assert.Contains("press Place", PlacedBench.Read(null, state, "x_dpd", Bench.Replace("R=50", "R=49")).Why);
+            Assert.StartsWith("Press Place", PlacedBench.Read(null, state, "y_dpd", Bench).Why);
+            EmStep.Solves On(string file) => new(c => c, null, "k", [(new EmBlock("whole", "x_em", "Whole"), Path.Combine(ws, "results", file))]);
+            Read(Bench, On("a b.s2p"));
+            Assert.StartsWith("Press Place", PlacedBench.Read(null, state, "x_dpd", Bench, On("final.s2p")).Why);
+            // the 3D cells answer to the names they have on equations
+            Assert.Equal("define X_module (A)\nend X_module\ndefine X_moduleamp (A)\n  X_module:X1 A\n", PlacedBench.AsDesigned("define X_module_em (A)\nend X_module_em\ndefine X_module_emamp (A)\n  X_module_em:X1 A\n"));
+            Assert.Equal("define X_pkg (A)\ndefine X_board (A)\n  X_pkg:XP A\nX_boardamp:X1 a\ndefine X_boardamp (A)\n", PlacedBench.AsDesigned("define X_pkg_em (A)\ndefine X_em (A)\n  X_pkg_em:XP A\nX_emamp:X1 a\ndefine X_emamp (A)\n"));
+        }
+        finally
+        {
+            (Designer.Host, Designer.Staging, Designer.Workspace) = (host, staging, workspace);
+            Directory.Delete(ws, true);
+        }
+    }
+
+    /// <summary>Place keeps a wire's loop as its cell was written with it, so that the schematic, the layout and the 3D view hold the same wires; it used to draw each anew as an arch.</summary>
+    [Fact]
+    public void APlacedWire_KeepsItsLoop()
+    {
+        string folder = Directory.CreateTempSubdirectory("crf-loop-").FullName;
+        try
+        {
+            string clay = Path.Combine(folder, "a.clay"), wires = Path.Combine(folder, "a.wBond");
+            LayoutPersistence.SaveToFile(clay, new LayoutView());
+            Point3[] tall = [.. BondLoop.Tall((0, 0, 381e-6), (-0.64e-3, 0, 281e-6), 0.1e-3, 691e-6).Select(p => new Point3((long)Math.Round(p.X * 1e9), 0, (long)Math.Round(p.Z * 1e9)))];
+            var design = new WBondDesign();
+            var array = new CircuitRF.WBond.WireArray { Name = "G" };
+            array.Wires.Add(new Wire { DiameterNm = 25400, Points = [.. tall] });
+            design.Arrays.Add(array);
+            WBondIo.WriteFile(wires, design);
+            Assert.True(PlacedDerivation.CarryWires(clay, wires, null, []));
+            Assert.Equal(tall, WBondIo.ReadFile(wires).Arrays[0].Wires[0].Points);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>A plain die is as high in the circuit's bond wires as it is drawn: its body and the metal on both sides of it.</summary>
+    [Fact]
+    public void APlainDie_IsAsHighAsItIsDrawn()
+    {
+        string folder = Directory.CreateTempSubdirectory("crf-die-").FullName;
+        try
+        {
+            var inp = Inputs.Read(new JsonObject());
+            inp.DieThick = 0.15e-3;
+            string file = Path.Combine(folder, DieTechnology.Of(inp, folder).Ref);
+            double drawn = JsonNode.Parse(File.ReadAllText(file))!["Stackup"]!["Layers"]!.AsArray().Where(l => l!["OpenWithLayer"] is null).Sum(l => (double)l!["ThicknessDbu"]!) * 1e-9;
+            Assert.Equal(drawn, DieTechnology.Pads(inp), 9);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+}

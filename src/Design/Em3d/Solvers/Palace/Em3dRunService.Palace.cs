@@ -785,7 +785,14 @@ public static partial class Em3dRunService
         const Em3dSolverId Me = PalaceSolver.Id;
         var modes = PalaceRun.ReadModes(Path.Combine(post, PalaceRun.EigFile), out string? error);
         if (modes is null) return Leg.Failed(Me, EmRunStatus.EngineError, EmDiagnostics.SolveFailed(error!));
-        if (modes.Count < problem.EigenmodeCount)
+        if (problem.EigenmodeStopHz is { } top)
+        {
+            // the first ones above the target, in order: a mode above the range says it is all there
+            if (modes.Count >= problem.EigenmodeCount && modes.Max(m => m.FrequencyHz) < top)
+                log.Warnings.Add($"The {modes.Count} modes found reach {Fmt(modes.Max(m => m.FrequencyHz) / 1e9)} GHz, and there may be more up to {Fmt(top / 1e9)} GHz: raise Eigenmode.Count.");
+            modes = [.. modes.Where(m => m.FrequencyHz <= top)];
+        }
+        else if (modes.Count < problem.EigenmodeCount)
             log.Warnings.Add($"Palace found {modes.Count} converged mode(s) above {Fmt(problem.EigenmodeTargetHz / 1e9)} GHz where " +
                              $"{problem.EigenmodeCount} were asked for.");
         int[] index = [.. modes.Select(m => m.Index)];
@@ -808,6 +815,9 @@ public static partial class Em3dRunService
             "Re f / 2 Im f: the LOADED Q, with every loss in the problem — finite-conductivity walls, lossy dielectrics, " +
             "open (absorbing) faces, and each lumped port's resistance, which an eigenmode solve treats as a load.",
         };
+        if (problem.EigenmodeStopHz is not null)
+            notes.Add("The metal is a perfect conductor in a search over a range (StopGHz), so Q has no loss of metal in it: with a metal's impedance Palace refines each " +
+                      "mode by itself and can come back without one. For one mode's Q with its metal, leave out StopGHz and put TargetGHz just under it.");
         if (qExt is not null)
             notes.Add("Q_ext is each lumped port's external Q, as Palace writes it. Q_unloaded = 1/(1/Q − Σ 1/Q_ext) is the Q " +
                       "with the ports' loading taken out, computed by circuitRF from those two figures of Palace's.");

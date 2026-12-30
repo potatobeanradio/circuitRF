@@ -97,14 +97,14 @@ the sweep reports **`WireTemp`**: the hottest wire, at its hottest point. It nee
 
 | Pin | WireTemp |
 |---|---|
-| 10 dBm | 163.9 °C |
-| 20 dBm | 446.1 °C |
-| 28 dBm | 486.5 °C |
+| 10 dBm | 164.7 °C |
+| 20 dBm | 436.5 °C |
+| 28 dBm | 451.7 °C |
 
 Against `FromHB`'s 216.9 °C at 28 dBm, **the quick check runs hotter because no heat leaves through a wire's sides**: it has no
 mould, so every watt flows along the wire to its ends, and it is an upper bound. The circuit is not quite `Amplifier`'s either —
 its output network is the wires alone, over the flange as their ground plane, not the EM block of the whole package — so at 28
-dBm it gives **51.37 dBm** from **5.41 A**. The component's `GroundPlane` is on: `Pads.wBond` stores it off, because the 3D EM
+dBm it gives **51.04 dBm** from **5.17 A**. The component's `GroundPlane` is on: `Pads.wBond` stores it off, because the 3D EM
 setup has its own flange, and a placed wBond needs a return path.
 
 ## Drawn Wires: one wire model, two ways to draw it

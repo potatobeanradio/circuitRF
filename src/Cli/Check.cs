@@ -978,7 +978,7 @@ internal static class Check
                               : s.Solver3D.Runs(CircuitRF.Design.Em3d.PalaceSolver.Id) ? "Palace" : "EMerge";
                 foreach (string warning in CircuitRF.Design.Layout.Em3d.Em3dThinMetalLoss.ForRun(problem, run))
                     f.Add(CliDiagnostics.CheckThreeDFidelity(path, embedded.Name, solver, warning, true));
-                foreach (string warning in CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(problem, run))
+                foreach (string warning in CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(problem, run, assembled.ComponentPorts))
                     f.Add(CliDiagnostics.CheckThreeDFidelity(path, embedded.Name, solver, warning, true));
                 foreach (string note in CircuitRF.Design.Layout.Em3d.Em3dThinMetalLoss.NotesForRun(problem, run))
                     f.Add(CliDiagnostics.CheckThreeDFidelity(path, embedded.Name, solver, note, false));
@@ -2015,6 +2015,10 @@ internal static class Check
                         $"{string.Join(", ", pa.Lattice.Off.Order())} {(pa.Lattice.Off.Count == 1 ? "is" : "are")} switched off: terminated in Z0 inside, " +
                         $"{(pa.Lattice.Off.Count == 1 ? "its pin" : "their pins")} left open, whatever is wired there."));
             }
+            foreach (var ec in nl.Components)
+                if (ec.Model is CircuitRF.Core.Devices.WBondModel wires)
+                    foreach (var w in wires.Design.LandingNotes())
+                        f.Add(CliDiagnostics.CheckWBondLanding(path, ec.InstancePath, w));
             foreach (var sweep in tb.Analyses.OfType<ParametricSweepAnalysis>())
                 if (CircuitRF.Core.Devices.PhasedArrayChecks.SweptStructure(tb, lib, sweep.SweepVarName) is { } swept)
                     f.Add(CliDiagnostics.CheckPhasedArraySwept(path, sweep.Name, swept));

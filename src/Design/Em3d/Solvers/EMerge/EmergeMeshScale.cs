@@ -18,23 +18,28 @@ public static class EmergeMeshScale
     /// still carries a line (the 3D Eigenmode example's driven setups, 8 % wider, agree with Palace).</summary>
     public const double WiderThanLine = 1.5;
 
+    /// <summary>The same where the answer is extrapolated from two meshes: 0.40 and 0.25 mm on 0.15 mm pads and 0.2 mm lines agreed with a mesh of 0.1 mm.</summary>
+    public const double WiderThanLineOnTwoMeshes = 2;
+
     /// <summary>One warning when EMerge runs this setup with no mesh refinement of its own and its conductor elements are
     /// half as wide again as the narrowest port's line; none otherwise.</summary>
-    public static IReadOnlyList<string> ForRun(Em3dProblem problem, EmSetup setup)
+    /// <param name="components">The ports built for the setup's component ports: the gap between a part's pads is no line.</param>
+    public static IReadOnlyList<string> ForRun(Em3dProblem problem, EmSetup setup, ThreeD.C3dComponentPortBuild? components = null)
     {
         if (!setup.Solver3D.Runs(EmergeSolver.Id) || setup.IsThermal || problem.Ports.Count == 0) return [];
         var settings = EmergeSettings.Resolve(setup.Emerge);
         if (settings.AdaptiveMesh > 0) return [];
         double edge = EmergeScriptWriter.EdgeSizeM(problem, settings);
         // a part's gap and a die's bond pad feed no line: the elements there are held by the pad's own outline
-        var parts = setup.ComponentPorts.Select(c => c.Refdes).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var parts = (components?.Ports ?? []).Select(c => c.Port?.Number).OfType<int>().ToHashSet();
         var metal = problem.Solids.ToLookup(s => s.Name, StringComparer.Ordinal);
         bool Pad(Em3dPort p) => metal[p.PositiveObject].FirstOrDefault() is { } on && Em3dProblem.Bounds(on.Primitive) is var b && Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) < WiderThanLine * edge;
-        var lines = problem.Ports.Where(p => !(parts.Contains("*") || parts.Contains(p.Name.Split('.')[0])) || p.Min.Z != p.Max.Z)
+        var lines = problem.Ports.Where(p => !parts.Contains(p.Number) || p.Min.Z != p.Max.Z)
                                  .Select(p => (Port: p, Width: LineWidthM(p))).Where(x => x.Width > 0 && !Pad(x.Port)).ToList();
         if (lines.Count == 0) return [];
         var (port, width) = lines.MinBy(x => x.Width);
-        if (edge <= WiderThanLine * width) return [];
+        // two meshes take off the part of the error that is in proportion to the element
+        if (edge <= (settings.MeshExtrapolation > 1 ? WiderThanLineOnTwoMeshes : WiderThanLine) * width) return [];
         double want = settings.EdgeRefinement * width / CellsAcrossLine / edge;
         return [$"EMerge's elements at the conductors are {Um(edge)} µm, wider than port {port.Number}'s {Um(width)} µm line, so " +
                 "the line is not resolved across its width and the answer cannot be trusted. Set EMerge's Edge refinement to " +

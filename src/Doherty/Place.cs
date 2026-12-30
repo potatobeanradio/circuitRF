@@ -59,6 +59,8 @@ public sealed record DpdBench(double PoutDbm, int Iterations = 1, string Model =
 {
     /// <summary>The signal, which the modulated bench plays too.</summary>
     public NrCarrier Carrier { get; init; } = new(20);
+    /// <summary>How it learns, as the DPD analysis names it: ILA, or DLA for an amplifier on which ILA grows from run to run.</summary>
+    public string Learning { get; init; } = "ILA";
     /// <summary>The model's size. DVR's is its amplitude zones: a Doherty's gain bends sharply where the peaking amplifier turns on, which straight
     /// pieces follow and one polynomial does not.</summary>
     public int Order => Model == "DVR" ? 10 : 9;
@@ -455,6 +457,10 @@ public static class Placement
         return End(Prefix(Block(name, "D N", v), b), name, "block", v);
     }
 
+    /// <summary>The drives of a finished amplifier's bench, over its rated drive: past it, so that the peak power is in the sweep. The design review
+    /// runs the bench as it is placed, so its numbers come again when the bench is run.</summary>
+    public static readonly IReadOnlyList<double> BenchDrives = [.. Enumerable.Range(1, 32).Select(i => i / 20.0)];
+
     /// <summary>The drive-up bench around another amplifier cell with the same pins (the packaged amplifier).</summary>
     internal static PlacedCell? DriveUpAround(PlaceSpec s, string ampName, string ampText, string benchName, string kind = "driveup")
     {
@@ -493,7 +499,7 @@ public static class Placement
         // splitter is then designed to give the best of them
         var sp = kind is "map" or "opt" ? null : s.Splitter;
         string target = ampName ?? (s.Splitter is not null && sp is null ? $"{nm}_core" : s.Driver is not null && s.Splitter is not null ? $"{nm}_doh" : nm);
-        var v = new Dictionary<string, string> { ["RFfreq"] = N(p.Centre), ["vn"] = N(s.Drives[^1]), ["Vdd"] = N(devs[0].Vdd), ["f0"] = N(p.Centre) };
+        var v = new Dictionary<string, string> { ["RFfreq"] = N(p.Centre), ["vn"] = N(Math.Min(1, s.Drives[^1])), ["Vdd"] = N(devs[0].Vdd), ["f0"] = N(p.Centre) };
         bool two = TwoRails(p);
         string sheet = sp is null ? Sheets.Bench(two, kind == "stab" ? [] : [.. tag.Select(t => "RS" + t.ToUpperInvariant())])
             : Sheets.Bench(two, kind == "stab" || modulated ? [] : ["RSRC"]);
@@ -585,7 +591,7 @@ public static class Placement
                     // with the drain block (10 µH, 1 mΩ) is a 10 ms loop that the drain does not see, which made it 50 ms
                     var d = s.Dpd!;
                     b.AppendLine($"analysis ENV1 type=env Stop={N(d.Carrier.RecordS)} Step=auto Accuracy=standard MaxHarm=3 MaxMixOrder=7 Segments=auto Warmup=1e-5 Start=0 Tol=1e-6");
-                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} K={d.Order} M={d.Memory} Cfr={N(d.CfrDb)} Rate={N(d.Carrier.RateHz)}");
+                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout PoutTol=0.1 Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} K={d.Order} M={d.Memory}{(d.Learning == "ILA" ? "" : " Learning=" + d.Learning)} Cfr={N(d.CfrDb)} Rate={N(d.Carrier.RateHz)}");
                     return new PlacedCell(bn, "bench", b.ToString(), v) { Arrange = sheet };
                 }
             case "opt":

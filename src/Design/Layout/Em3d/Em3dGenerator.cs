@@ -585,7 +585,7 @@ public static class Em3dGenerator
                 Type = setup.Problem3D,
                 Terminals = terminals,
                 GroundObjects = groundObjects,
-                EigenmodeCount = setup.Eigenmode?.Count ?? EmEigenmode3D.DefaultCount,
+                EigenmodeCount = EmEigenmode3D.CountOf(setup.Eigenmode), EigenmodeStopHz = setup.Eigenmode?.StopGHz * 1e9,
                 EigenmodeTargetHz = setup.Eigenmode?.TargetGHz is { } target ? target * 1e9 : fMin,
                 MeshFrequencyHz = setup.Problem3D == Em3dProblemType.Driven ? setup.MeshFrequencyGHz * 1e9 : null,
                 PaddedContent = (new Point3(cx0, cy0, zLow), new Point3(cx1, cy1, zHigh)),
@@ -594,7 +594,7 @@ public static class Em3dGenerator
                 PaddingColumnM = column,
                 ArtworkBarrels = ArtworkBarrels(solids, _g.OriginMap),
             };
-            if (!displaySlabs) problem = BondWires(problem, setup, _notes);
+            if (!displaySlabs) problem = BondWires(WithoutFilms(problem, setup, _notes), setup, _notes);
             if (MeshFrequencyNote(problem, setup) is { } meshedAt) _notes.Add(meshedAt);
             // brief-dfr35-1 R-dfr35-1-7 — what is known to stop Gmsh, said before it runs; a picture of the board needs none of it.
             var geometry = displaySlabs ? [] : Em3dGeometryCheck.ForRun(problem, setup);
@@ -2163,14 +2163,45 @@ public static class Em3dGenerator
     /// </summary>
     /// <param name="largestExtentM">The content's largest extent, metres — a static solve's padding.</param>
     /// <summary>The setup's <see cref="EmSetup.BondWires"/> on a problem either assembly made. openEMS meshes a wire inside its cells and a thermal
-    /// solve needs the metal itself, so both keep the round wire.</summary>
+    /// solve needs the metal itself, so both keep the wire as drawn.</summary>
     internal static Em3dProblem BondWires(Em3dProblem problem, EmSetup setup, List<string> notes)
     {
-        if (setup.BondWires != Em3dBondWires.Ribbon || problem.Type == Em3dProblemType.Thermal
-            || setup.Solver3D.IsNone || CircuitRF.Design.Em3d.Em3dSolvers.Any(setup.Solver3D, c => !c.RibbonWires)) return problem;
-        var made = Em3dRibbonWires.Apply(problem, out string? note);
+        if (setup.BondWires == Em3dBondWires.Round || problem.Type == Em3dProblemType.Thermal
+            || setup.Solver3D.IsNone) return problem;
+        if (setup.BondWires == Em3dBondWires.None)
+        {
+            var rest = problem.Solids.Where(s => s.Primitive is not Em3dSweep).ToList();
+            if (rest.Count == problem.Solids.Count) return problem;
+            notes.Add($"{problem.Solids.Count - rest.Count} bond wire(s) are left out of the solve.");
+            return problem with { Solids = rest };
+        }
+        if (CircuitRF.Design.Em3d.Em3dSolvers.Any(setup.Solver3D, c => !c.RibbonWires))
+        {
+            if (problem.Solids.Any(s => s.Primitive is Em3dSweep)) notes.Add("Wire bonds are solved as drawn: this solver takes no ribbons.");
+            return problem;
+        }
+        // a sheet with a row's impedance needs a boundary condition that follows frequency
+        bool rows = setup.BondWires == Em3dBondWires.Row && !CircuitRF.Design.Em3d.Em3dSolvers.Any(setup.Solver3D, c => !c.WireRows);
+        if (setup.BondWires == Em3dBondWires.Row && !rows) notes.Add("Wire bonds are solved as a ribbon per wire: a ribbon per array is for EMerge.");
+        var made = Em3dRibbonWires.Apply(problem, out string? note, rows);
         if (note is not null) notes.Add(note);
         return made;
+    }
+
+    /// <summary>A problem without the dielectric films under <see cref="EmSetup.LeaveOutFilmsUm"/>; a thermal solve keeps them.</summary>
+    internal static Em3dProblem WithoutFilms(Em3dProblem problem, EmSetup setup, List<string> notes)
+    {
+        if (setup.LeaveOutFilmsUm is not > 0 || problem.Type == Em3dProblemType.Thermal) return problem;
+        bool Film(Em3dSolid s)
+        {
+            if (s.Role != Em3dRole.Dielectric) return false;
+            var b = Em3dProblem.Bounds(s.Primitive);
+            return Math.Min(b.Z1 - b.Z0, Math.Min(b.X1 - b.X0, b.Y1 - b.Y0)) < setup.LeaveOutFilmsUm * 1e-6;
+        }
+        var kept = problem.Solids.Where(s => !Film(s)).ToList();
+        if (kept.Count == problem.Solids.Count) return problem;
+        notes.Add($"{problem.Solids.Count - kept.Count} dielectric film(s) thinner than {Fmt(setup.LeaveOutFilmsUm.Value)} µm are left out of the solve (LeaveOutFilmsUm).");
+        return problem with { Solids = kept };
     }
 
     /// <summary>What a run says when its setup sizes the mesh somewhere other than the sweep's top; null when it does not.</summary>

@@ -4,6 +4,20 @@ One `##` section per piece of completed work, sparingly — only findings that a
 surprising, and would cost someone real time to rediscover. Mirrors `src/WBond/Mom/RESOLVED.md` and
 `src/Ui/RESOLVED.md`.
 
+## What an array's ends stand on: Landing (2026-12-30)
+
+`WireArray.StartLanding` / `EndLanding`, `docs/design/wbond.md` WB20c, `wbond.md#landing`.
+
+- **The model's loop ended at the foot, in the air.** On a die 0.1 mm thick a row of four 2 mil wires read 1013 and 464 pH against 1087–1106 and 547–552 from two finite element solvers, and the gate row and the
+  drain row coupled by −0.3 pH against 10.6. With the straight piece from each foot down to the plane: 1102, 552 and 9.9. The resistances agree without it. A tall drain row over 2.1 mm: 1508 → 1648 against 1594–1617; its coupling
+  11.5 → 29.3 against 30.3.
+- **Pads, a moat round the die and the leads' height are not the cause**: the same rows over a flat floor with nothing else solve the same.
+- **A foot on a strip needs none.** The row with its far foot on a strip, the strip's own length taken off from three lengths of it, is 538 pH: 514 with the die's foot alone closed, 554 with both. The 25 pH left are the turn onto the line.
+- **Vias midway between the pads** instead of a piece under each foot: own inductance +2 to 8 %, gate to drain +15 to 30 %. Not modelled; the page says so.
+- **A die on a laminate over a field of ground vias** is not one piece a foot: at 3.5 GHz the rows' own L is 1 to 21 % under the solve (19 to 35 % without landings), gate to drain 13.4 pH against 7.3 (−4.1 without, so the wrong sign). Place writes each foot's height over the plane; no thickness is fitted.
+- The piece is in **L** only. It is no filament of the wire, so R, C, the current's sharing and the wire's temperature do not see it, and `WireMesh.Landings` is null, with the old code path, when no array states one.
+- A block solved in 3D already has the piece: its port at the pad stands on the plane. Landings are for the wBond, not added to such a block.
+
 ## A plane of its own for an array (2026-12-17)
 
 `WireArray.PlaneZNm`, `docs/design/wbond.md` WB20b. The plane is subtracted where a mesh is built (`WireMesh`, `WireMomMesh`) and nowhere later, so

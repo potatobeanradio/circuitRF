@@ -90,9 +90,13 @@ public sealed class SimulateGateTests(ITestOutputHelper output) : IDisposable
                      "between two conductors, one on each of two opposite edges. Move the port (Move… on the port) so its top edge lies on " +
                      "the metal it returns through, or draw that metal.", Resolve(doc).Result.Refusal);
 
-        // Two conductors on one edge.
+        // Two conductors on one edge; where they touch each other they are one end.
         doc = Microstrip();
         doc.Objects.Add(Sheet("stub", 0, 550, 1000, 50, 100));
+        doc.Ports.Add(new C3dPort { Number = 1, Name = "P1", Plane = C3dPlane.YZ, Offset = 0, Rect = Rect(450, 0, 150, 100) });
+        Assert.Null(Resolve(doc).Result.Refusal);
+        doc = Microstrip();
+        doc.Objects.Add(Sheet("stub", 0, 560, 1000, 40, 100));
         doc.Ports.Add(new C3dPort { Number = 1, Name = "P1", Plane = C3dPlane.YZ, Offset = 0, Rect = Rect(450, 0, 150, 100) });
         Assert.StartsWith("P1's top edge touches both 'trace' and 'stub'", Resolve(doc).Result.Refusal);
 

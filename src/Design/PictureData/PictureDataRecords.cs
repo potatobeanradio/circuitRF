@@ -117,6 +117,13 @@ public sealed class PictureWireArray
     /// <summary>The height of the ground plane under the array; null for z = 0.</summary>
     public long? PlaneZNm { get; set; }
     public long? FootLengthNm { get; set; }
+    /// <summary>What the start feet stand on, <c>DieOrChip</c> or <c>LineOrLead</c>; null when not stated.</summary>
+    public string? StartLanding { get; set; }
+    /// <summary>The same for the end feet.</summary>
+    public string? EndLanding { get; set; }
+    /// <summary>Thickness below the start pads for <c>DieOrChip</c>; null is their height over the plane.</summary>
+    public long? StartLandingNm { get; set; }
+    public long? EndLandingNm { get; set; }
     public List<PictureBondWire> Wires { get; set; } = [];
 }
 

@@ -1956,6 +1956,12 @@ internal static class CliDiagnostics
             : Diagnostic.Create("check.schematic.host-cell.used", DiagnosticSeverity.Info,
                                 "{path}: {text}", ("path", path), ("text", text));
 
+    /// <summary>An end of a wBond array whose feet stand over the plane with no landing stated (<c>WBondDesign.LandingNotes</c>).</summary>
+    public static Diagnostic CheckWBondLanding(string path, string instance, string text) => Diagnostic.Create(
+        "check.wbond.landing", DiagnosticSeverity.Warning,
+        "{path}: wBond '{instance}': {text} Set Landing to Die or chip, which counts the current's path down through it, or to Line or lead.",
+        ("path", path), ("instance", instance), ("text", text));
+
     /// <summary><see cref="PinTypesDiffer"/>, as a <c>check</c> finding on the schematic.</summary>
     public static Diagnostic CheckPinTypesDiffer(string path, string text) => Diagnostic.Create(
         "check.schematic.pin-types-differ", DiagnosticSeverity.Warning, "{path}: {text}", ("path", path), ("text", text));

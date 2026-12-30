@@ -149,7 +149,7 @@ internal static class WBondClipboardWriter
                 flat++;
                 if (!touched.Contains(flat)) continue;
 
-                mirror ??= new WireArray { Name = array.Name };
+                mirror ??= new WireArray { Name = array.Name }.WithSettingsOf(array);
                 mirror.Wires.Add(wire);
             }
             if (mirror is not null) copy.Arrays.Add(mirror);

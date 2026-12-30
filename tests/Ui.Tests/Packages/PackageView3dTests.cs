@@ -100,6 +100,29 @@ public sealed class PackageView3dTests(ITestOutputHelper output) : IDisposable
         Assert.DoesNotContain(C3dHierarchy.StalePorts(doc, now), s => s.Translated.Pin is not null);
     }
 
+    /// <summary>A board with a leadless package on it has no pocket to make, and a port on each pad of the die inside all the same.</summary>
+    [Fact]
+    public void ADieInALeadlessPackage_HasItsPadPorts()
+    {
+        string from = Path.Combine(RepoRoot(), "examples", "3D Package");
+        foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".npy", StringComparison.Ordinal)))
+        {
+            string to = Path.Combine(_root, Path.GetRelativePath(from, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(f, to);
+        }
+        string cell = CellFolder.CreateCellFolder(_root, "Top"), clay = Path.Combine(CellFolder.SubFolderPath(cell, ViewType.Layout), "Top.clay"), view = Path.Combine(cell, "3d", "Top.c3d");
+        var board = new LayoutView();
+        board.Instances.Add(new LayoutInstance { SchematicId = "XP", CellRef = "../../DFN Thru" });
+        LayoutPersistence.SaveToFile(clay, board);
+        var made = C3dHierarchy.NewFromLayout(cell, view, WorkspaceRootFinder.FindAncestorCws(cell));
+        Assert.True(made.Document is not null, made.Refusal);
+        var notes = new List<string>();
+        Assert.Null(PackageView3d.Seat(made.Document!, clay, view, pads: true, notes));
+        Assert.Empty(notes);
+        Assert.Contains(made.Document!.Ports, p => p.Name.StartsWith("XP/U1.", StringComparison.Ordinal) && p.Kind == Em3dPortKind.Lumped);
+    }
+
     private static string RepoRoot()
     {
         string dir = AppContext.BaseDirectory;

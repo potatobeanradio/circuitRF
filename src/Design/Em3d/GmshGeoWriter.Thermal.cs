@@ -85,6 +85,9 @@ public sealed record GmshThermalInput(IReadOnlyList<Em3dSolid> Solids, IReadOnly
     /// in the artwork, so they never make a second-order mesh curved.</summary>
     public IReadOnlyCollection<string> ArtworkBarrels { get; init; } = [];
 
+    /// <summary>Straight sides whatever the shapes, for the restart after the curving's time limit.</summary>
+    public bool StraightSided { get; init; }
+
     /// <summary>brief-emdc-1 — the input may hold sheets and no solid: a DC conduction mesh of a structure drawn as sheets (a
     /// microstrip whose trace and ground are both sheets) is a surface mesh. A thermal run never sets it, so a thermal problem
     /// with no solid is still refused.</summary>
@@ -497,7 +500,7 @@ public static partial class GmshGeoWriter
         // Curved and optimised only when a solid is genuinely curved, as an EM script is (brief-emb-2 R-emb2-1): on an imported
         // board whose only curves are its via barrels, the elastic optimisation took 433 s of a 529 s mesh and left the worst
         // element where it found it (no element in ]0, 0.2] before or after).
-        if (z.Order == 2) L(CurvedThermal(input) ? CurvingLine : StraightSidedLine);
+        if (z.Order == 2) L(CurvedThermal(input) && !input.StraightSided ? CurvingLine : StraightSidedLine);
         L("Mesh.MshFileVersion = 2.2;");
         L("Mesh.Binary = 1;");
 

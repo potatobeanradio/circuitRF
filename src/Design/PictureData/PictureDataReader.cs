@@ -178,7 +178,7 @@ public static partial class PictureDataReader
     }
 
     private static bool GoodWires(List<PictureWireArray>? arrays)
-        => arrays is not null && !arrays.Any(a => a?.Wires is null || a.Name is null || !Fits(a.PlaneZNm) || !Fits(a.FootLengthNm)
+        => arrays is not null && !arrays.Any(a => a?.Wires is null || a.Name is null || !Fits(a.PlaneZNm) || !Fits(a.FootLengthNm) || !Fits(a.StartLandingNm) || !Fits(a.EndLandingNm)
                                                   || a.Wires.Any(w => w?.XyzNm is null || w.Material is null || w.XyzNm.Length < 6 || w.XyzNm.Length % 3 != 0
                                                                       || !Fits(w.XyzNm) || w.DiameterNm is <= 0 or > MaxCoordinate || !Fits(w.FootLengthNm)));
 

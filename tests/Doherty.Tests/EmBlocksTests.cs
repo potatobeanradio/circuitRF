@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Text.Json.Nodes;
+
 namespace CircuitRF.Doherty.Tests;
 
 /// <summary>The bench on 3D results: which net each solved port is put on.</summary>
@@ -32,16 +35,104 @@ public sealed class EmBlocksTests
         {
             ["package"] = ("p.s4p", ["P1", "P2", "XM1.D", "XM1.G"]), ["input"] = ("i.s3p", ["P1", "P2", "C1"]), ["output"] = ("o.s3p", ["P1", "P2", "C2"]),
         });
-        Assert.Equal("SnP:EMP IN1 OUT1 d g NumPorts=4 File=\"p.s4p\"", Line(split, "SnP:EMP"));
-        Assert.Equal("SnP:EMI RF in at_c1 NumPorts=3 File=\"i.s3p\"", Line(split, "SnP:EMI"));
-        Assert.Equal("SnP:EMO OUT o at_c2 NumPorts=3 File=\"o.s3p\"", Line(split, "SnP:EMO"));
+        Assert.Equal("SnP:EMP IN1 OUT1 d g NumPorts=4 File=\"p.s4p\" InterpDomain=\"RI\"", Line(split, "SnP:EMP"));
+        Assert.Equal("SnP:EMI RF in at_c1 NumPorts=3 File=\"i.s3p\" InterpDomain=\"RI\"", Line(split, "SnP:EMI"));
+        Assert.Equal("SnP:EMO OUT o at_c2 NumPorts=3 File=\"o.s3p\" InterpDomain=\"RI\"", Line(split, "SnP:EMO"));
         Assert.Equal("C:C2 at_c2 0 C=20 pF", Line(split, "C:C2"));
         Assert.DoesNotContain("MLIN", split, StringComparison.Ordinal);
 
+        // both sides in one solve, as under a shield: the board's own pins, then the leads, the input's first
+        string both = EmBlocks.On(Bench, "Prod", "DA_board", new Dictionary<string, (string, IReadOnlyList<string>)> { ["package"] = ("p.s4p", ["P1", "P2", "XM1.D", "XM1.G"]), ["boards"] = ("s.s6p", ["P1", "P2", "P3", "P4", "C1", "C2"]) });
+        Assert.Equal("SnP:EMS RF OUT in o at_c1 at_c2 NumPorts=6 File=\"s.s6p\" InterpDomain=\"RI\"", Line(both, "SnP:EMS"));
+
         string whole = EmBlocks.On(Bench, "Prod", "DA_board", new Dictionary<string, (string, IReadOnlyList<string>)> { ["whole"] = ("b.s6p", ["P1", "P2", "C1", "C2", "XP/XM1.G", "XP/XM1.D"]) });
-        Assert.Equal("SnP:EMB RF OUT at_c1 at_c2 xp_g xp_d NumPorts=6 File=\"b.s6p\"", Line(whole, "SnP:EMB"));
+        Assert.Equal("SnP:EMB RF OUT at_c1 at_c2 xp_g xp_d NumPorts=6 File=\"b.s6p\" InterpDomain=\"RI\"", Line(whole, "SnP:EMB"));
         Assert.Equal("Prod:XP xp_g xp_d", Line(whole, "Prod:XP"));
         Assert.DoesNotContain("MLIN", whole, StringComparison.Ordinal);
+    }
+
+    /// <summary>What the solve holds already is not added beside it: a line on a die of its own is left out, and each pad's plate is taken off.</summary>
+    [Fact]
+    public void ALineOnADie_AndThePadsPlates_AreInTheSolveOnce()
+    {
+        string bench = "define Bar (A B)\n  MLIN:T A B W=0.5 mm L=1 mm\nend Bar\n" + Bench.Replace("  Die:XM1 g d 0\n", "  Die:XM1 g e 0\n  Bar:TIM e d\n", StringComparison.Ordinal);
+        string on = EmBlocks.On(bench, "Prod", null, new Dictionary<string, (string, IReadOnlyList<string>)> { ["package"] = ("p.s6p", ["P1", "P2", "XM1.D", "XM1.G", "TIM.A", "TIM.B"]) },
+            new Dictionary<string, double> { ["Die.G"] = 0.5e-12, ["Bar.A"] = 1e-12 });
+        Assert.DoesNotContain("Bar:TIM", on, StringComparison.Ordinal);
+        Assert.Equal("C:EMCXM1G g 0 C=-5E-13", Line(on, "C:EMC"));
+
+        // fed by sheets at its lines' ends, the package holds its 1 mm lines: an open end comes off beside a line model
+        on = EmBlocks.On(Bench, "Prod", null, new Dictionary<string, (string, IReadOnlyList<string>)> { ["package"] = ("p.s2p", ["P1", "P2"]) }, null, new EmPlan(false, 0, 0, 0.5e-3, 3.66), true);
+        // -0.1737 mm of a 4 mm line, as a pi; the end's own surplus of capacitance is on the board's side
+        Assert.StartsWith("L:EMLTL2 d OUT1 L=-2.0", Line(on, "L:EMLTL2"), StringComparison.Ordinal);
+        double inner = Farads("C:EMCTL2 d 0"), outer = Farads("C:EMETL2 OUT1 0");
+        Assert.InRange(inner, -4e-14, -2e-14);
+        Assert.InRange(outer - inner, -6.1e-14, -6.0e-14);
+        double Farads(string part) => double.Parse(Line(on, part).Split("C=")[^1], System.Globalization.CultureInfo.InvariantCulture);
+
+        // a 0.9 x 1.65 mm pad on 0.1 mm of silicon carbide, which a solve gave 1.43 pF
+const string Clay = """{"Pins":[{"Name":"T","X":0,"Y":0,"Layer":{"Layer":1,"Datatype":0}}],"Shapes":[{"$type":"Rect","X1":-450000,"Y1":-825000,"X2":450000,"Y2":825000,"Layer":{"Layer":1,"Datatype":0}}]}""";
+        var cap = new PlacedCell("Cap", "part", "", new Dictionary<string, string>()) { Files = new Dictionary<string, string> { ["Cap.clay"] = Clay } };
+        Assert.InRange(EmBlocks.Plates([cap], 0.1e-3, 9.7)["Cap.T"], 1.35e-12, 1.6e-12);
+    }
+
+    /// <summary>A result file another design's solve has written over is not the block's own any more; one recorded before stamps were kept is taken as it is.</summary>
+    [Fact]
+    public void AResultWrittenOverByAnotherRun_IsNotTheBlocksOwn()
+    {
+        string file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "! circuitRF-EM setup: A\n! circuitRF-EM stamp: 2-b\n# Hz S RI R 50\n");
+            Assert.True(Plugin.EmStep.Own(new JsonObject { ["stamp"] = "! circuitRF-EM stamp: 2-b" }, file));
+            Assert.False(Plugin.EmStep.Own(new JsonObject { ["stamp"] = "! circuitRF-EM stamp: 1-a" }, file));
+            Assert.True(Plugin.EmStep.Own([], file));
+        }
+        finally { File.Delete(file); }
+    }
+
+    /// <summary>A board's half and a leadless package at 1.6 heights of the board at metal, a flanged package at a quarter: each solved on two meshes.</summary>
+    [Fact]
+    public void EverySetup_IsSolvedOnTwoMeshes_WithItsWallsClearOfTheMetal()
+    {
+        var plan = new EmPlan(false, 10.85e9, 3e9, 0.508e-3, 3.66);
+        var edges = EmBlocks.Edges(EmBlocks.Setup(plan, 2.14e9, [], "XMin", "ZMax"), plan);
+        Assert.Equal(1.6, (double)edges["EMerge"]!["MeshExtrapolation"]!);
+        Assert.Equal(1.6, (double)EmBlocks.Twice(EmBlocks.Setup(plan, 2.14e9, []))["EMerge"]!["MeshExtrapolation"]!);
+        Assert.InRange((double)edges["EMerge"]!["EdgeRefinement"]! * 0.2 * 299792458 / 3e9 / Math.Sqrt(3.66), 0.8e-3, 0.83e-3);
+        Assert.Equal(10000, (int)edges["AirBox"]!["XMin"]!["PaddingUm"]!);
+        Assert.Equal("Row", (string)edges["BondWires"]!);
+    }
+
+    /// <summary>The final solve, wires as drawn, is of the metal and not of what the quick solve makes of its wires: another pick for that leaves it valid, another drawing does not.</summary>
+    [Fact]
+    public void AFinalSolve_SurvivesAnotherQuickWireType_ButNotAnotherDrawing()
+    {
+        static string Key(string wires, string port = "1") => Plugin.EmStep.FinalKey([("P.c3d", System.Text.Encoding.UTF8.GetBytes($"{{\"Ports\":[{port}],\"Setups\":[{{\"Name\":\"Driven\"{wires}}}]}}"))]);
+        Assert.Equal(Key(",\"BondWires\":\"Row\""), Key(",\"BondWires\":\"Ribbon\""));
+        Assert.Equal(Key(""), Key(",\"BondWires\":\"Row\""));
+        Assert.NotEqual(Key(",\"BondWires\":\"Row\""), Key(",\"BondWires\":\"Row\"", "2"));
+    }
+
+    /// <summary>A quick solve less what the last quick one had over its final is the final again, at 0 Hz too, where metal is a short.</summary>
+    [Fact]
+    public void ADifferenceHeld_MakesTheFinalOfTheQuick()
+    {
+        static string[] File(string dc, string rf) => ["! header", "# GHz S RI R 50", "0 " + dc, "2 " + rf];
+        string[] quick = File("0 0 1 0 1 0 0 0", "0.2 -0.5 0.6 0.3 0.6 0.3 -0.1 0.4"), final = File("0 0 1 0 1 0 0 0", "0.1 -0.4 0.7 0.2 0.7 0.2 -0.2 0.3");
+        double[] Of(string text) => [.. text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Skip(6).Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))];
+        double[] want = Of(string.Join(' ', final).Replace("! header ", "")), got = Of(EmBlocks.Less(quick, EmBlocks.Less(quick, final)!.Split('\n'))!);
+        Assert.Equal(want.Length, got.Length);
+        for (int i = 0; i < want.Length; i++) if (want[i] != 2 && want[i] != 0) Assert.Equal(want[i], got[i], 9);
+    }
+
+    /// <summary>What a solve has beside its line models: taken away from the solve in parallel, it leaves the models.</summary>
+    [Fact]
+    public void Beside_TakenFromTheSolve_LeavesTheModels()
+    {
+        Complex[,] solve = { { new(0.2, -0.5), new(0.6, 0.3) }, { new(0.6, 0.3), new(-0.1, 0.4) } }, model = { { new(0.1, -0.4), new(0.7, 0.2) }, { new(0.7, 0.2), new(-0.2, 0.3) } };
+        var back = EmBlocks.Beside(solve, EmBlocks.Beside(solve, model));
+        for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) Assert.Equal(0, (back[i, j] - model[i, j]).Magnitude, 12);
     }
 
     /// <summary>A pair of loops resized beside the solved block has the inductances asked for, seen from the block's ports.</summary>
@@ -62,5 +153,57 @@ public sealed class EmBlocksTests
         Assert.Equal(L1 * By1, y22 / d, 1e-15);
         Assert.Equal(L2 * By2, y11 / d, 1e-15);
         Assert.Equal(M * Math.Sqrt(By1 * By2), -y12 / d, 1e-15);
+
+        // one with no chip beside it takes one number, and the pair after it the next two
+        cnl = EmBlocks.Resized("define P (O)\n  SnP:EMP d O c NumPorts=3 File=\"p.s3p\"\nend P", ["XM1.D", "P1", "CSM.T"], [new("CSM.T", "P1", null, L2, 0, 0), new("XM1.D", "P1", "CSM.T", L1, L2, M)], [0.7, 1, 1]);
+        Assert.Equal(0.7 * L2, 1 / (1 / L2 + Y("S", "c", "O")), 1e-15);
+        Assert.EndsWith("L=0.001", Line(cnl, "L:EML1S"), StringComparison.Ordinal);
+    }
+
+    /// <summary>A whole solve on its models: board, leads and wires under the solve's ports, the parts out, and a loop still where a rematch can turn it.</summary>
+    [Fact]
+    public void AWholeSolve_HasItsModels_WithTheWiresToTurn()
+    {
+        const string Bench = "define Die (D)\n  R:R1 D 0 R=1\nend Die\ndefine P (OUT)\n  parameters F=1\n  Die:XM1 d\n  wBond:W1 d l\n  MLIN:TL l OUT W=1 mm L=1 mm\nend P\n"
+            + "define B (RF)\n  P:XP o\n  MLIN:T1 o m W=1 mm L=2 mm\n  SRLC:C1 m g R=0 L=1e-9 C=1e-12 Footprint=smt:0402\n  VIAGND:V1 g\n  MLIN:T2 m RF W=1 mm L=3 mm\nend B\n";
+        string text = EmBlocks.ModelledWhole(Bench, "P", "B", ["P1", "C1", "XP/XM1.D"], new EmPlan(true, 0, 0, 0.508e-3, 3.66), "M")!;
+        Assert.Contains("define M_metal (OUT d)", text, StringComparison.Ordinal);
+        Assert.Contains("define M (RF at_c1 xp_d)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Die:", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("SRLC", text, StringComparison.Ordinal);
+        Assert.Equal("M_metal:EMP o xp_d", Line(text, "M_metal:EMP"));
+        Assert.StartsWith("L:EML0S xp_d em0S L=", Line(EmBlocks.Resized(text, EmBlocks.Metal(Bench, "P", "M_metal")!.Value.Ports, [new("XM1.D", "P1", null, 1e-9, 0, 0)], [0.8]), "L:EML0S"), StringComparison.Ordinal);
+    }
+
+    /// <summary>A result's geometry is every drawing under the view: a line's layout two cells down is one of them, a generated cell is not. A port taken out of the view is named.</summary>
+    [Fact]
+    public void ASolveStandsOnEveryDrawingUnderItsView()
+    {
+        string root = Directory.CreateTempSubdirectory("crf-under-").FullName;
+        try
+        {
+            string Put(string cell, string file, params string[] holds)
+            {
+                string path = Path.Combine(root, cell, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, string.Concat(holds.Select(h => $"{{\"CellRef\": \"{h}\"}}\n")));
+                return path;
+            }
+            string view = Put("Amp", "3d/Amp.c3d", ".."), amp = Put("Amp", "layout/Amp.clay", "../../Pkg"), pkg = Put("Pkg", "layout/Pkg.clay", "../../Line", "../../.generated-cells/M"), wires = Put("Pkg", "layout/Pkg.wBond"), line = Put("Line", "layout/Line.clay");
+            Put(".generated-cells/M", "layout/M.clay");
+            Assert.Equal(new[] { amp, pkg, wires, line }.Order(), Plugin.EmStep.Under(view).Order());
+            // what an array lands on is for the circuit's wires: the solve is of the same metal
+            File.WriteAllText(wires, "{\"Name\": \"G1\",\n  \"Wires\": [1]}");
+            string plain = Plugin.EmStep.Geometry(wires);
+            File.WriteAllText(wires, "{\"Name\": \"G1\",\n  \"StartLanding\": \"DieOrChip\",\n  \"StartLandingNm\": 100000,\n  \"Wires\": [1]}");
+            Assert.Equal(plain, Plugin.EmStep.Geometry(wires));
+            File.WriteAllText(wires, "{\"Name\": \"G1\",\n  \"Wires\": [2]}");
+            Assert.NotEqual(plain, Plugin.EmStep.Geometry(wires));
+        }
+        finally { Directory.Delete(root, true); }
+
+        const string Bench = "define Die (G D S)\n  R:R1 D 0 R=1\nend Die\ndefine Ln (A B)\n  MLIN:T A B W=1 mm L=1 mm\nend Ln\ndefine P (IN OUT)\n  Die:XM1 g d 0\n  Ln:TIM a b\n  wBond:W1 d a g IN b OUT\nend P\n";
+        Assert.Equal(["P2", "XM1.D"], EmBlocks.Missing(Bench, "P", null, ["P1", "XM1.G", "TIM.A", "TIM.B"]));
+        Assert.Equal(["P1", "P2", "XM1.G", "XM1.D", "TIM.A", "TIM.B"], EmBlocks.Metal(Bench, "P", "M")!.Value.Ports);
     }
 }

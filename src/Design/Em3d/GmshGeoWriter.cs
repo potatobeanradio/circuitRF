@@ -892,12 +892,12 @@ public static partial class GmshGeoWriter
 
     /// <summary>
     /// The frequency a problem's initial mesh is sized at: the sweep's top — or, for an eigenmode problem,
-    /// which has no sweep, <b>twice its target</b>: the modes it finds lie above the target, and the first
+    /// which has no sweep, its range's top, or <b>twice its target</b>: the modes it finds lie above the target, and the first
     /// few of a cavity lie within an octave of the fundamental. A driven setup may state another frequency to size at
     /// (<see cref="Em3dProblem.MeshFrequencyHz"/>): EMerge's script sizes from this too.
     /// </summary>
     public static double SizingFrequencyHz(Em3dProblem problem)
-        => problem.Type == Em3dProblemType.Eigenmode ? 2 * problem.EigenmodeTargetHz
+        => problem.Type == Em3dProblemType.Eigenmode ? problem.EigenmodeStopHz ?? 2 * problem.EigenmodeTargetHz
          : problem.MeshFrequencyHz is { } stated and > 0 ? stated : problem.Frequency.StopHz;
 
     /// <summary>

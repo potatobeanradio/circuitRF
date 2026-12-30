@@ -359,7 +359,10 @@ ground. When a hole keeps the floor off, the notes say where it is. A setup that
 quarter wavelength at its <strong>pattern frequency</strong> (<code>PatternFrequencyGHz</code>, the sweep's lowest frequency when none is
 set). That is never more than the structure's largest extent, and never less than an eighth of a wavelength at the
 sweep's lowest frequency. A static or eigenmode setup keeps the wavelength rule. A closed box of PEC faces is a shielded
-enclosure, and it is how the example models a package lid. Each padding box in a 3D view's Properties panel
+enclosure, and it is how the example models a package lid. <strong>A shield with lossy walls and openings</strong> is drawn as metal: walls, cover, and a wall of the
+board's metal where its row of vias stands. Pad the box's sides by a few millimetres and make them absorbing: outside the
+walls only the openings' field is left, and 4 mm gave the S-parameters of 10 mm within 0.01 on a small shielded board to 10 GHz. A shield's resonances are narrow; look at them first with an eigenmode
+setup (<code>StopGHz</code>). Each padding box in a 3D view's Properties panel
 shows the padding as a length, and each face row gives that length with the rule that set it (<em>30.6 mm — λ/4 at
 2.45 GHz</em>, <em>0.69 mm — 10 × H</em>). Type a length, or a number ending in % for a share of the extent. The tooltip and
 <code>circuitrf explain</code> give the rule in full
@@ -370,9 +373,9 @@ their neighbours' line, which imported artwork often has and which can stop the 
 <code>false</code>; ports are inferred on the outline it leaves, by <code>check</code> and by the run alike. See
 <a href="em-setup.html#robust-meshing">EM Setup ▸ Robust meshing</a>.</p>
 </li>
-<li><p><strong>Model bond wires as ribbon</strong> (<code>&quot;BondWires&quot;: &quot;Ribbon&quot;</code>): on a driven Palace or EMerge run, solves each bond wire as a flat ribbon of the same
-inductance, so a package with a hundred wires can be meshed. Round unless the setup says so. See
-<a href="em-setup.html#ribbon-wires">EM Setup ▸ Model bond wires as ribbon</a>.</p>
+<li><p><strong>Wire bonds</strong> (<code>BondWires</code>): on a driven Palace or EMerge run, solves each bond wire as a flat ribbon (<em>Ribbon per wire</em>, <code>Ribbon</code>) or each row of an array as one ribbon
+(<em>Ribbon per array</em>, <code>Row</code>, EMerge), so a package with a hundred wires can be meshed. <em>As drawn</em> unless the setup says so: the wire's own section, a hexagon unless the wire says round. See
+<a href="em-setup.html#ribbon-wires">EM Setup ▸ Wire bonds</a>.</p>
 </li>
 <li><p><strong>Thin Metal Correction</strong> (<code>ThinMetalCorrection</code>): on a driven Palace or EMerge run, gives a conductor under three
 skin depths thick the impedance of its thickness, so its resistance levels off at the DC value. On unless the setup

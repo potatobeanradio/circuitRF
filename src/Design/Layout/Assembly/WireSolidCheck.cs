@@ -16,6 +16,11 @@
 // There is no rule for a low loop. How high a loop must be is a house's statement (loop_height in a .wasm), and what a low one does wrong
 // here is touch the die or leave the tool no room at the far foot, which these two find.
 //
+// THE LANDING an array states (WireArray.StartLanding) is about its circuit model, not about the solids: a foot on a die or a chip has the
+// die's thickness in its current's path, a foot on a line or a lead has not. What it stands on is known here. A chip is a part built from
+// a layout of its own, not in a board's technology, with something solid under the foot. A line is metal of a board; a lead is a
+// package's. Of anything else nothing is said, nor of a foot that is on the plane or nearly.
+//
 // Cost: bounding boxes first, then steps along the wire no longer than the distance left. 600 wires over a board take milliseconds.
 //
 // Framework-free. Metres.
@@ -45,7 +50,20 @@ public sealed record WireToolLimits(double TipM, double ConeDegrees, double GapM
                rules.CapillaryGapNm is >= 0 and var g ? g * 1e-9 : BuiltIn.GapM, rules.Name is { Length: > 0 } n ? n : "the .wasm");
 }
 
-public enum WireFault { Through, NoRoom }
+public enum WireFault { Through, NoRoom, Landing }
+
+/// <summary>What is wrong with the landing an array states; <see cref="None"/>: nothing.</summary>
+public enum LandingIssue { None, NotStated, NotAChip, NotALine, Thin, Mixed }
+
+/// <param name="End">Which end: the wires' last points, or their first.</param>
+/// <param name="ThicknessM">The chip's, below the foot.</param>
+/// <param name="TypedM">The thickness the array states, where that is what is wrong.</param>
+/// <param name="Lead">What the feet stand on is a package's lead, not a board's line.</param>
+public sealed record LandingFault(bool End, LandingIssue Issue, double ThicknessM, double TypedM, bool Lead)
+{
+    /// <summary>The landing that would be right; null when no single one is.</summary>
+    public BondLanding? Right => Issue == LandingIssue.Mixed ? null : ThicknessM > 0 ? BondLanding.DieOrChip : BondLanding.LineOrLead;
+}
 
 /// <summary>One array's worst case of one fault.</summary>
 /// <param name="Array">The array as the view names it: <c>U1/DG1</c>, or a drawn wire's name.</param>
@@ -59,10 +77,21 @@ public sealed record WireSolidFinding(WireFault Fault, string Array, int Wires, 
 {
     public bool IsError => Fault == WireFault.Through;
 
+    /// <summary>For <see cref="WireFault.Landing"/>: which end, and what is wrong with it.</summary>
+    public LandingFault? Landing { get; init; }
+
     /// <summary>The fault and its size, without the array: a DRC row's text.</summary>
     public string Detail => Fault switch
     {
         WireFault.Through => $"{Um(ValueM)} µm deep in {Object}{Wide}{Also}",
+        WireFault.Landing => (Landing!.End ? "End landing" : "Start landing") + Landing.Issue switch
+        {
+            LandingIssue.NotStated => $" is not set: {Object} is a chip, {Mm(Landing.ThicknessM)} mm thick",
+            LandingIssue.NotALine => $" is Line or lead: {Object} is a chip",
+            LandingIssue.NotAChip => $" is Die or chip: {Object} is a {(Landing.Lead ? "lead" : "line")}",
+            LandingIssue.Thin => $" is {Mm(Landing.TypedM)} mm thick: {Object} is {Mm(Landing.ThicknessM)} mm",
+            _ => $": {Wires} of {Total} wires stand on a chip ({Object}), the others on a {(Landing.Lead ? "lead" : "line")}. Split the array",
+        },
         _ when SameArray => $"{Um(ValueM)} µm from the wire before, less than the bonding tool's {Um(Tool.TipM)} µm tip needs{Wide}; {Whose}",
         _ => $"{Room} {Object}, {Um(Tool.GapM)} µm needed{Wide}; {Whose}",
     };
@@ -78,9 +107,11 @@ public sealed record WireSolidFinding(WireFault Fault, string Array, int Wires, 
 
     public Diagnostic ToDiagnostic() => Fault == WireFault.Through
         ? Diagnostic.Create("wire.through-solid", DiagnosticSeverity.Error, "{text}", ("text", Text))
+        : Fault == WireFault.Landing ? Diagnostic.Create("wire.landing", DiagnosticSeverity.Warning, "{text}", ("text", Text))
         : Diagnostic.Create("wire.tool-room", DiagnosticSeverity.Warning, "{text}", ("text", Text));
 
     private static string Um(double m) => (m * 1e6).ToString("0", CultureInfo.InvariantCulture);
+    private static string Mm(double m) => (m * 1e3).ToString("0.0##", CultureInfo.InvariantCulture);
 }
 
 public static class WireSolidCheck
@@ -89,12 +120,15 @@ public static class WireSolidCheck
     private const double Touch = 1e-6;
 
     /// <summary>The faults of a 3D view's wires, as it is drawn: what is turned off (Model) is left out, a package drawn and not solved is not.</summary>
-    public static IReadOnlyList<WireSolidFinding> Of(C3dElaboration e)
+    public static IReadOnlyList<WireSolidFinding> Of(C3dElaboration e) => [.. All(e).Where(f => f.Landing is not { Issue: LandingIssue.None })];
+
+    // The faults, and the landings that are right.
+    private static IReadOnlyList<WireSolidFinding> All(C3dElaboration e)
     {
         if (e.Wires.Count == 0) return [];
         bool Kept(string name) => !e.NotModelled.Contains(name) || e.ShownPackageSolids.Contains(name);
         var wires = e.Wires.Where(w => !e.NotModelled.Contains(w.Name)).ToList();
-        return Run(wires, [.. e.Solids.Where(s => Kept(s.Name))], [.. e.Sheets.Where(s => Kept(s.Name))], e.Materials, [.. e.Parts, .. e.Packages.Select(p => p.Path)]);
+        return Run(wires, [.. e.Solids.Where(s => Kept(s.Name))], [.. e.Sheets.Where(s => Kept(s.Name))], e.Materials, [.. e.Parts, .. e.Packages.Select(p => p.Path)], e.Boards, e.Packages.Select(p => p.Path).ToHashSet(StringComparer.Ordinal));
     }
 
     /// <summary>The faults of a layout's wires, its own and those of what is placed on it, built as its 3D view builds them. Nothing is built for a
@@ -113,14 +147,23 @@ public static class WireSolidCheck
         return [.. Of(e).Select(f => f with { Array = Local(f.Array), Object = Local(f.Object), Others = [.. f.Others.Select(Local)] })];
     }
 
+    /// <summary>What the feet of a layout's own arrays stand on, right or wrong now: an end that cannot be told is not in it.</summary>
+    public static IReadOnlyList<(string Array, LandingFault End)> LandingsOf(string clayPath, LayoutView view, WBondDesign wires, string? workspaceCws, Technology? technology)
+        => wires.WireCount == 0 ? [] : [.. All(LayoutIn3d.Elaborate(clayPath, view, wires, workspaceCws, technology)).Where(f => f.Landing is not null)
+                                           .Select(f => (f.Array.Replace(LayoutIn3d.Root + "/", "", StringComparison.Ordinal), f.Landing!))];
+
     /// <summary>What a 3D run refuses for, or null.</summary>
     public static string? Refusal(IReadOnlyList<WireSolidFinding> found)
         => found.Any(f => f.IsError) ? string.Join(" ", found.Where(f => f.IsError).Select(f => f.Text)) : null;
 
     /// <param name="wires">Each resolved wire. Its swept solid and its balls are in <paramref name="solids"/> under its name.</param>
     /// <param name="parts">The parts and packages, by the path their solids' names start with: one object each to the reader.</param>
+    /// <returns>The faults, and with <paramref name="boards"/> the landings that are right.</returns>
+    /// <param name="boards">Of the parts and the placed layouts, by the same path: a board (true), a chip (false), or not to be told. None: landings are not looked at.</param>
+    /// <param name="packages">Which of <paramref name="parts"/> are packages.</param>
     public static IReadOnlyList<WireSolidFinding> Run(IReadOnlyList<Em3dWireReport> wires, IReadOnlyList<Em3dSolid> solids, IReadOnlyList<Em3dSheet> sheets,
-                                                      IReadOnlyList<Em3dMaterial> materials, IReadOnlyList<string> parts)
+                                                      IReadOnlyList<Em3dMaterial> materials, IReadOnlyList<string> parts, IReadOnlyDictionary<string, bool?>? boards = null,
+                                                      IReadOnlySet<string>? packages = null)
     {
         if (wires.Count == 0) return [];
         var byName = new Dictionary<string, Em3dSolid>(StringComparer.Ordinal);
@@ -196,7 +239,60 @@ public static class WireSolidCheck
                 worst.Value, worst.At, g.Key.Fault == WireFault.NoRoom ? [] : [.. g.Where(h => h.Group != worst.Group).GroupBy(h => h.Group).Select(o => o.MaxBy(h => h.Value)!).OrderByDescending(h => h.Value).Select(h => h.Object)],
                 worst.Tool, g.Key.Same));
         }
+        if (boards is { Count: > 0 }) found.AddRange(Landings(all, solids, boards, packages ?? new HashSet<string>(), totals));
         return [.. found.OrderBy(f => f.Fault).ThenBy(f => f.Array, StringComparer.Ordinal)];
+    }
+
+    // ── what a foot stands on, against what its array states ─────────────────
+
+    private static IEnumerable<WireSolidFinding> Landings(List<W> all, IReadOnlyList<Em3dSolid> solids, IReadOnlyDictionary<string, bool?> boards, IReadOnlySet<string> packages,
+                                                          Dictionary<string, int> totals)
+    {
+        var owners = boards.Keys.Concat(packages).OrderByDescending(p => p.Length).ToList();
+        var bodies = new Dictionary<string, List<(Prism Shape, bool Solid)>>(StringComparer.Ordinal);
+        // What a foot is on: the part's name and the thickness under the foot for a chip, 0 for a line or a lead; null when it cannot be told.
+        (string On, double Thickness, bool Lead)? Under(W w, int end)
+        {
+            var (pad, at) = w.Feet[end];
+            if (owners.FirstOrDefault(p => pad.StartsWith(p + "/", StringComparison.Ordinal)) is not { } owner) return null;
+            if (packages.Contains(owner)) return IsFlange(owner, pad) ? null : (pad, 0, true);
+            if (boards[owner] is not { } board) return null;
+            if (board) return (pad, 0, false);
+            double top = end == 0 ? w.Report.Start.PadTopM : w.Report.End.PadTopM;
+            if (!bodies.TryGetValue(owner, out var body))
+                bodies[owner] = body = [.. solids.Where(s => s.Role != Em3dRole.Air && s.Name.StartsWith(owner + "/", StringComparison.Ordinal) && s.Primitive is not Em3dSweep)
+                                                 .Select(s => (Shape.Of(s) as Prism, s.Role != Em3dRole.Conductor)).Where(s => s.Item1 is not null).Select(s => (s.Item1!, s.Item2))];
+            var below = body.Where(b => b.Shape.Z0 < top - Touch && b.Shape.InPlan(at.X, at.Y) <= 0).ToList();
+            return below.Any(b => b.Solid) ? (owner, top - below.Min(b => b.Shape.Z0), false) : null;
+        }
+        // The metal the dies stand on: the package's largest, at its underside. A wire on it is on the ground.
+        bool IsFlange(string package, string pad)
+        {
+            var metal = solids.Where(s => s.Role == Em3dRole.Conductor && s.Name.StartsWith(package + "/", StringComparison.Ordinal) && s.Primitive is not Em3dSweep)
+                              .Select(s => (s.Name, Box: Em3dProblem.Bounds(s.Primitive))).ToList();
+            return metal.FirstOrDefault(m => m.Name == pad) is { Name: not null } it && it.Box.Z0 <= metal.Min(m => m.Box.Z0) + Touch
+                && metal.All(m => m.Name == pad || Area(m.Box) < 0.99 * Area(it.Box));
+            static double Area((double X0, double Y0, double Z0, double X1, double Y1, double Z1) b) => (b.X1 - b.X0) * (b.Y1 - b.Y0);
+        }
+        foreach (var array in all.Where(w => w.Report.Landing is not null).GroupBy(w => w.Array, StringComparer.Ordinal))
+            for (int end = 0; end < 2; end++)
+            {
+                var feet = array.Where(w => (end == 0 ? w.Report.Landing!.StartHeightNm : w.Report.Landing!.EndHeightNm) > WBondDesign.LandingNoteNm)
+                                .Select(w => (Wire: w, On: Under(w, end))).Where(f => f.On is not null).Select(f => (f.Wire, On: f.On!.Value)).ToList();
+                if (feet.Count == 0) continue;
+                var chips = feet.Where(f => f.On.Thickness > 0).ToList();
+                var stated = feet[0].Wire.Report.Landing!;
+                var (said, typed) = end == 0 ? (stated.Start, stated.StartNm) : (stated.End, stated.EndNm);
+                var (wire, on) = chips.Count > 0 ? chips.MaxBy(f => f.On.Thickness) : feet[0];
+                bool mixed = chips.Count > 0 && chips.Count < feet.Count;
+                var issue = mixed ? LandingIssue.Mixed
+                    : chips.Count == 0 ? said == BondLanding.DieOrChip ? LandingIssue.NotAChip : LandingIssue.None
+                    : said is null ? on.Thickness * 1e9 > WBondDesign.LandingNoteNm ? LandingIssue.NotStated : LandingIssue.None
+                    : said == BondLanding.LineOrLead ? LandingIssue.NotALine
+                    : typed is { } t && t * 1e-9 < 0.9 * on.Thickness ? LandingIssue.Thin : LandingIssue.None;
+                yield return new WireSolidFinding(WireFault.Landing, array.Key, mixed ? chips.Count : feet.Count, totals[array.Key], wire.Member, on.On, on.Thickness, wire.Feet[end].At, [], WireToolLimits.BuiltIn)
+                    { Landing = new LandingFault(end == 1, issue, on.Thickness, (typed ?? 0) * 1e-9, feet.Any(f => f.On.Lead)) };
+            }
     }
 
     // ── a wire through a solid ──────────────────────────────────────────────

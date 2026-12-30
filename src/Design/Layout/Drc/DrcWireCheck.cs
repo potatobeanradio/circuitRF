@@ -88,13 +88,13 @@ public static class DrcWireCheck
         ArgumentNullException.ThrowIfNull(ctx);
         var result = RunRules(ctx, settings ?? DrcRunSettings.Default);
         if (ctx.Solids is not { } solids) return result;
-        return result with { Violations = [.. result.Violations, .. solids.Select(f => OfSolid(f, ctx.DbuPerMicron))], RulesEvaluated = result.RulesEvaluated + 2 };
+        return result with { Violations = [.. result.Violations, .. solids.Select(f => OfSolid(f, ctx.DbuPerMicron))], RulesEvaluated = result.RulesEvaluated + 3 };
     }
 
     private static DrcViolation OfSolid(WireSolidFinding f, int dbuPerMicron)
     {
         var at = new Point3((long)Math.Round(f.At.X * 1e9), (long)Math.Round(f.At.Y * 1e9), 0);
-        var rule = f.IsError ? WBondBuiltInRules.ThroughSolid : WBondBuiltInRules.ToolRoom;
+        var rule = f.Fault switch { WireFault.Through => WBondBuiltInRules.ThroughSolid, WireFault.NoRoom => WBondBuiltInRules.ToolRoom, _ => WBondBuiltInRules.Landing };
         return MakeWireViolation(rule.Name, rule.Severity, null, [f.Array], PointMarker(at, at, dbuPerMicron), "", "") with { MeasuredText = f.Detail };
     }
 

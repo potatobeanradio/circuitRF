@@ -334,6 +334,9 @@ public sealed record Em3dMemoryRemedy(string What, long? EstimateBytes)
 public sealed class Em3dMemoryChoice
 {
     public Em3dMemoryRemedy? Remedy { get; set; }
+
+    /// <summary>Not run: the caller's own way (<see cref="Em3dMemoryVerdict.Otherwise"/>) was taken.</summary>
+    public bool Otherwise { get; set; }
 }
 
 /// <summary>R-em3d21-2b — the verdict, and the sentence a warning or a confirmation shows.</summary>
@@ -364,6 +367,9 @@ public sealed record Em3dMemoryVerdict(Em3dMemoryLevel Level, long? EstimateByte
 
     /// <summary>brief-dfr27-5 R-dfr27-5-5 — the remedy chosen when this verdict was confirmed, if one was.</summary>
     public Em3dMemoryChoice Choice { get; init; } = new();
+
+    /// <summary>The button of what the run's caller can do in place of it, a plugin that solves in parts; null for a run of the user's own.</summary>
+    public string? Otherwise { get; init; }
 
     /// <summary>The remedies this run can take itself (<see cref="Em3dMemoryRemedy.Processes"/>) and that fit.</summary>
     public IReadOnlyList<Em3dMemoryRemedy> Applicable =>

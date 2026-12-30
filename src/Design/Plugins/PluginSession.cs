@@ -251,9 +251,16 @@ public sealed record PluginStartOptions
     /// <summary>Asks the person before a host call reaches the network (<c>requirements</c>, brief S2L-4). Null refuses such a call:
     /// there is nobody to ask.</summary>
     public Func<PluginQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
+    /// <summary>Asks about an EM run past the computer's memory (<see cref="PluginHostServices.AskMemory"/>); null starts none.</summary>
+    public Func<CircuitRF.Design.Em3d.Em3dMemoryVerdict, bool>? AskMemory { get; init; }
+    /// <summary>The user's own memory limit for a solver (<see cref="PluginHostServices.MemoryLimitBytes"/>).</summary>
+    public Func<long?>? MemoryLimitBytes { get; init; }
     /// <summary>The files open in the window that started the plugin with changes not yet saved, for the <c>unsaved</c> call.
     /// Null where there is no window: the call then answers <c>known: false</c>.</summary>
     public Func<CancellationToken, Task<IReadOnlyList<string>>>? UnsavedFiles { get; init; }
+
+    /// <summary>Asks about unsaved files a run is about to read (<see cref="PluginHostServices.AskUnsaved"/>).</summary>
+    public Func<IReadOnlyList<string>, CancellationToken, Task<bool>>? AskUnsaved { get; init; }
     /// <summary>A schematic with its edits not yet saved, for the <c>schematic</c> call (<see cref="PluginHostServices.OpenSchematic"/>). Null
     /// where there is no window: the call then reads the file.</summary>
     public Func<string?, CancellationToken, Task<PluginSchematic?>>? OpenSchematic { get; init; }
@@ -361,7 +368,7 @@ public sealed class PluginSession : IPluginPanelSession
         StagingDirectory = staging;
         _stdin = process.StandardInput.BaseStream;
         _stdout = new RecordingStream(process.StandardOutput.BaseStream, QuoteBytes);
-        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs) { Plugin = identity, Ask = options.Ask, UnsavedFiles = options.UnsavedFiles, OpenSchematic = options.OpenSchematic, ShowHelp = options.ShowHelp, Log = options.Log };
+        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs) { Plugin = identity, Ask = options.Ask, AskMemory = options.AskMemory, AskUnsaved = options.AskUnsaved, MemoryLimitBytes = options.MemoryLimitBytes, UnsavedFiles = options.UnsavedFiles, OpenSchematic = options.OpenSchematic, ShowHelp = options.ShowHelp, Log = options.Log };
 
         process.ErrorDataReceived += (_, e) =>
         {

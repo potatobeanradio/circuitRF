@@ -29,6 +29,31 @@ public sealed class EmergeRunTests(ITestOutputHelper output) : IDisposable
 
     private static string Fixture => Path.Combine(PalaceBackendTests.RepoRoot(), "testdata", "em3d", "emerge-run", "driven");
 
+    /// <summary>S from two meshes: an error in proportion to the element at metal is gone at a size of zero, whatever the ratio; sweeps at other frequencies are refused.</summary>
+    [Fact]
+    public void TwoMeshes_AnErrorThatIsLinearInTheElement_IsTakenOff()
+    {
+        EmergeSweep At(double h, double f = 1e9) => new([f], [new Complex[,] { { new Complex(0.1, 0.2) + h * new Complex(3, -1) } }], [[50]], [[0]]);
+        var zero = EmergeResults.AtZeroMesh(At(0.032), At(0.02), 1.6, out _)!;
+        Assert.Equal(0, (zero.S[0][0, 0] - new Complex(0.1, 0.2)).Magnitude, 12);
+        Assert.Null(EmergeResults.AtZeroMesh(At(0.032, 2e9), At(0.02), 1.6, out string? why));
+        Assert.NotNull(why);
+        // a lossless two-port near a resonance, 0.17 rad apart on the two meshes: the straight line gives 1.06, and no passive part does
+        EmergeSweep Turned(double angle)
+        {
+            var by = Complex.FromPolarCoordinates(1, angle);
+            return new([1e9], [new Complex[,] { { 0.6 * by, new Complex(0, 0.8) * by }, { new Complex(0, 0.8) * by, 0.6 * by } }], [[50, 50]], [[0, 0]]);
+        }
+        List<string> notes = [];
+        var held = EmergeResults.AtZeroMesh(Turned(0.17), Turned(0), 1.6, out _, notes.Add)!.S[0];
+        Assert.Equal(0.6, held[0, 0].Magnitude, 9);
+        Assert.InRange(held[0, 0].Phase, -0.30, -0.24);
+        Assert.Equal(0, (held[0, 1] - new Complex(0, 0.8 / 0.6) * held[0, 0]).Magnitude, 9);
+        Assert.Single(notes);
+        Assert.NotEmpty(EmergeSettings.Resolve(new CemEmerge { MeshExtrapolation = 1.1 }).Problems());
+        Assert.Equal(0.32, EmergeSettings.Resolve(new CemEmerge { EdgeRefinement = 0.2, MeshExtrapolation = 1.6 }).Coarser().EdgeRefinement, 12);
+    }
+
     // ── 1. The log reader ──────────────────────────────────────────────────────────────────────
 
     /// <summary>EMerge 3.0.0b2's own lines, abridged from the Cavity's driven run: the driver's mesh line, the mesh, each
@@ -269,6 +294,30 @@ public sealed class EmergeRunTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(9e9 * 0.95, modes.FloorHz);
         Assert.Equal([new Em3dMode(1, 8.7e9, 40), new Em3dMode(2, 9.957e9, 633), new Em3dMode(3, 11.47e9, 2.06)], modes.Kept);
     }
+
+    /// <summary>A range: what is above it goes too, and the search says itself when its solutions do not reach the range's ends.</summary>
+    [Fact]
+    public void AnEigenmodeRange_KeepsWhatIsInIt_AndSaysWhenTheSearchDidNotReachItsEnds()
+    {
+        Complex[] f = [new(0.05e9, 0), new(4e9, 0), new(5.9e9, 0), new(6.7e9, 0), new(8.4e9, 0)];
+        double[] q = [0.2, 4000, 5000, 5200, 6000];
+        Assert.Equal([4e9, 5.9e9, 6.7e9], EmergeResults.FilterModes(f, q, 2e9, 8e9).Kept.Select(m => m.FrequencyHz));
+        // fewer than were asked for: what else was found is the null space, as far off as 0 Hz is
+        Assert.Null(EmergeResults.NotCovered(f, 20, 8e9 / 1.3, 2e9, 8e9));
+        Assert.Contains("raise Eigenmode.Count", EmergeResults.NotCovered(f[2..4], 2, 8e9 / 1.3, 2e9, 8e9));
+        // the driver's own search says what it covered, and that counts
+        Assert.Null(EmergeResults.NotCovered(f[2..4], 2, 8e9 / 1.3, 2e9, 8e9, (2e9, 8e9)));
+        Assert.Contains("from 2 to 5 GHz", EmergeResults.NotCovered(f, 20, 8e9 / 1.3, 2e9, 8e9, (2e9, 5e9)));
+    }
+
+    /// <summary>Q of an empty 60 x 48 x 8 mm aluminium box, as EMerge gave it from three search frequencies, against the closed form of its modes.</summary>
+    [Theory]
+    [InlineData(3.998944, 7262.1, 3, 4721)]
+    [InlineData(7.997159, 10256.3, 6, 6677)]
+    [InlineData(7.997909, 6670.4, 8, 6677)]
+    [InlineData(10.469858, 11730.6, 8, 7847)]
+    public void AModesQ_IsPutAtItsOwnFrequency(double ghz, double q, double searchGHz, double closedForm)
+        => Assert.InRange(EmergeResults.QAtItsFrequency(q, ghz, searchGHz, 0) / closedForm, 0.997, 1.003);
 
     // ── 4. The tree kill ───────────────────────────────────────────────────────────────────────
 

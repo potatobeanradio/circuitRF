@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using CircuitRF.Design.ThreeD;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Theming;
 using CircuitRF.Diagnostics;
@@ -151,7 +154,8 @@ internal static class RenderEm3d
     /// The setup the picture is drawn through — the one <c>--setup</c> names, else the document's own — read with <c>--transparency</c>
     /// applied to the copy the run reads; or the refusal. brief-em3d-110: the realistic picture reads its document here too.
     /// </summary>
-    internal static int? Load(string path, Request req, out Em3dSetupSource loaded)
+    /// <param name="wiresDrawn">The bond wires as they are drawn, whatever the setup solves in place of them: a picture of the part, not of the solve.</param>
+    internal static int? Load(string path, Request req, out Em3dSetupSource loaded, bool wiresDrawn = false)
     {
         loaded = null!;
         var overrides = new RenderTransparency(path, req.Transparency);
@@ -159,10 +163,21 @@ internal static class RenderEm3d
             return JsonRun.Fail(CliDiagnostics.EmSetupOnCem(path));
         try
         {
-            loaded = req.Setup is { } named ? Em3dSetupSource.ForThreeDView(System.IO.Path.GetFullPath(path), named, overrides.Apply)
-                                            : Em3dSetupSource.Load(path, overrides.Apply);
+            loaded = req.Setup is { } named ? Em3dSetupSource.ForThreeDView(System.IO.Path.GetFullPath(path), named, Apply)
+                                            : Em3dSetupSource.Load(path, Apply);
         }
         catch (Exception ex) { return JsonRun.Fail(CliDiagnostics.RenderDocumentUnreadable(path, ex.Message)); }
+        void Apply(C3dDocument doc)
+        {
+            overrides.Apply(doc);
+            if (wiresDrawn) doc.Setups = [.. doc.Setups.Select(s =>
+            {
+                if (s.ValueKind != JsonValueKind.Object || !s.TryGetProperty("BondWires", out _)) return s;
+                var o = JsonNode.Parse(s.GetRawText())!.AsObject();
+                o.Remove("BondWires");
+                return JsonSerializer.SerializeToElement(o);
+            })];
+        }
         if (overrides.Refusal is { } unknown) return unknown;
         // A --setup the view does not have is refused naming the setups it does, not read as a planar setup.
         if (req.Setup is not null && loaded.Generated is null && loaded.Refusal is { } notChosen)

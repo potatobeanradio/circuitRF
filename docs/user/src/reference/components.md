@@ -1972,6 +1972,10 @@ interchange and Touchstone export are in <b><a href="wbond.html">wBond</a></b>. 
 most often left wrong — <code>IncludeCapacitance</code> and <code>er</code> — are explained there.</p>
 </div>
 
+**Landing**, one row an array in the parameters, says what each end of its wires stands on. Set **Die or chip** for feet on a die or a chip capacitor: the current's
+path down through the part is then counted, which is a tenth to a quarter of a short row's inductance and most of the coupling between a gate and a drain row.
+Set **Line or lead** for the others. *Not stated* adds nothing. [What it does, with numbers](wbond.html#landing).
+
 {{table: components/WBond}}
 
 ## Dividers and couplers {#dividers}
@@ -3436,6 +3440,10 @@ circuit and interpolated onto the analysis sweep.
 - `PinConfig` and `Pitch` — the pin arrangement and spacing on the symbol.
 - `InterpMode`, `InterpDomain` and `ExtrapMode` — how the data is interpolated between points, in
   which domain, and what happens beyond its frequency range.
+  `InterpDomain` is `MA`, magnitude and phase, unless set. Set it to `RI`, real and imaginary part, when the
+  file has a point at 0 Hz and the next is far above it, as a 3D EM result has. Between those two a magnitude
+  and phase curve can go above 1, and a passive block then gives out power at 10 MHz: bias networks, stability
+  and modulated signals read wrong there. `RI` also suits any block close to a short or an open.
 - `SdB_<i>_<j>` and `Sdeg_<i>_<j>` — an offset on one S-parameter: `SdB_3_1=0.2 dB` raises |S31| by
   0.2 dB, `Sdeg_3_1=5` turns it by 5°, the same at every frequency. Ports are numbered from 1 and
   always separated by `_` (`SdB_10_1`). Both are 0 unless set, which is what lets a sensitivity run

@@ -183,22 +183,22 @@ the sweep reports <strong><code>WireTemp</code></strong>: the hottest wire, at i
 <tbody>
 <tr>
 <td>10 dBm</td>
-<td>163.9 °C</td>
+<td>164.7 °C</td>
 </tr>
 <tr>
 <td>20 dBm</td>
-<td>446.1 °C</td>
+<td>436.5 °C</td>
 </tr>
 <tr>
 <td>28 dBm</td>
-<td>486.5 °C</td>
+<td>451.7 °C</td>
 </tr>
 </tbody>
 </table>
 <p>Against <code>FromHB</code>'s 216.9 °C at 28 dBm, <strong>the quick check runs hotter because no heat leaves through a wire's sides</strong>: it has no
 mould, so every watt flows along the wire to its ends, and it is an upper bound. The circuit is not quite <code>Amplifier</code>'s either —
 its output network is the wires alone, over the flange as their ground plane, not the EM block of the whole package — so at 28
-dBm it gives <strong>51.37 dBm</strong> from <strong>5.41 A</strong>. The component's <code>GroundPlane</code> is on: <code>Pads.wBond</code> stores it off, because the 3D EM
+dBm it gives <strong>51.04 dBm</strong> from <strong>5.17 A</strong>. The component's <code>GroundPlane</code> is on: <code>Pads.wBond</code> stores it off, because the 3D EM
 setup has its own flange, and a placed wBond needs a return path.</p>
 <h2 id="drawn-wires-one-wire-model-two-ways-to-draw-it">Drawn Wires: one wire model, two ways to draw it</h2>
 <p>The same DcSweep with the wires drawn in the 3D view instead of read from <code>Pads.wBond</code>: the hottest wire at 14 A reads 385.6 °C

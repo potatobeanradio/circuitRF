@@ -91,6 +91,7 @@ internal sealed class Inputs
     public double GainGoal = 15;
     public string BoardCaps = "as needed", OutCaps = "as needed";
     public (double Main, double Peaking) GateBlock;
+    public double OutBlock;
     /// <summary>The board's chip capacitors with their own resistance and inductance.</summary>
     public bool RealChips;
     /// <summary>The most the gain may fall from its highest to the signal's peak, dB, where Design board trims on the model; 0 leaves it free.</summary>
@@ -102,7 +103,7 @@ internal sealed class Inputs
     /// <summary>Whether the report gives emission outside the channel, its limit in dBm/MHz, and how far past the channel's edge, MHz.</summary>
     public bool Emission = true;
     public double EmissionLimit = -13, EmissionOffset = 4;
-    public string DieTech = "", PcbTech = "", PortKind = "wave", BiasLeads = "bent", Smt = "none", DrawingUnits = "technology";
+    public string DieTech = "", PcbTech = "", PortKind = "sheet", BiasLeads = "bent", Smt = "none", DrawingUnits = "technology";
     public JsonObject? DieTechnology, PcbTechnology;
     public double Cshunt = 120e-12, DecC = 10e-9, DecSelf, DecOwnR, DecR = 0.5, DecL = 0.3e-9, RfLimit = 30;
     public bool CshuntFree, BbMain = true, BbPeak = true, BiasFree;
@@ -114,13 +115,19 @@ internal sealed class Inputs
     // phase 5 (DOH-12)
     public string PlaceName = "Doherty";
     public bool KeepInStep;
-    public string Bench = "Drive-up", EmHow = "Split";
-    public bool EmWires = true, EmRibbon;
+    public string Bench = "Drive-up", EmHow = "One solve";
+    public string EmBond = "Ribbon per array";
+    public bool EmWires = true;
+    /// <summary>The metal cover over the board: how high it is inside, how far its walls stand off, their thickness, and the vias under them (a pitch of 0 is chosen), m.</summary>
+    public bool Shield;
+    public double ShieldHeight = 3e-3, ShieldMargin = 3e-3, ShieldWall = 1e-3, ShieldPitch, ShieldDrill = 0.3e-3;
+    /// <summary>What the report, and what Run DPD and Run average, simulate the amplifier on: the 3D EM result, or its equations.</summary>
+    public bool ReportEm, DpdEm;
     /// <summary>The frequency the 3D elements are sized at, Hz.</summary>
     public double EmMesh = 3e9;
     // phase 6 (DOH-15): the DPD bench's learning iterations and linearizer model
     public int DpdIter = 1;
-    public string DpdModel = "DVR", DpdAt = "Band";
+    public string DpdModel = "DVR", DpdLearn = "ILA", DpdAt = "Band";
     /// <summary>The NR carrier the envelope and DPD benches play, MHz, and the peak to average ratio DPD holds it to, dB (0: from the powers).</summary>
     public double CarrierMHz = 100, DpdCfr;
     public double JBetween = 0.7, JHold, JMaxDrive = 10, BiasScale = 1, VtSigma = 0.1, EtBias;
@@ -165,7 +172,7 @@ internal sealed class Inputs
     /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
     public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "capAt", "capOutMain", "capOutPeak", "capBackMain", "capBackPeak", "nodeAt", "ownLines", "leadKeep", "partGap", "inGap", "gateLoop", "drainLoop", "boardIn", "boardOut", "boardCaps", "boardChips", "boardAmAm", "outRes", "inRes", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
-        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "drvVgs", "moduleDrive", "moduleParts", "moduleLow", "alap", "pinout", "pins", "driverDoc", "dpdIter", "avgOver", "dpdModel", "dpdAt", "dpdCfr", "carrier",
+        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "drvVgs", "moduleDrive", "moduleParts", "moduleLow", "alap", "pinout", "pins", "driverDoc", "dpdIter", "avgOver", "dpdOn", "reportOn", "dpdModel", "dpdLearn", "dpdAt", "dpdCfr", "carrier",
         "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads", "inPkg", "inPads", "inPkgR", "inParts", "gate2f0", "gate2Free",
         "dieTemp", "dieFrom", "sinkTemp", "solderLimit", "solderUm", "solderK", "sinkMm", "sinkMetal"];
 
@@ -177,6 +184,8 @@ internal sealed class Inputs
     /// <summary>The die plan's clearances, m, and the two resonances of the packaged devices, Hz (0: chosen).</summary>
     /// <summary>Resistance added in series with each gate, Ω·mm: it steadies the device and widens its input.</summary>
     public double GateRMm, GateFeedR;
+    /// <summary>The peaking die's own, 0 for the main's.</summary>
+    public double GateRPeakMm;
     /// <summary>Tune leaves the package's input capacitors as typed.</summary>
     public bool KeepInputC;
     /// <summary>The die temperature at the average power, °C, and the peaking input's power over the main's that Tune on model splits for.</summary>
@@ -359,21 +368,21 @@ internal sealed class Inputs
                 o.Chain.Add(new ChainRow(S(r, "path", "main"), S(r, "segment", "segment"), S(r, "state", "free"), S(r, "is", "series L"),
                     R(r, "value", 0), R(r, "deg", 0), S(r, "extra", ""), B(r, "access", false)));
         o.Arrangement = Was(S(p, "arrangement", o.Arrangement), ArrangementWords); o.Room = Was(S(p, "room", o.Room), RoomWords);
-        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads); o.DrawingUnits = S(p, "drawingUnits", o.DrawingUnits); o.Emission = B(p, "emission", true); o.EmissionLimit = R(p, "emissionLimit", -13); o.EmissionOffset = R(p, "emissionOffset", 4); o.PathStable = B(p, "pathStable", true); o.BoardAmAm = R(p, "boardAmAm", 0); o.RealChips = S(p, "boardChips", "ideal") == "real"; o.BoardIn = Q(p, "boardIn", 0); o.BoardOut = Q(p, "boardOut", 0); o.BoardCaps = S(p, "boardCaps", o.BoardCaps); o.GateBlock = (Q(p, "gateBlockMain", 0), Q(p, "gateBlockPeak", 0)); o.OutCaps = S(p, "outCaps", o.OutCaps); o.GainGoal = Q(p, "gainGoal", 15); o.PathLoss = Q(p, "pathLoss", 0);
+        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads); o.DrawingUnits = S(p, "drawingUnits", o.DrawingUnits); o.Emission = B(p, "emission", true); o.EmissionLimit = R(p, "emissionLimit", -13); o.EmissionOffset = R(p, "emissionOffset", 4); o.PathStable = B(p, "pathStable", true); o.BoardAmAm = R(p, "boardAmAm", 0); o.RealChips = S(p, "boardChips", "ideal") == "real"; o.BoardIn = Q(p, "boardIn", 0); o.BoardOut = Q(p, "boardOut", 0); o.BoardCaps = S(p, "boardCaps", o.BoardCaps); o.GateBlock = (Q(p, "gateBlockMain", 0), Q(p, "gateBlockPeak", 0)); o.OutBlock = Q(p, "outBlock", 0); o.OutCaps = S(p, "outCaps", o.OutCaps); o.GainGoal = Q(p, "gainGoal", 15); o.PathLoss = Q(p, "pathLoss", 0);
         o.DieTechnology = p["dieTech"] as JsonObject; o.DieTech = TechText(p["dieTech"]); o.PcbTech = TechText(p["pcbTech"]); o.PcbTechnology = p["pcbTech"] as JsonObject;
         o.Cshunt = Q(p, "cshunt", 120e-12); o.CshuntFree = B(p, "cshuntFree", false);
         o.BbMainMode = S(p, "bbMain", "by package"); o.BbPeakMode = S(p, "bbPeak", "by package");
         o.BbMain = o.BbMainMode != "off"; o.BbPeak = o.BbPeakMode != "off";   // "by package" is settled by Networks.Package
         o.DieMmPerMm = R(p, "dieLen", 0.1); o.DieDepth = Q(p, "dieDepth", 0.9e-3); o.CapDepth = Q(p, "capDepth", 0.5e-3); o.CapBeside = S(p, "capAt", "before the die") == "beside the die"; o.Joined = S(p, "combiner", "on the board") == "in the package"; o.IpdWidth = R(p, "ipdWidth", 0.2) * 1e-3; o.IpdLength = R(p, "ipdLength", 1.5) * 1e-3; o.IpdShift = R(p, "ipdShift", 0) * 1e-3; o.CapOutMain = Q(p, "capOutMain", 0); o.CapOutPeak = Q(p, "capOutPeak", 0); o.CapBackMain = Q(p, "capBackMain", 0); o.CapBackPeak = Q(p, "capBackPeak", 0); o.NodeAtPeaking = o.Joined || S(p, "nodeAt", "main") == "peaking";
-        o.GateRMm = R(p, "gateR", 0); o.GateFeedR = Q(p, "gateFeedR", 2); o.DieTempC = R(p, "dieTemp", 100); o.DieFromSink = S(p, "dieFrom", "typed") == "heat sink"; o.TuneRatio = R(p, "tuneRatio", 1); o.TuneGainDb = Q(p, "tuneGain", 15); o.GateLineMm = R(p, "gateLine", 0); o.LeadKeep = Q(p, "leadKeep", 1e-3); o.PartGap = Q(p, "partGap", 0.3e-3); o.InGap = Q(p, "inGap", 0.6e-3); o.GateLoop = Q(p, "gateLoop", 0.3e-3); o.DrainLoop = Q(p, "drainLoop", 0.5e-3); o.ShuntLoop = Q(p, "shuntLoop", 0); o.OutRes = Q(p, "outRes", 0); o.InRes = Q(p, "inRes", 0);
+        o.GateRMm = R(p, "gateR", 0); o.GateRPeakMm = R(p, "gateRPeak", 0); o.GateFeedR = Q(p, "gateFeedR", 2); o.DieTempC = R(p, "dieTemp", 100); o.DieFromSink = S(p, "dieFrom", "typed") == "heat sink"; o.TuneRatio = R(p, "tuneRatio", 1); o.TuneGainDb = Q(p, "tuneGain", 15); o.GateLineMm = R(p, "gateLine", 0); o.LeadKeep = Q(p, "leadKeep", 1e-3); o.PartGap = Q(p, "partGap", 0.3e-3); o.InGap = Q(p, "inGap", 0.6e-3); o.GateLoop = Q(p, "gateLoop", 0.3e-3); o.DrainLoop = Q(p, "drainLoop", 0.5e-3); o.ShuntLoop = Q(p, "shuntLoop", 0); o.OutRes = Q(p, "outRes", 0); o.InRes = Q(p, "inRes", 0);
         o.BoardTempC = o.SinkC = R(p, "sinkTemp", 85); o.SolderLimitC = R(p, "solderLimit", 105); o.SolderUm = R(p, "solderUm", 50); o.SolderK = R(p, "solderK", 58);
         o.SinkMm = R(p, "sinkMm", 3); o.SinkMetal = S(p, "sinkMetal", o.SinkMetal);
         o.DecC = Q(p, "decC", 10e-9); o.DecSelf = Q(p, "decSelf", 0); o.DecOwnR = Q(p, "decOwnR", 0); o.DecR = Q(p, "decR", 0.5); o.DecL = Q(p, "decL", 0.3e-9);
         o.RfLimit = R(p, "rfLimit", 30);
         o.JMatch = S(p, "jMatch", o.JMatch); o.JBetween = R(p, "jBetween", 0.7); o.JHold = R(p, "jHold", 0); o.JMaxDrive = R(p, "jMaxDrive", 10);
         o.Splitter = S(p, "splitter", o.Splitter); o.Smt = S(p, "smt", o.Smt); o.TwoDrives = B(p, "twoDrives", false); o.BiasScale = R(p, "biasScale", 1); o.VtSigma = R(p, "vtSigma", 0.1); o.EtBias = R(p, "etBias", 0);
-        o.PlaceName = S(p, "placeName", o.PlaceName); o.KeepInStep = B(p, "keepInStep", false); o.Bench = S(p, "bench", o.Bench); o.EmHow = S(p, "emHow", o.EmHow); o.EmWires = B(p, "emWires", true); o.EmRibbon = B(p, "emRibbon", false); o.EmMesh = Q(p, "emMesh", o.EmMesh);
-        o.DpdIter = Math.Clamp((int)R(p, "dpdIter", 1), 1, 3); o.DpdModel = S(p, "dpdModel", o.DpdModel); o.DpdAt = S(p, "dpdAt", o.DpdAt); o.AverageOverSymbol = S(p, "avgOver", "Slot") == "Symbol"; o.DpdCfr = Q(p, "dpdCfr", 0); o.CarrierMHz = double.TryParse(S(p, "carrier", "20 MHz").Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture, out double wide) ? wide : 20;
+        o.PlaceName = S(p, "placeName", o.PlaceName); o.KeepInStep = B(p, "keepInStep", false); o.Bench = S(p, "bench", o.Bench); o.EmHow = S(p, "emHow", o.EmHow); o.EmWires = B(p, "emWires", true); o.Shield = B(p, "emShield", false); o.ShieldHeight = Q(p, "shieldHeight", 3e-3); o.ShieldMargin = Q(p, "shieldMargin", 3e-3); o.ShieldWall = Q(p, "shieldWall", 1e-3); o.ShieldPitch = Q(p, "shieldPitch", 0); o.ShieldDrill = Q(p, "shieldDrill", 0.3e-3); o.EmBond = S(p, "emBond", o.EmBond); o.EmMesh = Q(p, "emMesh", o.EmMesh); o.ReportEm = S(p, "reportOn", EmStep.OnEquations) == EmStep.On3dEm; o.DpdEm = S(p, "dpdOn", EmStep.OnEquations) == EmStep.On3dEm;
+        o.DpdIter = Math.Clamp((int)R(p, "dpdIter", 1), 1, 3); o.DpdModel = S(p, "dpdModel", o.DpdModel); o.DpdLearn = S(p, "dpdLearn", o.DpdLearn); o.DpdAt = S(p, "dpdAt", o.DpdAt); o.AverageOverSymbol = S(p, "avgOver", "Slot") == "Symbol"; o.DpdCfr = Q(p, "dpdCfr", 0); o.CarrierMHz = double.TryParse(S(p, "carrier", "20 MHz").Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture, out double wide) ? wide : 20;
         o.BiasLines = (int)R(p, "biasLines", 2); o.BiasZ = Q(p, "biasZ", 30); o.BiasMain = R(p, "biasMain", 90); o.BiasPeak = R(p, "biasPeak", 90);
         o.BiasFree = B(p, "biasFree", false); o.BiasC = Q(p, "biasC", 12e-12); o.BiasCL = Q(p, "biasCL", 0); o.FeedW = Q(p, "feedW", 0.5e-3);
         o.InPkg = S(p, "inPkg", "none"); o.InPkgR = Q(p, "inPkgR", 5);

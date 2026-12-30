@@ -175,6 +175,9 @@ up inside the die with both feet in place. Each array gets one line, with its wo
 - **Room for the bonding tool** is a **warning**. The tool that presses a foot down is taken as a cone standing on the foot: 150 µm wide at the tip,
   opening by 30°. It should keep 135 µm from everything that stands higher than the foot, and from the wires of the arrays before this one. Wires of one
   array are only required to stay clear of the tip.
+- **Bond wire landing** is a **warning**. What an array's [Landing](#landing) says is compared with what its feet stand on: a die or a chip part placed
+  on the layout, a line of the board, or a package's lead. It finds a landing that is set to the other kind, a chip with no landing set, a typed
+  thickness less than the chip's, and an array with feet on both kinds, which should be split. The solids of a 3D simulation do not depend on it.
 
 The three numbers for the tool are circuitRF's starting values, not an assembly house's. Your own go in the assembly rule file (`.wasm`):
 
@@ -335,6 +338,43 @@ for I₁/I₀ that is exact across the whole band. They are written here because
 Since `γa = (1+j)·q`, the ratio is a one-dimensional function — tabulated once to double precision, so
 every wire at every frequency is a lookup plus two multiplies, exact to the table's tolerance rather
 than to a curve fit's. The same lookup yields R(f) and L<sub>int</sub>(f).
+
+### Landing: what each end stands on {#landing}
+
+A wire's loop does not end at its foot. On a die or a chip capacitor the current goes on **down through the part** to the ground below, and
+that short vertical piece adds to the loop. It also couples to every wire that rises beside it, which is most of the coupling between a gate
+row and a drain row on one die. The model cannot know what is under a foot, so each array says it, once for its start and once for its end. The start is the wire's first point, whichever end is bonded first:
+
+| Landing | What it adds | Use it for |
+|---|---|---|
+| **Not stated** | Nothing. What every file made before this setting means | |
+| **Die or chip** | A straight piece from each foot down to the plane, in the array's own inductance and in its coupling to every other array. No resistance, no capacitance | A pad on a die or a chip part, whose current goes to ground through it |
+| **Line or lead** | Nothing | A line, a strip or a lead: the current goes on along it, and that part's own model has it |
+
+Set it in the component's parameters (**Landing**, one row an array) or in the wire properties of the wBond editor; both are the same setting,
+stored with the wires. The box beside *Die or chip* is the **thickness below the pads**; blank is each foot's own height over the plane.
+In a layout, **From Layout** in the wire properties sets both ends of an array to what its feet stand on there; the [wire check](#wire-check) says
+where the two differ.
+With no ground plane, or with the feet at the plane, there is nothing to add and the pickers are greyed. `check` warns about an end more than 25 µm
+over the plane that states nothing.
+
+How much it matters, on two rows of four 2 mil wires that leave one die 0.1 mm thick, at 2 GHz, in pH:
+
+| | Not stated | Die or chip | Two field solvers |
+|---|---|---|---|
+| Row with loops 0.54 mm high, 3.0 mm long | 1013 | 1102 | 1087 to 1106 |
+| Row with loops 0.50 mm high, 1.4 mm long | 464 | 552 | 547 to 552 |
+| Coupling between the two rows, both counted away from the die | −0.3 | 9.9 | 10.6 |
+
+What it leaves out:
+
+- **Where the current goes down inside the die.** It is put under the foot. In a transistor with vias between the gate and the drain pads the own
+  inductance is 2 to 8 % higher than that and the coupling between the two rows 15 to 30 %.
+- **A die on a laminate, over a field of ground vias.** The return is that field, not one piece a foot. The coupling's sign is right, the
+  inductance up to 21 % low, and the coupling between gate and drain rows about twice too strong: a [3D EM solve](em-3d.md) decides there.
+- **The turn onto a line.** A foot on a strip needs no vertical piece, but where the wire comes down on it neither model has 10 to 25 pH, 5 % of a short row.
+- **A transistor model that already has it.** A model fitted with a large source inductance may count part of the vertical piece twice.
+- The [MoM kernel](#kernel) and a distributed Touchstone export do not use it; **Compare Distributed Model…** leaves it out of both.
 
 ## The array-basis reduction, derived {#array-basis}
 
@@ -715,6 +755,7 @@ The two assumptions behind the array reduction are good, and they are assumption
 - **Proximity effect is not in the shipped resistance.** The Bessel term is the *isolated* wire. Real
   arrays at 4–8 mil pitch with 1 mil wire sit at s/a ≈ 8–16, where neighbour currents raise R above the
   isolated value. The mesher warns when any wire pair falls below **s/a = 6**.
+- **A loop ends at its feet** unless the array's [Landing](#landing) says that they stand on a die or a chip.
 - **The ground plane is infinite, flat and perfect.** An array with every foot on one package is computed over that package's pad
   instead of the board's ground, and the **Array Inductance** panel says so. Coupling between arrays over planes at different
   heights is approximate. A stepped or split ground under the wires is a
@@ -891,6 +932,7 @@ On the placed component:
 | `TempStart` | `125` | With `Temp` unchecked: the temperature, in °C, each array's wires are held at where they **start** — at the array's **input** pin, typically the die. An expression, so `TempStart = tdie` can be typed and swept. Greyed while `Temp` is checked; its value is kept. |
 | `TempEnd` | `85` | With `Temp` unchecked: the temperature, in °C, where the wires **end** — at the array's **output** pin, typically the package lead. Greyed while `Temp` is checked. |
 | `LoopHeight`, `Diameter`, `Material` | **blank** | The controlling parameters: blank means *as drawn*. `Material` can name any conductor circuitRF ships (the [generic materials](materials.html)), not only the four bond-wire metals, or one of your own — see [Your own wire metals](#own-metals). Set one and it drives every wire; array-scoped spellings (`LoopHeight_G1`, `Diameter_D2`, …) drive one array. Blank is not emitted at all, so an unset parameter never reaches the engine. |
+| **Landing** | Not stated | What each array's start and end stand on, and so whether the current's path down through a die is counted: [Landing](#landing). Stored with the wires, in `Design`. |
 | `MaterialLibrary` | — | The workspace `.cmat` this instance's own metals come from, relative to the schematic. Written for you when you choose one of its metals, removed when no material names one. If the file cannot be read, the run is refused and names the instance. |
 | `WarnUnsynced` | `true` | **Warn if Schematic Not Synced to Layout** — the last checkbox in the Inspector. The component always simulates the wires it carries; with this on, each Run warns when they differ from the layout's `.wBond` (arrays, wire shapes, materials) and names what differs. Run **Update Schematic from Layout** to bring the layout's wires in. `Temp`, `er` and *Include capacitance* belong to the component and are never compared. |
 | `File` | blank | The layout's `.wBond` the component is checked against, relative to the schematic. Written by **Update Layout from Schematic**. |

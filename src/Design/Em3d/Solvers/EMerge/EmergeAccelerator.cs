@@ -10,10 +10,10 @@ namespace CircuitRF.Design.Em3d;
 
 public static class EmergeAccelerator
 {
-    /// <summary>R-emi3-5 — EMerge 3.0's eigenmode solve is single-threaded whatever is installed. Said once in an
-    /// Eigenmode run's Notes; nothing works around it.</summary>
+    /// <summary>R-emi3-5 — EMerge 3.0's own eigenmode solve is single-threaded; the driver's (quick_eigen) runs where SPARTA is
+    /// installed. Said once in an Eigenmode run's Notes.</summary>
     public const string EigenmodeNote =
-        "EMerge 3.0 solves an eigenmode problem on one core, whichever sparse solver is installed.";
+        "EMerge solves an eigenmode problem on one core where SPARTA is not installed: large ones take long.";
 
     /// <summary>brief-emi-9 R-emi9-3 — Device GPU on an eigenmode run, said once in its Notes.</summary>
     public const string EigenmodeGpuNote = "EMerge's eigenmode solve does not use the GPU, so this run solves on the CPU.";

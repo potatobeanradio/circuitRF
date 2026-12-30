@@ -3849,6 +3849,9 @@ not here.</p>
 interchange and Touchstone export are in <b><a href="wbond.html">wBond</a></b>. The two parameters
 most often left wrong — <code>IncludeCapacitance</code> and <code>er</code> — are explained there.</p>
 </div>
+<p><strong>Landing</strong>, one row an array in the parameters, says what each end of its wires stands on. Set <strong>Die or chip</strong> for feet on a die or a chip capacitor: the current's
+path down through the part is then counted, which is a tenth to a quarter of a short row's inductance and most of the coupling between a gate and a drain row.
+Set <strong>Line or lead</strong> for the others. <em>Not stated</em> adds nothing. <a href="wbond.html#landing">What it does, with numbers</a>.</p>
 <p class="small">Terminals are set by <code>Arrays</code>; this component has no fixed pin geometry of its own.</p><table class="param-table">
 <thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
 <tbody>
@@ -6520,7 +6523,11 @@ circuit and interpolated onto the analysis sweep.</p>
 port.</li>
 <li><code>PinConfig</code> and <code>Pitch</code> — the pin arrangement and spacing on the symbol.</li>
 <li><code>InterpMode</code>, <code>InterpDomain</code> and <code>ExtrapMode</code> — how the data is interpolated between points, in
-which domain, and what happens beyond its frequency range.</li>
+which domain, and what happens beyond its frequency range.
+<code>InterpDomain</code> is <code>MA</code>, magnitude and phase, unless set. Set it to <code>RI</code>, real and imaginary part, when the
+file has a point at 0 Hz and the next is far above it, as a 3D EM result has. Between those two a magnitude
+and phase curve can go above 1, and a passive block then gives out power at 10 MHz: bias networks, stability
+and modulated signals read wrong there. <code>RI</code> also suits any block close to a short or an open.</li>
 <li><code>SdB_&lt;i&gt;_&lt;j&gt;</code> and <code>Sdeg_&lt;i&gt;_&lt;j&gt;</code> — an offset on one S-parameter: <code>SdB_3_1=0.2 dB</code> raises |S31| by
 0.2 dB, <code>Sdeg_3_1=5</code> turns it by 5°, the same at every frequency. Ports are numbered from 1 and
 always separated by <code>_</code> (<code>SdB_10_1</code>). Both are 0 unless set, which is what lets a sensitivity run

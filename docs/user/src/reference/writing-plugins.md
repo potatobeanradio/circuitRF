@@ -268,7 +268,8 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 | `"anywhere": true` on a `technology` | The picker also lists circuitRF's own technologies and has a `…` for a `.ctech` file. With `"optional": true`, `"none": "Plain die"` names choosing nothing |
 | `"technology"` on a placed cell | The technology its layout uses, copied into the workspace when it lacks it |
 | `"arrange"` on a placed cell | Where the parts of the drawing made from its `.cnl` stand, and which way they face |
-| `"ports3d": "wave"` or `"wall"` in `derive` | The ports of the 3D view, at the board's edges |
+| `"ports3d": "wave"`, `"wall"` or `"sheet"` in `derive` | The ports of the 3D view, at the board's edges |
+| `"ports3d": "none"` in `derive` | The 3D view has no ports and no setup: it is there to look at, and another cell is the one to solve |
 | `"turn": {"PKG1": 90}` in `derive` | Turns a part counter-clockwise in the layout, with what is wired to it |
 | `"frame": "layout"` in `derive` | `place` and the wires are in the layout's own coordinates, for dies that stand on a board or laminate with no package. A `.clay` staged with the cell is the artwork they stand on |
 | `"pickers": {"package": ["none", "DFN*"]}` for a `choice` | Only these of its options, `*` for any ending. The one chosen always stays |
@@ -543,7 +544,7 @@ Results land in your staging folder, never in the workspace.
 | `evaluate` | `expr`; optional `unit` (a base unit); optional `path` (a document whose variables are in scope) | `{value, unit}` |
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`, currents per array; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]` (a `substrate` object may stand for `h` to `roughness`), currents at the hottest place; base SI | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}` — the wBond's and the microstrip parts' own temperature solves. `tempC` is null past thermal runaway |
 | `deviceCurrent` | `model`: a `.cmodel` file; `params`: `N`, `W` and any model switches; `tempC`; `vgs`, `vds`: one period of the intrinsic voltages (V), evenly spaced; optional `grid`: `{vgs: [...], vds: [...]}` | `{current: [...], held, periphery, grid: [[...]]}`: the channel's conduction current (A) along that period, without charge current, which is the loadline at the intrinsic drain. `grid` is the IV curves, one row per `vgs`, with the traps held where the period holds them (`held`) With `network: true` the reply also has the device from its terminals to its channel at that size: `network`, netlist lines on the nets in `pins` (gate, drain, source) and `gi`, `di`, `si`, and `capacitance: {cgs, cgd, cds}` (F), what the fundamental meets at that swing. |
-| `unsaved` | none | `{known, files}`: the files open in circuitRF with changes not yet saved, as absolute paths. `known` is false when no window is open to ask, as in `circuitRF plugin run` |
+| `unsaved` | `ask` (optional): the files and folders a run is about to read; the user is asked to save those of them that are not | `{known, files}`: the files open in circuitRF with changes not yet saved, as absolute paths. With `ask` also `go`: false when the user chose Cancel, so do not run. `known` is false when no window is open to ask, as in `circuitRF plugin run` |
 | `schematic` | `path` (optional): a `.csch` or a cell folder, relative to the workspace; without it, the schematic in front | `{live, path, cnl, base, pins: [{instance, type, pin, net, pinType}], messages}`: its connections, with the edits not yet saved when `live` is true. `cnl` is the staged netlist, sub-cells included; relative file names in it are relative to `base`. `pins` lists the top level's pins, numbered from 1; `pinType` is the [type](symbol-editor.html#pins) the symbol gives the pin, null for none. Read-only |
 | `help` | `page` (optional): a page of [your documentation](#docs), such as `fit.md#limits` | `{opened: true}`. From a button, or from a `window` plugin's own window |
 | `requirements` | `action`: `check` or `upgrade`; `package`: one your `requirements.txt` names | `{installed, newest, newer}`, or `{declined: true}`. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused |
@@ -552,6 +553,8 @@ Results land in your staging folder, never in the workspace.
 - `cpwg` has a ground plane below and `cpw` has none.
 - **`simulate` refuses EM, loadpull and pursuit**: a plugin update must not start a run measured in minutes. It is given
   nine tenths of its request's deadline; a slow sweep belongs behind a button.
+- **From a button `simulate` solves a `.cem` or `.c3d` too.** One larger than the computer's memory is asked about first, with **Run Anyway**. Give `otherwise: "Use Split"` when your plugin can do it another way: that is the question's other button,
+  and the call then fails with `reason: "memory"` and `otherwise: true`.
 - **A transient that stops before its `Stop` time is an error**, with the reason. A long one belongs behind a button.
 - **A file you open yourself is the last saved one.** `schematic` gives the drawing as it is now; for any other document, look for it in `unsaved`'s
   `files` and ask the user to save it. A cell edited inside its parent's tab is listed under its own file. After a long run, ask again.

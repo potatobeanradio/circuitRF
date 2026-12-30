@@ -44,6 +44,12 @@ internal static class RunHost
     /// stderr. Null on a command line, which is what keeps <c>em</c>'s stderr byte-identical.</summary>
     public static Action<RunProgress>? Observer => _host.Value?.Observer;
 
+    private static readonly AsyncLocal<Func<CircuitRF.Design.Em3d.Em3dMemoryVerdict, bool>?> _memory = new();
+
+    /// <summary>Who is asked about an <c>em</c> run estimated past the memory it has, true to run it anyway: a plugin's host. Null on a command line,
+    /// where <c>--force</c> is the answer.</summary>
+    public static Func<CircuitRF.Design.Em3d.Em3dMemoryVerdict, bool>? AskMemory { get => _memory.Value; set => _memory.Value = value; }
+
     /// <summary>Gives whoever hosts this run its Pause, Resume and Stop (<c>job action=pause</c>). Nothing on a command line.</summary>
     public static void Offer(RunHold hold) => _host.Value?.Hold?.Invoke(hold);
 

@@ -28,7 +28,7 @@ internal sealed record Phase4In(
     public bool Ready => Designed is not null && Bare is not { Designed: null };
 }
 
-internal static class InputStep
+internal static partial class InputStep
 {
     private static string F(double v, string fmt) => v.ToString(fmt, CultureInfo.InvariantCulture);
     private static double Deg(double d) => ((d % 360) + 360) % 360;
@@ -58,9 +58,47 @@ internal static class InputStep
         string.Join(",", inp.Wires.Select(w => $"{w.Array}:{w.Count}:{F(w.Mil, "R")}")),
         inp.InPkg == "none" ? "" : inp.InPkg + inp.InPkgPads + (inp.GateLoop == 0.3e-3 ? "" : $"g{F(inp.GateLoop, "R")}") + (inp.Low.Count == 0 ? "" : "a" + string.Join(",", inp.Low.Order())) + (inp.InGap == 0.6e-3 ? "" : $"i{F(inp.InGap, "R")}") + F(inp.InPkgR, "R") + F(inp.PerMm.RinOhmMm, "R") + F(inp.PerMm.Cgs, "R") + string.Join(",", inp.InParts.Select(r => $"{r.Device}:{F(r.C, "G6")}:{r.Count}:{F(r.Mil, "R")}:{F(r.L, "R")}:{F(r.CLead, "R")}")) + string.Concat(new[] { "main", "peaking" }.Select(q => Networks.Trap(inp, d, q) is { } t ? $"h{q}:{F(t.C, "G6")}:{t.Count}:{F(t.Mil, "R")}:{F(t.At, "R")}" : "")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
 
+    /// <summary>Whether a key is still of this design when wires, values and gate resistance are left out of it: an input made for other ones is kept until it is designed again.
+    /// Changed are the fields at <paramref name="free"/> beside the wires' own, and a load by less than a VSWR of 1.15, since the wires are part of what the devices see.</summary>
+    internal static bool Near(string? was, string now, params int[] free)
+    {
+        if (was is null) return false;
+        if (was == now) return true;
+        string[] a = was.Split('|'), b = now.Split('|');
+        return a.Length == b.Length && a.Length > InPkgAt && Enumerable.Range(0, a.Length).All(i => a[i] == b[i] || free.Contains(i) || i switch
+        {
+            WiresAt => Arrays(a[i]).SequenceEqual(Arrays(b[i])),
+            InPkgAt => Kind(a[i]) == Kind(b[i]),
+            LoopsAt => Arrays(a[i]).Select(q => q.Name).SequenceEqual(Arrays(b[i]).Select(q => q.Name)),
+            _ => LoadNear(a[i], b[i]),
+        });
+        // an array with no wires is another network
+        static IEnumerable<(string Name, bool Any)> Arrays(string s) => s.Split(',').Select(q => q.Split(':')).Select(q => (q[0], q.Length < 2 || q[1] != "0"));
+        static string Kind(string s) => new([.. s.TakeWhile(c => char.IsLetter(c) || c == ' ')]);
+    }
+
+    private const int WiresAt = 12, InPkgAt = 13, LoopsAt = 15;
+
+    /// <summary>Two fields that end in an impedance, alike before it and with loads close to each other.</summary>
+    private static bool LoadNear(string was, string now)
+    {
+        var (p, q) = (Load().Match(was), Load().Match(now));
+        if (!p.Success || !q.Success || p.Groups[1].Value != q.Groups[1].Value) return false;
+        double V(System.Text.RegularExpressions.Group g) => double.Parse(g.Value, CultureInfo.InvariantCulture);
+        var (u, v) = (new Complex(V(p.Groups[2]), V(p.Groups[3])), new Complex(V(q.Groups[2]), V(q.Groups[3])));
+        double r = ((v - u) / (v + Complex.Conjugate(u))).Magnitude;
+        return (1 + r) / (1 - r) is > 0 and < 1.15;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(.*)<([-\d.E+]+); ([-\d.E+]+)>$")]
+    private static partial System.Text.RegularExpressions.Regex Load();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"RinOhmMm = [^,}]+")]
+    private static partial System.Text.RegularExpressions.Regex Rin();
+
     /// <summary>The product's paths kept in the state by Design input, when they are this design's.</summary>
     public static PackagedPaths? Paths(Inputs inp, Phase4 p4, JsonNode? state) =>
-        inp.Package.Trim().Length > 0 && state?["p13pkg"] is JsonObject o && (string?)o["key"] == PkgKey(inp, p4, state) ? OnBoard(inp, p4, PackagedPaths.FromJson(o["paths"])) : null;
+        inp.Package.Trim().Length > 0 && state?["p13pkg"] is JsonObject o && Near((string?)o["key"], PkgKey(inp, p4, state)) ? OnBoard(inp, p4, PackagedPaths.FromJson(o["paths"])) : null;
 
     private static PackagedPaths? OnBoard(Inputs inp, Phase4 p4, PackagedPaths? paths) =>
         paths is null || Laminate.Is(inp.Package) ? paths : paths with { OnProduct = [.. Networks.DrainLines(inp, p4.Design).Select(l => l.Degrees)] };
@@ -115,7 +153,9 @@ internal static class InputStep
     /// <summary>The input kept in the state by Design input, when it is this design's, judged through its splitter.</summary>
     private static (InputResult? Designed, double[]? Wanted, SplitterFit? Fit) Kept(Inputs inp, Phase4 p4, JsonNode? kept, string key, DohertyProblem matched, InputGoal goal, double[] fs)
     {
-        if (kept is not JsonObject o || (string?)o["key"] != key || o["vars"] is not JsonArray va) return (null, null, null);
+        // another gate resistance, or a load the wires moved a little, keeps it: the splitter below is fitted again
+        bool Mine(string? was) => was == key || was is not null && was.Split('|') is var a && key.Split('|') is var b && a.Length == b.Length && a.Zip(b).All(z => Rin().Replace(z.First, "") == Rin().Replace(z.Second, "") || LoadNear(z.First, z.Second));
+        if (kept is not JsonObject o || !Mine((string?)o["key"]) || o["vars"] is not JsonArray va) return (null, null, null);
         var designed = InputDesign.Judge(matched, InputVars.From([.. va.Select(n => (double)n!)]), goal, fs, Drives);
         if (o["wanted"] is not JsonArray wa) return (designed, null, null);
         double[] wanted = [.. wa.Select(n => (double)n!)];

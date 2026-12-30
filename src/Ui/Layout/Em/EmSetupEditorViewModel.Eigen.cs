@@ -298,7 +298,7 @@ public sealed partial class EmSetupEditorViewModel
         }
         EigenFieldError = null;
         var before = SnapshotJson();
-        Working.Eigenmode = count is null && target is null ? null : new EmEigenmode3D(count, target);
+        Working.Eigenmode = new EmEigenmode3D(count, target, Working.Eigenmode?.StopGHz) is var said && said == new EmEigenmode3D() ? null : said;
         if (SnapshotJson() == before) return;
         CommitEdit(before, "Change eigenmode settings");
     }

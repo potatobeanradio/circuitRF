@@ -28,7 +28,8 @@ public sealed class DpdResultTests
 
             var spec = PackagedPlacementTests.Spec([null, null]).Place with { Dpd = new DpdBench(49.3) };
             var bench = new PlacedCell("A_dpd", "bench", "RFfreq=2e9\nanalysis DPD1 type=dpd\n", new Dictionary<string, string>());
-            var kept = CircuitStep.DpdBand(null, Inputs.Read([]), spec, bench, [2.1e9, 2.14e9, 2.18e9], [])!["run15"]!;
+            var placed = new PlacedBench(bench.Name, bench.Cnl, []);
+            var kept = CircuitStep.DpdBand(null, Inputs.Read([]), spec, bench, placed, [2.1e9, 2.14e9, 2.18e9], [])!["run15"]!;
 
             Assert.Equal([2.1e9, 2.14e9, 2.18e9], kept["runs"]!.AsArray().Select(r => (double)r!["f"]!));
             Assert.Equal(2.14e9, (double)kept["f"]!);
@@ -38,7 +39,7 @@ public sealed class DpdResultTests
             // a run with another carrier keeps this one beside it, and running that again replaces only its own
             var state = new JsonObject { ["run15"] = kept.DeepClone() };
             for (int k = 0; k < 2; k++)
-                state = CircuitStep.DpdBand(null, Inputs.Read([]), spec with { Dpd = spec.Dpd with { Carrier = new NrCarrier(100) } }, bench, [2.14e9], [], state)!;
+                state = CircuitStep.DpdBand(null, Inputs.Read([]), spec with { Dpd = spec.Dpd with { Carrier = new NrCarrier(100) } }, bench, placed, [2.14e9], [], state)!;
             Assert.Equal([(20, 3), (100, 1)], CircuitStep.DpdRuns(state["run15"]).Select(r => ((double)r["channel"]!, r["runs"]!.AsArray().Count)));
         }
         finally

@@ -991,7 +991,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     [ObservableProperty] private bool   _autoThickMetal;
     [ObservableProperty] private bool   _robustMeshing;
     [ObservableProperty] private bool   _thinMetalCorrection;
-    [ObservableProperty] private bool   _ribbonWires;
+    [ObservableProperty] private int    _bondWiresIndex;
     [ObservableProperty] private bool   _groundedEdgePorts = EmSetup.DefaultEdgePortReturn == PlanarEdgePortReturn.Ground;
     [ObservableProperty] private bool   _deembedOutsideCalibrationValidity;
     [ObservableProperty] private bool   _radiationPattern;
@@ -2036,14 +2036,14 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     }
 
     /// <summary>The bond wires' section. It changes what is meshed, so it invalidates the mesh.</summary>
-    partial void OnRibbonWiresChanged(bool value)
+    partial void OnBondWiresIndexChanged(int value)
     {
-        if (_suppressCommit) return;
-        var want = value ? CircuitRF.Engine.Em3d.Em3dBondWires.Ribbon : CircuitRF.Engine.Em3d.Em3dBondWires.Round;
+        if (_suppressCommit || value < 0) return;
+        var want = (CircuitRF.Engine.Em3d.Em3dBondWires)value;
         if (want == Working.BondWires) return;
         var before = SnapshotJson();
         Working.BondWires = want;
-        CommitEdit(before, value ? "Solve bond wires as ribbons" : "Solve bond wires as round");
+        CommitEdit(before, "Change how bond wires are solved");
         InvalidateMesh();
     }
 
@@ -2325,7 +2325,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         AutoThickMetal       = Working.AutoThickMetal;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;
-        RibbonWires          = Working.BondWires == CircuitRF.Engine.Em3d.Em3dBondWires.Ribbon;
+        BondWiresIndex       = (int)Working.BondWires;
         ShowSections();
         GroundedEdgePorts    = Working.EdgePortReturn == PlanarEdgePortReturn.Ground;
         DeembedOutsideCalibrationValidity = Working.DeembedOutsideCalibrationValidity;

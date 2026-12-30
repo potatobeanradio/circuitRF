@@ -132,8 +132,12 @@ public sealed record PackagedSpec
     public bool AtLeads { get; init; }
     /// <summary>What a 3D EM run solves: the 3D views are then set up for it, and the board has its two sides as cells of their own where it is solved in parts.</summary>
     public EmPlan? Em { get; init; }
-    /// <summary>What the product's 3D view is fed by: <c>wave</c> or <c>wall</c> ports at the board's edge.</summary>
-    public string PortKind { get; init; } = "wave";
+    /// <summary>A metal cover over the board; null for none.</summary>
+    public ShieldSpec? Shield { get; init; }
+    /// <summary>The package's body over the board in the plan's frame, m wide and long, and how high it stands over the board's copper.</summary>
+    public (double X, double Y, double Tall) Body { get; init; }
+    /// <summary>What the product's 3D view is fed by: <c>sheet</c>s under its lines' ends, <c>wave</c> or <c>wall</c> ports at the board's edge.</summary>
+    public string PortKind { get; init; } = "sheet";
 
     /// <summary>The package's bias leads, and so their board lines and ports: "bent" beside the drain's, or "straight" out of its ends.</summary>
     public string BiasLeads { get; init; } = "bent";
@@ -191,6 +195,11 @@ public static class PackagedPlacement
     public static string OnBoardAt(string cnl, double boardC) => System.Text.RegularExpressions.Regex.Replace(cnl, @"(?m)^(\s*M[A-Z]+:\S+ [^\r\n]*\bW1?=[^\r\n]*)$", $"$1 TempBase={N(boardC)}");
     private const double Gap = 0.2e-3, DieMargin = 0.1e-3, PadDepth = 0.2e-3, FootIn = 0.04e-3, CapInset = 0.05e-3, Landing = 0.4e-3, OpeningIn = 5e-6, ToolTip = 0.17e-3;    // ToolTip: feet side by side, a bonding tool's tip and a little
 
+    /// <summary>Between the feet of two wires that leave a pad in different directions, m: the bonding tool's cone passes the other wire's rise with 0.135 mm to spare.</summary>
+    public const double ToolRoom = 0.31e-3;
+    /// <summary>The least between two feet of one array, m: half a tool's tip and the wire.</summary>
+    public const double LeastPitch = 0.105e-3;
+
     /// <summary>Where the wires of a series and a shunt array that share a die's drain pad land on it, as fractions of the pad's width: evenly
     /// spaced over it and shared out along it, so no wire of one crosses or touches a wire of the other.</summary>
     public static (double[] Series, double[] Shunt) Share(int series, int shunt)
@@ -206,11 +215,13 @@ public static class PackagedPlacement
     }
 
     /// <summary>The same where the shunt's capacitor stands beside the die: its wires have the end of the pad next to it and leave sideways.
-    /// <paramref name="leadless"/>: a wider step between the two arrays, whose wires leave in different directions, for the bonder's tool.</summary>
-    public static (double[] Series, double[] Shunt) ShareBeside(int series, int shunt, double outward, bool leadless = false)
+    /// <paramref name="leadless"/>: a wider step between the two arrays, whose wires leave in different directions, for the bonder's tool: on a pad
+    /// <paramref name="padWidth"/> wide never less than <see cref="ToolRoom"/>, however many wires there are.</summary>
+    public static (double[] Series, double[] Shunt) ShareBeside(int series, int shunt, double outward, bool leadless = false, double padWidth = 0)
     {
         int n = series + shunt, first = outward < 0 ? shunt : series;
         double step = leadless ? 0.4 : 0;
+        if (leadless && padWidth > ToolRoom && (ToolRoom * n - padWidth) / (padWidth - ToolRoom) is var wider && padWidth / (n + wider) >= LeastPitch) step = Math.Max(step, wider);
         double[] at = [.. Enumerable.Range(0, n).Select(i => (i + 0.5 + (i < first ? 0 : step)) / (n + step))];
         return outward < 0 ? (at[shunt..], at[..shunt]) : (at[..series], at[series..]);
     }
@@ -235,8 +246,10 @@ public static class PackagedPlacement
 
     /// <summary>Kept free of a sideways array's feet at each end of its capacitor on a leadless package, m: the bias lead's wires and the decoupling part's start there,
     /// and the bonder's tool needs room between them.</summary>
-    private const double CapEnds = 0.34e-3;
-    public static double EndsKept(bool leadless, bool decoupled) => leadless && decoupled ? CapEnds : CapInset + FootIn;
+    private const double CapEnds = 0.34e-3, CapFirst = CapInset + 2 * FootIn + ToolRoom + 0.05e-3;
+    /// <remarks><paramref name="wires"/> on a capacitor <paramref name="height"/> long: the first foot stands off its end by the decoupling wires' own place and the tool's room.</remarks>
+    public static double EndsKept(bool leadless, bool decoupled, int wires, double height)
+        => !leadless || !decoupled ? CapInset + FootIn : wires < 2 ? CapEnds : Math.Min(Math.Max(CapEnds, (CapFirst - height / (2 * wires)) / (1 - 1.0 / wires)), Math.Max(CapEnds, height / 2 - 0.1e-3));
 
     /// <summary>How much farther from the pad's edge a wire that leaves sideways has its foot, m: a wedge foot lies along its wire, so near the edge it would
     /// hang over it. Leadless packages only; a flanged product keeps the wires it was tuned with.</summary>
@@ -245,6 +258,10 @@ public static class PackagedPlacement
     /// <summary>Where a wire's foot stands on a lead whose inner end is centred at <paramref name="y"/>: its middle, or on a leadless package's longer pad a
     /// quarter millimetre in from the end that faces the die.</summary>
     public static double LeadFoot(double y, double height, bool leadless) => leadless ? y - Math.Sign(y) * Math.Max(0, height / 2 - 0.25e-3) : y;
+
+    /// <summary>What one end of a wire array stands on, as the wBond has it: a line, a strip or a lead, else a die or a chip part, through which the
+    /// current goes on down to the plane.</summary>
+    public static string LandingWord(bool line) => line ? "LineOrLead" : "DieOrChip";
 
     /// <summary>Where a wire that starts at <paramref name="x"/> lands across a lead: straight ahead, or, when the array runs from <paramref name="lo"/> to
     /// <paramref name="hi"/> and that is past the lead's edges, drawn in so all its feet are on it.</summary>
@@ -408,7 +425,11 @@ public static class PackagedPlacement
                         ["Points"] = new JsonArray([.. BondLoop.Arch((x0, y0, z0), (x1, y1, z1), zt).Select(p => (JsonNode)Pt(p.X, p.Y, p.Z))]),
                     });
                 }
-                var made = new JsonObject { ["Name"] = name, ["Wires"] = wires };
+                var (_, _, start, _, _, end) = foot(0, n);
+                var made = new JsonObject
+                {
+                    ["Name"] = name, ["StartLanding"] = LandingWord(from == "lo" || start == pk.LeadTop), ["EndLanding"] = LandingWord(to == "li" || end == pk.LeadTop), ["Wires"] = wires,
+                };
                 if (group.Length > 0 && s.Low.Contains($"{path[k]} {group}")) made["AsLowAsPossible"] = true;
                 arrays.Add(made);
                 pairs.Add((from, to));
@@ -449,7 +470,7 @@ public static class PackagedPlacement
             var (sc, sd) = Wire(s, $"{path[k]} series");
             var (hc, hd) = Wire(s, $"{path[k]} shunt");
             double aside = o.HasShunt ? Beside(bar, Bar("Cshunt")) : 0;     // its capacitor beside the die, not before it
-            double[] SeriesAt(int j) => s.Combiner is not null ? joint.Series : aside != 0 ? ShareBeside(OnDie(sc, j), OnDie(hc, j), aside, pk.Roles is not null).Series : Share(OnDie(sc, j), o.HasShunt ? OnDie(hc, j) : 0).Series;
+            double[] SeriesAt(int j) => s.Combiner is not null ? joint.Series : aside != 0 ? ShareBeside(OnDie(sc, j), OnDie(hc, j), aside, pk.Roles is not null, padW).Series : Share(OnDie(sc, j), o.HasShunt ? OnDie(hc, j) : 0).Series;
             double[] ShuntAt(int j) => Share(OnDie(sc, j), OnDie(hc, j)).Shunt;
 
             // the second harmonic's wires share the gate pad with the ones that feed it, as the shunt L's share the drain's
@@ -479,7 +500,8 @@ public static class PackagedPlacement
                 var (gc, gd) = Wire(s, $"{path[k]} gate");
                 bool two = im.Pads == 2;
                 string at = two ? $"ig{t}" : $"ci{t}", from = two ? $"ia{t}" : at, ciCell = im.Ipd ? $"{nm}_ipd_{t}" : $"{nm}_cin_{t}";
-                double foot = two ? PadCentre(ci.H) : InFoot(ci.H);
+                // two rows end to end on one plate: each wedge runs back 2·d from its foot, and a diameter stays free between them
+                double foot = two ? PadCentre(ci.H) : Math.Max(InFoot(ci.H), Math.Min(2.5 * gd, ci.H / 2 - CapInset - gd / 2));
                 cells.Add(two && !im.HasSeries
                     ? Two(s, ciCell, ("IN", "G"), ci, alongX: false, 1, "  R:RJ IN G R=max(Rjoin,1e-6)\n  C:C1 G 0 C=Cin", "IN RJ G", new() { ["Rjoin"] = "0", ["Cin"] = N(im.CGate) })
                     : two
@@ -536,7 +558,7 @@ public static class PackagedPlacement
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine($"  {csCell}:CS{T} cs{t}");
                 place.Add(Pose($"CS{T}", cs.X, cs.Y, 0));
-                var feet = Sideways(bar, cs, s.Combiner is not null ? joint.Shunt : ShareBeside(sc, hc, aside, pk.Roles is not null).Shunt, padW, sign, EndsKept(pk.Roles is not null, o.Decoupling.On));
+                var feet = Sideways(bar, cs, s.Combiner is not null ? joint.Shunt : ShareBeside(sc, hc, aside, pk.Roles is not null, padW).Shunt, padW, sign, EndsKept(pk.Roles is not null, o.Decoupling.On, hc, cs.H));
                 Use("shunt");
                 Array(WireGroup(t, "D2"), $"d{t}", $"cs{t}", hc, hd, (i, n) => (feet[i].X0, padD - sign * SideFoot(pk.Roles is not null), s.DieTop, feet[i].X1, feet[i].Y1, s.DieTop), hc);
                 Use("");
@@ -673,16 +695,21 @@ public static class PackagedPlacement
         cnl.AppendLine($"end {prod}");
         var derive = new JsonObject
         {
-            ["place"] = new JsonArray([.. place.Select(x => (JsonNode)x)]), ["wiresIn"] = "PKG1", ["view3d"] = true, ["ports3d"] = s.PortKind,
+            ["place"] = new JsonArray([.. place.Select(x => (JsonNode)x)]), ["wiresIn"] = "PKG1", ["view3d"] = true, ["ports3d"] = Close(s) ? "sheet" : s.PortKind,
         };
         if (pk.Laminate) { derive.Remove("wiresIn"); derive.Remove("ports3d"); derive["frame"] = "layout"; }
         // gates at the south and drains at the north, as a package with named leads stands; one a board is drawn round stands gates left, as it is
         if (pk.Roles is not null && pk.LandEnds.Count == 0) derive["turn"] = new JsonObject { ["PKG1"] = 90 };
         // where the board around it (OnBoard) takes it to stand: its gate lines start at x = 0
         if (!pk.Laminate && pk.LandEnds.Count > 0)
-            derive["at"] = new JsonObject { ["PKG1"] = string.Create(CultureInfo.InvariantCulture, $"{(s.LineLength - pk.LandEnds.Values.Min(l => l.Y)) * 1e3:0.####}mm,0mm") };
+            derive["at"] = new JsonObject { ["PKG1"] = string.Create(CultureInfo.InvariantCulture, $"{Middle(pk, s.LineLength) * 1e3:0.####}mm,0mm") };
+        if (!pk.Laminate && s.Artwork is not null) derive["artwork"] = true;
         // its fed edges and its flange keep the walls the view gives them
-        if (s.Em is not null && !pk.Laminate && s.PortKind is "wave" or "wall") derive["em"] = EmBlocks.Setup(s.Em!, p.Centre, [], "YMin", "YMax", "ZMax");
+        if (s.Em is not null && !pk.Laminate && s.PortKind is "sheet" or "wave" or "wall")
+            derive["em"] = Leadless(s) && s.PortKind != "wall" ? EmBlocks.Edges(EmBlocks.Setup(s.Em!, p.Centre, [], "XMin", "XMax", "YMin", "YMax", "ZMax"), s.Em!)
+                // a flanged package's many wires hold its mesh fine already, and board edges as fine double it, past 16 GB
+                : s.PortKind == "sheet" ? EmBlocks.Twice(EmBlocks.Setup(s.Em!, p.Centre, [], "XMin", "XMax", "YMin", "YMax", "ZMax")) : EmBlocks.Setup(s.Em!, p.Centre, [], "YMin", "YMax", "ZMax");
+        if (s.Shield is { } cover && derive["em"] is JsonObject over) Shield.OverPackage(over, cover, s.Body.Tall);
         if (probe) return (cells, cnl.ToString(), pins);
         IEnumerable<string> PartsOf(string t) => place.Select(x => x[..x.IndexOf('=')]).Where(x => x.StartsWith("X" + t, StringComparison.Ordinal) || x.Length == 3 && x[2..] == t);
         cells.Add(new PlacedCell(prod, "product", cnl.ToString(), new Dictionary<string, string>())
@@ -701,6 +728,13 @@ public static class PackagedPlacement
 
         static int Order(string pin) => pin.StartsWith("IN") ? 0 : pin.StartsWith("OUT") ? 1 : pin.StartsWith("VID") ? 2 : 3;
     }
+
+    /// <summary>Where a leadless package's middle stands in the product's layout, m: its gate lines start at x = 0.</summary>
+    public static double Middle(PackageFrame frame, double line) => line - frame.LandEnds.Values.Min(l => l.Y);
+
+    /// <summary>A leadless package's lines are too near each other for wave ports, whose fields run into one another's.</summary>
+    private static bool Close(PackagedSpec s) => s.PortKind == "wave" && Leadless(s);
+    private static bool Leadless(PackagedSpec s) => s.Package.LandEnds.Count > 0 && s.Package.Roles is not null;
 
     /// <summary>The packaged product inside the amplifier (DOH-12c): each input block and bias block to the product's gate
     /// pin, the rest of each output path (its lines) from the product's drain pin to the combiner, the drain supply through a
@@ -769,7 +803,7 @@ public static class PackagedPlacement
         string sheet = Sheets.Of([$"{(split ? "RF XS" : "RFMAIN .")} XIMAIN XBMAIN XP {(packaged.Combiner is null ? "XLMAIN" : ".")} {(two ? ". " : "")}XC OUT", $"{(split ? ". ." : "RFPEAK .")} XIPEAK XBPEAK . XLPEAK{(two ? " CDCP" : "")}"],
             (split ? "RF" : "RFMAIN RFPEAK", "OUT", two ? "VDD VDDP" : "VDD", "VGMAIN VGPEAK"));
         yield return new PlacedCell(amp, "amplifier", b.ToString(), new Dictionary<string, string>()) { Arrange = sheet };
-        yield return Placement.DriveUpAround(ps with { Drives = [.. ps.Drives.Where((_, i) => (ps.Drives.Count - 1 - i) % 2 == 0)] }, amp, b.ToString(), $"{prod}_driveup")!;
+        yield return Placement.DriveUpAround(ps with { Drives = Placement.BenchDrives }, amp, b.ToString(), $"{prod}_driveup")!;
         if (packaged.Board is { } board)
             foreach (var c in OnBoard(ps, packaged, board, prod, prodCnl, pins)) yield return c;
         // what DPD makes of the packaged amplifier: with the models in it, the answer the design is for
@@ -898,9 +932,15 @@ public static class PackagedPlacement
         }
         var notes = new List<string>();
         var cell = DohertyBoard.Cell(name, prod, prodCnl, pins, Pin, board, split, ps.Models is not null, notes);
-        yield return cell with { Notes = notes, Derive = s.Em is { } em ? DohertyBoard.In3D(cell.Derive!, em, split.Centre, EmBlocks.Chips(cell.Cnl, name)) : cell.Derive };
+        cell = cell with { Notes = notes, Derive = s.Em is { } em ? DohertyBoard.In3D(cell.Derive!, em, split.Centre, EmBlocks.Chips(cell.Cnl, name)) : cell.Derive };
+        // along the board the package reaches as far from its lands either way
+        if (s.Shield is { } shield) { double mid = s.LineLength - left; cell = Shield.On(cell, shield, new(mid - s.Body.Y / 2, -s.Body.X / 2, mid + s.Body.Y / 2, s.Body.X / 2), s.Body.Tall); }
+        yield return cell;
         if (s.Em is { } parts)
-            foreach (var side in EmBlocks.Sides(ps.Name, cell, prod, s.LineLength + s.UnderLead, parts, split.Centre)) yield return side;
+        {
+            var sides = EmBlocks.Sides(ps.Name, cell, prod, s.LineLength + s.UnderLead, parts, split.Centre);
+            foreach (var side in s.Shield is null ? sides : [.. sides, Shield.Boards(ps.Name, sides, cell)]) yield return side;
+        }
         // the supplies, which are not on the board: a lead to each drain connection, a choke to each gate's
         var b = new StringBuilder(cell.Cnl);
         b.AppendLine($"define {amp} (RF OUT VDD VGMAIN VGPEAK)");
@@ -913,7 +953,7 @@ public static class PackagedPlacement
         b.AppendLine("  L:LGP VGPEAK vgp L=1e-5");
         b.AppendLine($"end {amp}");
         yield return new PlacedCell(amp, "amplifier", b.ToString(), new Dictionary<string, string>());
-        yield return Placement.DriveUpAround(ps with { Drives = [.. ps.Drives.Where((_, i) => (ps.Drives.Count - 1 - i) % 2 == 0)] }, amp, b.ToString(), $"{name}_driveup")!;
+        yield return Placement.DriveUpAround(ps with { Drives = Placement.BenchDrives }, amp, b.ToString(), $"{name}_driveup")!;
         if (ps.Models is not null && ps.Dpd is not null && Placement.DriveUpAround(ps, amp, b.ToString(), $"{name}_dpd", "dpd") is { } dpd) yield return dpd;
     }
 

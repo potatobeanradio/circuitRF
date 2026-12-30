@@ -197,7 +197,11 @@ public static class PictureLayoutImport
         var design = new WBondDesign();
         foreach (var a in arrays)
         {
-            var array = new WireArray { Name = a.Name, PlaneZNm = a.PlaneZNm, FootLengthNm = a.FootLengthNm };
+            var array = new WireArray
+            {
+                Name = a.Name, PlaneZNm = a.PlaneZNm, FootLengthNm = a.FootLengthNm, StartLanding = a.StartLanding is null ? null : Word<BondLanding>(a.StartLanding), EndLanding = a.EndLanding is null ? null : Word<BondLanding>(a.EndLanding),
+                StartLandingNm = a.StartLandingNm, EndLandingNm = a.EndLandingNm,
+            };
             foreach (var w in a.Wires)
             {
                 string material = w.Material;

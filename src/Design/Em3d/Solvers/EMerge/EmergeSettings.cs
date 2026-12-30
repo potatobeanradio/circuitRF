@@ -64,6 +64,13 @@ public sealed class CemEmerge
     /// </summary>
     public PalaceLinearSolver? LinearSolver { get; set; }
 
+    /// <summary>
+    /// A driven run solved twice, first with the elements at metal this many times as large, and S taken to an element size of zero from the two
+    /// (<see cref="EmergeResults.AtZeroMesh"/>). Omitted or 1: solved once. The error of S at an edge of metal falls in proportion to the element there, so two
+    /// coarse meshes give what one several times finer would, at the memory of the finer of the two.
+    /// </summary>
+    public double? MeshExtrapolation { get; set; }
+
     /// <summary>A copy, so an editor can change one without touching a setup that shares it.</summary>
     public CemEmerge Clone()
     {
@@ -78,7 +85,7 @@ public sealed class CemEmerge
     public bool IsEmpty =>
         Quality is null && MaxElementWavelengths is null && EdgeRefinement is null && ElementOrder is null &&
         AdaptiveSweep is null && Tolerance is null && MaxSamples is null && AdaptiveMesh is null && SaveFieldsGHz is null &&
-        HoldMeshPasses is null && LinearSolver is null;
+        HoldMeshPasses is null && LinearSolver is null && MeshExtrapolation is null;
 }
 
 /// <summary>
@@ -106,6 +113,12 @@ public sealed record EmergeSettings(
     /// <summary>brief-emi-12 R-emi12-3 — <see cref="CemEmerge.LinearSolver"/>, resolved: Direct unless the section says
     /// Iterative. Not part of a preset.</summary>
     public PalaceLinearSolver LinearSolver { get; init; } = PalaceLinearSolver.Direct;
+
+    /// <summary><see cref="CemEmerge.MeshExtrapolation"/>, resolved: 1 solves once. Not part of a preset.</summary>
+    public double MeshExtrapolation { get; init; } = 1;
+
+    /// <summary>These settings for the coarser of an extrapolated run's two solves.</summary>
+    public EmergeSettings Coarser() => this with { EdgeRefinement = Math.Min(1, EdgeRefinement * MeshExtrapolation), MeshExtrapolation = 1 };
 
     /// <summary>Whether a driven run of these settings solves with EMerge's iterative solver.</summary>
     public bool Iterative => LinearSolver == PalaceLinearSolver.Iterative;
@@ -150,6 +163,7 @@ public sealed record EmergeSettings(
         {
             HoldMeshPasses = section.HoldMeshPasses == true,
             LinearSolver   = section.LinearSolver ?? PalaceLinearSolver.Direct,
+            MeshExtrapolation = section.MeshExtrapolation ?? 1,
         };
     }
 
@@ -170,6 +184,10 @@ public sealed record EmergeSettings(
             p.Add($"EMerge.MaxSamples is {MaxSamples}; the adaptive sweep starts from {InitialSamples}, so it must be at least that.");
         if (AdaptiveMesh < 0)
             p.Add($"EMerge.AdaptiveMesh is {AdaptiveMesh}; it must be 0 or more.");
+        if (MeshExtrapolation is not 1 and not (>= 1.3 and <= 3))
+            p.Add($"EMerge.MeshExtrapolation is {MeshExtrapolation}; it must be 1, or 1.3 to 3.");
+        else if (MeshExtrapolation > 1 && AdaptiveMesh > 0)
+            p.Add("EMerge.MeshExtrapolation needs AdaptiveMesh to be 0: a mesh refined as it is solved has no one element size.");
         return p;
     }
 }

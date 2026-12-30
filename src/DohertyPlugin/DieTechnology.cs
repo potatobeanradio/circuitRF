@@ -19,6 +19,18 @@ internal static class DieTechnology
         return (file, new DieLayers([1, 0], [9, 0], [20, 0], [30, 0]), inp.DieThick, $"{um} µm {name} dies (Process ▸ Die Thickness)");
     }
 
+    /// <summary>How high a die's pads, and a capacitor's, stand over what the die is attached to, m: a plain die's body and the metal on both sides of it, as it is drawn.</summary>
+    public static double Pads(Inputs inp) => inp.DieTechnology is not null && inp.DieTech.Length > 0 ? Of(inp, null).Top : inp.DieThick + 2 * PlainMetal;
+    private const double PlainMetal = 3e-6;
+
+    /// <summary>The permittivity of what the pads stand on.</summary>
+    public static double Er(Inputs inp)
+    {
+        if (inp.DieTechnology is not { } own || inp.DieTech.Length == 0) return inp.ProcessName is "48 V GaN" or "28 V GaN" || inp.Density >= 2.5 ? 9.7 : 11.9;
+        // the thickest layer is the die's body
+        return (own["stackup"] as JsonArray ?? []).OfType<JsonObject>().Where(l => (string?)l["kind"] == "dielectric").MaxBy(l => (double?)l["thickness"] ?? 0) is { } body ? (double?)body["er"] ?? 9.7 : 9.7;
+    }
+
     // The bond pad is the metal under the passivation the technology opens, else its top metal.
     private static (string, DieLayers, double, string) Read(string text, JsonObject t)
     {
@@ -48,7 +60,7 @@ internal static class DieTechnology
         };
         static JsonObject Metal(string name, int layer, bool ground) => new()
         {
-            ["Kind"] = "Conductor", ["Name"] = name, ["ThicknessDbu"] = 3000, ["Epsr"] = 1, ["TanD"] = 0, ["Mur"] = 1, ["SigmaSm"] = 4.1e7,
+            ["Kind"] = "Conductor", ["Name"] = name, ["ThicknessDbu"] = (long)Math.Round(PlainMetal * 1e9), ["Epsr"] = 1, ["TanD"] = 0, ["Mur"] = 1, ["SigmaSm"] = 4.1e7,
             ["DrawingLayers"] = new JsonArray(K(layer)), ["IsGroundReference"] = ground, ["Material"] = "Gold",
         };
         static JsonObject Slab(string name, long nm, double er, double tan) => new()

@@ -3,6 +3,8 @@
              xmlns:vm="using:CircuitRF.Ui.ViewModels"
              xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:ctl="using:CircuitRF.Ui.Controls"
+             xmlns:wb="using:CircuitRF.Ui.WBond"
+             xmlns:wv="using:CircuitRF.Ui.Views.WBond"
              x:Class="CircuitRF.Ui.Views.ParameterEditor.ParameterEditorView"
              x:DataType="vm:ParameterEditorViewModel"
              Background="{DynamicResource SystemChromeLowColor}">
@@ -378,6 +380,34 @@
                                             Command="{Binding $parent[ItemsControl].((vm:ParameterEditorViewModel)DataContext).RemoveWBondArrayCommand}"
                                             CommandParameter="{Binding}"
                                             ToolTip.Tip="Remove this array AND every wire in it"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- What each array's ends stand on: a field of the design itself, as the wBond editor's. -->
+                    <Grid ColumnDefinitions="80,*,64,*,64" IsVisible="{Binding WBondLandings.Count}" Margin="0,2,0,3">
+                        <TextBlock Text="Landing" FontSize="11"/>
+                        <TextBlock Grid.Column="1" Text="Start" FontSize="10" VerticalAlignment="Bottom" Foreground="{DynamicResource SystemBaseMediumColor}"/>
+                        <TextBlock Grid.Column="3" Text="End" FontSize="10" VerticalAlignment="Bottom" Foreground="{DynamicResource SystemBaseMediumColor}"/>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding WBondLandings}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="wb:WBondLandingRow">
+                                <Grid ColumnDefinitions="80,*,64,*,64" Margin="0,0,0,3">
+                                    <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding WiresText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{x:Static wb:WBondLandingRow.Choices}" SelectedIndex="{Binding StartIndex}"
+                                              IsEnabled="{Binding CanSetStart}" ToolTip.Tip="{Binding StartTip}" ToolTip.ShowOnDisabled="True"
+                                              FontSize="11" Padding="4,3" HorizontalAlignment="Stretch"/>
+                                    <wv:LandingThicknessBox Grid.Column="2" Text="{Binding StartThickness, Mode=OneWay}" PlaceholderText="{Binding StartHeight}"
+                                                            IsEnabled="{Binding HasStartThickness}" ToolTip.Tip="Thickness below the pads. Blank: their height over the plane."
+                                                            FontSize="11" Padding="4,3" Margin="3,0,6,0"/>
+                                    <ComboBox Grid.Column="3" ItemsSource="{x:Static wb:WBondLandingRow.Choices}" SelectedIndex="{Binding EndIndex}"
+                                              IsEnabled="{Binding CanSetEnd}" ToolTip.Tip="{Binding EndTip}" ToolTip.ShowOnDisabled="True"
+                                              FontSize="11" Padding="4,3" HorizontalAlignment="Stretch"/>
+                                    <wv:LandingThicknessBox Grid.Column="4" End="True" Text="{Binding EndThickness, Mode=OneWay}" PlaceholderText="{Binding EndHeight}"
+                                                            IsEnabled="{Binding HasEndThickness}" ToolTip.Tip="Thickness below the pads. Blank: their height over the plane."
+                                                            FontSize="11" Padding="4,3" Margin="3,0,0,0"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

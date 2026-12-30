@@ -40,7 +40,8 @@ the Touchstone and their provenance from them, so EMerge's own Touchstone writer
   driven     freq.npy (the requested grid, Hz), S.npy (complex, [f, i, j], ports in ascending number), Z0.npy (complex,
              [f, ports]: a lumped port's reference, constant; a wave port's mode impedance at each frequency), gamma.npy
              (complex, [f, ports]: a wave port's propagation constant alpha + j beta, 0 for a lumped port)
-  eigenmode  modes.npy (complex frequencies, Hz, as EMerge returns them -- null-space solutions included; circuitRF
+  eigenmode  span.npy (the lowest and highest frequency searched, Hz, where quick_eigen's search ran) and
+             modes.npy (complex frequencies, Hz, as EMerge returns them -- null-space solutions included; circuitRF
              filters), Q.npy (each one's Q)
 and run.json (versions, the sparse solver EMerge called, tets, samples, the sweep's error, timings). The JSON line it
 prints last is run.json's content.
@@ -86,11 +87,12 @@ voltage, each mode's integral of eps|E|^2 per material and each lumped port's vo
 """
 
 import json
+import math
 import os
 import re
 import sys
 
-DRIVER_VERSION = 12
+DRIVER_VERSION = 13
 FORMAT = "circuitRF EMerge problem"
 FORMAT_VERSION = 2
 C0 = 299792458
@@ -130,6 +132,19 @@ class Refused(Exception):
         self.cause = cause
 
 
+def wire_row(row, sigma):
+    """The surface impedance of a row of round bond wires, ohm per square: each wire's own internal impedance on its share of the row's
+    width, and the inductance of the field around each wire, which a sheet does not have."""
+    from scipy.special import ive
+    radius, pitch, henry = row["diameterM"] / 2, row["pitchM"], row["henry"]
+
+    def impedance(f):
+        w = 2 * math.pi * f
+        k = (1 + 1j) * math.sqrt(w * 4e-7 * math.pi * sigma / 2)
+        return pitch * k / (sigma * 2 * math.pi * radius) * ive(0, k * radius) / ive(1, k * radius) + 1j * w * henry
+    return impedance
+
+
 def main(argv):
     gpu_from = None
     ask = False
@@ -158,6 +173,7 @@ def main(argv):
     import gmsh
     try:
         from emerge._emerge.geometry import GeoVolume, GeoSurface
+        find_faces_at_once()
     except ImportError as e:
         fail("this EMerge has no geometry classes where circuitRF's driver looks for them (%s); tested with EMerge %s"
              % (e, ", ".join(problem["testedEmerge"])))
@@ -171,10 +187,11 @@ def main(argv):
     import time
     started = time.time()
     report(stage="geometry")
-    # brief-hzn-15 -- with a turned port, a model the kernel cannot fragment exactly is built again, joining what lies within a tenth
-    # of a nanometre, then within a nanometre (a DBU): such a port meets its copper at whatever angle the model drew, and the exact
-    # intersection of two faces meeting at a few degrees along a shared edge splits that edge again on the kernel's second pass.
-    joins = [0.0] + ([1e-10, 1e-9] if any("corners" in p for p in problem["ports"]) else [])
+    # brief-hzn-15 -- a model the kernel cannot fragment exactly is built again, joining what lies within a tenth of a nanometre, then
+    # within a nanometre (a DBU): a turned port meets its copper, and a sheet of bond wires its pad, at whatever angle the model drew,
+    # and the exact intersection of two faces meeting at a few degrees along a shared edge splits that edge again on the kernel's
+    # second pass.
+    joins = [0.0, 1e-10, 1e-9]
     for k, join in enumerate(joins):
         try:
             sim, counts, model = build(problem, os.path.dirname(path), em, gmsh, GeoVolume, GeoSurface, join)
@@ -574,6 +591,22 @@ def forget_fields(sim):
             entry._fields = {}
 
 
+def one_by_one(sim):
+    """An adaptive sweep's first samples each solved, read and forgotten before the next: EMerge solves them as one sweep and keeps each
+    one's matrix and solutions until the last is solved, which on a model of many ports is more than the factorisation itself."""
+    mw = sim.mw
+    run = mw._run_sweep
+
+    def each(*a, **k):
+        freqs = list(mw.frequencies)
+        for f in freqs:
+            mw.frequencies = [f]
+            run(*a, **k)
+            forget_fields(sim)
+        mw.frequencies = freqs
+    mw._run_sweep = each
+
+
 def guard_solves(sim, model, heard):
     """Every direct solve EMerge makes is checked: a matrix or right-hand side holding a non-finite entry stops the run
     before it is solved, and a solution that is not finite stops it after. EMerge 3.0.0b2 does neither: on the TP149 board
@@ -737,29 +770,55 @@ def ring(gmsh, a):
     return [t for d, t in out if d == 2]
 
 
-# brief-hzn-15 -- the share of a turned port's gap each of its voltage lines stops short of both conductors: a point ON metal lies
-# outside the meshed space, where EMerge reads the field as zero (RING_LINE_INSET's reason).
-DRAWN_LINE_INSET = 0.01
+class SheetVoltage:
+    """A lumped port's voltage: the mean of the field along the port over its whole sheet, times the gap, by quadrature on the sheet's own
+    triangles. It is what the sheet's resistance and its source act on in the solve, so the S-parameters are reciprocal and never make
+    power. EMerge's own is the mean over lines from the sheet's nodes, where a second-order field between the nodes and at the metal's
+    corners is missed: a line of loss 0.1 % came back with a gain of 0.4 %. Stands in for the port's list of integration lines, which
+    EMerge samples and sums the same way."""
+
+    # Dunavant's six points, exact to the fourth order: the element's field times the port's constant direction is of the second
+    POINTS = ((0.108103018168070, 0.445948490915965, 0.445948490915965, 0.223381589678011),
+              (0.445948490915965, 0.108103018168070, 0.445948490915965, 0.223381589678011),
+              (0.445948490915965, 0.445948490915965, 0.108103018168070, 0.223381589678011),
+              (0.816847572980459, 0.091576213509771, 0.091576213509771, 0.109951743655322),
+              (0.091576213509771, 0.816847572980459, 0.091576213509771, 0.109951743655322),
+              (0.091576213509771, 0.091576213509771, 0.816847572980459, 0.109951743655322))
+
+    def __init__(self, mesh, port):
+        import numpy as np
+        corners = mesh.nodes[:, mesh.tris[:, mesh.get_triangles(port.tags)]]        # x y z, corner, triangle
+        area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0], axis=0), axis=0) / 2
+        rule = np.array(self.POINTS)
+        self.xs, self.ys, self.zs = (np.einsum("qc,ct->qt", rule[:, :3], corners[k]).ravel() for k in range(3))
+        weight = port.height * np.outer(rule[:, 3], area / area.sum()).ravel()
+        self.dx, self.dy, self.dz = (weight * v for v in port.Vdirection.np)
+
+    def line_integral_precalc(self, ex, ey, ez):
+        import numpy as np
+        return np.sum(ex * self.dx + ey * self.dy + ez * self.dz)
 
 
-def drawn_port_lines(bc, ends):
-    """brief-hzn-15 -- a turned port's voltage lines, set here rather than left to EMerge: EMerge starts its lines at the sheet's nodes
-    whose projection on the direction is exactly the least, which on a sheet turned off the axes is one corner, and from a corner of
-    a sheet drawn as its corners its line left the gap (the Ex2 antenna's feed read as a short). Five lines run from the negative end to
-    the positive end, at a tenth, three tenths ... of the way along them, each stopping DRAWN_LINE_INSET of the gap inside both
-    conductors and scaled back to the whole gap (the lumped port's field is uniform along it)."""
-    import numpy as np
-    from emerge._emerge.coord import Line
-    (n0, n1), (p0, p1) = [[np.array(c, dtype=float) for c in e] for e in ends]
-    bc.voltage_integration_line = []
-    for s in (0.1, 0.3, 0.5, 0.7, 0.9):
-        a = n0 + s * (n1 - n0)
-        b = p0 + s * (p1 - p0)
-        line = Line.from_points(a + DRAWN_LINE_INSET * (b - a), b - DRAWN_LINE_INSET * (b - a), 21)
-        scale = 1 / (1 - 2 * DRAWN_LINE_INSET)
-        line.dx, line.dy, line.dz = line.dx * scale, line.dy * scale, line.dz * scale
-        bc.voltage_integration_line.append(line)
-    bc.v_integration = True
+def hold_near_field(bc, near):
+    """An absorbing face with metal at near, m. The second-order condition's second term goes as the wavelength, and a near field, which varies along
+    the face faster than a wave does, comes out of it amplified: a line 4 mm from the faces had a gain of 0.5 % at 2 to 6 GHz. The first order alone
+    absorbs it, a loss as wrong: 1.7 % on 20 mm of line there. So the second term is held to what it is where the metal is an eighth of a wavelength
+    away: at 14 mm the loss is right to 0.2 % from 2 GHz up, and nothing makes power."""
+    if near:
+        own = bc.get_abccorr
+        bc.get_abccorr = lambda k0: tuple(c * min(1.0, 8 * near * k0 / 6.283185307179586) ** 2 for c in own(k0))
+    return bc
+
+
+def sheet_voltages(mw):
+    """Gives each lumped port without lines of its own (a coaxial one has them) its SheetVoltage, once the mesh is there."""
+    def define(port):
+        if port.voltage_integration_line:
+            return
+        port.voltage_integration_line = [SheetVoltage(mw.mesh, port)]
+        port.voltage_integration_weights = None
+        port.v_integration = True
+    mw._define_lumped_port_integration_points = define
 
 
 def periodic_cell(problem, lo, hi):
@@ -1103,6 +1162,15 @@ def shape(gmsh, s, folder):
     if kind == "extrusion":
         base = planar(gmsh, s["rings"])
         return volumes_of(occ.extrude([(2, base)], 0, 0, s["height"] * k))
+    if kind == "sweep" and not s["round"] and flat_sided(s["rings"]):
+        # flat faces with straight edges: lofted, each is a spline surface, and a package's two hundred wires never got through the mesher
+        n = len(s["rings"][0])
+        sides = [[[i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j]]
+                 for i in range(len(s["rings"]) - 1) for j in range(n)]
+        last = (len(s["rings"]) - 1) * n
+        s = {"vertices": [p for ring in s["rings"] for p in ring],
+             "faces": sides + [[list(range(n))[::-1]], [list(range(last, last + n))]]}
+        kind = "polyhedron"
     if kind == "sweep":
         wires = []
         for ring in s["rings"]:
@@ -1135,6 +1203,39 @@ def shape(gmsh, s, folder):
             occ.dilate(imported, 0, 0, 0, scale, scale, scale)
         return volumes_of(imported)
     raise ValueError("unknown shape kind")
+
+
+def find_faces_at_once():
+    """EMerge looks for a cut's faces one by one in Python, every face of what was cut for every face of what cut it: with two hundred bond
+    wires in a moulded body that is eighty million steps, twice over. The same test on whole arrays."""
+    import numpy as np
+    from emerge._emerge.geometry import _FacePointer
+    held = {}
+
+    def find(self, dimtags, origins, normals):
+        if held.get("of") is not origins or held.get("with") is not normals or len(origins) != len(held["at"]):
+            held.update({"of": origins, "with": normals, "at": np.array(origins, float).reshape(-1, 3), "to": np.array(normals, float).reshape(-1, 3)})
+        near = np.abs((held["at"] - self.o) @ self.n) < 1e-5
+        near &= np.abs(held["to"] @ self.n) > 0.999
+        return [dimtags[k][1] for k in np.flatnonzero(near)]
+
+    _FacePointer.find = find
+
+
+def flat_sided(rings):
+    """Whether every side of a swept section is a flat quadrilateral, to a tenth of a nanometre."""
+    import numpy as np
+    for a, b in zip(rings, rings[1:]):
+        a, b = np.array(a, float), np.array(b, float)
+        if len(a) != len(b):
+            return False
+        for k in range(len(a)):
+            q = a[k], a[(k + 1) % len(a)], b[(k + 1) % len(a)], b[k]
+            n = np.cross(q[1] - q[0], q[3] - q[0])
+            size = np.linalg.norm(n)
+            if size == 0 or abs(np.dot(n, q[2] - q[0])) > 1e-10 * size:
+                return False
+    return True
 
 
 def material(em, m):
@@ -1358,7 +1459,10 @@ def build(problem, folder, em, gmsh, GeoVolume, GeoSurface, join=0.0):
     # EMerge's own boundary set-up, which then makes no split thin conductor there (it never overwrites a face's condition). No
     # thickness is the plain skin-effect impedance, as Hertzon's one-sided sheet without "Use thickness".
     for sh, g in sheets:
-        if sh.get("oneSided") and g.tags and not problem["materials"][sh["material"]]["pec"]:
+        if sh.get("wires") and g.tags and not problem["materials"][sh["material"]]["pec"]:
+            sim.mw.bc.SurfaceImpedance(em.FaceSelection(g.tags), mats[sh["material"]],
+                                       impedance_function=wire_row(sh["wires"], mats[sh["material"]].cond.scalar(1e9)))
+        elif sh.get("oneSided") and g.tags and not problem["materials"][sh["material"]]["pec"]:
             t = sh["thicknessM"]
             sim.mw.bc.SurfaceImpedance(em.FaceSelection(g.tags), mats[sh["material"]], thickness=t if t > 0 else None)
     scattered = None
@@ -1369,11 +1473,12 @@ def build(problem, folder, em, gmsh, GeoVolume, GeoSurface, join=0.0):
         if kind == "pmc":
             sim.mw.bc.PMC(selection)
         elif kind == "absorbing" and plane_wave is None:
-            sim.mw.bc.AbsorbingBoundary(selection)
+            hold_near_field(sim.mw.bc.AbsorbingBoundary(selection), box.get("nearM"))
     if plane_wave is not None:
         scattered = scattered_field(sim, em, plane_wave,
                                     [t for key, kind in box["faces"].items() if kind == "absorbing" for t in faces[key]])
     numbers = emerge_numbers(problem)
+    sheet_voltages(sim.mw)
     lumped = []
     radial = radial_lumped_port_class() if any("annulus" in p for p, _ in ports) else None
     for p, plate in ports:
@@ -1383,8 +1488,6 @@ def build(problem, folder, em, gmsh, GeoVolume, GeoSurface, join=0.0):
             continue
         bc = sim.mw.bc.LumpedPort(plate, numbers[p["number"]], width=p["widthM"], height=p["heightM"],
                                   direction=tuple(p["direction"]), Z0=p["z0"])
-        if "ends" in p:
-            drawn_port_lines(bc, p["ends"])
         lumped.append((p, bc))
     for e, plate in elements:
         sim.mw.bc.LumpedElement(plate, impedance(e), width=e["widthM"], height=e["heightM"])
@@ -1451,6 +1554,104 @@ def build(problem, folder, em, gmsh, GeoVolume, GeoSurface, join=0.0):
 
 # -- the solve (brief-emi-5) ----------------------------------------------------------------------------------------------
 
+EIGEN_STEP = 1.7    # the widest part of a range one search takes, highest over lowest frequency
+
+
+def quick_eigen(sim, eig):
+    """An eigenmode solve factorises one matrix, and EMerge does that with SuperLU on one core: 280,000 unknowns were not done in
+    7 minutes. This hands ARPACK SPARTA's factors instead (1.3 s), in double precision on the CPU's cores, as a driven run has
+    them. Without SPARTA, or where its answer does not satisfy the matrix, EMerge's own search runs.
+
+    The operator is another one too. EMerge's is (A - sB)^-1 B, where Maxwell's null space -- tens of thousands of solutions at
+    0 Hz -- stands at one value among the modes' own and ARPACK does not get past it. (A - sB)^-1 A (A - sB)^-1 B takes 0 Hz and
+    infinity both to zero, L/(L - s)^2 for an eigenvalue L, so the largest are the modes nearest to the search frequency in ratio.
+    A mode at L and one at s^2/L have one value there; a Rayleigh-Ritz step on the space found tells them apart.
+
+    A range is searched in steps of EIGEN_STEP: an absorbing face brings a dense family of solutions that decay without ringing,
+    and a search wide enough to reach them does not end. Returns what was searched: {"span": (lowest, highest) Hz}, once the solve
+    has run, of a range; empty when there is none or EMerge's own search ran."""
+    searched = {}
+    try:
+        import numpy as np, sparta
+        from emerge._emerge.solvers import SolverSparta
+        from emerge._emerge.solvers.eigen import SolverARPACK
+        from loguru import logger
+        from scipy.linalg import eig as dense_eig
+        from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigs
+    except ImportError:
+        return searched
+    if not SolverSparta.available:
+        return searched
+    metre = 2 * math.pi / 299792458.0
+    low, high = eig["targetHz"], eig.get("stopHz") or eig["targetHz"]
+
+    def near(A, B, hz, count, reach):
+        """The modes nearest to hz: at least those within a factor reach of it where that is given (up to count of them), else
+        count of them. Returns (eigenvalues, modes, whether all within reach were found), or None where the factors do not hold."""
+        n, s = A.shape[0], (hz * metre) ** 2
+        shifted = (A - s * B).tocsc()
+        skew = abs(shifted - shifted.T)
+        same = skew.nnz == 0 or skew.max() <= 1e-12 * abs(shifted).max()
+        mtype = sparta.MatrixType.COMPLEX_SYMMETRIC if same else sparta.MatrixType.COMPLEX_STRUCTURALLY_SYMMETRIC
+        symbolic = sparta.analyze(shifted, force_cpu=True, mtype=mtype, ordering=sparta.Ordering.SCALPEL, refinement_steps=0)
+        factor = symbolic.factorize(shifted, force_cpu=True, mtype=mtype, refinement_steps=0)
+        try:
+            start = np.random.default_rng(1).standard_normal(n).astype(np.complex128)
+            b = B @ start
+            left = np.linalg.norm(shifted @ factor.solve(b) - b) / np.linalg.norm(b)
+            if not left < 1e-8:
+                logger.warning("SPARTA's factors leave %.1e of a right-hand side: EMerge's own eigenmode solve runs instead" % left)
+                return None
+            operator = LinearOperator(A.shape, matvec=lambda x: factor.solve(A @ factor.solve(B @ x)), dtype=np.complex128)
+            k = min(count, 8) if reach else count
+            while True:
+                try:
+                    theta, space = eigs(operator, k=min(k, n - 2), which="LM", ncv=min(max(2 * k + 10, 30), n - 1), tol=1e-9, v0=start, maxiter=20)
+                except ArpackNoConvergence as e:
+                    theta, space = e.eigenvalues, e.eigenvectors
+                # the value of a mode as far off as reach: all nearer ones are found once a smaller one is
+                all_in = bool(reach) and len(theta) > 0 and np.min(np.abs(theta)) * s < reach ** 2 / (reach ** 2 - 1) ** 2
+                if all_in or not reach or k >= count:
+                    break
+                k = min(2 * k, count)
+        finally:
+            factor.destroy()
+            if symbolic is not factor:
+                symbolic.destroy()
+        if len(theta) == 0:
+            return np.zeros(0, dtype=np.complex128), np.zeros((n, 0), dtype=np.complex128), False
+        space, _ = np.linalg.qr(space)
+        values, mix = dense_eig(space.conj().T @ (A @ space), space.conj().T @ (B @ space))
+        return values, space @ mix, all_in
+
+    class Quick(SolverARPACK):
+        def eig(self, A, B, nmodes=6, target_k0=0, which="LM", sign=1.0):
+            steps = max(1, math.ceil(math.log(high / low) / math.log(EIGEN_STEP)))
+            ratio = (high / low) ** (1.0 / steps)
+            values, modes, covered = [], [], low
+            for i in range(steps):
+                f0 = low * ratio ** i
+                found = near(A, B, f0 * math.sqrt(ratio), nmodes, math.sqrt(ratio) if ratio > 1 else None)
+                if found is None:
+                    return SolverARPACK.eig(self, A, B, nmodes, target_k0, which, sign)
+                v, m, all_in = found
+                f = np.sqrt(v).real / metre
+                # a step's own; the first and the last keep what they found outside the range as well
+                own = (f >= (f0 if i > 0 else 0)) & (f < (f0 * ratio if i < steps - 1 else np.inf))
+                values.append(v[own])
+                modes.append(m[:, own])
+                if all_in and covered >= f0 * (1 - 1e-9):
+                    covered = f0 * ratio if i < steps - 1 else high
+            values, modes = np.concatenate(values), np.concatenate(modes, axis=1)
+            if eig.get("stopHz"):
+                searched["span"] = (low, covered)
+            order = np.argsort(np.sqrt(values).real)
+            return values[order], modes[:, order]
+
+    sim.mw.solveroutine.forced_solver.append(Quick(""))
+    return searched
+
+
 def solve(problem, folder, sim, model, heard, warnings):
     """Solves the built model and writes its arrays into folder; returns run.json's solve fields."""
     import numpy as np
@@ -1459,11 +1660,16 @@ def solve(problem, folder, sim, model, heard, warnings):
         if settings["adaptiveMesh"] > 0:
             warnings.append("EMerge refines a mesh on a driven solve, so this eigenmode run used the initial mesh.")
         eig = problem["eigenmode"]
-        data = sim.mw.eigenmode(search_frequency=eig["targetHz"], nmodes=eig["count"])
+        searched = quick_eigen(sim, eig)
+        data = sim.mw.eigenmode(search_frequency=eig.get("searchHz", eig["targetHz"]), nmodes=eig["count"])
         entries = list(data.scalar.iter())
         np.save(os.path.join(folder, "modes.npy"), np.array([complex(e.freq) for e in entries], dtype=np.complex128))
         np.save(os.path.join(folder, "Q.npy"), np.array([float(np.real(e.Q)) for e in entries], dtype=np.float64))
         out = {"modes": len(entries)}
+        if os.path.exists(os.path.join(folder, "span.npy")):
+            os.remove(os.path.join(folder, "span.npy"))
+        if "span" in searched:
+            np.save(os.path.join(folder, "span.npy"), np.array(searched["span"], dtype=np.float64))
         if problem.get("fields") is not None:
             out.update(mode_fields(problem, folder, sim, model, list(data.field.iter())))
         return out
@@ -1506,8 +1712,12 @@ def sweep(problem, folder, sim, model, heard, freqs, adaptive, groups, stalled):
     heard.adaptive = adaptive
     if adaptive:
         thin_fit()
-        data = sim.mw.run_adaptive_sweep(n_initial=settings["initialSamples"], tol=settings["tolerance"],
-                                         max_samples=settings["maxSamples"], frequency_groups=FREQUENCY_GROUP)
+        one_by_one(sim)
+        try:
+            data = sim.mw.run_adaptive_sweep(n_initial=settings["initialSamples"], tol=settings["tolerance"],
+                                             max_samples=settings["maxSamples"], frequency_groups=FREQUENCY_GROUP)
+        finally:
+            del sim.mw._run_sweep       # EMerge's own again, for a saved field's solve
     else:
         data = sim.mw.run_sweep(frequency_groups=FREQUENCY_GROUP)
     grid = data.scalar.grid
@@ -2261,7 +2471,7 @@ def write_groups(folder, model, mats):
 
 
 def port_voltage(field, bc):
-    """A lumped port's voltage in field: EMerge's own integration lines, averaged, as its S-parameters are computed."""
+    """A lumped port's voltage in field, as its S-parameters are computed."""
     import numpy as np
     lines = list(getattr(bc, "voltage_integration_line", None) or [])
     if not lines:

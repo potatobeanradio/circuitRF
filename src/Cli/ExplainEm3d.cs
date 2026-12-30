@@ -216,7 +216,7 @@ internal static class ExplainEm3d
             Emerge = setup.Solver3D.Runs(EmergeSolver.Id) ? Emerge(p, setup) : null,
             Eigenmode = p.Type != Em3dProblemType.Eigenmode ? null
                 : new Em3dEigenmodeJson(p.EigenmodeCount, setup.Eigenmode?.Count is null ? "default" : "field",
-                                        p.EigenmodeTargetHz, setup.Eigenmode?.TargetGHz is null ? "default (the sweep's start)" : "field"),
+                                        p.EigenmodeTargetHz, setup.Eigenmode?.TargetGHz is null ? "default (the sweep's start)" : "field") { StopHz = p.EigenmodeStopHz },
             Sar = sarSettings is null ? null : Sar(sarSettings, p, g, grid.Grid, setup.Sar!),
         };
     }
@@ -556,7 +556,7 @@ internal static class ExplainEm3d
         if (p.Type == Em3dProblemType.Eigenmode)
             return new("emerge", "per-unknown", null, null, null, null,
                 $"no element count before meshing (EMerge refines round the edges of each conductor and sheet face). An eigenmode " +
-                $"run factorises with SuperLU whatever is installed: {EmergeMemoryLine(EmergeLinearSolve.SuperLuEigenmode)}. A run checks " +
+                $"run is allowed for as if it factorised with SuperLU: {EmergeMemoryLine(EmergeLinearSolve.SuperLuEigenmode)}. A run checks " +
                 "its mesh against this machine's memory before it solves.");
         bool iterative = s.Iterative && p.PlaneWave is null;
         var mine = iterative ? EmergeLinearSolve.Corvid : EmergeLinearSolve.Sparta;

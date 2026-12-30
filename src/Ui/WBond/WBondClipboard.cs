@@ -44,6 +44,12 @@ public static class WBondClipboard
         public BondStyle? StartBond { get; set; }
         public BondStyle? EndBond { get; set; }
         public long? FootLengthNm { get; set; }
+
+        // What the array's ends stand on: read only when the paste makes the array.
+        public BondLanding? StartLanding { get; set; }
+        public BondLanding? EndLanding { get; set; }
+        public long? StartLandingNm { get; set; }
+        public long? EndLandingNm { get; set; }
     }
 
     public sealed class Payload
@@ -86,6 +92,10 @@ public static class WBondClipboard
                     StartBond = wire.StartBond,
                     EndBond = wire.EndBond,
                     FootLengthNm = wire.FootLengthNm,
+                    StartLanding = array.StartLanding,
+                    EndLanding = array.EndLanding,
+                    StartLandingNm = array.StartLandingNm,
+                    EndLandingNm = array.EndLandingNm,
                 });
             }
         }
@@ -152,7 +162,11 @@ public static class WBondClipboard
 
             if (array is null)
             {
-                array = new WireArray { Name = entry.ArrayName };
+                array = new WireArray
+                {
+                    Name = entry.ArrayName, StartLanding = entry.StartLanding, EndLanding = entry.EndLanding,
+                    StartLandingNm = entry.StartLandingNm, EndLandingNm = entry.EndLandingNm,
+                };
                 design.Arrays.Add(array);
             }
 

@@ -79,7 +79,7 @@ public sealed record ModuleSpec
 /// along the lower edge, up the left side, and left to right through the final above it. Every pin is reached by the laminate's own copper and vias; a wire goes
 /// from a die to its land and nowhere else. The chips are soldered first, then the dies attached, then the wires bonded.
 /// </summary>
-public static class DohertyModule
+public static partial class DohertyModule
 {
     public const double Width = 10e-3, Height = 6e-3;
 
@@ -271,12 +271,12 @@ public static class DohertyModule
         cells.Add(alone);
         var place = s.Place with { DrivePower = s.Drive };
         // the driver's own supply power, so what the final stage takes can be told from it
-        var lineup = Placement.DriveUpAround(place, on.Name, on.Cnl, $"{Product(nm)}_driveup")!;
+        var lineup = Placement.DriveUpAround(place with { Drives = Placement.BenchDrives }, on.Name, on.Cnl, $"{Product(nm)}_driveup")!;
         cells.Add(lineup with { Cnl = lineup.Cnl.TrimEnd('\n') + "\nmeasure Pdrv_W = Vdd*real(HB1.I(\"X1.IDRV\",0))\n" });
-        cells.Add(Placement.DriveUpAround(place with { DrivePower = s.Drive * Math.Pow(10, 1.5) }, alone.Name, alone.Cnl, $"{Final(nm)}_driveup")!);
+        cells.Add(Placement.DriveUpAround(place with { DrivePower = s.Drive * Math.Pow(10, 1.5), Drives = Placement.BenchDrives }, alone.Name, alone.Cnl, $"{Final(nm)}_driveup")!);
         foreach (var (amp, name) in new[] { (on, Product(nm)), (alone, Final(nm)) })
             if (s.Place.Dpd is not null && Placement.DriveUpAround(place, amp.Name, amp.Cnl, $"{name}_dpd", "dpd") is { } dpd)
-                cells.Add(dpd with { Cnl = dpd.Cnl.Replace("Drive=pout ", "Drive=pout PoutTol=0.15 ", StringComparison.Ordinal) });      // efficiency and ACLR are asked for at the average, not half a decibel under it
+                cells.Add(dpd);
         return cells;
     }
 
@@ -371,7 +371,7 @@ public static class DohertyModule
         }
     }
 
-    private static PlacedCell Product(ModuleSpec s, IReadOnlyList<PlacedCell> dies, bool driver, List<ModuleRoute> routes)
+    private static PlacedCell Product(ModuleSpec s, IReadOnlyList<PlacedCell> dies, bool driver, List<ModuleRoute> routes, Action<Sheet>? drawn = null)
     {
         string nm = s.Place.Name, name = driver ? Product(nm) : Final(nm);
         var a = new Sheet { Top = s.Board.Top, Pin = s.Pin };
@@ -396,6 +396,7 @@ public static class DohertyModule
                 var made = new JsonObject
                 {
                     ["Name"] = t + what, ["PlaneZNm"] = Nm(s.Board.Under),
+                    ["StartLanding"] = PackagedPlacement.LandingWord(false), ["EndLanding"] = PackagedPlacement.LandingWord(what != "G3"),
                     ["Wires"] = new JsonArray([.. wires.Select(w => (JsonNode)new JsonObject { ["DiameterNm"] = Nm(s.WireDiameter), ["Material"] = "Gold", ["Points"] = new JsonArray([.. w.Select(p => (JsonNode)new JsonArray(Nm(p.X), Nm(p.Y), Nm(p.Z)))]) })]),
                 };
                 if (s.Low) made["AsLowAsPossible"] = true;
@@ -553,6 +554,7 @@ public static class DohertyModule
             ["ReadoutFrequencyGHz"] = Math.Round(s.Place.Problem.Centre / 1e9, 3), ["OperatingTempC"] = 125, ["Arrays"] = arrays,
         };
         routes.AddRange(a.Routes);
+        drawn?.Invoke(a);
         string payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(design.ToJsonString())).TrimEnd('=');
         a.Body.AppendLine($"  wBond:W1 {string.Join(" ", pairs.Select(q => $"{q.Item1} {q.Item2}"))} Design={payload} FixedTemp=no TempStart={N(s.PadTempC)} TempEnd={N(s.PadTempC)}");
 
@@ -567,7 +569,7 @@ public static class DohertyModule
         b.AppendLine($"end {name}");
         return new PlacedCell(name, driver ? "product" : "variant", b.ToString(), values)
         {
-            Derive = new JsonObject { ["frame"] = "layout", ["place"] = new JsonArray([.. a.Place.Select(q => (JsonNode)q)]), ["view3d"] = driver }.ToJsonString(),
+            Derive = new JsonObject { ["frame"] = "layout", ["place"] = new JsonArray([.. a.Place.Select(q => (JsonNode)q)]), ["view3d"] = driver, ["ports3d"] = "none" }.ToJsonString(),
             Files = new Dictionary<string, string> { [name + ".clay"] = Artwork(s, a, driver) },
             Notes = notes,
             Arrange = Sheets.Of(Rows(a.Place, pairs, driver), (driver ? "RF VG_D VG_M VG_P" : "RF VG_M VG_P", "OUT", driver ? "VDD_D VDD_M VDD_P" : "VDD_M VDD_P", "")),
@@ -615,30 +617,10 @@ public static class DohertyModule
             }
         }
         foreach (var q in a.Metal.Where(q => q.Metal == 0)) Rect(q.X - q.W / 2, q.Y - q.H / 2, q.X + q.W / 2, q.Y + q.H / 2, m[0].Layer);
-        double w = Width * 1e3 / 2, h = Height * 1e3 / 2, wl = s["Wl"] * 1e3, wo = s["Wo"] * 1e3;
+        double w = Width * 1e3 / 2, h = Height * 1e3 / 2;
         Rect(-w, -h, w, h, s.Board.Edge);
         int Metal(string name) => m.Select((q, i) => (q.Name, i)).First(q => q.Name == name).i;
-        // the wide lines see the lower ground: the metals above it open under them, a height either side
-        const double air = 0.25;
-        List<(double X0, double Y0, double X1, double Y1)> lines = [.. Body(a.Place, a.Body.ToString(), wl, wo).Select(r => (r.X0 - air, r.Y0 - air, r.X1 + air, r.Y1 + air))];
-        // what would be left standing between two openings, or an opening and the edge, narrower than this goes with them
-        void Close(List<(double X0, double Y0, double X1, double Y1)> of, double least)
-        {
-            for (int i = 0; i < of.Count; i++)
-            {
-                var q = of[i];
-                double e = w - 0.1, f = h - 0.1;
-                of[i] = (q.X0 < -e + 0.1 ? -w : q.X0, q.Y0 < -f + 0.1 ? -h : q.Y0, q.X1 > e - 0.1 ? w : q.X1, q.Y1 > f - 0.1 ? h : q.Y1);
-            }
-            foreach (var (p, q) in of.SelectMany(p => of.Select(q => (p, q))).ToList())
-            {
-                double y0 = Math.Max(p.Y0, q.Y0), y1 = Math.Min(p.Y1, q.Y1), x0 = Math.Max(p.X0, q.X0), x1 = Math.Min(p.X1, q.X1);
-                if (q.X0 - p.X1 is var gx && gx > 0 && gx < least && y1 > y0 + 0.05) of.Add((p.X1, y0, q.X0, y1));
-                if (q.Y0 - p.Y1 is var gy && gy > 0 && gy < least && x1 > x0 + 0.05) of.Add((x0, p.Y1, x1, q.Y0));
-            }
-        }
-        Close(lines, 1.3);
-        Close(lines, 1.3);
+        var lines = Openings(s, a);
         List<(double X0, double Y0, double X1, double Y1)> opened = [.. lines];
         for (int i = 1; i < last; i++)
         {
@@ -698,6 +680,33 @@ public static class DohertyModule
                 if (free) for (int i = 1; i < last - 1; i++) Via(x, y, s.Board.Levels[i]);
             }
         return new JsonObject { ["FormatVersion"] = 1, ["DbuPerMicron"] = 1000, ["DisplayUnit"] = "Mm", ["SnapDbu"] = 5000, ["AngleMode"] = "AnyAngle", ["Shapes"] = shapes, ["Instances"] = new JsonArray() }.ToJsonString();
+    }
+
+    /// <summary>What the grounds above the lower one are open for: the wide lines, which see that one, a height either side, mm.</summary>
+    private static List<(double X0, double Y0, double X1, double Y1)> Openings(ModuleSpec s, Sheet a)
+    {
+        const double air = 0.25;
+        List<(double X0, double Y0, double X1, double Y1)> lines = [.. Body(a.Place, a.Body.ToString(), s["Wl"] * 1e3, s["Wo"] * 1e3).Select(r => (r.X0 - air, r.Y0 - air, r.X1 + air, r.Y1 + air))];
+        Close(lines, 1.3);
+        Close(lines, 1.3);
+        return lines;
+    }
+
+    /// <summary>What would be left standing between two openings, or an opening and the edge, narrower than <paramref name="least"/> goes with them, mm.</summary>
+    private static void Close(List<(double X0, double Y0, double X1, double Y1)> of, double least)
+    {
+        for (int i = 0; i < of.Count; i++)
+        {
+            var q = of[i];
+            double w = Width * 1e3 / 2, h = Height * 1e3 / 2, e = w - 0.1, f = h - 0.1;
+            of[i] = (q.X0 < -e + 0.1 ? -w : q.X0, q.Y0 < -f + 0.1 ? -h : q.Y0, q.X1 > e - 0.1 ? w : q.X1, q.Y1 > f - 0.1 ? h : q.Y1);
+        }
+        foreach (var (p, q) in of.SelectMany(p => of.Select(q => (p, q))).ToList())
+        {
+            double y0 = Math.Max(p.Y0, q.Y0), y1 = Math.Min(p.Y1, q.Y1), x0 = Math.Max(p.X0, q.X0), x1 = Math.Min(p.X1, q.X1);
+            if (q.X0 - p.X1 is var gx && gx > 0 && gx < least && y1 > y0 + 0.05) of.Add((p.X1, y0, q.X0, y1));
+            if (q.Y0 - p.Y1 is var gy && gy > 0 && gy < least && x1 > x0 + 0.05) of.Add((x0, p.Y1, x1, q.Y0));
+        }
     }
 
     /// <summary>The metal of every line that has the lower ground, as boxes, mm.</summary>

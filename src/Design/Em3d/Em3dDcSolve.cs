@@ -47,7 +47,8 @@ public static class Em3dDcSolve
         if (!gmsh.Proceeds) return new(low, null, gmsh.Refusal, notes);
         if (gmsh.Warning is { } untested) notes.Add(untested);
         var clock = Stopwatch.StartNew();
-        var step = PalaceRun.Mesh(workDir, low.Gmsh, gmsh.Installation!.Path, null, ct);
+        var step = PalaceRun.Mesh(workDir, low.Gmsh, gmsh.Installation!.Path, null, ct,
+                                  straight: () => GmshGeoWriter.WriteThermal(low.Input with { StraightSided = true }), curvingMinutes: 1);
         if (step.Cancelled) throw new OperationCanceledException(ct);
         if (!step.Ok) return new(low, null, $"The DC conduction mesh could not be made: {step.Message}", notes);
         var raw = MshReader.Read(Path.Combine(workDir, GmshGeoWriter.MeshFile));

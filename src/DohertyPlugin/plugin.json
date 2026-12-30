@@ -79,7 +79,8 @@
     { "name": "dieThick", "label": "Die Thickness", "kind": "quantity", "unit": "metre", "default": "100 um", "min": "20 um", "max": "1 mm", "chars": 7, "tip": "Height of the dies drawn in the package's 3D view" },
     { "name": "dieTech", "label": "Die technology", "kind": "technology", "anywhere": true, "optional": true, "none": "Plain die", "default": "", "tip": "The die's layers and stackup; Plain die is Die Thickness high with a bond pad metal" },
     { "name": "pcbTech", "label": "PCB technology", "kind": "technology", "anywhere": true, "optional": true, "none": "Workspace's", "default": "", "tip": "The board the package stands on; one the workspace lacks is copied into it on Place" },
-    { "name": "portKind", "label": "3D ports", "kind": "choice", "options": ["wave", "wall"], "default": "wave", "tip": "Ports at the board edge: wave ports, or lumped ports against the wall" },
+    { "name": "portKind", "label": "3D ports", "kind": "choice", "options": ["sheet", "wave", "wall"], "default": "sheet", "tip": "Ports at the board edge: sheets under the lines' ends, wave ports, or lumped ports against the wall" },
+    { "name": "reportOn", "label": "Simulate on", "kind": "choice", "options": ["Equations", "3D EM"], "default": "Equations", "tip": "What the report's results are simulated on. 3D EM needs Run 3D EM first" },
     { "name": "drawingUnits", "label": "Drawing units", "kind": "choice", "options": ["technology", "mil", "um", "mm"], "default": "technology", "tip": "What the report's assembly and board drawings are dimensioned in" },
     { "name": "biasLeads", "label": "Bias leads", "kind": "choice", "options": ["bent", "straight"], "default": "bent", "tip": "Bent: lines and ports leave beside the drain. Straight: out of the package's two ends" },
     { "name": "mainVdd", "label": "Main", "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6, "tip": "Main drain supply" },
@@ -266,6 +267,7 @@
     { "name": "solderTable", "label": "Flange solder", "kind": "readout" },
     { "name": "dieTemp",  "label": "Die temperature, °C", "kind": "real", "default": 100, "min": -40, "max": 250, "chars": 4, "tip": "At the average power: a signal's peaks are too short to heat the die" },
     { "name": "gateR",    "label": "Added gate R, Ω·mm", "kind": "real", "default": 0, "min": 0, "max": 200, "chars": 5, "tip": "In series with each gate: steadies the device and widens its input" },
+    { "name": "gateRPeak","label": "Peaking gate R, Ω·mm", "kind": "real", "default": 0, "min": 0, "max": 200, "chars": 5, "tip": "0: as the main device. More steadies the peaking path alone; it costs peak power" },
     { "name": "gateFeedR","label": "Gate feed R", "kind": "quantity", "unit": "Ohm", "default": "2 Ohm", "min": "0 Ohm", "max": "100 Ohm", "chars": 6, "tip": "At the quarter-wave feed's far end. More steadies the gates; gate current then drags the bias" },
     { "name": "keepInputC", "label": "Keep input capacitors", "kind": "bool", "default": false, "tip": "Tune leaves C in the input parts table as typed" },
     { "name": "inRes",    "label": "Input resonance", "kind": "quantity", "unit": "Hz", "default": "0 Hz", "min": "0 Hz", "max": "20 GHz", "chars": 9, "tip": "0: Tune picks the input capacitor, weighing gain against stability" },
@@ -369,6 +371,7 @@
     { "name": "boardChips", "label": "Board capacitors", "kind": "choice", "options": ["ideal", "real"], "default": "ideal", "tip": "Real: with a chip's own R and L. Needed above about 2 GHz" },
     { "name": "gateBlockMain", "label": "Main gate DC block", "kind": "quantity", "unit": "F", "default": "0 pF", "min": "0 pF", "max": "100 pF", "chars": 6, "tip": "0: a short in band. A small one takes out the inductance the gate lead shows" },
     { "name": "gateBlockPeak", "label": "Peaking gate DC block", "kind": "quantity", "unit": "F", "default": "0 pF", "min": "0 pF", "max": "100 pF", "chars": 6, "tip": "0: a short in band" },
+    { "name": "outBlock", "label": "Output DC block", "kind": "quantity", "unit": "F", "default": "0 pF", "min": "0 pF", "max": "100 pF", "chars": 6, "tip": "0: a short in band. A small one takes out the inductance the drain lead shows" },
     { "name": "boardCaps", "label": "Input shunt capacitors", "kind": "choice", "options": ["as needed", "always", "never"], "default": "as needed", "tip": "Capacitors to ground shorten the input. As needed: when lines alone are too long" },
     { "name": "boardLines", "label": "Board as cut", "kind": "readout" },
     { "name": "outCaps", "label": "Output shunt capacitors", "kind": "choice", "options": ["as needed", "always", "never"], "default": "as needed", "tip": "A pair before the output DC block shortens the output. They carry amperes" },
@@ -404,13 +407,24 @@
     { "name": "conflicts","label": "Changed by hand", "kind": "readout" },
     { "name": "dpdIter",  "label": "Iterations", "kind": "int", "default": 1, "min": 1, "max": 3, "chars": 3 },
     { "name": "dpdModel", "label": "Model",      "kind": "choice", "options": ["DVR", "MP", "GMP", "Memoryless"], "default": "DVR" },
+    { "name": "dpdLearn", "label": "Learning",   "kind": "choice", "options": ["ILA", "DLA"], "default": "ILA", "tip": "DLA when ACLR gets worse from run to run" },
     { "name": "avgOver",  "label": "Average over", "kind": "choice", "options": ["Slot", "Symbol"], "default": "Slot", "tip": "Run average: a 0.5 ms slot, or one OFDM symbol (36 µs), about ten times quicker" },
+    { "name": "dpdOn",    "label": "Simulate on", "kind": "choice", "options": ["Equations", "3D EM"], "default": "Equations", "tip": "What Run DPD and Run average simulate the amplifier on. 3D EM needs Run 3D EM first" },
     { "name": "dpdAt",    "label": "At",         "kind": "choice", "options": ["Band", "Centre"], "default": "Band", "tip": "Band: both edges and the middle, three runs. Centre: one run" },
     { "name": "dpdCfr",   "label": "PAPR after CFR", "kind": "quantity", "unit": "dB", "default": "0 dB", "min": "0 dB", "max": "15 dB", "chars": 6, "tip": "0: 1 dB less than peak to average power, 8 dB at most" },
-    { "name": "emHow",    "label": "Solve",      "kind": "choice", "options": ["Split", "One solve"], "default": "Split", "tip": "Split: package, input board, output board. One solve: everything together, needs more memory" },
+    { "name": "emHow",    "label": "Solve",      "kind": "choice", "options": ["One solve", "Split"], "default": "One solve", "tip": "One solve: everything together. Split: package and the board's two sides apart, for little memory" },
     { "name": "emMesh",   "label": "Mesh at",    "kind": "quantity", "unit": "Hz", "default": "3 GHz", "min": "1 GHz", "max": "40 GHz", "chars": 7, "tip": "Higher: finer, more memory. The sweep always reaches the 5th harmonic. Place after changing it" },
-    { "name": "emRibbon", "label": "Model bond wires as ribbon", "kind": "bool", "default": false, "tip": "Solves each wire as a flat ribbon: far less memory. Place after changing it" },
-    { "name": "emWires",  "label": "Resize drain wires", "kind": "bool", "default": true, "tip": "Rematch also changes the loop heights of the drain wires; the package is then solved again" },
+    { "name": "emBond",   "label": "Wire bonds", "kind": "choice", "options": ["As drawn", "Ribbon per wire", "Ribbon per array"], "default": "Ribbon per array", "was": {"Round": "As drawn", "Ribbons": "Ribbon per wire", "One sheet a row": "Ribbon per array", "Sheet per array": "Ribbon per array"}, "tip": "As drawn: each wire's own section, the most memory. Ribbon per array: quickest. Place after a change" },
+    { "name": "emWires",  "label": "Resize wires", "kind": "bool", "default": true, "tip": "Rematch also changes the loop heights in the package; it is then solved again" },
+    { "name": "emShield", "label": "Shield",     "kind": "bool", "default": false, "tip": "A metal cover on walls round the board, on a copper ring with vias. Place after changing it" },
+    { "name": "shieldHeight", "label": "Height", "kind": "quantity", "unit": "metre", "default": "3 mm", "min": "1 mm", "max": "50 mm", "chars": 6, "tip": "Inside, from the board's copper to the cover: ShieldHeight in the 3D view" },
+    { "name": "shieldMargin", "label": "Margin", "kind": "quantity", "unit": "metre", "default": "3 mm", "min": "0.5 mm", "max": "30 mm", "chars": 6, "tip": "From copper and parts to the walls" },
+    { "name": "shieldWall", "label": "Wall", "kind": "quantity", "unit": "metre", "default": "1 mm", "min": "0.2 mm", "max": "5 mm", "chars": 6, "tip": "Thickness of walls and cover" },
+    { "name": "shieldPitch", "label": "Via pitch", "kind": "quantity", "unit": "metre", "default": "0 mm", "min": "0 mm", "max": "10 mm", "chars": 6, "tip": "0: a twentieth of the wavelength at the highest harmonic" },
+    { "name": "shieldDrill", "label": "Via drill", "kind": "quantity", "unit": "metre", "default": "0.3 mm", "min": "0.1 mm", "max": "1 mm", "chars": 6, "tip": "The vias under the walls" },
+    { "name": "shieldInfo",  "label": "Shield", "kind": "readout" },
+    { "name": "shieldModes", "label": "Resonances", "kind": "readout" },
+    { "name": "shieldHeights", "label": "At other heights", "kind": "readout" },
     { "name": "emInfo",   "label": "3D EM", "kind": "readout" },
     { "name": "emBlocks", "label": "Solves", "kind": "readout" },
     { "name": "emTable",  "label": "Circuit and 3D EM", "kind": "readout" },
@@ -758,7 +772,7 @@
                   "column": [
                     {"row": [{"button": "Design input", "action": "designInput", "tip": "Designs both input matches and the splitter"}, {"button": "Tune on model", "action": "tune", "tip": "Sets the input capacitors, matches, phase and peaking bias by harmonic balance of the device model"}, {"button": "Simulate wires", "action": "physical", "tip": "Draws the bond wires in the package and uses their simulated inductance"}, {"param": "splitter"}, {"param": "smt"}]},
                     {"note": "Input matches and the splitter. Nothing is designed until Design input is pressed."},
-                    {"group": "Input match in package", "children": [{"param": "inPkg"}, {"param": "inPads"}, {"param": "inPkgR"}, {"param": "keepInputC"}, {"param": "inRes"}, {"param": "gateR"}, {"param": "gateLine"}, {"param": "gateFeedR"}]},
+                    {"group": "Input match in package", "children": [{"param": "inPkg"}, {"param": "inPads"}, {"param": "inPkgR"}, {"param": "keepInputC"}, {"param": "inRes"}, {"param": "gateR"}, {"param": "gateRPeak"}, {"param": "gateLine"}, {"param": "gateFeedR"}]},
                     {"param": "inParts"},
                     {"param": "gate2f0"},
                     {"param": "gate2Free"},
@@ -803,7 +817,7 @@
                         {"button": "Read back", "action": "readBack", "tip": "Takes the placed cells' values into the design"}
                       ]
                     },
-                    {"group": "Board size", "children": [{"param": "boardIn"}, {"param": "boardOut"}, {"param": "boardCaps"}, {"param": "gateBlockMain"}, {"param": "gateBlockPeak"}, {"param": "outCaps"}, {"param": "boardChips"}, {"param": "boardAmAm"}, {"readout": "boardLimits", "as": "table"}]},
+                    {"group": "Board size", "children": [{"param": "boardIn"}, {"param": "boardOut"}, {"param": "boardCaps"}, {"param": "gateBlockMain"}, {"param": "gateBlockPeak"}, {"param": "outCaps"}, {"param": "outBlock"}, {"param": "boardChips"}, {"param": "boardAmAm"}, {"readout": "boardLimits", "as": "table"}]},
                     {"param": "gateDamping"},
                     {"readout": "boardMatch", "as": "table"},
                     {"readout": "boardLines", "as": "table"},
@@ -821,12 +835,18 @@
                   "title": "3D EM",
                   "shows": "3D EM",
                   "column": [
-                    {"row": [{"param": "emHow"}, {"param": "emMesh"}, {"param": "emRibbon"}]},
-                    {"button": "Run 3D EM", "action": "runEm", "tip": "Solves what has changed with the solver chosen in Settings, one at a time, then simulates the Doherty on it"},
-                    {"row": [{"button": "Rematch on 3D", "action": "rematch", "tip": "Trims the board and the drain wires on the solved package. Then Place and Run 3D EM"}, {"param": "emWires"}]},
+                    {"row": [{"param": "emHow"}, {"param": "emMesh"}, {"param": "emBond"}]},
+                    {"row": [{"param": "emShield"}, {"param": "shieldHeight"}, {"button": "Check resonances", "action": "resonances", "tip": "Solves what the space under the shield resonates at, without wires and chips, minutes"}]},
+                    {"row": [{"button": "Run 3D EM", "action": "runEm", "tip": "Solves what has changed, with the wire bonds picked above, then simulates the Doherty on it"}, {"button": "Final 3D EM", "action": "finalEm", "tip": "The numbers to report: the package or module again, every wire as drawn. More memory and time"}]},
+                    {"row": [{"button": "Rematch on 3D", "action": "rematch", "tip": "Tunes parts, wires and board on the solves; a module's chips and biases, 10 minutes. Then Place"}, {"param": "emWires"}]},
                     {"readout": "emInfo", "as": "text"},
                     {"readout": "emBlocks", "as": "table"},
                     {"readout": "emTable", "as": "table"},
+                    {"group": "Shield walls", "children": [{"param": "shieldMargin"}, {"param": "shieldWall"}, {"param": "shieldPitch"}, {"param": "shieldDrill"}]},
+                    {"readout": "shieldInfo", "as": "text"},
+                    {"readout": "shieldModes", "as": "table"},
+                    {"button": "Compare heights", "action": "resonanceHeights", "tip": "Resonances again with the cover twice and three times as high. The lowest hardly move"},
+                    {"readout": "shieldHeights", "as": "table"},
                     {"messages": true}
                   ]
                 },
@@ -849,13 +869,13 @@
                     {"button": "Run DPD", "action": "runDpd", "tip": "Simulates the placed drive-up's correction and its ACLR"},
                     {"readout": "linInfo", "as": "text"},
                     {"readout": "linTable", "as": "table"},
-                    {"group": "DPD", "children": [{"param": "dpdModel"}, {"param": "dpdIter"}, {"param": "dpdAt"}, {"param": "avgOver"}, {"param": "dpdCfr"}]},
+                    {"group": "DPD", "children": [{"param": "dpdOn"}, {"param": "dpdModel"}, {"param": "dpdLearn"}, {"param": "dpdIter"}, {"param": "dpdAt"}, {"param": "avgOver"}, {"param": "dpdCfr"}]},
                     {"readout": "l4Table", "as": "table"},
                     {"readout": "l4Info", "as": "text"},
                     {"messages": true}
                   ]
                 },
-                {"id": "score", "title": "Scoreboard", "column": [{"readout": "score", "as": "table"}, {"param": "drawingUnits"}, {"button": "Report", "action": "report", "tip": "Simulates the placed design and writes a design review as a PDF in the workspace"}]}
+                {"id": "score", "title": "Scoreboard", "column": [{"readout": "score", "as": "table"}, {"param": "drawingUnits"}, {"param": "reportOn"}, {"button": "Report", "action": "report", "tip": "Simulates the placed design and writes a design review as a PDF in the workspace"}]}
               ]
             },
             {
@@ -903,7 +923,8 @@
                     {"title": "Loads", "split": "vertical", "sizes": [3, 2], "children": [
                       {"split": "horizontal", "sizes": [1, 1, 1], "children": [{"view": "emLoad0", "kind": "smith"}, {"view": "emLoad1", "kind": "smith"}, {"view": "emLoad2", "kind": "smith"}]},
                       {"readout": "emLoads", "as": "table"}
-                    ]}
+                    ]},
+                    {"title": "Resonance", "view": "resonance", "kind": "image"}
                   ]
                 },
                 {"title": "Pinout", "icon": "pinout", "view": "pinoutPicture", "kind": "image"},

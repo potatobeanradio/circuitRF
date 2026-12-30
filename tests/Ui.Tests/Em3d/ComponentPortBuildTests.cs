@@ -69,6 +69,13 @@ public sealed class ComponentPortBuildTests(Xunit.Abstractions.ITestOutputHelper
         Assert.Equal("verified", c1.Verdict);
         Assert.True(c1.AlongX);
 
+        // the gap between a part's pads is no line, however wide the elements are
+        IReadOnlyList<string> Said(double refinement, C3dComponentPortBuild? parts) => CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(g.Problem!,
+            new EmSetup { Name = "S", Solver3D = CircuitRF.Design.Em3d.EmergeSolver.Id, Emerge = new CemEmerge { MaxElementWavelengths = 0.1, EdgeRefinement = refinement } }, parts);
+        double[] refinements = [0.02, 0.04, 0.08, 0.16, 0.32];
+        Assert.Contains(refinements, r => Said(r, null).Count > 0);
+        Assert.All(refinements, r => Assert.Empty(Said(r, built)));
+
         // Both faces needed a landing: the cap's tip at 4850 µm and the arc's at ~5220 µm.
         Assert.Equal(2, c1.Landings.Count);
         var port = c1.Port!;

@@ -19,7 +19,8 @@ internal static partial class Loadlines
         public JsonObject Device { get; init; } = [];
     }
 
-    private const int Harmonics = 8, Samples = 240;
+    internal const int Harmonics = 8;
+    private const int Samples = 240;
     /// <summary>The gate voltage between two IV curves, V.</summary>
     public const double Step = 0.5;
     /// <summary>The peaking device counts as off up to this share of its DC current near full power.</summary>

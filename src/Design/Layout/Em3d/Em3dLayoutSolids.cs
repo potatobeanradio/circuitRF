@@ -1866,6 +1866,9 @@ public static class Em3dLayoutSolids
             // EM-TFR — a setup may state the answer: every band a sheet, or every band its real thickness.
             if (options.Conductors == Em3dConductorMode.Sheets) return (true, "this setup states Conductors: Sheets");
             if (options.Conductors == Em3dConductorMode.Solids && t > 0) return (false, null);
+            // The back metal of a placed die stands on what it is mounted on and under its own substrate, and a port ends on its
+            // top: as a sheet at its bottom it left all three a film's thickness of air, in series with every pad's capacitance.
+            if (options.Instance && t > 0 && Bands.All(b => b.BottomM >= band.BottomM - 1e-12)) return (false, null);
             bool sheet = t <= 0 ||
                          (delta > 0 && t < Em3dGenerator.SheetMaxSkinDepths * delta && t < Em3dGenerator.SheetMaxFractionOfWidth * width);
             string? reason = !sheet ? null

@@ -29,6 +29,14 @@ public sealed class PluginVerbs : IPluginVerbs
         finally { lock (QuietGate) { if (--_quiet == 0 && _stdout is not null) { Console.SetOut(_stdout); _stdout = null; } } }
     }
 
+    public PluginVerbRun Run(IReadOnlyList<string> argv, CancellationToken ct, Func<CircuitRF.Design.Em3d.Em3dMemoryVerdict, bool> memory)
+    {
+        var before = RunHost.AskMemory;
+        RunHost.AskMemory = memory;
+        try { return Run(argv, null, ct); }
+        finally { RunHost.AskMemory = before; }
+    }
+
     private static PluginVerbRun RunQuietly(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress)
     {
         using var isolated = JsonRun.Isolate();

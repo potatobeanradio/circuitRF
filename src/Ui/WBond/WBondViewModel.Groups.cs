@@ -271,7 +271,7 @@ public sealed partial class WBondViewModel
 
             if (target is null)
             {
-                target = new WireArray { Name = source.Name, FootLengthNm = source.FootLengthNm, FollowPads = source.FollowPads, AsLowAsPossible = source.AsLowAsPossible };
+                target = new WireArray { Name = source.Name }.WithSettingsOf(source);
                 _design.Arrays.Add(target);
             }
 
@@ -424,7 +424,7 @@ public sealed partial class WBondViewModel
 
         if (target is null)
         {
-            target = new WireArray { Name = groupName.Trim() };
+            target = new WireArray { Name = groupName.Trim() }.WithSettingsOf(source);
             _design.Arrays.Add(target);
         }
 
@@ -490,6 +490,7 @@ public sealed partial class WBondViewModel
         if (target is null)
         {
             target = new WireArray { Name = name };
+            if (_design.Arrays.FirstOrDefault(a => a.Wires.Contains(moving[0])) is { } from) target.WithSettingsOf(from);
             _design.Arrays.Add(target);
         }
 
@@ -623,6 +624,42 @@ public sealed partial class WBondViewModel
         array.FollowPads = follow;
         CommitStructuralChange();
         return true;
+    }
+
+    /// <summary>What one end of an array stands on (<see cref="WireArray.StartLanding"/>), and the thickness below its pads when that is
+    /// stated (null: each foot's own height over the plane). Undoable.</summary>
+    public bool SetGroupLanding(int arrayIndex, bool end, BondLanding? landing, long? thicknessNm)
+    {
+        if (Group(arrayIndex) is not { } array) return false;
+        if (landing != BondLanding.DieOrChip || thicknessNm is <= 0) thicknessNm = null;
+        if ((end ? array.EndLanding : array.StartLanding) == landing && (end ? array.EndLandingNm : array.StartLandingNm) == thicknessNm) return false;
+
+        PushUndo();
+        if (end) (array.EndLanding, array.EndLandingNm) = (landing, thicknessNm);
+        else (array.StartLanding, array.StartLandingNm) = (landing, thicknessNm);
+        CommitStructuralChange();
+        return true;
+    }
+
+    /// <summary>What the feet of the arrays stand on, read from the layout these wires are drawn over; null without one.</summary>
+    public Func<WBondDesign, IReadOnlyList<(string Array, LandingFault End)>>? ReadLandings { get; set; }
+
+    /// <summary>Sets both landings of an array to what its feet stand on, as one undo step. A typed thickness less than the chip's is cleared.
+    /// Returns what kept an end from being set, or nothing.</summary>
+    public string SetGroupLandingFromLayout(int arrayIndex)
+    {
+        if (ReadLandings is null || Group(arrayIndex) is not { } array) return "";
+        var found = ReadLandings(_design).Where(f => f.Array == array.Name).Select(f => f.End).ToList();
+        var change = found.Where(f => f.Right is { } right && ((f.End ? array.EndLanding : array.StartLanding) != right || f.Issue == LandingIssue.Thin)).ToList();
+        if (change.Count > 0)
+        {
+            PushUndo();
+            foreach (var f in change)
+                if (f.End) (array.EndLanding, array.EndLandingNm) = (f.Right, null);
+                else (array.StartLanding, array.StartLandingNm) = (f.Right, null);
+            CommitStructuralChange();
+        }
+        return found.Any(f => f.Issue == LandingIssue.Mixed) ? "On both kinds: split the array." : found.Count == 0 ? "Nothing found under the feet." : "";
     }
 
     /// <summary>Locks or unlocks wires (<see cref="Wire.Locked"/>): a locked wire is not moved, rotated or mirrored with a

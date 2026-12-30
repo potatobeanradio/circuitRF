@@ -455,6 +455,9 @@ public sealed record Em3dSheet(
     /// thin conductor with a current on each.</summary>
     public bool OneSided { get; init; }
 
+    /// <summary>The row of bond wires this sheet stands for, whose impedance it has; null for metal.</summary>
+    public Em3dWireRow? Wires { get; init; }
+
     /// <summary>A point of the outline, in the world.</summary>
     public Point3 World(Point2 q) => Frame is { } f ? f.World(q.X, q.Y, Z) : new Point3(q.X, q.Y, Z);
 
@@ -955,6 +958,9 @@ public sealed record Em3dProblem(
     /// modes, Hz.</summary>
     public double EigenmodeTargetHz { get; init; }
 
+    /// <summary>The top of the range every mode is wanted in, Hz; null for the first <see cref="EigenmodeCount"/> above the target.</summary>
+    public double? EigenmodeStopHz { get; init; }
+
     /// <summary>brief-hzn-12 — the incident plane wave of a scattering run: a driven problem with no port, solved for the field
     /// the wave scatters. Null — every problem before it — is a port-driven run.</summary>
     public Em3dPlaneWave? PlaneWave { get; init; }
@@ -989,6 +995,9 @@ public sealed record Em3dProblem(
     /// <summary>brief-em3d-74 R-em3d74-4b — boxes with a target element size, honoured by every lowering that meshes with Gmsh
     /// (Palace and thermal). Empty — every problem written before them — lowers byte for byte as before.</summary>
     public IReadOnlyList<Em3dMeshRegion> MeshRegions { get; init; } = [];
+
+    /// <summary>The bond wires that are sheets here (<see cref="Em3dRibbonWires"/>). At 0 Hz each is a resistor between its feet.</summary>
+    public IReadOnlyList<Em3dWireLink> WireLinks { get; init; } = [];
 
     /// <summary>brief-emb-2 R-emb2-1 — the solids whose curved faces are a layout's drilled barrels: a via's barrel, its air
     /// core, a drilled hole. Gmsh meshes a problem whose ONLY curved faces are these with straight-sided second-order
@@ -1257,6 +1266,8 @@ public sealed record Em3dProblem(
                 problems.Add($"The eigenmode problem asks for {EigenmodeCount} modes; it needs at least one.");
             if (!(EigenmodeTargetHz > 0) || double.IsInfinity(EigenmodeTargetHz))
                 problems.Add("The eigenmode problem's target frequency is not a positive frequency: modes are found above it.");
+            if (EigenmodeStopHz is { } top && !(top > EigenmodeTargetHz && double.IsFinite(top)))
+                problems.Add("The eigenmode problem's StopGHz is not above its target: the modes between the two are found.");
         }
         else if (!(Frequency.StartHz > 0) || !(Frequency.StopHz >= Frequency.StartHz) || Frequency.Points < 1)
             problems.Add($"The sweep {Frequency.StartHz.ToString("R", CultureInfo.InvariantCulture)} to " +

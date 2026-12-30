@@ -96,6 +96,22 @@ public sealed class C3dVerticalTurnedPortTests : IDisposable
         Assert.Equal(1, port.Direction.Z, 9);
     }
 
+    /// <summary>Bond wires stand on a pad along the port's edge and do not touch each other: one piece of metal, and the pad stands for it.</summary>
+    [Fact]
+    public void WiresStandingOnThePadAlongThePort_AreOneConductorWithIt()
+    {
+        var port = EdgePort(width: 1000); port.Angle = 0; port.Offset = 1000 * Um;
+        var (doc, path, cws) = Board(port);
+        doc.Objects[2] = new C3dSheet { Name = "trace", Material = "Copper", Plane = C3dPlane.XY, Offset = H,
+                                        Rect = new C3dRect { Min = new C3dPoint2(1000 * Um, 1000 * Um), Size = new C3dPoint2(1000 * Um, 1000 * Um) } };
+        foreach (long x in new[] { 1100, 1500, 1800 })
+            doc.Objects.Add(new C3dBox { Name = $"wire{x}", Material = "Copper", Min = new C3dPoint3(x * Um, 1000 * Um, H), Size = new C3dPoint3(50 * Um, 50 * Um, 200 * Um) });
+        C3dPersistence.SaveToFile(path, doc);
+        var g = C3dProblemAssembly.Assemble(Setup(), doc, path, cws);
+        Assert.True(g.Problem is not null, g.Refusal);
+        Assert.Equal(("ground", "trace"), (g.Problem!.Ports[0].NegativeObject, g.Problem.Ports[0].PositiveObject));
+    }
+
     [Fact]
     public void AnEndAlongASheetsSide_SeamsThatSheetsOutline()
     {

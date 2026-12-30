@@ -120,6 +120,35 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     private Task<IReadOnlyList<string>> UnsavedFilesForPluginAsync(CancellationToken ct)
         => Dispatcher.UIThread.InvokeAsync(UnsavedFiles, DispatcherPriority.Normal, ct).GetTask();
 
+    /// <summary>Asks about files a run is about to read as last saved: Save, Use Saved or Cancel, once for all of them. A cell edited inside another's tab is saved from its session.</summary>
+    internal async Task<bool> SaveBeforeRunAsync(IReadOnlyList<string> files, Window owner)
+    {
+        var dialog = new Views.Dialogs.SaveChangesDialog(UnsavedRunText(files), dontSaveLabel: "Use Saved", title: "Unsaved Changes");
+        await dialog.ShowDialog(owner);
+        if (dialog.Result == Views.Dialogs.SaveChangesResult.DontSave) return true;
+        if (dialog.Result != Views.Dialogs.SaveChangesResult.Save) return false;
+        foreach (string file in files)
+        {
+            if (FindOpenDocument(file) is { } open && IsOwnWorkUnsaved(open)) { if (!await SaveDockableForClose(open, owner)) return false; }
+            else if (_registry.TryGet(file, out var drawn) && drawn is not null)
+            {
+                SchematicPersistence.SaveToFile(file, drawn.EditModel, Path.GetFileNameWithoutExtension(file));
+                NotifySessionSaved(file);
+            }
+            else if (_layoutRegistry.TryGet(file, out var laid) && laid is not null)
+            {
+                CircuitRF.Design.Layout.LayoutPersistence.SaveToFile(file, laid.Model);
+                laid.MarkSaved();
+                NotifyLayoutSessionSaved(file);
+            }
+        }
+        return !UnsavedFiles().Intersect(files, StringComparer.OrdinalIgnoreCase).Any();
+    }
+
+    internal static string UnsavedRunText(IReadOnlyList<string> files)
+        => (files.Count == 1 ? $"'{Path.GetFileName(files[0])}' has" : $"{string.Join(", ", files.Take(5).Select(f => $"'{Path.GetFileName(f)}'"))}{(files.Count > 5 ? $" and {files.Count - 5} more" : "")} have")
+         + $" unsaved changes, and the run reads files as saved. Save {(files.Count == 1 ? "it" : "them")} first?";
+
     /// <summary>The <c>schematic</c> host call's answer, likewise.</summary>
     private Task<PluginSchematic?> OpenSchematicForPluginAsync(string? path, CancellationToken ct)
         => Dispatcher.UIThread.InvokeAsync(() => OpenSchematicForPlugin(path), DispatcherPriority.Normal, ct).GetTask();
@@ -291,6 +320,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             {
                 if (OpenDocumentIn(Path.Combine(workspaceDir, folder)) is { } open)
                     return new PluginRunAnswer(false, [new PluginMessage("error", $"{Path.GetFileName(open)} is open, so nothing was replaced. Close it and place again.")]);
+                if (UnsavedIn(Path.Combine(workspaceDir, folder)) is { } edited)
+                    return new PluginRunAnswer(false, [new PluginMessage("error", $"{Path.GetFileName(edited)} has unsaved changes, so nothing was replaced. Save it and place again.")]);
                 over = true;
             }
             else if (rename is null || placed.NameParam is null) placed = placed with { Folder = chosen };
@@ -336,6 +367,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                 if (choice == CellExistsChoice.Cancel) return new PluginRunAnswer(false, [new PluginMessage("info", "Nothing was placed.")]);
                 if (choice == CellExistsChoice.Replace && OpenDocumentIn(Path.Combine(workspaceDir, result.CellName)) is { } open)
                     return new PluginRunAnswer(false, [new PluginMessage("error", $"{Path.GetFileName(open)} is open, so cell {result.CellName} was not replaced. Close it and try again.")]);
+                if (choice == CellExistsChoice.Replace && UnsavedIn(Path.Combine(workspaceDir, result.CellName)) is { } edited)
+                    return new PluginRunAnswer(false, [new PluginMessage("error", $"{Path.GetFileName(edited)} has unsaved changes, so cell {result.CellName} was not replaced. Save it and try again.")]);
                 request = request with { Replace = choice == CellExistsChoice.Replace, CellName = choice == CellExistsChoice.NewName ? chosen : result.CellName };
                 result = await Task.Run(() => PluginPlacement.Place(request));
             }
@@ -534,6 +567,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                 Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
                 Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
                     : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
+                AskMemory = verdict => ConfirmEmMemory(verdict, window), AskUnsaved = window is null ? null : (files, ct) => Dispatcher.UIThread.InvokeAsync(() => SaveBeforeRunAsync(files, window)), MemoryLimitBytes = () => CircuitRF.Ui.Layout.Em.EmMemoryLimitPreference.CeilingBytes,
                 WindowOpen = open => Dispatcher.UIThread.InvokeAsync(() => OpenForPluginAsync(open)),
             });
             return started.Ok ? PluginOutcome<IPluginPanelSession>.Of(started.Value!) : PluginOutcome<IPluginPanelSession>.Fail(started.Failure!);
@@ -667,6 +701,13 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         window.History?.MarkSaved();
         window.UpdateTitle();
         return true;
+    }
+
+    /// <summary>A file in <paramref name="dir"/> with unsaved changes and no tab of its own, or null: a cell edited inside the tab of one that stands elsewhere.</summary>
+    private string? UnsavedIn(string dir)
+    {
+        string prefix = Path.GetFullPath(dir) + Path.DirectorySeparatorChar;
+        return UnsavedFiles().FirstOrDefault(p => p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>A document open from inside <paramref name="cellDir"/>, or null — Replace would change it under its editor.</summary>

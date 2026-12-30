@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:wb="clr-namespace:CircuitRF.Ui.WBond"
+             xmlns:wv="clr-namespace:CircuitRF.Ui.Views.WBond"
              x:Class="CircuitRF.Ui.Views.Properties.WBondWirePropertiesView"
              x:DataType="wb:WBondWirePropertiesViewModel">
 
@@ -30,6 +31,7 @@
             <CheckBox Content="Locked" IsVisible="{Binding HasSelectedWires}"
                       IsChecked="{Binding WiresLocked, Mode=OneWay}" IsCheckedChanged="OnLockedChanged"
                       ToolTip.Tip="Locked wires stay put." FontSize="11"/>
+            <wv:WBondLandingFields DataContext="{Binding Landing}" IsVisible="{Binding $parent[UserControl].((wb:WBondWirePropertiesViewModel)DataContext).HasLanding, FallbackValue=False}"/>
         </StackPanel>
 
         <Grid IsVisible="{Binding !IsEmptyState}" RowDefinitions="Auto,*">
@@ -47,7 +49,7 @@
                      handler runs, so a selection set first was resolved against the OLD item list
                      and silently dropped: the blank Group combo the owner saw (2026-08-17). See
                      SyncGroupSelection. -->
-                <Grid ColumnDefinitions="62,*">
+                <Grid ColumnDefinitions="72,*">
                     <TextBlock Grid.Column="0" Text="Group" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <ComboBox Grid.Column="1" x:Name="GroupCombo"
@@ -61,7 +63,7 @@
                      edit, one of them behind a modal, is one too many. The button lives in the
                      multi-wire state above, where the combo does not apply. -->
 
-                <Grid ColumnDefinitions="62,*">
+                <Grid ColumnDefinitions="72,*">
                     <TextBlock Grid.Column="0" Text="Diameter" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <TextBox Grid.Column="1" Text="{Binding DiameterText}" Tag="Diameter"
@@ -70,7 +72,7 @@
                              FontSize="11" Padding="4,2"/>
                 </Grid>
 
-                <Grid ColumnDefinitions="62,*">
+                <Grid ColumnDefinitions="72,*">
                     <TextBlock Grid.Column="0" Text="Material" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <ComboBox Grid.Column="1" x:Name="MaterialCombo"
@@ -80,7 +82,7 @@
                 </Grid>
 
                 <!-- The group's: its wires' feet on a bond pad move with the pad. -->
-                <Grid ColumnDefinitions="62,*">
+                <Grid ColumnDefinitions="72,*">
                     <TextBlock Grid.Column="0" Text="Pads" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <CheckBox Grid.Column="1" Content="Follow (group)" IsChecked="{Binding FollowPads, Mode=OneWay}"
@@ -89,7 +91,10 @@
                               FontSize="11"/>
                 </Grid>
 
-                <Grid ColumnDefinitions="62,*">
+                <!-- The group's: what its two ends stand on. -->
+                <wv:WBondLandingFields DataContext="{Binding Landing}"/>
+
+                <Grid ColumnDefinitions="72,*">
                     <TextBlock Grid.Column="0" Text="Locked" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <CheckBox Grid.Column="1" IsChecked="{Binding WiresLocked, Mode=OneWay}"
@@ -100,7 +105,7 @@
                 <!-- brief-em3d-4: the 3D model's per-wire fields. Kernel W reads none of them; they
                      shape the wire only in a 3D setup (cross-section, a foot at a wedge end, a ball
                      at a ball end). A blank foot defers to the array, then the assembly process. -->
-                <Grid ColumnDefinitions="62,*">
+                <Grid ColumnDefinitions="72,*">
                     <TextBlock Grid.Column="0" Text="3D section" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <ComboBox Grid.Column="1" ItemsSource="{Binding CrossSections}" SelectedItem="{Binding CrossSection}"
@@ -109,25 +114,25 @@
                               HorizontalAlignment="Stretch" FontSize="11"/>
                 </Grid>
 
-                <Grid ColumnDefinitions="62,*">
-                    <TextBlock Grid.Column="0" Text="In bond" VerticalAlignment="Center" FontSize="11"
+                <Grid ColumnDefinitions="72,*">
+                    <TextBlock Grid.Column="0" Text="Start bond" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <ComboBox Grid.Column="1" ItemsSource="{Binding BondStyles}" SelectedItem="{Binding StartBond}"
                               SelectionChanged="OnStartBondChanged"
-                              ToolTip.Tip="How the input end is bonded, in a 3D model. Kernel W does not use it."
+                              ToolTip.Tip="How the start is bonded, in a 3D model. Kernel W does not use it."
                               HorizontalAlignment="Stretch" FontSize="11"/>
                 </Grid>
 
-                <Grid ColumnDefinitions="62,*">
-                    <TextBlock Grid.Column="0" Text="Out bond" VerticalAlignment="Center" FontSize="11"
+                <Grid ColumnDefinitions="72,*">
+                    <TextBlock Grid.Column="0" Text="End bond" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <ComboBox Grid.Column="1" ItemsSource="{Binding BondStyles}" SelectedItem="{Binding EndBond}"
                               SelectionChanged="OnEndBondChanged"
-                              ToolTip.Tip="How the output end is bonded, in a 3D model. Kernel W does not use it."
+                              ToolTip.Tip="How the end is bonded, in a 3D model. Kernel W does not use it."
                               HorizontalAlignment="Stretch" FontSize="11"/>
                 </Grid>
 
-                <Grid ColumnDefinitions="62,*">
+                <Grid ColumnDefinitions="72,*">
                     <TextBlock Grid.Column="0" Text="Foot" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <TextBox Grid.Column="1" Text="{Binding FootLengthText}" Tag="FootLength"
@@ -141,7 +146,7 @@
                      a wire bound to a shared profile DETACHES it — one wire cannot both follow a
                      shared shape and stand at its own height; the Profile row above flips to "(free)"
                      when it happens. -->
-                <Grid ColumnDefinitions="62,*">
+                <Grid ColumnDefinitions="72,*">
                     <TextBlock Grid.Column="0" Text="Loop ht" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <TextBox Grid.Column="1" Text="{Binding LoopHeightText}" Tag="LoopHeight"
@@ -150,7 +155,7 @@
                              FontSize="11" Padding="4,2"/>
                 </Grid>
 
-                <Grid ColumnDefinitions="62,*">
+                <Grid ColumnDefinitions="72,*">
                     <TextBlock Grid.Column="0" Text="Span" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                     <TextBox Grid.Column="1" Text="{Binding SpanText}" Tag="Span"

@@ -47,6 +47,7 @@ public static class PackageCall
             ["mouldK"] = overmoulded ? 0.9 : 0.0, ["mouldEr"] = overmoulded ? 3.9 : 1.0,
         };
         if (fix is not null) reply["maxFreq"] = fix.MaxGHz * 1e9;
+        if (PackageBodies.Find(type.Name) is { } stands) reply["bodyTop"] = (double)(stands.SeatMm + stands.HeightMm) * 1e-3;   // over the board's copper
 
         if (PackageInside.Of(type.Name) is not { } inside)
         {

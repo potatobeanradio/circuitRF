@@ -53,6 +53,8 @@ public sealed record BoardSpec
     public double OutputCap { get; init; } = 33e-12;
     /// <summary>Each gate's own DC block, main then peaking, F: small enough, it also takes out the inductance the lead shows. 0 is a short in band, as at the output.</summary>
     public (double Main, double Peaking) GateBlock { get; init; }
+    /// <summary>The output's DC block where it is part of the match, F: it takes out inductance the drain lead shows. 0: a short at the centre.</summary>
+    public double OutBlock { get; init; }
     public double Block(int k) => (k == 0 ? GateBlock.Main : GateBlock.Peaking) is > 0 and var c ? c : OutputCap;
     /// <summary>What a gate's own block adds in series at a frequency, Ω; 0 for one that is a short.</summary>
     public static double BlockX(double farads, bool chips, double hz) => !(farads > 0) ? 0 : (chips ? 2 * Math.PI * hz * DohertyBoard.Chip("0805").L : 0) - 1 / (2 * Math.PI * hz * farads);
@@ -137,7 +139,23 @@ public static class DohertyBoard
 
     /// <summary>A mounted chip capacitor's own resistance, Ω, and inductance, H, by size: typical figures, between its pads' centres on a board about 0.5 mm thick (assumed).</summary>
     internal static (double R, double L) Chip(string size) => size switch { "0402" => (0.07, 0.3e-9), "0603" => (ChipR, 0.4e-9), "0805" => (ChipR, 0.45e-9), _ => (0.01, 1e-9) };
-    private const double ViaL = 0.1e-9;         // from a capacitor's far pad to the ground plane
+
+    /// <summary>The inductance of a flat strip over the ground from one land's centre of a chip to the other's, as wide as the land, H: 0.46 nH for an 0603 at 0.5 mm, what a solved board has at the chip's port.</summary>
+    internal static double Strip(string size, double height)
+    {
+        double u = size switch { "0402" => 0.55e-3, "0603" => 0.9e-3, "0805" => 1.35e-3, _ => 2.65e-3 } / height;
+        return (u <= 1 ? 60 * Math.Log(8 / u + u / 4) : 120 * Math.PI / (u + 1.393 + 0.667 * Math.Log(u + 1.444))) / 299792458 * 2 * Half(size);
+    }
+
+    /// <summary>From a grounded capacitor's far land to its via, H: what two solved half boards have there beside the via's own (0603, 0.5 mm board).</summary>
+    internal const double FarLand = 0.17e-9;
+    /// <summary>A chip's land to the ground under it, F, what the same solves have at each end: beside the line it stands on, not in it.</summary>
+    internal static double Land(string size) => size switch { "0402" => 0.05e-12, "0603" => 0.087e-12, "0805" => 0.126e-12, _ => 0.25e-12 };
+
+    /// <summary>The DC block that is a short at the centre: a chip in series resonance with its own inductance.</summary>
+    public static double Short(BoardSpec s) => s.RealChips ? Resonant(s.Centre, Chip("0805").L) : s.OutputCap;
+
+    private const double ViaL = 0.1e-9 + FarLand;         // from a capacitor's far pad to the ground plane
 
     /// <summary>The capacitor that, with a chip's and its via's inductance, is <paramref name="farads"/> at the frequency.</summary>
     public static double Sold(double farads, double hz, string size = "0603")
@@ -252,14 +270,14 @@ public static class DohertyBoard
 
         public bool Chips { get; init; }
 
-        public void Put(string line, string name, double x, double y, double turn)
+        public void Put(string line, string name, double x, double y, double turn, double far = 0)
         {
             (x, y) = (Grid(x), Grid(y));
             // the damper's is left as it is: its inductor is chosen with it
             if (Chips && !name.StartsWith("CD", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.Match(line, @"^C:(\S+ \S+ \S+) C=(\S+) Footprint=smt:(\w+)@N$") is { Success: true } c)
             {
                 var (r, l) = Chip(c.Groups[3].Value);
-                line = $"SRLC:{c.Groups[1].Value} R={Placement.N(r)} L={Placement.N(l)} C={c.Groups[2].Value} Footprint=smt:{c.Groups[3].Value}@N";
+                line = $"SRLC:{c.Groups[1].Value} R={Placement.N(r)} L={Placement.N(l + far)} C={c.Groups[2].Value} Footprint=smt:{c.Groups[3].Value}@N";
             }
             Body.AppendLine("  " + line);
             Place.Add(string.Create(CultureInfo.InvariantCulture, $"{name}={x * 1e3:0.####}mm,{y * 1e3:0.####}mm,{(turn % 360 + 360) % 360:0}"));
@@ -331,6 +349,7 @@ public static class DohertyBoard
             Arms = [.. s.Arms.Select(Whole)], Outs = [.. s.Outs.Select(Whole)], GateFeed = Whole(s.GateFeed), DrainFeeds = [.. s.DrainFeeds.Select(Whole)], Fifty = Even(s.Fifty), GateWidths = [.. s.GateWidths.Select(Even)],
         };
         if (s.RealChips) s = s with { OutputCap = Resonant(s.Centre, Chip("0805").L), SupplyBypass = Resonant(s.Centre, Chip("0603").L + ViaL), GateShort = Resonant(s.Centre, Chip("0603").L + ViaL) };
+        double outputBlock = s.OutBlock > 0 ? s.OutBlock : s.OutputCap;
         var a = new Artwork { Chips = s.RealChips };
         string[] tag = ["M", "P"];
         double w50 = s.Fifty;
@@ -386,7 +405,7 @@ public static class DohertyBoard
         if (s.OutputShunt > 0)
             foreach (int side in new[] { 1, -1 })
                 Shunt(a, side > 0 ? "COA" : "COB", $"c{s.Common.Count}", "C", s.OutputShunt, x - 0.7e-3, my + side * s.Common[^1].Width / 2, side, "0805", ChipR);
-        x = Series(a, $"C:COUT c{s.Common.Count} co C={Placement.N(s.OutputCap)}", "COUT", x, my, 0, "0805");
+        x = Series(a, $"C:COUT c{s.Common.Count} co C={Placement.N(outputBlock)}", "COUT", x, my, 0, "0805");
         a.Put($"MLIN:TLO co RFOUT W={Mm(w50)} L={Mm(Edge + 1e-3)}", "TLO", x, my, 0);
         a.Reach(x + Edge + 1e-3, my);
 
@@ -599,7 +618,7 @@ public static class DohertyBoard
     {
         var o = JsonNode.Parse(derive)!.AsObject();
         o["ports3d"] = "pads";
-        o["em"] = EmBlocks.Setup(plan, centre, chips, "XMin", "XMax", "YMin", "YMax", "ZMax");
+        o["em"] = EmBlocks.Edges(EmBlocks.Setup(plan, centre, chips, "XMin", "XMax", "YMin", "YMax", "ZMax"), plan);
         return o.ToJsonString();
     }
 
@@ -629,7 +648,7 @@ public static class DohertyBoard
     private static void Shunt(Artwork a, string name, string net, string kind, double value, double x, double edge, double out1, string chip, double r = 0)
     {
         double h = Half(chip);
-        a.Put($"{(r > 0 ? "SRC" : kind)}:{name} {net} {name.ToLowerInvariant()} {(r > 0 ? $"R={Placement.N(r)} " : "")}{kind}={Placement.N(value)} Footprint=smt:{chip}@N", name, x, edge + out1 * h, out1 > 0 ? 90 : 270);
+        a.Put($"{(r > 0 ? "SRC" : kind)}:{name} {net} {name.ToLowerInvariant()} {(r > 0 ? $"R={Placement.N(r)} " : "")}{kind}={Placement.N(value)} Footprint=smt:{chip}@N", name, x, edge + out1 * h, out1 > 0 ? 90 : 270, FarLand);
         a.Put($"VIAGND:V{name} {name.ToLowerInvariant()} 0", "V" + name, x, edge + out1 * (2 * h + 0.6e-3), 0);
     }
 

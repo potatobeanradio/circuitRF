@@ -285,6 +285,8 @@ public sealed partial class LayoutEditorViewModel
         // has to repaint the canvas showing those wires. The overlay itself was not touched, so nothing
         // else would.
         WireEditor.PropertyChanged += OnWireEditorPropertyChanged;
+        WireEditor.ReadLandings = now => CurrentLayoutPath is { } clay
+            ? CircuitRF.Design.Layout.Assembly.WireSolidCheck.LandingsOf(clay, Model, now, WorkspaceRootFinder.FindAncestorCws(System.IO.Path.GetDirectoryName(clay)!), Technology) : [];
         WireEditor.ReadoutChanged += () => WireOverlay?.NotifyChanged();
 
         // The pads may have moved while the wires were closed: a die re-placed, or edited inside its own cell.

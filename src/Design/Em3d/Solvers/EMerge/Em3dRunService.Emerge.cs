@@ -156,7 +156,9 @@ public static partial class Em3dRunService
         var tier = emerge.Emerge?.Tier ?? EmergeSpeedTier.Unknown;
         bool scattering = problem.PlaneWave is not null;
         string? tookIterative = null;
+        bool solvingCoarse = false;
         long? peak = null;
+        var now = lowering;
 
         // One run of the driver: a failed leg, or what its run.json says. brief-emi-9 — run twice at most (WithCpuFallback).
         (Leg? Failed, EmergeRunFacts? Facts) Attempt(long? from)
@@ -172,7 +174,7 @@ public static partial class Em3dRunService
                                                EmergeScattering.MonostaticFile })
                     File.Delete(Path.Combine(dir, old));
                 EmergeFields.Clear(dir);
-                EmergeScriptWriter.WriteInto(lowering, dir);
+                EmergeScriptWriter.WriteInto(now, dir);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -185,7 +187,8 @@ public static partial class Em3dRunService
             string? tooBig = null;
             EmergeStageTracker tracker = null!;
             var check = new EmergeMeshCheck(run.Memory, log, settings, tier, eigen, scattering, from, emerge.Emerge?.Iterative == true, physical,
-                                            analysisAvailable: emerge.Emerge?.DirectSolver == EmergeProbe.SpartaSolverClass, runner: runner);
+                                            analysisAvailable: emerge.Emerge?.DirectSolver == EmergeProbe.SpartaSolverClass, runner: runner, ceilingBytes: run.MemoryCeilingBytes,
+                                            finer: solvingCoarse ? FinerCounts : 1);
             void After()
             {
                 tooBig = check.Refusal;
@@ -232,7 +235,7 @@ public static partial class Em3dRunService
                 return (Failed((tracker.LeftTheGpuUnusable ? LeftTheGpuSentence : "") + (EmergeLog.DriverError(ran.Tail) is { } said
                     ? $"EMerge stopped: {said} Its log is {logPath}."
                     : $"EMerge exited with code {ran.ExitCode}: {PalaceRun.Quote(ran.Tail, "Error")}. Its log is {logPath}.")), null);
-            peak = ran.PeakResident;
+            peak = ran.PeakResident is { } reached ? Math.Max(reached, peak ?? 0) : peak;
             // brief-icf-1 R-icf1-8 — a mesh-only run stops with the driver's mesh: the count and EMerge's warnings, no solve.
             if (meshOnly)
             {
@@ -248,6 +251,25 @@ public static partial class Em3dRunService
         }
 
         if (control?.MeshOnly == true) return Attempt(null).Failed!;
+
+        // the coarser of two meshes first: what stops a run for good (a port, a material, a licence) then costs the least
+        EmergeSweep? coarse = null;
+        solvingCoarse = settings.MeshExtrapolation > 1 && !eigen && !scattering;
+        if (settings.MeshExtrapolation > 1 && !eigen && !scattering)
+        {
+            now = EmergeScriptWriter.Write(problem with
+            {
+                MeshRegions = [.. problem.MeshRegions.Select(r => r with { SizeM = r.SizeM * settings.MeshExtrapolation })],
+            }, settings.Coarser(), null);
+            if (now.Refusal is { } no) return Leg.Failed(Me, EmRunStatus.Refused, EmDiagnostics.Forwarded(EmergeMemoryRefusalSource, no));
+            var (first, _) = WithCpuFallback(run.EmergeDevice, gpuFrom, from => { var r = Attempt(from); return (r, r.Facts); });
+            if (first.Failed is not null) return first.Failed;
+            coarse = EmergeResults.ReadDriven(dir, problem.Ports.Count, out string? unread);
+            if (coarse is null) return Failed(unread!);
+            log.Notes.Add($"Solved first on {first.Facts!.Tetrahedra} tetrahedra, {settings.MeshExtrapolation.ToString("0.##", CultureInfo.InvariantCulture)} times as coarse at metal; S is what the two meshes give at an element size of zero.");
+            now = lowering;
+            solvingCoarse = false;
+        }
 
         var (attempt, rerun) = WithCpuFallback(run.EmergeDevice, gpuFrom, from => { var r = Attempt(from); return (r, r.Facts); });
         var (failed, read) = attempt;
@@ -275,8 +297,11 @@ public static partial class Em3dRunService
         return eigen
             ? FinishEmergeEigen(problem, setup, run.Paths(Me).NpyPath, dir, facts, tier, version, peak, wall.Elapsed, log, emerge, BringFields)
             : FinishEmergeDriven(problem, setup, run, dir, settings, lowering, facts, tier, version,
-                                 peak, wall, log, emerge, BringFields, run.Dc);
+                                 peak, wall, log, emerge, BringFields, run.Dc, coarse);
     }
+
+    /// <summary>The finer mesh's elements for each of a 1.6 times coarser one's: 1.35 to 1.41 on five packages, taken low.</summary>
+    private const double FinerCounts = 1.3;
 
     /// <summary>
     /// R-emi5-3, brief-emi-12 R-emi12-2 — the memory check on the driver's mesh: priced for the solver the run will use
@@ -289,8 +314,11 @@ public static partial class Em3dRunService
     /// analyze" at the mesh and <see cref="AdmitAnalysis"/> judges the run there.</remarks>
     internal sealed class EmergeMeshCheck(MemoryGate memory, RunLog log, EmergeSettings settings, EmergeSpeedTier tier, bool eigenmode,
                                           bool scattering, long? gpuFrom, bool iterativeAvailable, long physicalBytes,
-                                          bool analysisAvailable = false, IEmergeRunner? runner = null)
+                                          bool analysisAvailable = false, IEmergeRunner? runner = null, long? ceilingBytes = null, double finer = 1)
     {
+        // a limit of the user's own below what there is: a run past it is stopped there, so it is asked about there
+        private readonly Em3dMemoryScope? _scope = ceilingBytes is { } c && c < physicalBytes ? new(c, "the set limit of", null) : runner?.Memory;
+
         private EmergeMeshCounts? _mesh;
 
         /// <summary>The gate's refusal, when it refused: the run stops.</summary>
@@ -304,6 +332,15 @@ public static partial class Em3dRunService
 
         public void Admit(EmergeMeshCounts mesh, EmergeStageTracker tracker)
         {
+            // the coarser of two meshes: the finer has at least this many times its elements, so whether that fits is asked now, before anything is solved
+            if (finer > 1 && !memory.Forced)
+            {
+                _mesh = new((long)(finer * mesh.Tetrahedra), (long)(finer * mesh.Edges), (long)(finer * mesh.Triangles));
+                long all = EmergeMemory.Unknowns(_mesh.Edges, _mesh.Triangles, settings.ElementOrder);
+                var both = EmergeMemory.SolverFor(all, tier, eigenmode, settings.Iterative || memory.UseIterative, gpuFrom, scattering);
+                if (EmergeMemory.Verdict(_mesh, settings, both, _scope?.Bytes ?? physicalBytes).PastMemory) Judge(both, null, tracker);
+                if (Refusal is not null) return;
+            }
             _mesh = mesh;
             long unknowns = EmergeMemory.Unknowns(mesh.Edges, mesh.Triangles, settings.ElementOrder);
             var solve = EmergeMemory.SolverFor(unknowns, tier, eigenmode, settings.Iterative || memory.UseIterative, gpuFrom, scattering);
@@ -326,7 +363,7 @@ public static partial class Em3dRunService
         private void Judge(EmergeLinearSolve solve, EmergeAnalysis? analysis, EmergeStageTracker tracker)
         {
             var mesh = _mesh!;
-            Verdict = EmergeMemory.Verdict(mesh, settings, solve, physicalBytes, iterativeAvailable, eigenmode, scattering, analysis, runner?.Memory);
+            Verdict = EmergeMemory.Verdict(mesh, settings, solve, _scope?.Bytes ?? physicalBytes, iterativeAvailable, eigenmode, scattering, analysis, _scope);
             Refusal = memory.Admit(Verdict, log);
             if (Refusal is null)
                 runner?.Sized(EmergeMemory.Unknowns(mesh.Edges, mesh.Triangles, settings.ElementOrder),
@@ -358,7 +395,7 @@ public static partial class Em3dRunService
     private static Leg FinishEmergeDriven(Em3dProblem problem, EmSetup setup, RunContext run, string dir,
                                           EmergeSettings settings, EmergeLowering lowering, EmergeRunFacts facts, EmergeSpeedTier tier,
                                           string version, long? peak, Stopwatch wall, RunLog log, SolverInstallation emerge,
-                                          Action<string?> bringFields, Em3dDcResult? dc = null)
+                                          Action<string?> bringFields, Em3dDcResult? dc = null, EmergeSweep? coarse = null)
     {
         const Em3dSolverId Me = EmergeSolver.Id;
         var ports = problem.Ports.OrderBy(p => p.Number).ToList();
@@ -375,6 +412,12 @@ public static partial class Em3dRunService
             sweep.FrequenciesHz.Where((f, k) => Math.Abs(f - requested[k]) > 1e-9 * Math.Abs(requested[k])).Any())
             return Leg.Failed(Me, EmRunStatus.EngineError, EmDiagnostics.SolveFailed(
                 $"EMerge's {EmergeResults.FrequencyFile} does not list the {requested.Length} frequencies the sweep asked for."));
+        if (coarse is not null)
+        {
+            if (EmergeResults.AtZeroMesh(coarse, sweep, settings.MeshExtrapolation, out string? unlike, log.Notes.Add) is not { } zero)
+                return Leg.Failed(Me, EmRunStatus.EngineError, EmDiagnostics.SolveFailed(unlike!));
+            sweep = zero;
+        }
         // brief-emw-2 R-emw2-4 — a wave port's S is referred to its mode (Z_PV per frequency); a lumped port's to its own Z0
         var wave = ports.Where(p => p.Kind == Em3dPortKind.Wave).ToList();
         Complex[][] modeZ = [.. sweep.Z0.Select(row => wave.Select(w => row[ports.IndexOf(w)]).ToArray())];
@@ -592,8 +635,12 @@ public static partial class Em3dRunService
         const Em3dSolverId Me = EmergeSolver.Id;
         var read = EmergeResults.ReadModes(dir, out string? error);
         if (read is not { } arrays) return Leg.Failed(Me, EmRunStatus.EngineError, EmDiagnostics.SolveFailed(error!));
-        var modes = EmergeResults.FilterModes(arrays.Frequencies, arrays.Q, problem.EigenmodeTargetHz);
-        if (modes.Kept.Count < problem.EigenmodeCount)
+        var modes = EmergeResults.FilterModes(arrays.Frequencies, arrays.Q, problem.EigenmodeTargetHz, problem.EigenmodeStopHz);
+        if (problem.EigenmodeStopHz is { } top)
+        {
+            if (EmergeResults.NotCovered(arrays.Frequencies, problem.EigenmodeCount, EmergeResults.SearchHz(problem), problem.EigenmodeTargetHz, top, EmergeResults.ReadSpan(dir)) is { } rest) log.Warnings.Add(rest);
+        }
+        else if (modes.Kept.Count < problem.EigenmodeCount)
             log.Warnings.Add($"EMerge found {modes.Kept.Count} mode(s) at or above {Fmt(modes.FloorHz / 1e9)} GHz where " +
                              $"{problem.EigenmodeCount} were asked for.");
 
@@ -601,11 +648,26 @@ public static partial class Em3dRunService
         var fields = EmergeFields.ReadSteps(dir);
         WriteFieldCollections(dir, fields, modes.Sources, log);
         var extras = EmergeEigenExtras(modes, fields);
+        // a lumped port's load is at the search frequency too, and is part of the loss the modes have: with one the figures stay EMerge's
+        bool own = extras.QExt is null && extras.Participation is not null;
+        if (own)
+        {
+            double[] tan = [.. extras.Domains.Select(d => problem.Materials.FirstOrDefault(m => m.Name == d)?.TanD ?? 0)];
+            modes = modes with
+            {
+                Kept = [.. modes.Kept.Select((m, i) => m with
+                {
+                    Q = EmergeResults.QAtItsFrequency(m.Q, m.FrequencyHz, EmergeResults.SearchHz(problem), tan.Select((t, k) => t * extras.Participation![i, k]).Sum()),
+                })],
+            };
+        }
         var notes = new List<string>
         {
             "f is each mode's resonant frequency (the real part of EMerge's complex eigenfrequency). Q is EMerge's Q, Re f / 2 Im f: " +
             "the LOADED Q, with every loss in the problem, each lumped port's resistance included.",
         };
+        if (own)
+            notes.Add($"EMerge has a metal's loss at the search frequency, {Fmt(EmergeResults.SearchHz(problem) / 1e9)} GHz, for every mode: circuitRF has put each mode's Q at its own frequency.");
         if (extras.QExt is not null)
             notes.Add("Q_ext is each lumped port's external Q, ω·R·∫ε|E|² / |V|²: the mode's stored energy over the power the port's " +
                       "resistance takes at the mode's own voltage across it, computed by circuitRF from EMerge's mode field. " +
@@ -695,7 +757,7 @@ public static partial class Em3dRunService
                                                  EmSetup setup, TimeSpan wall, bool eigenmode, long? fieldBytes = null)
     {
         var parts = new List<string> { $"EMerge done in {Duration(wall)}", $"EMerge {version}" };
-        if (eigenmode) parts.Add("eigenmode solve on one core");
+        if (eigenmode) parts.Add("eigenmode solve");
         // brief-emi-9 — the device the run USED, as its run.json reports it
         else if (facts.Device == EmergeDevice.Gpu) parts.Add("GPU sparse solver");
         else if (facts.Iterative) parts.Add("iterative solver (CORVID)");

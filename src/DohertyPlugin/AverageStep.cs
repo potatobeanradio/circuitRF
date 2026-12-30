@@ -1,6 +1,7 @@
 // What the amplifier does on average with a modulated signal: one circuit-envelope run at each frequency with the chosen carrier, its crest reduced, at the
 // average output power, and nothing correcting it. The DPD analysis with no iterations does just that: it reduces the crest, finds the drive that gives the
-// power and runs the envelope once. Kept in the state as average, for the report's slide.
+// power and runs the envelope once. Kept in the state as average, or as averageEm where it ran on the 3D EM
+// solves, for the report's slide.
 using System.Globalization;
 using System.Text.Json.Nodes;
 using CircuitRF.Doherty;
@@ -17,7 +18,7 @@ internal static class AverageStep
     private const int Parts = 200;
 
     /// <summary>The benches this runs on: the board's, or the module's and its final stage's alone.</summary>
-    private static List<(string Label, PlacedCell Bench)> Benches(string name, bool module, IReadOnlyList<PlacedCell> cells)
+    internal static List<(string Label, PlacedCell Bench)> Benches(string name, bool module, IReadOnlyList<PlacedCell> cells)
     {
         var list = new List<(string, PlacedCell)>();
         void Take(string label, string cell) { if (cells.FirstOrDefault(c => c.Name == cell + "_dpd") is { } c) list.Add((label, c)); }
@@ -35,20 +36,25 @@ internal static class AverageStep
         return System.Text.RegularExpressions.Regex.Replace(cnl, @" Record=\S+", "");
     }
 
+    /// <summary>A DPD bench whose correction is left off.</summary>
+    internal static string Uncorrected(string cnl) => System.Text.RegularExpressions.Regex.Replace(cnl, @"(?m)^(analysis DPD1 .*\bIterations=)\S+", "${1}0");
+
     public static JsonObject? Run(JsonNode? id, Inputs inp, Phase4 p4, Phase4In q, JsonNode? state, JsonArray messages)
     {
         if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Run works inside circuitRF.")); return null; }
         var spec = CircuitStep.Spec(inp, p4, q);
-        spec = spec with { Dpd = spec.Dpd! with { Iterations = 0 } };      // no correction at all
         bool module = ModuleStep.On(inp);
         List<(string Label, PlacedCell Bench)> benches;
+        EmStep.Solves? on = null;
         try
         {
-            benches = Benches(CircuitStep.Name(inp), module, module ? ModuleStep.Cells(inp, spec)
-                : spec.Packaged is not null && Networks.PackagedPlan(inp, Designer.HeavyNow!, id) is { } plan ? PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, spec)) : []);
+            var cells = module ? ModuleStep.Cells(inp, spec)
+                : spec.Packaged is not null && Networks.PackagedPlan(inp, Designer.HeavyNow!, id) is { } plan ? PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, spec)) : [];
+            benches = Benches(CircuitStep.Name(inp), module, cells);
+            if (inp.DpdEm && (on = CircuitStep.Solved(inp, p4, spec, cells, state, messages)) is null) return null;
         }
         catch (ArgumentException e) { messages.Add(Designer.Msg("warning", e.Message)); return null; }
-        double ms = 1e3 * spec.Dpd.Carrier.RecordS;
+        double ms = 1e3 * spec.Dpd!.Carrier.RecordS;
         if (inp.AverageOverSymbol) ms = 1e3 * SymbolS;
         if (benches.Count == 0) { messages.Add(Designer.Msg("warning", "Average performance needs the design on its board: Tune and Design board first.")); return null; }
         double mid = (p4.Spec.Low + p4.Spec.High) / 2;
@@ -58,17 +64,28 @@ internal static class AverageStep
         foreach (var (label, bench) in benches)
         {
             string design = CircuitStep.DesignOf(bench.Cnl);
-            var runs = new JsonArray();
+            var (stands, missing) = PlacedBench.Read(id, state, CircuitStep.PlacedDpd(inp, bench.Name, on), bench.Cnl, on);
+            if (stands is null) { messages.Add(Designer.Msg("error", missing!)); return null; }
+            // the placed bench without its correction
+            var run = bench with { Cnl = Uncorrected(inp.AverageOverSymbol ? Short(stands.Cnl) : stands.Cnl) };
+            JsonArray? runs = new JsonArray();
             foreach (double f in fs)
             {
                 Designer.Say($"{(label.Length > 0 ? label + ", " : "")}{Mhz(f)} MHz: {done + 1} of {fs.Length * benches.Count}", (double)done++ / (fs.Length * benches.Count));
-                if (One(id, inp, inp.AverageOverSymbol ? bench with { Cnl = Short(bench.Cnl) } : bench, f, messages) is not { } one) return null;
+                if (One(id, inp, run, f, messages) is not { } one) { runs = null; break; }
                 runs.Add(one);
             }
-            sets.Add(new JsonObject { ["label"] = label, ["design"] = design, ["runs"] = runs });
+            // one that failed has said so; what the others gave is kept
+            if (runs is null) continue;
+            var set = new JsonObject { ["label"] = label, ["design"] = design, ["placed"] = CircuitStep.DesignOf(stands.Cnl), ["runs"] = runs };
+            if (stands.Changed is { } edited) { set["edited"] = edited; messages.Add(Designer.Msg("info", $"Average performance run on {stands.Cell}, {edited}.")); }
+            sets.Add(set);
         }
-        messages.Add(Designer.Msg("info", $"Average performance: {string.Join("; ", ((JsonArray)sets[0]!["runs"]!).Select(r => $"{Mhz((double)r!["f"]!)} MHz {F((double)r["de"]!, "0.0")} %"))} at {F(spec.Dpd.PoutDbm, "0.0")} dBm."));
-        return new JsonObject { ["average"] = new JsonObject { ["channel"] = spec.Dpd.Carrier.ChannelMHz, ["pout"] = spec.Dpd.PoutDbm, ["crest"] = spec.Dpd.CfrDb, ["ms"] = ms, ["sets"] = sets } };
+        if (sets.Count == 0) return null;
+        messages.Add(Designer.Msg("info", $"Average performance: {string.Join("; ", ((JsonArray)sets[0]!["runs"]!).Select(r => $"{Mhz((double)r!["f"]!)} MHz {F((double)r["de"]!, "0.0")} %"))} at {F(spec.Dpd.PoutDbm, "0.0")} dBm{(on is null ? "" : $" on {on.Named}")}."));
+        var made = new JsonObject { ["channel"] = spec.Dpd.Carrier.ChannelMHz, ["pout"] = spec.Dpd.PoutDbm, ["crest"] = spec.Dpd.CfrDb, ["ms"] = ms, ["on"] = on is null ? EmStep.OnEquations : EmStep.On3dEm, ["sets"] = sets };
+        if (on is not null) (made["solves"], made["wires"]) = (on.Key, on.Wires);
+        return new JsonObject { [on is null ? "average" : "averageEm"] = made };
     }
 
     /// <summary>A modulated bench at one frequency with every supply current probed, its power within 0.1 dB of the one asked: designs, and runs with and without a correction,
@@ -118,11 +135,13 @@ internal static class AverageStep
         return one;
     }
 
-    /// <summary>The runs that belong to these cells, or none.</summary>
-    internal static JsonObject[] Sets(JsonNode? state, string name, bool module, IReadOnlyList<PlacedCell> cells)
+    /// <summary>The runs that belong to these cells, on equations or on these solves of them, or none.</summary>
+    internal static JsonObject[] Sets(JsonNode? state, string name, bool module, IReadOnlyList<PlacedCell> cells, EmStep.Solves? on = null)
     {
+        var kept = state?[on is null ? "average" : "averageEm"];
+        if (on is not null && !on.Has((string?)kept?["solves"])) return [];
         var now = Benches(name, module, cells).ToDictionary(b => b.Label, b => CircuitStep.DesignOf(b.Bench.Cnl));
-        return [.. (state?["average"]?["sets"] as JsonArray ?? []).OfType<JsonObject>().Where(s => now.TryGetValue((string)s["label"]!, out string? d) && d == (string?)s["design"])];
+        return [.. (kept?["sets"] as JsonArray ?? []).OfType<JsonObject>().Where(s => now.TryGetValue((string)s["label"]!, out string? d) && d == (string?)s["design"])];
     }
 
     /// <summary>A run's signal, as the power sweep is averaged over it.</summary>

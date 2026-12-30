@@ -94,7 +94,7 @@ internal static class Laminate
     /// <summary>The layers of <see cref="Shipped"/>.</summary>
     internal static readonly Layers Own = new([1, 0], [[2, 0], [3, 0]], [4, 0], [15, 0], [[9, 0], [10, 0], [11, 0]], [[12, 0], [13, 0], [14, 0]], 150000, 75000);
 
-    private static Layers Read(JsonObject t)
+    internal static Layers Read(JsonObject t)
     {
         var keys = (t["layers"] as JsonArray ?? []).OfType<JsonObject>().GroupBy(l => (string?)l["name"] ?? "")
             .ToDictionary(g => g.Key, g => new[] { (int)g.First()["layer"]!, (int?)g.First()["datatype"] ?? 0 });

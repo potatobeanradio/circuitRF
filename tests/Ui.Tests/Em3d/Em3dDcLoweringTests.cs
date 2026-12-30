@@ -320,6 +320,16 @@ public sealed class Em3dDcLoweringTests(ITestOutputHelper output) : IDisposable
 
     // ── sizing: a flat conductor across its width ────────────────────────────────────────────────
 
+    /// <summary>A layout's drilled barrel keeps straight-sided elements at DC, as it does in the field solve: curving a board's vias can run without end.</summary>
+    [Fact]
+    public void ALayoutsBarrels_AreNotCurved()
+    {
+        var p = GapCapacitor(filled: true);
+        p = p with { Solids = [.. p.Solids, new Em3dSolid("via", "Cu", Em3dRole.Conductor, new Em3dCylinder(new(0.5 * Mm, 0, 0), new(0.5 * Mm, 0, 0.3 * Mm), 25 * Um), 6)] };
+        Assert.Contains(GmshGeoWriter.CurvingLine, Em3dDcLowering.Build(p, out _)!.Gmsh.Geo);
+        Assert.Contains(GmshGeoWriter.StraightSidedLine, Em3dDcLowering.Build(p with { ArtworkBarrels = ["via"] }, out _)!.Gmsh.Geo);
+    }
+
     /// <summary>A box is sized by its second-smallest side / 8, never finer than the thermal rule (two through its thinnest): the
     /// trace's 500 µm width gives 62.5 µm where the thermal rule gives 50; the gap's fill, 100 µm wide, keeps the thermal 50. A
     /// cylinder (a bond wire) keeps the thermal rule.</summary>

@@ -16,6 +16,8 @@
   "Arrays": [
     {
       "Name": "Out",
+      "StartLanding": "DieOrChip",
+      "EndLanding": "LineOrLead",
       "Wires": [
         {
           "DiameterNm": 25400,

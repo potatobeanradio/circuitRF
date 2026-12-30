@@ -2308,7 +2308,7 @@ static int RunEm(string[] args)
             try
             {
                 bandResult = EmRunService.RunThreeDView(bandRun, threeD!, threeDPath!, DocumentKinds.AncestorCws(threeDPath!), resultsRoot,
-                                                        RunHost.Cancellation, EmProgressToStderr(), maxCores: maxCores, confirmMemory: force ? _ => true : null,
+                                                        RunHost.Cancellation, EmProgressToStderr(), maxCores: maxCores, confirmMemory: force ? _ => true : RunHost.AskMemory,
                                                         device: device, memoryCeilingBytes: memoryLimit, emergeDevice: emergeDevice,
                                                         target: emHost is null ? null : new EmRunTarget { SetupPath = cemPath, EmbeddedSetup = band.Name, Remote = RemoteRequest() });
             }
@@ -2326,11 +2326,11 @@ static int RunEm(string[] args)
     {
         result = threeD is not null
             ? EmRunService.RunThreeDView(setup, threeD, threeDPath!, DocumentKinds.AncestorCws(threeDPath!), resultsRoot,
-                                         RunHost.Cancellation, EmProgressToStderr(meshOnly), maxCores: maxCores, confirmMemory: force ? _ => true : null,
+                                         RunHost.Cancellation, EmProgressToStderr(meshOnly), maxCores: maxCores, confirmMemory: force ? _ => true : RunHost.AskMemory,
                                          fromCem: !isC3d, circuitSets: emSets, device: device, memoryCeilingBytes: memoryLimit, emergeDevice: emergeDevice,
                                          target: emTarget)
             : EmRunService.Run(setup, resolution.Source, resultsRoot, RunHost.Cancellation, EmProgressToStderr(meshOnly),
-                               maxCores: maxCores, confirmMemory: force ? _ => true : null, device: device, memoryCeilingBytes: memoryLimit, emergeDevice: emergeDevice,
+                               maxCores: maxCores, confirmMemory: force ? _ => true : RunHost.AskMemory, device: device, memoryCeilingBytes: memoryLimit, emergeDevice: emergeDevice,
                                target: emTarget);
     }
     // EMB-5 R-emb5-3 — a run stopped by its host is not a failed run: the cancellation goes to the host, which answers 130.

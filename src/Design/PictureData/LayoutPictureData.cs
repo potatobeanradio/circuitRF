@@ -81,7 +81,8 @@ public static class LayoutPictureData
 
         return [.. wires.Design.Arrays.Select(a => new PictureWireArray
         {
-            Name = a.Name, PlaneZNm = a.PlaneZNm, FootLengthNm = a.FootLengthNm, Wires = [.. a.Wires.Select(Of).OfType<PictureBondWire>()],
+            Name = a.Name, PlaneZNm = a.PlaneZNm, FootLengthNm = a.FootLengthNm, StartLanding = a.StartLanding?.ToString(), EndLanding = a.EndLanding?.ToString(),
+            StartLandingNm = a.StartLandingNm, EndLandingNm = a.EndLandingNm, Wires = [.. a.Wires.Select(Of).OfType<PictureBondWire>()],
         }).Where(a => a.Wires.Count > 0)];
     }
 

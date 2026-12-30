@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using CircuitRF.Cli;
+using CircuitRF.Design.Em3d;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Plugins;
@@ -423,5 +424,61 @@ public class PluginHostServicesTests
         p.StandardOutput.ReadToEnd();
         p.WaitForExit();
         return (p.ExitCode, err);
+    }
+
+    /// <summary>A plugin's EM run past the computer's memory asks what Simulate asks, with the plugin's own way beside running it anyway; with nobody to ask it is not
+    /// started, and the plugin hears why. The user's limit for a solver goes with the run.</summary>
+    [Fact]
+    public void AnEmRunPastTheMemory_IsAskedAbout_WithThePluginsOwnWay()
+    {
+        string staging = PluginTestKit.NewScratch();
+        File.WriteAllText(Path.Combine(staging, "v.c3d"), "{}");
+        var verbs = new TooLarge();
+        JsonObject Ask(Func<Em3dMemoryVerdict, bool>? ask) => new PluginHostServices(staging, null, verbs) { AskMemory = ask, MemoryLimitBytes = () => 8_000_000_000 }
+            .Answer(new JsonObject { ["call"] = "simulate", ["cnl"] = "v.c3d", ["otherwise"] = "Use Split" }, null, CancellationToken.None, fromButton: true);
+
+        var nobody = Ask(null);
+        Assert.Equal("memory", (string?)nobody["reason"]);
+        Assert.Null(nobody["otherwise"]);
+        Assert.Equal(["em", "v.c3d", "--memory-limit", "8"], verbs.Argv.Select(v => v.EndsWith(".c3d", StringComparison.Ordinal) ? Path.GetFileName(v) : v));
+        var split = Ask(v => { Assert.Equal("Use Split", v.Otherwise); v.Choice.Otherwise = true; return false; });
+        Assert.True((bool)split["otherwise"]!);
+        Assert.Null(Ask(_ => true)["error"]);
+    }
+
+    private sealed class TooLarge : IPluginVerbs
+    {
+        public IReadOnlyList<string> Argv = [];
+        public PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress = null) => throw new InvalidOperationException();
+        public PluginVerbRun Run(IReadOnlyList<string> argv, CancellationToken ct, Func<Em3dMemoryVerdict, bool> memory)
+        {
+            Argv = argv;
+            return memory(Em3dMemoryVerdict.Evaluate(12_000_000_000, 8_000_000_000, [])) ? new(0, new JsonObject())
+                : new(1, new JsonObject { ["diagnostics"] = new JsonArray(new JsonObject { ["id"] = "em.refused." + Em3dRunService.EmergeMemoryRefusalSource, ["severity"] = "error", ["message"] = "too large" }) });
+        }
+    }
+
+    /// <summary>What a run is about to read, open with changes not yet saved, is asked about first; other files are not, and with nobody to ask the answer is no.</summary>
+    [Fact]
+    public void UnsavedFilesARunReads_AreAskedAbout()
+    {
+        string ws = PluginTestKit.NewScratch(), clay = Path.Combine(ws, "Amp", "layout", "Amp.clay"), other = Path.Combine(ws, "Else", "layout", "Else.clay");
+        IReadOnlyList<string> open = [clay, other];
+        IReadOnlyList<string>? asked = null;
+        JsonObject Call(bool ask, bool save) => new PluginHostServices(ws, ws, null)
+        {
+            UnsavedFiles = _ => Task.FromResult(open),
+            AskUnsaved = !ask ? null : (files, _) => { asked = files; if (save) open = [other]; return Task.FromResult(save); },
+        }.Answer(new JsonObject { ["call"] = "unsaved", ["ask"] = new JsonArray("Amp") }, null, CancellationToken.None, fromButton: true);
+
+        Assert.False((bool)Call(false, true)["go"]!);
+        Assert.False((bool)Call(true, false)["go"]!);
+        Assert.Equal([clay], asked);
+        var saved = Call(true, true);
+        Assert.True((bool)saved["go"]!);
+        Assert.Equal(other, (string?)Assert.Single(saved["files"]!.AsArray()));
+        asked = null;
+        Assert.True((bool)Call(true, false)["go"]!);      // nothing of it is open now
+        Assert.Null(asked);
     }
 }

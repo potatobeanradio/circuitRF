@@ -153,6 +153,11 @@ public sealed class FormFactorTests : IDisposable
     public void APathWithinTheInputLossAllowed_IsMet(double needs, bool whole, string said, bool met)
     {
         var figure = ReportStep.PathFigure(true, needs, whole, 3);
+        // on a quick solve a pass is no proof, and a miss stays one
+        var quick = ReportStep.PathFigure(true, needs, whole, 3, "Quick solve: stability not confirmed");
+        Assert.NotEqual(true, (bool?)quick["met"]);
+        Assert.Equal((bool?)figure["met"] == false, (bool?)quick["met"] == false);
+        Assert.Equal("quick solve: not confirmed", (string?)quick["goal"]);
         Assert.Equal((said, met), ((string)figure["value"]!, (bool)figure["met"]!));
     }
 

@@ -353,9 +353,9 @@ as a balanced pair. At 28 dBm drive the circuit gives 49.94 dBm from 4.63 A, and
 its series inductance for the six wires is 226.6 pH at 2 GHz).</p>
 <p><strong>The quick check, with no 3D run.</strong> The <code>Amplifier Wires</code> bench drives the same sweep through a wBond component carrying the six
 wires of <code>Pads.wBond</code>, its temperature solved between 125 °C at the die and 85 °C at the lead
-(<a href="wbond.html#wire-temperature">wBond ▸ Wire temperature</a>): the whole sweep takes 0.4 s, and <code>WireTemp</code> reads 163.9 °C at 10 dBm,
-446.1 °C at 20 dBm and 486.5 °C at 28 dBm. That is hotter than the 216.9 °C above because no heat leaves through a wire's sides —
-there is no mould — and from a circuit whose output network is the wires alone, which at 28 dBm gives 51.37 dBm from 5.41 A.</p>
+(<a href="wbond.html#wire-temperature">wBond ▸ Wire temperature</a>): the whole sweep takes 0.4 s, and <code>WireTemp</code> reads 164.7 °C at 10 dBm,
+436.5 °C at 20 dBm and 451.7 °C at 28 dBm. That is hotter than the 216.9 °C above because no heat leaves through a wire's sides —
+there is no mould — and from a circuit whose output network is the wires alone, which at 28 dBm gives 51.04 dBm from 5.17 A.</p>
 <p><strong>Checks.</strong> The same row drawn as 3D-view wires (the second cell, <em>Drawn Wires</em>) reads 385.6 °C at 14 A and runs away at the same
 current. Brief 72's closed form for one isolated wire in air, its ends at the heels' temperature, reads 602.3 °C at the same
 current and runs away at 3.21 A per wire: the overmold takes most of the rise. Recomputing the RF share with each wire's hot

@@ -34,6 +34,18 @@ public static class ChipCells
     public static Technology? ReadIn(LayoutInstance placed, LayoutView cell, string cellDir, Technology? host)
         => OwnTechnologyOfChip(placed, cell, cellDir, host) ?? host;
 
+    /// <summary>Whether the current of a pad in <paramref name="technology"/> goes on along the metal, as on a board or a laminate (true), or down through the body, as in a die
+    /// or a chip capacitor (false). Null where nothing tells: a ceramic substrate carries lines, and is also what a chip part is made of.</summary>
+    public static bool? IsBoard(Technology technology)
+    {
+        var roles = SurfaceRoles.For(technology);
+        if (roles.Top.Soldermask is not null || roles.Top.Silkscreen is not null || roles.Top.Courtyard is not null) return true;
+        if (technology.Stackup.Layers.Where(l => l.Kind == StackupKind.Dielectric && l.Epsr > 1).MaxBy(l => l.ThicknessDbu) is not { } body) return null;
+        if (body.Epsr < 8) return true;
+        return new[] { body.Name, body.Material ?? "" }.Any(n => n.Contains("alumin", StringComparison.OrdinalIgnoreCase) || n.Contains("AlN", StringComparison.Ordinal)
+                                                              || n.Contains("Al2O3", StringComparison.OrdinalIgnoreCase)) ? null : false;
+    }
+
     /// <summary>A die or a package just placed does not draw its designator: the text is sized to the part, and covers it. A footprint's is silkscreen, and does.</summary>
     public static void NameOffWhenPlaced(LayoutInstance placed, string baseDir, Technology? host)
     {

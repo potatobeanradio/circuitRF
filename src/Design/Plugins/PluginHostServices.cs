@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using CircuitRF.Core.Design;
 using CircuitRF.Design.Circuit;
+using CircuitRF.Design.Em3d;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Schematic;
@@ -22,6 +23,9 @@ public interface IPluginVerbs
     /// through the exporter <c>-o out.npy</c> writes with. <paramref name="progress"/> hears how much of the run is done and how much there is, on the run's thread.
     /// </summary>
     PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress = null);
+
+    /// <summary>An <c>em</c> run that asks <paramref name="memory"/> where it is estimated past the memory it has, true to run it anyway.</summary>
+    PluginVerbRun Run(IReadOnlyList<string> argv, CancellationToken ct, Func<Em3dMemoryVerdict, bool> memory) => Run(argv, null, ct);
 }
 
 /// <summary>A verb's exit code and its <c>--json</c> document (null only when it wrote none).</summary>
@@ -50,8 +54,17 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
     public PluginIdentity? Plugin { get; init; }
     /// <summary>Asks the person before a call reaches the network; null refuses it.</summary>
     public Func<PluginQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
+
+    /// <summary>Asks about an EM run estimated past the memory it has, as Simulate does; true runs it anyway. Null: such a run is not started.</summary>
+    public Func<Em3dMemoryVerdict, bool>? AskMemory { get; init; }
+
+    /// <summary>The user's own memory limit for a solver, bytes, read at each run.</summary>
+    public Func<long?>? MemoryLimitBytes { get; init; }
     /// <summary>The files open here with changes not yet saved; null where there is no window to ask.</summary>
     public Func<CancellationToken, Task<IReadOnlyList<string>>>? UnsavedFiles { get; init; }
+
+    /// <summary>Asks about files with changes not yet saved that a run is about to read as last saved: Save, Use Saved or Cancel. False for Cancel, and for a save that was not made.</summary>
+    public Func<IReadOnlyList<string>, CancellationToken, Task<bool>>? AskUnsaved { get; init; }
     /// <summary>A schematic as the window has it, with the edits not yet saved: the file given, or the one in front for null. Null where
     /// there is no window to ask.</summary>
     public Func<string?, CancellationToken, Task<PluginSchematic?>>? OpenSchematic { get; init; }
@@ -89,8 +102,10 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
                 "read"      => Read(call),
                 "package"   => Package(call),
                 "cell"      => Cell(call),
-                "unsaved"   => Unsaved(ct),
+                "unsaved"   => Unsaved(call, fromButton, ct),
                 "schematic" => Schematic(call, ct),
+                "solvers"   => Solvers(),
+                "picture"   => Picture(call, ct),
                 "help"      => Help(call, fromButton || ownWindow),
                 "requirements" => Requirements(call, ct, fromButton),
                 "report"    => Report(call, ct, fromButton, part),
@@ -132,15 +147,27 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
     // ── unsaved ──────────────────────────────────────────────────────────────────
 
     /// <summary>The files a plugin would read from disk as they were before the user's latest edits. <c>known</c> is false where no
-    /// window is asked (<c>plugin run</c>, <c>plugin host</c>): an empty list there says nothing.</summary>
-    private JsonObject Unsaved(CancellationToken ct)
+    /// window is asked (<c>plugin run</c>, <c>plugin host</c>): an empty list there says nothing. With <c>ask</c>, the files and folders a
+    /// run is about to read, the user is asked about those of them first, and <c>go</c> is whether to run.</summary>
+    private JsonObject Unsaved(JsonObject call, bool fromButton, CancellationToken ct)
     {
-        var files = UnsavedFiles?.Invoke(ct).GetAwaiter().GetResult();
-        return new JsonObject
+        IReadOnlyList<string>? Files() => UnsavedFiles?.Invoke(ct).GetAwaiter().GetResult();
+        var files = Files();
+        bool? go = null;
+        if (call["ask"] is JsonArray ask)
+        {
+            string[] read = [.. ask.Select(a => (string?)a).OfType<string>().Select(a => Path.GetFullPath(a, workspaceDir ?? stagingDir).TrimEnd(Path.DirectorySeparatorChar))];
+            string[] old = [.. (files ?? []).Where(f => read.Any(r => f.Equals(r, StringComparison.OrdinalIgnoreCase) || f.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))];
+            go = old.Length == 0 || fromButton && AskUnsaved is not null && AskUnsaved(old, ct).GetAwaiter().GetResult();
+            if (old.Length > 0) files = Files();
+        }
+        var reply = new JsonObject
         {
             ["known"] = files is not null,
             ["files"] = new JsonArray([.. (files ?? []).Select(f => (JsonNode)JsonValue.Create(f)!)]),
         };
+        if (go is { } answer) reply["go"] = answer;
+        return reply;
     }
 
     // ── schematic ────────────────────────────────────────────────────────────────
@@ -536,17 +563,32 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
         var argv = new List<string> { "em", path };
         if (Text(call, "setup") is { } setup) argv.AddRange(["--setup", setup]);
         if (call["dryRun"] is JsonValue dv && dv.TryGetValue<bool>(out bool dry) && dry) argv.Add("--dry-run");
+        if (MemoryLimitBytes?.Invoke() is { } bytes) argv.AddRange(["--memory-limit", (bytes / Em3dMemoryLimit.BytesPerGb).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)]);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (budget is { } b && b > TimeSpan.Zero && b != Timeout.InfiniteTimeSpan) limit.CancelAfter(b);
-        var run = verbs.Run(argv, null, limit.Token);
+        // the question a run of the user's own asks, with the plugin's way out of it beside the others
+        bool otherwise = false;
+        var run = verbs.Run(argv, limit.Token, verdict =>
+        {
+            var asked = verdict with { Otherwise = Text(call, "otherwise") };
+            bool on = AskMemory?.Invoke(asked) ?? false;
+            otherwise = asked.Choice.Otherwise;
+            return on;
+        });
         var messages = Diagnostics(run.Document);
         if (run.ExitCode == 130 || (run.ExitCode != 0 && limit.IsCancellationRequested))
             return Error(ct.IsCancellationRequested ? "The simulation was stopped." : $"The EM run did not finish within {Describe(budget!.Value)}, so it was stopped.", messages);
         if (run.ExitCode != 0)
-            return Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
-                         ?? $"circuitRF em failed (exit code {run.ExitCode}).", messages);
+        {
+            var no = Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+                           ?? $"circuitRF em failed (exit code {run.ExitCode}).", messages);
+            if ((run.Document?["diagnostics"] as JsonArray ?? []).OfType<JsonObject>().Any(d => Text(d, "id") is { } id && Em3dRunService.OfMemory(id))) no["reason"] = "memory";
+            if (otherwise) no["otherwise"] = true;
+            return no;
+        }
         var reply = new JsonObject { ["report"] = run.Document?.DeepClone(), ["messages"] = messages };
         if (Outputs(run.Document, "touchstone").FirstOrDefault() is { } file) reply["touchstone"] = file;
+        if (Outputs(run.Document, "npy").FirstOrDefault() is { } npy) reply["result"] = npy;      // a run without S-parameters, resonances, has only this
         return reply;
     }
 

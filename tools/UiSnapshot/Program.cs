@@ -271,6 +271,7 @@ bool filterOpen = false, filterAllOff = false;
 // HZN-3: --tree-expand <row> (repeatable) and --tree-menu <row> on --project-tree; --hzn-open <file.hzn> --hzn-design <name>.
 var treeExpand = new List<string>();
 bool wbondWire = false;   // --wbond-wire: the wBond wire panel on one wire bonded to a pad, its group following pads
+bool wbondNoPlane = false;     // --wbond-no-plane: with --wbond-wire, the ground plane off
 bool wbondWireMulti = false;   // --wbond-wire-multi: the same panel on two selected wires, one of them locked
 string? c3dLook = null;   // --c3d-look <file.c3d>: that view's Look panel (the realistic view's Show rows, lighting, fields)
 bool hznLook = false;   // --hzn-look: the opened design's Look panel instead of the editor (what a .hzn design opens showing)
@@ -537,6 +538,7 @@ for (int i = 0; i < args.Length; i++)
         case "--c3d-look" when i + 1 < args.Length: c3dLook = Path.GetFullPath(args[++i]); break;
         case "--wbond-wire": wbondWire = true; break;
         case "--wbond-wire-multi": wbondWire = true; wbondWireMulti = true; break;
+        case "--wbond-no-plane": wbondNoPlane = true; break;
         case "--hzn-save-dialog" when i + 1 < args.Length: hznSaveDialog = args[++i]; break;
         case "--filter-all-off": filterAllOff = true; break;
         case "--add-vendor-library" when i + 1 < args.Length: addVendorLibrary = Path.GetFullPath(args[++i]); break;
@@ -742,7 +744,7 @@ if (planarMemoryDialog && output is not null)
 {
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
-    return ShowPlanarMemoryDialog(output, args.Contains("--accelerated"));
+    return ShowPlanarMemoryDialog(output, args.Contains("--accelerated"), args.Contains("--otherwise"));
 }
 if (gltfExportDialog && output is not null)
 {
@@ -767,7 +769,7 @@ if (unsavedSetupDialog && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     var dialog = new CircuitRF.Ui.Views.Dialogs.SaveChangesDialog(
-        "'Setup.cem' has unsaved changes, and a 3D view takes its ports from the setup as saved. Save them first?",
+        args.Contains("--run") ? WorkspaceViewModel.UnsavedRunText(["Amp_pkg.clay", "Amp_line.clay"]) : "'Setup.cem' has unsaved changes, and a 3D view takes its ports from the setup as saved. Save them first?",
         dontSaveLabel: "Use Saved", title: "Unsaved EM Setup");
     dialog.Show();
     for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); dialog.UpdateLayout(); }
@@ -1144,6 +1146,7 @@ else if (wbondWire)
 {
     const long mil = 25_400;
     var wbDesign = new CircuitRF.WBond.WBondDesign();
+    wbDesign.GroundPlane.Enabled = !wbondNoPlane;
     var wbWire = CircuitRF.WBond.LoopShape.CreateSeedWire(new CircuitRF.WBond.Point3(0, 0, 0), new CircuitRF.WBond.Point3(60 * mil, 0, 4 * mil),
                                                           diameterNm: mil, material: "Gold", loopHeightNm: 10 * mil);
     wbWire.StartPad = new CircuitRF.WBond.PadBond("U1/BP1", 0, 0);
@@ -3872,7 +3875,8 @@ static int ShowReadme(string md, string path, double w, double h)
 
 // --planar-memory-dialog [--accelerated]: with --accelerated, BST-8's question — an accelerated multi-level run whose
 // estimate is only a lower bound (F3 at 20 GHz: 20,912 unknowns, at least 5.3 GB, which passed 9 GB when run).
-static int ShowPlanarMemoryDialog(string path, bool accelerated = false)
+// With --otherwise: the 3D run a plugin asks for, with the plugin's own way (Use Split) beside Run Anyway.
+static int ShowPlanarMemoryDialog(string path, bool accelerated = false, bool otherwise = false)
 {
     const int n = 36_000, cells = 18_000;
     const long std = 2_000_000_000;
@@ -3888,6 +3892,11 @@ static int ShowPlanarMemoryDialog(string path, bool accelerated = false)
     var dialog = new CircuitRF.Ui.Views.Dialogs.SaveChangesDialog(
         verdict.Text ?? "", saveLabel: "Simulate Anyway", dontSaveLabel: null, cancelLabel: "Don't Simulate",
         title: "This Run May Not Fit in Memory");
+    if (otherwise)
+    {
+        var solve = CircuitRF.Design.Em3d.EmergeMemory.Verdict(new(108_000, 128_000, 219_000), CircuitRF.Design.Layout.Em.EmergeSettings.Resolve(null), CircuitRF.Design.Em3d.EmergeLinearSolve.Sparta, 10_000_000_000, iterativeAvailable: true);
+        dialog = CircuitRF.Ui.ViewModels.WorkspaceViewModel.OtherwiseDialog(solve, "Use Split", solve.Lead + (solve.Options.Count > 0 ? "\n\n" + CircuitRF.Design.Em3d.Em3dMemoryVerdict.OptionsHeader : ""), solve.Closing ?? "");
+    }
     dialog.Show();
     for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); dialog.UpdateLayout(); }
     dialog.CaptureRenderedFrame()!.Save(path);

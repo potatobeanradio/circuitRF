@@ -46,6 +46,9 @@ public sealed record Em3dSolverCapabilities
 
     /// <summary>It can solve a bond wire as an upright ribbon: its mesh takes a conductor sheet in any plane.</summary>
     public bool RibbonWires { get; init; }
+
+    /// <summary>It takes a sheet with the impedance of a row of bond wires (<see cref="CircuitRF.Engine.Em3d.Em3dBondWires.Row"/>).</summary>
+    public bool WireRows { get; init; }
 }
 
 /// <summary>What a solver refuses of a built problem: the sentence when it runs alone, and the note when it is one of

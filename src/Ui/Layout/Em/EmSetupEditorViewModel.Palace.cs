@@ -145,9 +145,12 @@ public sealed partial class EmSetupEditorViewModel
         "A line much wider than its height over ground can read high, by up to 50 %. " +
         "Off treats every conductor as thick metal, which reads thin metal's loss too low.";
 
-    public static string RibbonWiresTip { get; } =
-        "Solves each bond wire as a thin upright ribbon with the same inductance and resistance. Use it for a package with many wires: far fewer " +
-        "elements, less memory.";
+    /// <summary>In the order of <see cref="CircuitRF.Engine.Em3d.Em3dBondWires"/>.</summary>
+    public static IReadOnlyList<string> BondWiresChoices { get; } = ["As drawn", "Ribbon per wire", "Ribbon per array", "Left out"];
+
+    public static string BondWiresTip { get; } =
+        "As drawn: each wire's own section, a hexagon unless the wire says round. Ribbon per wire: a thin upright ribbon in its place. Ribbon per array (EMerge): " +
+        "one ribbon for the wires of an array together. Use either for a package with many wires: far fewer elements, less memory.";
 
     /// <summary>The tooltip, with the tolerance written from the constants the cleanup reads.</summary>
     public static string RobustMeshingTip { get; } =

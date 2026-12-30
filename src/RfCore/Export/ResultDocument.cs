@@ -3592,7 +3592,11 @@ namespace RfCore.Export
 
     /// <summary>brief-em3d-23 — how many modes an eigenmode run finds, above which frequency, and where each
     /// setting came from ("field" or "default").</summary>
-    public sealed record Em3dEigenmodeJson(int Count, string CountFrom, double TargetHz, string TargetFrom);
+    public sealed record Em3dEigenmodeJson(int Count, string CountFrom, double TargetHz, string TargetFrom)
+    {
+        /// <summary>The top of the range every mode is looked for in, Hz.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? StopHz { get; init; }
+    }
 
     /// <summary>brief-em3d-22 R-em3d22-2b — which conductors are in which terminal, which are the ground,
     /// and which float, with what floating means for this problem.</summary>

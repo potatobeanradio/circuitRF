@@ -274,7 +274,9 @@ public sealed class PackagedPlacementTests
         static double V(Group g) => double.Parse(g.Value, System.Globalization.CultureInfo.InvariantCulture);
         Assert.InRange(1 / (2 * Math.PI * Math.Sqrt(V(pass.Groups[1]) * V(pass.Groups[2]))), 0.98 * F0, 1.02 * F0);
         double w = 2 * Math.PI * F0, c = DohertyBoard.Sold(2e-12, F0);
-        Assert.Equal(w * 2e-12, 1 / (1 / (w * c) - w * 0.5e-9), 9);
+        Assert.Equal(w * 2e-12, 1 / (1 / (w * c) - w * 0.67e-9), 9);
+        // an output block of one's own is a part of that value
+        Assert.Contains(" C=1.1E-12 ", OddBoard([], s => s with { RealChips = true, OutBlock = 1.1e-12 }).Cnl.Split('\n').First(l => l.Contains("SRLC:COUT")));
     }
 
     /// <summary>The feet of an array wider than its lead draw in to it, in order and as far apart as there is room; one that fits is left alone.</summary>
@@ -292,6 +294,38 @@ public sealed class PackagedPlacementTests
     {
         Assert.True(Plugin.BoardStep.Same("0.00724x0.016|3.075386821025097E-12", "0.00724x0.016|3.075386821025098E-12"));
         Assert.False(Plugin.BoardStep.Same("0.00724x0.016|3.0753E-12", "0.00724x0.016|3.0754E-12"));
+    }
+
+    /// <summary>Other wire counts, input parts or gate resistance keep the tuned input, and the board as it was cut where its start moved a little; a value typed since is taken as typed.
+    /// Another network, package or load drops them.</summary>
+    [Fact]
+    public void AnotherWireCount_KeepsTheTunedInputAndTheTrimmedBoard()
+    {
+        const string was = "P|3|7|t.ctech|0|0.0001|1|1|shunt L|0.25|0.0008|0.001|main series:1:2,main shunt:0:2|T match1i0.0015520.5main:2E-12:3:2|<15.2; 3>|main series:0.0004|0.0018<15.2; 3>|a.cmodel|8|-3.2|-6|100|0.8";
+        static bool Holds(string now) => Plugin.TuneStep.Holds(was, now);
+        Assert.True(Holds(was.Replace("series:1:", "series:3:").Replace("2E-12:3:", "2.5E-12:5:").Replace("<15.2; 3>", "<15.4; 2.6>").Replace("|8|", "|6|")));
+        Assert.False(Holds(was.Replace("shunt:0:", "shunt:2:")));
+        Assert.False(Holds(was.Replace("P|3|7", "P|3|8")));
+        Assert.False(Holds(was.Replace("<15.2; 3>", "<19; 3>")));
+
+        var start = new BoardSpec
+        {
+            Main = [new(1.1e-3, 5e-3)], Peaking = [new(1.76e-3, 1.1e-3)], Common = [new(2.56e-3, 2.4e-3)], RealChips = true, GateBlock = (0.6e-12, 2e-12),
+            Runs = [new(1.12e-3, 23e-3), new(1.12e-3, 7e-3)], Gates = [], Caps = [(2e-12, 0.4e-12), (2.5e-12, 2.4e-12)], LagDeg = 0, Fifty = 1.12e-3, PerDegree = 0.144e-3,
+            Arms = [new(0.46e-3, 13e-3), new(0.77e-3, 13e-3)], GateWidths = [1.9e-3, 1.9e-3], GateFeed = new(0.47e-3, 13e-3), Centre = F0,
+        };
+        var split = new SplitterDesign { Centre = F0, PowerRatio = 1 };
+        double[] x = [.. Enumerable.Repeat(1.0, 23)];
+        (x[1], x[10], x[17], x[18]) = (1.2, 0.5, 1.5, 0.5);
+        var state = new JsonObject { ["board"] = new JsonObject { ["key"] = Plugin.BoardStep.Key(start, split), ["x"] = new JsonArray([.. x.Select(v => (JsonNode)v)]) } };
+        BoardSpec Trimmed(BoardSpec b) => Plugin.BoardStep.Trimmed(b, split, state);
+        var moved = Trimmed(start with { Main = [new(1.1e-3, 5.2e-3)], GateBlock = (0.7e-12, 2e-12), OutBlock = 1e-12 });
+        Assert.Equal(Trimmed(start).Main, moved.Main);
+        Assert.Equal(6e-3, moved.Main[0].Length, 9);
+        Assert.Equal(1.0, moved.Caps[0].Gate * 1e12, 9);
+        Assert.Equal((0.7e-12, 1e-12, 1e-12), (moved.GateBlock.Main, moved.GateBlock.Peaking, moved.OutBlock));
+        var other = start with { Main = [new(1.1e-3, 6e-3)] };
+        Assert.Same(other, Trimmed(other));
     }
 
     /// <summary>Two matches turn the phase alike whatever their lines, so a lag comes from a line before one of them: the pair found has it, each still matched.</summary>
@@ -433,5 +467,41 @@ public sealed class PackagedPlacementTests
         };
         Assert.Equal((13e-3, 8e-3), (Math.Round(DohertyBoard.Way(At(-16), 0), 9), Math.Round(DohertyBoard.Way(At(-16), 1), 9)));
         Assert.Equal((9e-3, 12e-3), (Math.Round(DohertyBoard.Way(At(16), 0), 9), Math.Round(DohertyBoard.Way(At(16), 1), 9)));
+    }
+
+    /// <summary>Rows that leave one pad in different directions keep the bonding tool's room between them, however many wires stand on it.</summary>
+    [Theory]
+    [InlineData(3, 2)]
+    [InlineData(8, 3)]
+    public void RowsOnOnePad_KeepTheBondingToolsRoom(int series, int shunt)
+    {
+        const double pad = 1.55e-3;
+        var (own, side) = PackagedPlacement.ShareBeside(series, shunt, 1, leadless: true, padWidth: pad);
+        Assert.True((side[0] - own[^1]) * pad >= PackagedPlacement.ToolRoom - 1e-9);
+        Assert.All(own.Concat(side), q => Assert.InRange(q, 0, 1));
+
+        // joined in the package: two on to the die from the line, five to the lead, one to the capacitor
+        PartRect main = new("main die", -2.3e-3, 0, 1e-3, 1e-3), line = new("main line", 0, 0, 1e-3, 1e-3), peaking = new("peaking die", 2.3e-3, 0, pad + 0.2e-3, 1e-3);
+        var feet = PackageCombiner.Feet(main, line, peaking, 1, 1, 2, 5, 1, 1, 0.1e-3, 0.14e-3);
+        double[] x = [.. feet.Series.Concat(feet.Shunt).Select(q => peaking.X + (q - 0.5) * pad)];
+        Assert.True(x[0] - feet.Onward.Max(w => w.X1) >= PackagedPlacement.ToolRoom - 1e-9);
+        Assert.True(x[^1] - x[^2] >= PackagedPlacement.ToolRoom - 1e-9);
+        // the two from the line land side by side, neither past the pad's outer edge
+        double edge = peaking.Y + peaking.H / 2 - 0.14e-3;
+        Assert.Equal(edge, feet.Onward[0].Y1, 9);
+        Assert.InRange(feet.Onward[1].Y1, edge - 0.12e-3, edge - 0.06e-3);
+    }
+
+    /// <summary>A trial's few drives read the efficiency over the signal as close ones do, on a Doherty whose peaking device turns on at a third of the drive.</summary>
+    [Fact]
+    public void ATrialsDrives_ReadTheEfficiencyOverTheSignal()
+    {
+        double Read(IEnumerable<double> drives)
+        {
+            double[] a = [.. drives.Select(v => v / Math.Pow(1 + Math.Pow(v, 6), 1.0 / 6))];
+            return 100 * Plugin.TuneStep.Averaged([.. a.Select(v => 85 * v * v)], [.. a.Select(v => 4 + 45 * v + 75 * Math.Pow(Math.Max(0, v - 0.35), 1.5))], 12, SignalDistribution.ClippedRayleigh(8.5));
+        }
+        double close = Read(Enumerable.Range(1, 32).Select(i => 0.05 * i));
+        Assert.Equal(close, Read(Plugin.BoardStep.Drives(1.6).Split(',').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))), 0.2);
     }
 }

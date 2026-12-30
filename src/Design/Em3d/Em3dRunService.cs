@@ -959,6 +959,9 @@ public static partial class Em3dRunService
     /// <summary>The diagnostic source of a run stopped at its memory ceiling.</summary>
     public const string MemoryCeilingSource = "memory-ceiling";
 
+    /// <summary>Whether a run's diagnostic, by its id, says that it was not started, or was stopped, for its memory.</summary>
+    public static bool OfMemory(string id) => id is "em.refused." + MemoryRefusalSource or "em.refused." + EmergeMemoryRefusalSource or "em.refused." + MemoryCeilingSource;
+
     /// <summary>The diagnostic source of a run stopped, or not started, below the free-disk floor.</summary>
     public const string DiskFloorSource = "disk-floor";
 

@@ -314,10 +314,14 @@ public sealed record EmComponentPort(string Refdes, string? Z0 = null, string? R
 }
 
 /// <summary>brief-em3d-23 R-em3d23-4a — an eigenmode solve's settings; a null field takes its default.</summary>
-public sealed record EmEigenmode3D(int? Count = null, double? TargetGHz = null)
+/// <param name="StopGHz">Every mode from TargetGHz to here is wanted; null finds the first Count of them.</param>
+public sealed record EmEigenmode3D(int? Count = null, double? TargetGHz = null, double? StopGHz = null)
 {
-    /// <summary>How many modes when the setup does not say.</summary>
-    public const int DefaultCount = 3;
+    /// <summary>How many modes when the setup does not say, and how many are looked for when it gives a range.</summary>
+    public const int DefaultCount = 3, DefaultRangeCount = 20;
+
+    /// <summary>How many a setup's problem asks for.</summary>
+    public static int CountOf(EmEigenmode3D? e) => e?.Count ?? (e?.StopGHz is null ? DefaultCount : DefaultRangeCount);
 }
 
 /// <summary>
@@ -926,6 +930,10 @@ public sealed class EmSetup
     /// fewer elements. Part of the geometry, so a change makes an earlier result stale. <c>BondWires</c>, written only for Ribbon.</summary>
     public Em3dBondWires BondWires { get; set; }
 
+    /// <summary>Dielectric films thinner than this, µm, are left out of a 3D solve: a die's 1 µm passivation takes a sixth of a package's elements and holds
+    /// next to nothing of its field. Null leaves nothing out. Part of the geometry, so a change makes an earlier result stale. <c>LeaveOutFilmsUm</c>.</summary>
+    public double? LeaveOutFilmsUm { get; set; }
+
     /// <summary>PWL-3 — whether a 3D run calibrates its wall ports with line standards (on), or publishes the raw S at each gap in
     /// the port's Z0 (off, for comparison). <c>CalibrateWallPorts</c>, written only when off.</summary>
     public bool CalibrateWallPorts { get; set; } = true;
@@ -1296,6 +1304,7 @@ public sealed class EmSetup
         RobustMeshing          = RobustMeshing,
         ThinMetalCorrection    = ThinMetalCorrection,
         BondWires              = BondWires,
+        LeaveOutFilmsUm        = LeaveOutFilmsUm,
         CalibrateWallPorts     = CalibrateWallPorts,
         Conductors             = Conductors,
         ReferenceInputPowerDbm = ReferenceInputPowerDbm,

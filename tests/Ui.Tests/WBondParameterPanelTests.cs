@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using CircuitRF.Core.Netlist;
 using CircuitRF.Ui.Schematic;
 using CircuitRF.Ui.ViewModels;
 using CircuitRF.WBond;
@@ -543,5 +544,27 @@ public class WBondParameterPanelTests
             Assert.Contains("G1, G2 in the layout", editor.WBondSyncNote);
         }
         finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>An array's landing set in this dialog is the design's own: it is in the netlist, and one undo takes it back.</summary>
+    [Fact]
+    public void ALandingPickedHere_ReachesTheNetlist()
+    {
+        var design = new WBondDesign();
+        design.Arrays.Add(new WireArray { Name = "G1", Wires = { LoopShape.CreateSeedWire(new Point3(0, 0, 100_000), new Point3(1_500_000, 0, 100_000), 25_400, "Gold", 250_000) } });
+        var (vm, _, editor) = Place(design);
+        Assert.Equal((0, true), (editor.WBondLandings[0].StartIndex, editor.WBondLandings[0].CanSetStart));
+
+        editor.WBondLandings[0].StartIndex = 1;
+        editor.WBondLandings[0].CommitThickness(end: false, "50 um");
+
+        var made = NetExtractor.Extract(vm.EditModel, "tb");
+        string payload = System.Text.RegularExpressions.Regex.Match(CnlWriter.Write(made.TestBench, made.Library), @"Design=""?([^\s""]+)").Groups[1].Value;
+        Assert.True(WBondEmbedding.TryDecode(payload, out var run));
+        Assert.Equal((BondLanding.DieOrChip, 50_000L, null), (run!.Arrays[0].StartLanding, run.Arrays[0].StartLandingNm!.Value, run.Arrays[0].EndLanding));
+
+        vm.UndoRedo.Undo();
+        vm.UndoRedo.Undo();
+        Assert.Equal(0, editor.WBondLandings[0].StartIndex);
     }
 }

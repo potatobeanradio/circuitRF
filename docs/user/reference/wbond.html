@@ -527,6 +527,9 @@ on do not count, and neither does a mould compound or air. No 3D simulation star
 <li><strong>Room for the bonding tool</strong> is a <strong>warning</strong>. The tool that presses a foot down is taken as a cone standing on the foot: 150 µm wide at the tip,
 opening by 30°. It should keep 135 µm from everything that stands higher than the foot, and from the wires of the arrays before this one. Wires of one
 array are only required to stay clear of the tip.</li>
+<li><strong>Bond wire landing</strong> is a <strong>warning</strong>. What an array's <a href="#landing">Landing</a> says is compared with what its feet stand on: a die or a chip part placed
+on the layout, a line of the board, or a package's lead. It finds a landing that is set to the other kind, a chip with no landing set, a typed
+thickness less than the chip's, and an array with feet on both kinds, which should be split. The solids of a 3D simulation do not depend on it.</li>
 </ul>
 <p>The three numbers for the tool are circuitRF's starting values, not an assembly house's. Your own go in the assembly rule file (<code>.wasm</code>):</p>
 <pre><code class="language-json">&quot;CapillaryTipNm&quot;: 100000,
@@ -765,6 +768,83 @@ for I₁/I₀ that is exact across the whole band. They are written here because
 <p>Since <code>γa = (1+j)·q</code>, the ratio is a one-dimensional function — tabulated once to double precision, so
 every wire at every frequency is a lookup plus two multiplies, exact to the table's tolerance rather
 than to a curve fit's. The same lookup yields R(f) and L<sub>int</sub>(f).</p>
+<h3 id="landing">Landing: what each end stands on</h3>
+<p>A wire's loop does not end at its foot. On a die or a chip capacitor the current goes on <strong>down through the part</strong> to the ground below, and
+that short vertical piece adds to the loop. It also couples to every wire that rises beside it, which is most of the coupling between a gate
+row and a drain row on one die. The model cannot know what is under a foot, so each array says it, once for its start and once for its end. The start is the wire's first point, whichever end is bonded first:</p>
+<table>
+<thead>
+<tr>
+<th>Landing</th>
+<th>What it adds</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Not stated</strong></td>
+<td>Nothing. What every file made before this setting means</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Die or chip</strong></td>
+<td>A straight piece from each foot down to the plane, in the array's own inductance and in its coupling to every other array. No resistance, no capacitance</td>
+<td>A pad on a die or a chip part, whose current goes to ground through it</td>
+</tr>
+<tr>
+<td><strong>Line or lead</strong></td>
+<td>Nothing</td>
+<td>A line, a strip or a lead: the current goes on along it, and that part's own model has it</td>
+</tr>
+</tbody>
+</table>
+<p>Set it in the component's parameters (<strong>Landing</strong>, one row an array) or in the wire properties of the wBond editor; both are the same setting,
+stored with the wires. The box beside <em>Die or chip</em> is the <strong>thickness below the pads</strong>; blank is each foot's own height over the plane.
+In a layout, <strong>From Layout</strong> in the wire properties sets both ends of an array to what its feet stand on there; the <a href="#wire-check">wire check</a> says
+where the two differ.
+With no ground plane, or with the feet at the plane, there is nothing to add and the pickers are greyed. <code>check</code> warns about an end more than 25 µm
+over the plane that states nothing.</p>
+<p>How much it matters, on two rows of four 2 mil wires that leave one die 0.1 mm thick, at 2 GHz, in pH:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Not stated</th>
+<th>Die or chip</th>
+<th>Two field solvers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Row with loops 0.54 mm high, 3.0 mm long</td>
+<td>1013</td>
+<td>1102</td>
+<td>1087 to 1106</td>
+</tr>
+<tr>
+<td>Row with loops 0.50 mm high, 1.4 mm long</td>
+<td>464</td>
+<td>552</td>
+<td>547 to 552</td>
+</tr>
+<tr>
+<td>Coupling between the two rows, both counted away from the die</td>
+<td>−0.3</td>
+<td>9.9</td>
+<td>10.6</td>
+</tr>
+</tbody>
+</table>
+<p>What it leaves out:</p>
+<ul>
+<li><strong>Where the current goes down inside the die.</strong> It is put under the foot. In a transistor with vias between the gate and the drain pads the own
+inductance is 2 to 8 % higher than that and the coupling between the two rows 15 to 30 %.</li>
+<li><strong>A die on a laminate, over a field of ground vias.</strong> The return is that field, not one piece a foot. The coupling's sign is right, the
+inductance up to 21 % low, and the coupling between gate and drain rows about twice too strong: a <a href="em-3d.md">3D EM solve</a> decides there.</li>
+<li><strong>The turn onto a line.</strong> A foot on a strip needs no vertical piece, but where the wire comes down on it neither model has 10 to 25 pH, 5 % of a short row.</li>
+<li><strong>A transistor model that already has it.</strong> A model fitted with a large source inductance may count part of the vertical piece twice.</li>
+<li>The <a href="#kernel">MoM kernel</a> and a distributed Touchstone export do not use it; <strong>Compare Distributed Model…</strong> leaves it out of both.</li>
+</ul>
 <h2 id="array-basis">The array-basis reduction, derived</h2>
 <p>This is what turns <em>N</em> wires into <em>M</em> circuit terminals, and it is exact under two stated assumptions.</p>
 <p>Let <strong>L</strong> be the <em>N × N</em> wire-basis inductance matrix from above (symmetric, positive definite, images
@@ -1054,6 +1134,7 @@ full-wave.</li>
 <li><strong>Proximity effect is not in the shipped resistance.</strong> The Bessel term is the <em>isolated</em> wire. Real
 arrays at 4–8 mil pitch with 1 mil wire sit at s/a ≈ 8–16, where neighbour currents raise R above the
 isolated value. The mesher warns when any wire pair falls below <strong>s/a = 6</strong>.</li>
+<li><strong>A loop ends at its feet</strong> unless the array's <a href="#landing">Landing</a> says that they stand on a die or a chip.</li>
 <li><strong>The ground plane is infinite, flat and perfect.</strong> An array with every foot on one package is computed over that package's pad
 instead of the board's ground, and the <strong>Array Inductance</strong> panel says so. Coupling between arrays over planes at different
 heights is approximate. A stepped or split ground under the wires is a
@@ -1460,6 +1541,11 @@ cheapest way to find out where your own geometry crosses over.</p>
 <td><code>LoopHeight</code>, <code>Diameter</code>, <code>Material</code></td>
 <td><strong>blank</strong></td>
 <td>The controlling parameters: blank means <em>as drawn</em>. <code>Material</code> can name any conductor circuitRF ships (the <a href="materials.html">generic materials</a>), not only the four bond-wire metals, or one of your own — see <a href="#own-metals">Your own wire metals</a>. Set one and it drives every wire; array-scoped spellings (<code>LoopHeight_G1</code>, <code>Diameter_D2</code>, …) drive one array. Blank is not emitted at all, so an unset parameter never reaches the engine.</td>
+</tr>
+<tr>
+<td><strong>Landing</strong></td>
+<td>Not stated</td>
+<td>What each array's start and end stand on, and so whether the current's path down through a die is counted: <a href="#landing">Landing</a>. Stored with the wires, in <code>Design</code>.</td>
 </tr>
 <tr>
 <td><code>MaterialLibrary</code></td>

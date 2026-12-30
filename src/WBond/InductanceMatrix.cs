@@ -21,7 +21,8 @@ public sealed class WireMesh
         Wire[] wires,
         int[] arrayOfWire,
         string[] arrayNames,
-        bool hasImages)
+        bool hasImages,
+        Filament[]? landings)
     {
         Design = design;
         Filaments = filaments;
@@ -32,7 +33,15 @@ public sealed class WireMesh
         ArrayOfWire = arrayOfWire;
         ArrayNames = arrayNames;
         HasImages = hasImages;
+        Landings = landings;
     }
+
+    /// <summary>
+    /// The current's path below each foot that stands on a die or a chip (<see cref="WireArray.StartLanding"/>): two to a wire, up to its
+    /// first point and down from its last, one of no length where there is none. Null when no array states a landing. Kept
+    /// apart from <see cref="Filaments"/> because it is no metal of the wire: it has no resistance and no capacitance here.
+    /// </summary>
+    public Filament[]? Landings { get; }
 
     /// <summary>
     /// The design this mesh was flattened from — <b>held live, not copied</b>.
@@ -114,6 +123,22 @@ public sealed class WireMesh
             if (HasImages) Images[at] = filament.Image();
             at++;
         }
+
+        if (Landings is not null) Land(Design, Design.Arrays[ArrayOfWire[wire]], w, Landings, 2 * wire);
+    }
+
+    /// <summary>Writes one wire's two landing pieces at <paramref name="at"/>.</summary>
+    private static void Land(WBondDesign design, WireArray array, Wire wire, Filament[] landings, int at)
+    {
+        long plane = design.PlaneZNmOf(array);
+        for (int e = 0; e < 2; e++)
+        {
+            long below = design.BelowFootNm(array, wire, e == 1);
+            var foot = wire.Points[e == 1 ? ^1 : 0];
+            double x = WBondUnits.ToMetres(foot.X), y = WBondUnits.ToMetres(foot.Y), top = WBondUnits.ToMetres(foot.Z - plane), low = WBondUnits.ToMetres(foot.Z - plane - below);
+            landings[at + e] = below <= 0 ? default
+                : e == 0 ? Filament.FromEndpoints(x, y, low, x, y, top, wire.RadiusMetres) : Filament.FromEndpoints(x, y, top, x, y, low, wire.RadiusMetres);
+        }
     }
 
     /// <summary>
@@ -178,9 +203,16 @@ public sealed class WireMesh
                 images[i] = filaments[i].Image();
         }
 
+        Filament[]? landings = null;
+        if (hasImages && design.Arrays.Any(a => a.StartLanding == BondLanding.DieOrChip || a.EndLanding == BondLanding.DieOrChip))
+        {
+            landings = new Filament[2 * wireCount];
+            for (int w = 0; w < wireCount; w++) Land(design, design.Arrays[arrayOf[w]], wires[w], landings, 2 * w);
+        }
+
         return new WireMesh(
             design, filaments, images, wireStart, wireLength,
-            [.. wires], [.. arrayOf], arrayNames, hasImages);
+            [.. wires], [.. arrayOf], arrayNames, hasImages, landings);
     }
 }
 
@@ -266,6 +298,23 @@ public sealed class InductanceMatrix
             }
         }
 
+        return mesh.Landings is null ? acc : acc + Below(mesh, wi, wj, direct: true, image: true);
+    }
+
+    /// <summary>What the pieces below the feet add to a wire pair's block: each wire's with the other's wire, and with each other.</summary>
+    private static double Below(WireMesh mesh, int wi, int wj, bool direct, bool image)
+    {
+        double Pair(in Filament p, in Filament q) => p.Length <= 0 || q.Length <= 0 ? 0.0
+            : (direct ? Grover.Mutual(in p, in q) : 0.0) + (image ? Grover.Mutual(in p, q.Image()) : 0.0);
+
+        var legs = mesh.Landings!;
+        double acc = 0.0;
+        for (int e = 0; e < 2; e++)
+        {
+            for (int q = mesh.WireStart[wj]; q < mesh.WireStart[wj] + mesh.WireLength[wj]; q++) acc += Pair(in legs[2 * wi + e], in mesh.Filaments[q]);
+            for (int p = mesh.WireStart[wi]; p < mesh.WireStart[wi] + mesh.WireLength[wi]; p++) acc += Pair(in mesh.Filaments[p], in legs[2 * wj + e]);
+            for (int g = 0; g < 2; g++) acc += Pair(in legs[2 * wi + e], in legs[2 * wj + g]);
+        }
         return acc;
     }
 
@@ -294,7 +343,7 @@ public sealed class InductanceMatrix
                 acc += Grover.Mutual(in fp, in filaments[q]);
         }
 
-        return acc;
+        return mesh.Landings is null ? acc : acc + Below(mesh, wi, wj, direct: true, image: false);
     }
 
     /// <summary>The ground-plane image half of a wire-pair block. Zero when the plane is disabled.</summary>
@@ -316,7 +365,7 @@ public sealed class InductanceMatrix
                 acc += Grover.Mutual(in fp, in images[q]);
         }
 
-        return acc;
+        return mesh.Landings is null ? acc : acc + Below(mesh, wi, wj, direct: false, image: true);
     }
 
     /// <summary>Overwrites one entry and its symmetric partner.</summary>

@@ -87,6 +87,26 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
 
     [ObservableProperty] private string _crossSection = nameof(WireCrossSection.Hexagon);
 
+    /// <summary>What the two ends of the selected wires' array stand on (<see cref="WireArray.StartLanding"/>).</summary>
+    public WBondLandingRow Landing => _landing ??= new WBondLandingRow((end, landing, nm) =>
+    {
+        if (_vm is null || _landingArray < 0) return;
+        _vm.SetGroupLanding(_landingArray, end, landing, nm);
+        Refresh();
+    }, () =>
+    {
+        if (_vm is null || _landingArray < 0) return "";
+        string note = _vm.SetGroupLandingFromLayout(_landingArray);
+        Refresh();
+        return note;
+    });
+
+    private WBondLandingRow? _landing;
+    private int _landingArray = -1;
+
+    /// <summary>Whether every selected wire is of one array, whose landings can then be set.</summary>
+    [ObservableProperty] private bool _hasLanding;
+
     /// <summary>Whether this wire's group follows the bond pads its feet are on (<see cref="WireArray.FollowPads"/>).</summary>
     [ObservableProperty] private bool _followPads = true;
     [ObservableProperty] private string _startBond = nameof(BondStyle.Wedge);
@@ -220,7 +240,7 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
         // it depends on the design, not on the selection, so it is read before the empty-state exits.
         SyncGroupsList();
 
-        if (_vm is null) { SelectedWireCount = 0; SelectedGroupCount = 0; SetEmpty("No wBond document."); return; }
+        if (_vm is null) { HasLanding = false; SelectedWireCount = 0; SelectedGroupCount = 0; SetEmpty("No wBond document."); return; }
 
         var touched = _vm.Selection.TouchedWires();
         SelectedWireCount = touched.Count;
@@ -228,6 +248,12 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
         var allWires = _vm.Design.AllWires().ToList();
         var locks = touched.Where(i => i >= 0 && i < allWires.Count).Select(i => allWires[i].Locked).Distinct().ToList();
         WiresLocked = locks.Count == 1 ? locks[0] : (bool?)null;
+
+        var arrays = touched.Where(i => i >= 0 && i < allWires.Count).Select(i => _vm.Design.Arrays.FindIndex(a => a.Wires.Contains(allWires[i]))).Distinct().ToList();
+        _landingArray = arrays.Count == 1 ? arrays[0] : -1;
+        HasLanding = _landingArray >= 0;
+        Landing.CanReadLayout = _vm.ReadLandings is not null && _vm.Design.GroundPlane.Enabled;
+        if (HasLanding) Landing.Pull(_vm.Design, _vm.Design.Arrays[_landingArray], _vm.Design.GroundPlane.Enabled, Unit);
 
         // Nothing selected is the RESTING state of this panel, not a near-miss, so it says what to do
         // rather than what is missing (owner, 2026-08-16). "Select a single wire" is kept for the one

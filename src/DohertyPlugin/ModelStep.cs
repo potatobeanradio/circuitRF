@@ -45,10 +45,10 @@ internal static class ModelStep
     {
         if (Info(inp, out _) is not { } m) return null;
         string file = Path.GetFullPath(m.Path);   // whole: the cells are simulated from the staging folder, and Place names it from the cell
-        return [.. new[] { (Mm: mainMm, Dies: inp.MainDies, Vgs: inp.MainVgs), (Mm: peakMm, Dies: inp.PeakDies, Vgs: inp.PeakVgs) }.Select(q =>
+        return [.. new[] { (Mm: mainMm, Dies: inp.MainDies, Vgs: inp.MainVgs, R: inp.GateRMm), (Mm: peakMm, Dies: inp.PeakDies, Vgs: inp.PeakVgs, R: inp.GateRPeakMm > 0 ? inp.GateRPeakMm : inp.GateRMm) }.Select(q =>
         {
             int dies = Math.Max(1, q.Dies), n = Scaling.Fingers(q.Mm, dies, m.UnitWidthUm, inp.FingerStep);
-            return new PlacedModel(file.Replace('\\', '/'), n, q.Vgs, inp.GateRMm / Math.Max(q.Mm / dies, 1e-9));
+            return new PlacedModel(file.Replace('\\', '/'), n, q.Vgs, q.R / Math.Max(q.Mm / dies, 1e-9));
         })];
     }
 

@@ -271,7 +271,8 @@ public static class DcConduction
                 if (!terminalOf.ContainsKey(same.Find(t))) { terminalOf[same.Find(t)] = terminals.Count; terminals.Add(same.Find(t)); }
         int nt = terminals.Count;
         var groupOf = terminals.Select(t => path.Find(t)).ToArray();
-        var options = new ThermalSolveOptions { DirectBelow = 150_000, RelativeTolerance = 1e-13, MaxIterations = 5000, Cancellation = ct };
+        // thin metal: a factorisation stays small, and the iterative solver needs thousands of steps a contact
+        var options = new ThermalSolveOptions { DirectBelow = 400_000, RelativeTolerance = 1e-13, MaxIterations = 5000, Cancellation = ct };
         var solve = PreparedSolve.Create(a, symmetric: true, ThermalSolverKind.Auto, options);
         var rt = new double[nt, nt];
         double worstResidual = 0;

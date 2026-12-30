@@ -43,7 +43,7 @@ internal static class TuneStep
     private const double PeakCompressionDb = 6;
 
     public static string Key(Inputs inp, Phase4 p4, JsonNode? state) =>
-        string.Join("|", InputStep.TuneKey(inp, p4, state), Path.GetFileName(inp.Model), F(inp.GateRMm, "R"), F(inp.MainVgs, "R"), F(inp.PeakVgs, "R"), F(inp.DieTempC, "R"), F(inp.TuneRatio, "R"))
+        string.Join("|", InputStep.TuneKey(inp, p4, state), Path.GetFileName(inp.Model), F(inp.GateRMm, "R") + (inp.GateRPeakMm > 0 ? "/" + F(inp.GateRPeakMm, "R") : ""), F(inp.MainVgs, "R"), F(inp.PeakVgs, "R"), F(inp.DieTempC, "R"), F(inp.TuneRatio, "R"))
             + (inp.PadTempC == PackagedPlacement.PadTempC ? "" : "|" + F(inp.PadTempC, "R"));   // absent from the key of a design saved before it could be set
 
     /// <summary>Whether a design is still the one that was tuned. The peaking gate's voltage is a knob on the bench, so another one keeps the input and the
@@ -62,12 +62,22 @@ internal static class TuneStep
     /// <summary>The peaking gate's voltage at the last tuning, where the design now has another; else null.</summary>
     public static string? TunedGate(Inputs inp, Phase4 p4, JsonNode? state) => Kept((string?)state?["tuned"]?["key"], Key(inp, p4, state), out string? gate) ? gate : null;
 
+    /// <summary>The input was tuned with other wires, input parts or gate resistance, and is kept.</summary>
+    public static bool FromOther(Inputs inp, Phase4 p4, JsonNode? state) => (string?)state?["tuned"]?["key"] is { } was && Key(inp, p4, state) is var now && !Kept(was, now, out _) && Holds(was, now);
+
+    internal static bool Holds(string? was, string now)
+    {
+        if (Kept(was, now, out _)) return true;
+        int k = Array.FindLastIndex(now.Split('|'), v => v.EndsWith(".cmodel", StringComparison.OrdinalIgnoreCase));
+        return k >= 0 && InputStep.Near(was, now, k + 1, k + 3);     // the gate R, the peaking gate's voltage
+    }
+
     /// <summary>The input was tuned, and the design has changed since.</summary>
     public static bool Stale(Inputs inp, Phase4 p4, JsonNode? state) => state?["tuned"] is JsonObject && inp.Model.Length > 0 && Read(inp, p4, state) is null;
 
     public static Tuned? Read(Inputs inp, Phase4 p4, JsonNode? state)
     {
-        if (state?["tuned"] is not JsonObject o || inp.Model.Length == 0 || !Kept((string?)o["key"], Key(inp, p4, state), out _)) return null;
+        if (state?["tuned"] is not JsonObject o || inp.Model.Length == 0 || !Holds((string?)o["key"], Key(inp, p4, state))) return null;
         double[] A(string n) => [.. ((JsonArray)o[n]!).Select(v => (double)v!)];
         var (r, x, e) = (A("r"), A("x"), A("emf"));
         return new Tuned([(r[0], x[0], e[0]), (r[1], x[1], e[1])], (double)o["lag"]!, (double)o["ratio"]!, (JsonObject)o["table"]!.DeepClone());
@@ -166,9 +176,11 @@ internal static class TuneStep
         => Enumerable.Range(0, s.Count).Select(i => (Math.Min(Mu(s[i]).Load, Mu(s[i]).Source), f[i])).Min();
 
     /// <summary>One device at the package's leads: its frequencies, Zin and Zout with the other port at 50 Ω, K and gain (dB: MAG, or MSG below K = 1).</summary>
-    public static (double[] F, Complex[] Zin, Complex[] Zout, double[] K, double[] Gain, List<Complex[,]> S, string Path)? Device(Inputs inp, JsonNode? id, PackagedSpec s, int k, double vgs, double f0, double f1, int n, JsonArray messages, string stem = "doherty-device")
+    /// <param name="on">Puts its bench on the package's 3D EM solve.</param>
+    public static (double[] F, Complex[] Zin, Complex[] Zout, double[] K, double[] Gain, List<Complex[,]> S, string Path)? Device(Inputs inp, JsonNode? id, PackagedSpec s, int k, double vgs, double f0, double f1, int n, JsonArray messages, string stem = "doherty-device", Func<string, string>? on = null)
     {
-        if (Run(inp, id, PackagedPlacement.DeviceBench(s, k, vgs, f0, f1, n), $"{stem}-{(k == 0 ? "main" : "peaking")}", messages) is not { } npy) return null;
+        string bench = PackagedPlacement.DeviceBench(s, k, vgs, f0, f1, n);
+        if (Run(inp, id, on?.Invoke(bench) ?? bench, $"{stem}-{(k == 0 ? "main" : "peaking")}", messages) is not { } npy) return null;
         var (f, sm) = npy.SMatrix("S", 2);
         if (f.Length != sm.Count) f = Evaluator.Linspace(f0, f1, sm.Count);
         static Complex Z(Complex g) => 50 * (1 + g) / (1 - g);

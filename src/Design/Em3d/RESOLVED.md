@@ -534,3 +534,80 @@ now sends it beside the older one. Seen in the real Settings page over a fake `w
   face and contains none of it, and the DC contact was looked for inside the rectangle only. The face's triangles that touch the rectangle are the
   contact now. Without the row a circuit's bias went through the block's lowest frequency instead of its metal.
 - Gate: `Em3dDcLoweringTests.AWavePortOverItsGroundPlane_ReturnsThroughThePlane`.
+
+## A row of bond wires as one sheet, and why wires read low (2026-12-30)
+
+`BondWires: Row` (`Em3dBondWires.Row`, EMerge). Each row of wires is one strip of flat sheets along the loop with the row's surface impedance: the wires' own, plus jω·(μ0·p/2π)·ln(p/πd) per square,
+which is the field that goes round each wire and that a sheet does not have. The sheet reaches past the outer wires by (p/2)·(1 − 0.42·(πd/p)^0.85), fitted to rows of 2 to 34 wires over ground, within 1 %.
+The term is held at zero or above for wires closer than πd: a sheet of negative inductance resonates by itself on a fine mesh.
+
+- Eight 2 mil wires 1 mm high at 2.2 GHz, fine mesh: round 1092 pH, ribbons 1097, one sheet 1094. **The mesh makes wires read low, not what stands for them**: with 0.8 mm elements 8 % low, with 0.4 of the
+  loop's height 2 to 3 %. So a row's mesh region is 0.4 of its loop's height, 6 to 16 wire diameters, and rows share one only when their heights are within 20 %: one low loop otherwise makes a whole package fine.
+- A row is split where a wire of another row passes between two of its wires. The sheets then end at their wires there, and neighbours stand 0.05 of a diameter apart in height: **two sheets side by side in one
+  plane, tens of micrometres apart, leave the mesher tetrahedra of no volume between them**, which ends the run. Its optimiser does not take them all away, asked to work on every volume or not.
+- `Through`'s determinant test has to be relative. An absolute one was below its threshold for every millimetre-sized row, so each wire "crossed" its own row's sheet and no row was made.
+
+**Wires at 0 Hz are resistors between their feet**, not meshed metal (`Em3dDcLowering`), and the conduction solve is direct up to 400 000 unknowns. A package with 150 wires took over ten minutes for its DC row,
+more than its whole sweep; now seconds.
+
+**What each form of the wires gives** (four 2 mil wires at 157 um pitch in two rows on dies 0.1 mm thick, loops 0.5 and 2.1 mm, 1 to 3 GHz; two solvers, two meshes, and a cross-section of the row of round wires solved by itself):
+
+| | own L | gate row to drain row | the wires' own resistance against round wires in the row |
+|---|---|---|---|
+| hexagon of the round wire's perimeter | within 2 % between the solvers and the meshes | within 1 % | 8 % high in the cross-section, 15 to 20 % as solved |
+| ribbon per wire | 1 to 2 % under the hexagon | 2 % | 15 to 20 % high |
+| one sheet a row | 1 % over the hexagon; 4 % where rows interleave | 1 %; up to 17 % where they interleave | 1.6 to 2 times, 3 in a wide row |
+
+- **A sheet's loss is too high because its current goes to its edges.** Round wires share it out: an outer wire takes more, but each wire averages over its own section. No surface impedance puts that right, since the excess grows
+  as the mesh gets finer (1.2 to 1.6 times in the cross-section, from 7 to 56 strips). Quick solves with sheets therefore read efficiency low; their reactances are right.
+- **The width a sheet gives each wire** is not the pitch: a cut pair stands on less, and one row reaches past its outer wires by less than half a pitch. `Em3dWireRow.ShareM` is the real share; with the pitch
+  the sheet's resistance was a tenth too high for a row of four and 1.7 to 2 times for a cut pair.
+- **What closes a wire's loop is the thickness of the die or chip under its foot.** The solve has the current come up through it; the wire formula starts at the pad. On the coupon with 0.4 mm loops: own L 547 to 552 pH solved, 464 by the
+  formula, 552 by the formula with each foot's wire carried on down to the plane; to the row across the die 10.6, 0.3 and 9.9. Pads add 1 to 4 %.
+
+## A wire that rises straight up (2026-12-30)
+
+- **It was no ribbon.** `Em3dRibbonWires` wanted a loop that moves forward at every point, and a ball-bonded loop goes straight up first. Every wire of a module stayed as drawn, with only a note to say so, while the setup asked for a ribbon per array.
+  A piece that is straight up or down is taken now; a loop that turns back over its own foot still stays as drawn.
+- **Its 0 Hz solve ended in "Matrix must be symmetric positive definite."** The mesher had left 7 tetrahedra of no volume and some eighty below a millionth of their longest edge cubed, on the long flat faces of the drawn wires; one is enough. They are left out
+  when the DC mesh is read (`Em3dDcLowering.IsFlat`), with a note of how many.
+
+## Metal near an absorbing face (2026-12-30)
+
+EMerge's second-order absorbing condition amplifies a near field: its second term goes as the wavelength, and a near field varies along the face faster than a wave does. A line 4 mm from the faces had |S| of
+1.005, wires a negative resistance, and a shipped microstrip example σ of 1.0031. A finer mesh or a better port voltage does not help; both were tried first. The first order alone never makes power but takes
+some. `EmergeLoweringRules.NearFace` gives the driver the distance where it is under λ/8 at the sweep's lowest frequency, and the driver scales the second term by (8·distance/λ)² below λ/8. A face at the default
+padding is λ/8 away or more, so nothing changes there; an antenna's is λ/4. Checked on the shipped lumped microstrip, whose walls are 2 mm off: σ 1.0031 before, 0.994 now at 3 GHz; its loss was 1.5 to
+0.6 points of power under the closed form of the line from 3 to 10 GHz and is 0.4 to 1.0 over it. Neither is right with a wall that near.
+
+What is left is what a near wall takes. A 20 × 7.24 mm line at 2.16 GHz, power lost on its own 11.8 Ω: 2.53 % at 4 mm, 1.60 at 8, 1.28 at 14, 1.32 at 25. Use 8 to 14 mm.
+
+## A die's passivation takes a sixth of a package's elements (2026-12-30)
+
+`LeaveOutFilmsUm` (setup, file only) drops dielectric solids thinner than it. On a power package at 5 µm: 70 026 tetrahedra to 58 066, 9.4 GB to 8.5, loads at the dies equal to 0.01 Ω. The 3 µm back metal and
+pads stay: taking the back metal out as well changed the count by nothing.
+
+## All the resonances in a range (2026-12-30)
+
+`Eigenmode.StopGHz`. Held to the closed form of a metal box, 60 × 48 × 8 mm, empty and with a slab of dielectric: every mode found is within 0.02 % of its frequency on both solvers. What goes wrong is modes that are missing.
+
+- **EMerge's own search factorises with SuperLU on one core, and with an absorbing face it does not end.** 276,000 unknowns: no factors after 7 minutes, 5 GB. SPARTA, which every driven run has, factorises the same matrix in 1.3 s, and ARPACK takes any
+  solver's factors (`quick_eigen` in the driver). Two things then stood in the way of ARPACK: the null space at 0 Hz, one value repeated tens of thousands of times, which the operator L/(L − s)² takes to zero; and a dense family of solutions an absorbing face
+  brings, static fields that decay without ringing (Q about 0.5), which a search wide enough to reach them never gets past: a range is searched in steps of a factor 1.7. 1.7 to 7.6 GHz: 80 s with the mesher, 4.7 GB. The known box gives the same frequencies and Q
+  to every digit in 1.8 s instead of 15.6. The driver writes what it searched (`span.npy`). The next point is about EMerge's own search, which still runs without SPARTA.
+- **EMerge finds what lies between 0 Hz and √2 times the search frequency, whatever count it is asked for.** Its problem is in frequency squared, and at 0 Hz stands a null space as large as the mesh: above √2 it is nearer than any mode.
+  Asked for 16 from 3, 6 and 8 GHz it gave 1, 5 and 9, which is every mode under √2 times each. So one search from the range's top over 1.3 finds the range, and fewer than asked for means there are no more. circuitRF then dropped what was more than 5 % under the target, which was half of it.
+- **EMerge has a metal's loss at the search frequency for every mode**: Q is off by (f / search)^1.5, 50 % at 8 GHz searched from 6. Put back, three searches agree with the closed form within 0.3 %. Not done with a lumped port in the
+  problem, whose load is at the search frequency too.
+- **Palace refines each mode by itself once a metal's impedance depends on frequency**, and on the empty box came back without the second mode: its refinement restarted into the third. After five minutes on 8,000 unknowns it stopped with
+  no result at all. A range is therefore solved with perfect metal, and the notes say so. One mode's Q, without `StopGHz`, keeps its metal.
+- `problem.json` has the search frequency only over a range, so every other eigenmode problem is the bytes it was.
+- `BondWires: None` leaves wires out. An open RF path is what a look at the space round it wants, and wires are most of the elements.
+
+## A drawn wire of many flat sides (2026-12-30)
+
+- **A swept polygon was made as a loft**, whose sides are spline surfaces; the mesher took most of its time on them. `flat_sided` makes the same solid from its flat quads (each cut in two where the four points are not in one plane): the same
+  mesh to the element. `find_faces_at_once` replaces EMerge's search of the face each point lies on, which was one call a point. One device of a package with 58 wires: 62 s to 24.
+- **A placed part's back metal became a sheet** once the sweep's top frequency was low enough for it to count as thin, and the sheet stood at the metal's middle, leaving 3 um of air between it and the die and the ports. The lowest band of a
+  placed part stays solid (`Em3dLayoutSolids.SheetRule`).
+- **Wires that stand on a port's pad are one conductor with it** (`C3dPorts.OneBody`): a port turned along the pad's edge took each wire's foot for a conductor of its own.
