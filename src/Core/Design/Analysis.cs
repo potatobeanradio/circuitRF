@@ -589,9 +589,9 @@ public sealed class EnvelopeAnalysis(string name) : Analysis(name)
     /// for a carrier off the envelope's centre.</summary>
     public string Accuracy      { get; init; } = "standard";
     public string MaxHarmExpr   { get; init; } = "5";
-    /// <summary><c>auto</c> (default): carriers farther apart than 3x their bandwidth each get their own
-    /// fundamental (a two-fundamental lattice); <c>single</c>: ONE envelope around the first source's Fc
-    /// spans every carrier and their IM3 (slower, no lattice); <c>lattice</c>: as auto, stated explicitly.</summary>
+    /// <summary><c>auto</c> (default): the faster of the other two that holds the signal, one envelope in most cases;
+    /// <c>single</c>: ONE envelope around the first source's Fc spans every carrier and their IM3; <c>lattice</c>:
+    /// carriers farther apart than 3x their bandwidth each get their own fundamental.</summary>
     public string Envelope      { get; init; } = "auto";
     /// <summary>Mixing order kept when widely spaced carriers get their own fundamentals (|k1|+|k2| &lt;= order).</summary>
     public string MaxMixOrderExpr { get; init; } = "7";

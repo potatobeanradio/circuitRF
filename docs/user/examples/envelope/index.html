@@ -120,15 +120,15 @@ against <code>Pin</code> as well: a measure line stacks over a sweep with no edi
 per drive level.</p>
 <h2 id="two-carriers-far-apart">Two carriers far apart</h2>
 <p>Change the source to two carriers (the Signal Designer's <strong>2C NR 20 at spacing</strong> preset, e.g. 400 MHz)
-and run again. Carriers more than three channel bandwidths apart each get their own envelope
-fundamental, so the step stays at the single carrier's rate however wide the spacing is, and the
-<code>IMD</code> cube reports the carriers, IM3, IM5, IM2 and the second harmonics. Keep <code>Max mix order</code> at 7:
-at 5 the IM5 products are truncated by about a decibel.</p>
-<p>To simulate the two carriers as ONE envelope instead — the whole signal in a single time vector around
-<code>Fc</code>, spanning both carriers and their IM3 — set <strong>Envelope</strong> to <code>single</code> on the analysis card. The step
-then follows the spacing rather than the channel: about 16× more steps at 400 MHz, so use <code>fine</code>.
-Carriers, ACPR, IM3L and IM2 agree with the default lattice run. Products far from <code>Fc</code> (IM5, and
-IM3 on the far side) depend on where the single envelope is centred, so read those from the lattice.</p>
+and run again. One envelope around <code>Fc</code> spans both carriers and their IM3, at a step that follows the
+spacing: about 16× more steps at 400 MHz, and still the faster way. Carriers, ACPR, EVM and drain
+efficiency are read from it, and the <code>IMD</code> cube reports the carriers, IM3, IM5, IM2 and the second
+harmonics.</p>
+<p>To read the products far from <code>Fc</code>, set <strong>Envelope</strong> to <code>lattice</code> on the analysis card: each carrier gets
+its own envelope fundamental, and the step stays at the single carrier's rate however wide the spacing is.
+Carriers and ACPR agree with the single envelope within 0.3 dB; at 400 MHz apart IM3 differs by about
+1 dB and IM5 by about 5 dB, and the lattice is right. Keep <code>Max mix order</code> at 7: at 5 the IM5 products are
+truncated by about a decibel.</p>
 <h2 id="nr20_2c_400mhz_single-two-nr-20-carriers-400-mhz-apart-on-a-narrowband-test-pa"><code>NR20_2C_400MHz_single</code>: two NR 20 carriers 400 MHz apart on a narrowband test PA</h2>
 <p>This cell is a ready-made two-carrier case: NR 20 + NR 20 at ±200 MHz around 2 GHz, Pin 14 dBm, one
 envelope (<code>Envelope=single</code>). It uses a different amplifier from the cells above, <code>TestPA_FET</code>. The drain

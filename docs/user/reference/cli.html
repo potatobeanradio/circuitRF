@@ -3860,6 +3860,18 @@ you check an override landed — a colour change is the one thing a picture alon
 <td>A <code>.clay</code> only: a dimensioned drawing or a parts list of a package or a board instead of the plain picture. <code>--units mil</code>, <code>um</code> or <code>mm</code> sets its units, and a sheet that does not exist is a refusal listing the ones that do.</td>
 </tr>
 <tr>
+<td><code>--wires &lt;prefix&gt;</code></td>
+<td>With <code>--drawing package-side</code>: only the wire groups whose names start with this, and the parts they land on.</td>
+</tr>
+<tr>
+<td><code>--part &lt;ref&gt;</code></td>
+<td>With <code>--drawing die-section</code>: the die to cut through. The sheet shows a die on its laminate from the side, cut from the 3D view along the bond wires and across them.</td>
+</tr>
+<tr>
+<td><code>--merged</code></td>
+<td>Everything that touches on a metal drawn as one piece, without the edges between parts, lines and pads. Bond wires are left out.</td>
+</tr>
+<tr>
 <td><code>--turn 90</code>, <code>180</code> or <code>270</code></td>
 <td>With <code>--drawing</code>, on a package's sheet: turn the drawing counter-clockwise, its dimensions and tables with it.</td>
 </tr>

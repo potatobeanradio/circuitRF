@@ -470,6 +470,7 @@ layers</strong>, <strong>Epochs</strong> and a learning rate instead of K. <stro
 </tr>
 </tbody>
 </table>
+<p>If ILA's ACLR gets worse from one iteration to the next, try <strong>DLA</strong>: a large change of phase with power and a wide signal can make ILA overshoot on an amplifier that DLA corrects.</p>
 <p><strong>Iterations</strong> is the most learning runs. A run stops early when the NMSE changes by less than <strong>Stop NMSE</strong>, and goes
 back to the best iteration when it gets worse by <strong>Rollback</strong>. <strong>0</strong> learns nothing: the run finds the drive, reduces the crest and plays the signal once,
 for the average power, efficiency and currents without a predistorter. The solver is least squares by default; <strong>ridge</strong>,
@@ -704,9 +705,9 @@ carriers it adds the mixing products that land on or next to a carrier.</p>
 </tbody>
 </table>
 <p><strong>PA envelope</strong> sets how the amplifier is simulated. <strong>single</strong> runs one envelope over every carrier. <strong>lattice</strong> runs
-two widely spaced carrier groups each on its own fundamental, which is much faster for a wide span. <strong>auto</strong> takes the
-lattice for multi-band DPD with two carrier groups and no sub-band correction. A one-wide DPD needs <strong>single</strong>: the
-lattice plays only the two bands, so drive between them is lost.</p>
+two widely spaced carrier groups each on its own fundamental. <strong>auto</strong> takes <strong>single</strong>, the faster one, unless a
+multi-band DPD has two bands so far apart that one envelope over them would not fit in memory. A one-wide DPD needs
+<strong>single</strong>: the lattice plays only the two bands, so drive between them is lost.</p>
 <h2 id="impairments">Impairments</h2>
 <table>
 <thead>

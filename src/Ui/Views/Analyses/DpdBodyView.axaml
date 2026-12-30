@@ -135,7 +135,7 @@
                     <CheckBox FontSize="11" Content="Multi-band DPD (one band per carrier)" IsChecked="{Binding MultiBand}" ToolTip.Tip="2-4 MOD_Source carriers: each band gets its own 2-D DPD that sees every band's envelope; set Rate to hold the IM bands"/>
                     <Grid ColumnDefinitions="92,*,112,*">
                         <TextBlock Grid.Column="0" Classes="lbl" Text="PA envelope"/>
-                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.PlantOptions}" SelectedItem="{Binding Plant}" ToolTip.Tip="single: one envelope spans every carrier. lattice: two widely spaced carrier groups each on its own fundamental (much faster for a wide IBW). auto: lattice for multi-band without sub-band when the carriers form two groups"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.PlantOptions}" SelectedItem="{Binding Plant}" ToolTip.Tip="single: one envelope spans every carrier. lattice: two widely spaced carrier groups each on its own fundamental. auto: single, unless two bands are too far apart for one envelope"/>
                         <TextBlock Grid.Column="2" Classes="lbl r" Text="Mix order"/>
                         <TextBox Grid.Column="3" Text="{Binding MixOrder}" PlaceholderText="env" IsEnabled="{Binding UsesLattice}" ToolTip.Tip="Lattice: highest mixing order carried and rebuilt (3 = IM3, 5 = + IM5 ...), or env (the envelope analysis's MaxMixOrder)"/>
                     </Grid>

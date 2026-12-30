@@ -224,8 +224,9 @@ circuit yet. Phase 2 = the card, runner, CLI verb, `examples/DPD` and the before
   sum of every fundamental-zone lattice product shifted to its offset from Fc. The lattice keeps one of each conjugate pair, so a
   product stored with k1 + k2 = −1 (e.g. (1,−2) at f1 − 2f2 < 0) is the zone's (−1,2) product read conjugated at −f. Drive outside
   the two windows cannot be played (noted once per run); sub-band corrections and a Case 2 node A are refused
-  (`dpd.plant.lattice-unsupported`), fewer than two groups too (`dpd.plant.lattice-groups`). `auto` = lattice for MultiBand without
-  SubBand when the carriers form two groups. `MixOrder` caps the mixing order (env = the envelope analysis's own).
+  (`dpd.plant.lattice-unsupported`), fewer than two groups too (`dpd.plant.lattice-groups`). `auto` = single, the faster plant, unless
+  MultiBand without SubBand has two groups whose record as one envelope passes 4 million steps (about 6 GB) or whose third-order products
+  reach DC. Two groups take the lattice's `Rate=auto` on either plant. `MixOrder` caps the mixing order (env = the envelope analysis's own).
 - **Bands** (`Bands=auto` or `centre:half-width, ...` in Hz). Auto: one per carrier (group), half-width `BandWindow` = 7 carrier
   bandwidths, at most half the distance to the next band. The correction fades over the outer `BandTaper` = 30 % of the window, so the
   corrected skirt meets the PA's own regrowth without a step (3 BW without a fade left a 16 dB hump at ±60 MHz; 7 BW: 0.5 dB).

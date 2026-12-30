@@ -131,7 +131,7 @@ public sealed class EnvelopeProbePowerTests
     [Fact]
     public void OnTheLattice_TheFundamentalBandIsTheCarrierProducts_AndTheSupplyHasADcProduct()
     {
-        var ds = Run(Bench(Rl50, "Stop=2e-6", "Carrier[1]=\"CW;Off=-50MHz;P=0\" Carrier[2]=\"CW;Off=50MHz;P=0\"", Supply));
+        var ds = Run(Bench(Rl50, "Envelope=lattice Stop=2e-6", "Carrier[1]=\"CW;Off=-50MHz;P=0\" Carrier[2]=\"CW;Off=50MHz;P=0\"", Supply));
 
         Assert.Equal(2, ds["__EnvFundamentals"].RealValues[0]);
         double carriers = ProbeW(ds, "Iout", "(1,0)") + ProbeW(ds, "Iout", "(0,1)");

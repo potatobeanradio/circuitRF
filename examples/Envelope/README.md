@@ -62,16 +62,16 @@ per drive level.
 ## Two carriers far apart
 
 Change the source to two carriers (the Signal Designer's **2C NR 20 at spacing** preset, e.g. 400 MHz)
-and run again. Carriers more than three channel bandwidths apart each get their own envelope
-fundamental, so the step stays at the single carrier's rate however wide the spacing is, and the
-`IMD` cube reports the carriers, IM3, IM5, IM2 and the second harmonics. Keep `Max mix order` at 7:
-at 5 the IM5 products are truncated by about a decibel.
+and run again. One envelope around `Fc` spans both carriers and their IM3, at a step that follows the
+spacing: about 16× more steps at 400 MHz, and still the faster way. Carriers, ACPR, EVM and drain
+efficiency are read from it, and the `IMD` cube reports the carriers, IM3, IM5, IM2 and the second
+harmonics.
 
-To simulate the two carriers as ONE envelope instead — the whole signal in a single time vector around
-`Fc`, spanning both carriers and their IM3 — set **Envelope** to `single` on the analysis card. The step
-then follows the spacing rather than the channel: about 16× more steps at 400 MHz, so use `fine`.
-Carriers, ACPR, IM3L and IM2 agree with the default lattice run. Products far from `Fc` (IM5, and
-IM3 on the far side) depend on where the single envelope is centred, so read those from the lattice.
+To read the products far from `Fc`, set **Envelope** to `lattice` on the analysis card: each carrier gets
+its own envelope fundamental, and the step stays at the single carrier's rate however wide the spacing is.
+Carriers and ACPR agree with the single envelope within 0.3 dB; at 400 MHz apart IM3 differs by about
+1 dB and IM5 by about 5 dB, and the lattice is right. Keep `Max mix order` at 7: at 5 the IM5 products are
+truncated by about a decibel.
 
 ## `NR20_2C_400MHz_single`: two NR 20 carriers 400 MHz apart on a narrowband test PA
 

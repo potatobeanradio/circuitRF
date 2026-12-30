@@ -2,8 +2,7 @@
 
 The GaN amplifier of the *DPD* example driven by two NR 20 MHz carriers at -190 and +190 MHz (400 MHz occupied span) and
 linearised by a dual-band DPD (`MultiBand=yes`, K = 13, M = 2): each carrier gets its own predistorter whose terms see both
-carriers' envelopes. The envelope engine carries each carrier on its own fundamental (the lattice), which is far faster than one
-envelope over the whole span.
+carriers' envelopes. One envelope spans both carriers and the intermodulation between them.
 
     circuitrf dpd DPD_2C400/schematic/DPD_2C400.csch -o DPD_2C400.npy
 

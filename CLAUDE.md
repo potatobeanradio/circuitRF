@@ -29,7 +29,7 @@ Instead, briefly paraphrase owner/user messages. Pre-existing quotes are ok.
 - Build:   `dotnet build`
 - Test:    `dotnet test`
 - Run CLI: `dotnet run --project src/Cli -- <args>`
-- For faster simulations, run the Release build: `dotnet run --project src/Ui -c Release`
+- For faster simulations, run the Release build: `dotnet run --project src/Ui -c Release`. **Envelope and DPD runs: always Release** - a Debug build leaves the device models unoptimised and takes many times longer.
 
   **The installed `circuitRF` executable IS the CLI** (AUT-13): `src/Ui/Program.Main`'s first statement
   hands a verb to `CliEntry.Run` (`IsVerb` comes from `Run`'s own switch; the verb must be `args[0]`).

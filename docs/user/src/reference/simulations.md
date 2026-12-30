@@ -752,7 +752,7 @@ blocks are handled as follows.
 | Stop | 100e-6 s | Signal time simulated. ACPR settles within ~0.1 dB from 0.5 ms of LTE/NR. |
 | Accuracy | standard | draft / standard / fine = 1× / 4× / 8× the signal rate, and never fewer than ten steps a cycle at a carrier's band edge. |
 | MaxHarm | 5 | Harmonics of the fundamental at every step. |
-| Envelope | auto | *auto* / *lattice*: carriers more than 3× their bandwidth apart get their own fundamentals, and so does a P1Tone off the carriers' frequencies (an LO). *single*: one envelope around Fc spans every carrier and their IM3 (smaller step, slower). |
+| Envelope | auto | *auto*: the faster of the other two that holds the signal, *single* in most cases. *single*: one envelope around Fc spans every carrier and their IM3, at a step that shrinks with the spacing; IM5 between carriers far apart can be several dB off. *lattice*: carriers more than 3× their bandwidth apart get their own fundamentals, and so does a P1Tone off the carriers' frequencies (an LO). *auto* takes the lattice for an LO, for a very wide spacing, and for a run too long to keep in memory at the small step. |
 | MaxMixOrder | 7 | Lattice order when carriers get their own fundamentals; 7 converges IM5. |
 | Segments | auto | Parallel-in-time segments, one per core and none shorter than 4× the warm-up; one when the circuit's memory is too long to warm up in parallel. 1 runs sequentially. A number is used as written. |
 | Warmup | auto | Simulated before each segment and discarded. *auto* is 5 µs, or, with Segments auto, five of the circuit's slowest time constants when that is longer. A number is used as written. |

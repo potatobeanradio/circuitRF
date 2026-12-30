@@ -119,7 +119,15 @@ public static class DpdRunner
         string plantKey = a.Get("Plant").ToLowerInvariant();
         bool caseTwo = a.Get("NodeA").Trim().Length > 0;
         bool lattice = plantKey == "lattice" ||
-                       (plantKey == "auto" && Yes("MultiBand") && !Yes("SubBand") && !caseTwo && lgroups.Count == 2);
+                       (plantKey == "auto" && Yes("MultiBand") && !Yes("SubBand") && !caseTwo && lgroups.Count == 2 && !OneEnvelopeServes());
+        // one envelope over both bands is the faster plant, down to a circuit of one transistor, while its record fits in memory (it keeps two
+        // probes: 6 GB at 3.9 million steps) and the third-order products stay above DC
+        bool OneEnvelopeServes()
+        {
+            var (b, hw) = GroupBands(lgroups, src.FcHz, Num("BandWindow"));
+            double r = a.Get("Rate").Equals("auto", StringComparison.OrdinalIgnoreCase) ? LatticeRate(b, hw, sig0) : Num("Rate");
+            return Math.Max(Math.Abs(2 * b[0].CentreHz - b[1].CentreHz), Math.Abs(2 * b[1].CentreHz - b[0].CentreHz)) < src.FcHz && rec * r * basePlan.Params.Oversample <= 4e6;
+        }
         if (lattice)
         {
             if (lgroups.Count != 2) throw new DpdRefusalException(DpdDiagnostics.LatticeNeedsTwoGroups(a.Name, lgroups.Count));
@@ -154,11 +162,11 @@ public static class DpdRunner
             if (lattice && ub.Count != 2) throw new DpdRefusalException(DpdDiagnostics.BadBands(a.Name, bandsTxt, "the lattice plays exactly two bands"));
             userBands = [.. ub];
         }
-        DpdBand[] lbands = !lattice ? [] : userBands is { } ubl ? [.. ubl.Select(b => b.Band)]
-                         : [.. lgroups.Select(gq => new DpdBand(gq.centreHz - src.FcHz, Math.Max(2 * gq.edgeHz, 1e6)))];
-        double[] lhw = !lattice ? [] : userBands is { } ubh ? [.. ubh.Select(b => b.Hw)] : DpdBands.HalfWidths(lbands, bandWindow);
+        // two bands far apart need the rate that holds their third-order products on either plant; 12 times the whole span is four times that for nothing
+        bool twoBands = lattice || (Yes("MultiBand") && lgroups.Count == 2 && userBands is null or { Length: 2 });
+        var (lbands, lhw) = !twoBands ? ([], []) : userBands is { } ubl ? ([.. ubl.Select(b => b.Band)], [.. ubl.Select(b => b.Hw)]) : GroupBands(lgroups, src.FcHz, bandWindow);
         double rate = !a.Get("Rate").Equals("auto", StringComparison.OrdinalIgnoreCase) ? Num("Rate")
-                    : lattice ? LatticeRate(lbands, lhw, sig0) : AutoRate(span, sig0);
+                    : twoBands ? LatticeRate(lbands, lhw, sig0) : AutoRate(span, sig0);
         double rbL = lattice ? BandRateFor(2 * lhw.Max(), sig0) : 0;
         Complex[] Ref(ModulatedSignal sg)
         {
@@ -1066,7 +1074,14 @@ public static class DpdRunner
         throw new DpdRefusalException(DpdDiagnostics.BadRfPoints(a.Name, v));
     }
 
-    /// <summary>The lattice plant's DPD rate: the smallest 1.92 MHz x 2^k rate holding both IM3 bands with their windows.</summary>
+    /// <summary>Each carrier group as a band round the carrier frequency, with the half-width its window takes.</summary>
+    private static (DpdBand[] Bands, double[] HalfWidths) GroupBands(IReadOnlyList<(double centreHz, List<(int src, int car)> members, double needRate, double edgeHz)> groups, double fc, double window)
+    {
+        DpdBand[] bands = [.. groups.Select(g => new DpdBand(g.centreHz - fc, Math.Max(2 * g.edgeHz, 1e6)))];
+        return (bands, DpdBands.HalfWidths(bands, window));
+    }
+
+    /// <summary>The DPD rate of two bands: the smallest 1.92 MHz x 2^k rate holding both IM3 bands with their windows.</summary>
     internal static double LatticeRate(IReadOnlyList<DpdBand> bands, double[] hw, ModulatedSignal sig)
     {
         double f1 = bands[0].CentreHz, f2 = bands[1].CentreHz;

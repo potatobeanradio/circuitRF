@@ -6364,3 +6364,19 @@ drain current. It now asks first whether an inductor joins two nodes already joi
 - **Tried, little gain.** Broyden updates of the held Jacobian: 4 %, left out. A larger collector budget (128 MB of generation 0): slower, the garbage no longer fits the cache.
 - **What is left.** Of a run's time now: devices about 45 %, linear part 25 %, Jacobian 20 %. `EnvelopeEngineMt` (the lattice) still uses the general device pass and a dense system of every mixing product, about 1,100 unknowns at
   order 7 on ten nodes: hours for one run where the single envelope takes minutes. `Plant=single` with `Rate=` just over the third-order products is the way to run two carriers a few hundred MHz apart.
+
+## `Envelope=auto` and `Plant=auto` now take the faster envelope (2026-12-30)
+
+- **The lattice was the faster way and no longer is.** One envelope over widely spaced carriers takes many cheap steps; the lattice takes few steps, each a dense system of every mixing product. Once the device pass got faster, the
+  single envelope gained all of it and the lattice little. One transistor, two 20 MHz carriers, 10 us: 1.4 s against 5.7 s at 80 MHz apart, 3.1 against 5.6 at 400 MHz, and the ratio grows with the circuit.
+- **`auto` keeps the lattice where one envelope cannot serve**: a P1Tone off the carriers' harmonics, third-order products that reach DC, a stated Step (it was chosen for the carriers' own envelopes), more than 1.5 million steps
+  (each step's record is kept), or more than 32 steps to one of the lattice's.
+- **What agrees and what does not.** Power within 0.1 dB, ACPR about 0.3 dB, EVM 0.05 points. IM3 between the carriers differs by 1 dB and IM5 by 5 dB at 400 MHz apart; the lattice's values do not move with its step or order, so
+  they are the ones to trust. The run's note says so, and `Envelope=lattice` stays for it.
+- **A test that is about the lattice must say `Envelope=lattice`.** Three relied on `auto` for it.
+
+## Indirect learning can diverge on an amplifier that can be corrected (2026-12-30)
+
+- A Doherty with 15 degrees of AM-PM: DVR by ILA took 20 MHz to -62 dBc and made 100 MHz worse at every iteration (-26.7, -24.5, -20.3 dBc), so the run returned the uncorrected state. `Learning=DLA` on the same bench reached -54.4 dBc
+  in the same three iterations. A little more damping at the main gate, which softens the turn-on, let ILA reach -54.5 dBc.
+- So a run that returns state 0 says nothing yet about the amplifier. Try DLA before the circuit is changed.

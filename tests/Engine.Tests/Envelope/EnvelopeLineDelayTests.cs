@@ -189,7 +189,7 @@ public sealed class EnvelopeLineDelayTests(ITestOutputHelper output)
             TLIN:TL1 in out Z=25 Ohm L=300 mm Eeff=1
             IProbe:Iout out o
             R:RL o 0 R=50 Ohm
-            analysis ENV1 type=env Stop=0.5e-6 MaxMixOrder=3 Probes="in,out" Segments=1 Warmup=0
+            analysis ENV1 type=env Envelope=lattice Stop=0.5e-6 MaxMixOrder=3 Probes="in,out" Segments=1 Warmup=0
             """, out var nl);
         output.WriteLine(string.Join(" | ", nl.Notes.Concat(nl.Warnings)));
         Assert.Equal(2, ds["__EnvFundamentals"].RealValues[0]);

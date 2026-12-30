@@ -988,7 +988,7 @@ is large enough to move ACPR by about 0.1 dB.</li>
 <tr>
 <td>Envelope</td>
 <td>auto</td>
-<td><em>auto</em> / <em>lattice</em>: carriers more than 3× their bandwidth apart get their own fundamentals, and so does a P1Tone off the carriers' frequencies (an LO). <em>single</em>: one envelope around Fc spans every carrier and their IM3 (smaller step, slower).</td>
+<td><em>auto</em>: the faster of the other two that holds the signal, <em>single</em> in most cases. <em>single</em>: one envelope around Fc spans every carrier and their IM3, at a step that shrinks with the spacing; IM5 between carriers far apart can be several dB off. <em>lattice</em>: carriers more than 3× their bandwidth apart get their own fundamentals, and so does a P1Tone off the carriers' frequencies (an LO). <em>auto</em> takes the lattice for an LO, for a very wide spacing, and for a run too long to keep in memory at the small step.</td>
 </tr>
 <tr>
 <td>MaxMixOrder</td>
@@ -998,7 +998,7 @@ is large enough to move ACPR by about 0.1 dB.</li>
 <tr>
 <td>Segments</td>
 <td>auto</td>
-<td>Parallel-in-time segments, one per core and none shorter than 4× the warm-up; one when the circuit's memory is too long to warm up in parallel. 1 runs sequentially.</td>
+<td>Parallel-in-time segments, one per core and none shorter than 4× the warm-up; one when the circuit's memory is too long to warm up in parallel. 1 runs sequentially. A number is used as written.</td>
 </tr>
 <tr>
 <td>Warmup</td>

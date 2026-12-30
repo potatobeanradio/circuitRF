@@ -26,9 +26,9 @@ public sealed partial class EnvBodyViewModel : ObservableObject
     public static readonly string[] EnvelopeOptions = ["auto", "single", "lattice"];
     public static readonly string[] EnvelopeHelp =
     [
-        "auto — carriers farther apart than 3x their bandwidth each get their own fundamental (a two-fundamental lattice); otherwise one envelope",
-        "single — ONE envelope around Fc spans every carrier and their IM3: the whole multi-carrier signal in one time vector, at a step set by the spacing (slower when wide)",
-        "lattice — as auto: widely spaced carriers get their own fundamentals and the mixing lattice up to the mix order",
+        "auto — the faster of the other two that holds the signal: one envelope in most cases",
+        "single — ONE envelope around Fc spans every carrier and their IM3: the whole multi-carrier signal in one time vector, at a step set by the spacing. IM5 between carriers far apart can be several dB off",
+        "lattice — carriers farther apart than 3x their bandwidth each get their own fundamental and the mixing lattice up to the mix order: for IM5 between them, an LO, or a very wide spacing",
     ];
 
     [ObservableProperty] private string _stop = "500e-6";

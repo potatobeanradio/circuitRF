@@ -260,7 +260,7 @@ public sealed class EnvelopeSnpTests(ITestOutputHelper output) : IDisposable
         string file = WriteS2p(_dir, "cheb.s2p", Rational);
         // 16 MHz apart is more than 3x a 5 MHz carrier: each gets its own fundamental, both inside the ripple band.
         var ds = Run(Filter(file, "Carrier[1]=\"LTE;BW=5MHz;Mod=64QAM;Off=-8MHz;P=0;Seed=1\" Carrier[2]=\"LTE;BW=5MHz;Mod=64QAM;Off=8MHz;P=0;Seed=2\"",
-                            $"Stop={GateStop} Accuracy={Gate} MaxMixOrder=1 Probes=\"in,out\" Segments=1 Warmup=2e-6"), out var nl);
+                            $"Envelope=lattice Stop={GateStop} Accuracy={Gate} MaxMixOrder=1 Probes=\"in,out\" Segments=1 Warmup=2e-6"), out var nl);
         Assert.Equal(2.0, ds["__EnvFundamentals"].RealValues[0]);
         var src = nl.Components.Select(c => c.Model).OfType<ModSourceModel>().Single();
         double fs = 1 / ds["__EnvStep_s"].RealValues[0];

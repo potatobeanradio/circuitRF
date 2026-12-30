@@ -145,6 +145,8 @@ layers**, **Epochs** and a learning rate instead of K. **Odd orders only** keeps
 | **DLA** | Direct learning [[12]](#ref12): the predistorter is moved by a damped Gauss-Newton step on the true output error. |
 | **ILC** | Iterative learning control [[13]](#ref13): the best input is found sample by sample, then the model is fitted to it (**Fit model**). Without the fit, it shows the best correction the amplifier allows. |
 
+If ILA's ACLR gets worse from one iteration to the next, try **DLA**: a large change of phase with power and a wide signal can make ILA overshoot on an amplifier that DLA corrects.
+
 **Iterations** is the most learning runs. A run stops early when the NMSE changes by less than **Stop NMSE**, and goes
 back to the best iteration when it gets worse by **Rollback**. **0** learns nothing: the run finds the drive, reduces the crest and plays the signal once,
 for the average power, efficiency and currents without a predistorter. The solver is least squares by default; **ridge**,
@@ -175,9 +177,9 @@ carriers it adds the mixing products that land on or next to a carrier.
 | Multi-band + **Sub-band** | Two carriers: the IM3 bands are corrected as well [[15]](#ref15). |
 
 **PA envelope** sets how the amplifier is simulated. **single** runs one envelope over every carrier. **lattice** runs
-two widely spaced carrier groups each on its own fundamental, which is much faster for a wide span. **auto** takes the
-lattice for multi-band DPD with two carrier groups and no sub-band correction. A one-wide DPD needs **single**: the
-lattice plays only the two bands, so drive between them is lost.
+two widely spaced carrier groups each on its own fundamental. **auto** takes **single**, the faster one, unless a
+multi-band DPD has two bands so far apart that one envelope over them would not fit in memory. A one-wide DPD needs
+**single**: the lattice plays only the two bands, so drive between them is lost.
 
 ## Impairments {#impairments}
 

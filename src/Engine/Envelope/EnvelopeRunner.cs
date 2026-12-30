@@ -31,7 +31,8 @@ namespace CircuitRF.Engine.Envelope;
 
 public static class EnvelopeRunner
 {
-    /// <param name="Mode">auto / lattice: widely spaced carriers get their own fundamentals; single: one envelope spans them all.</param>
+    /// <param name="Mode">auto: the faster of the other two that holds the signal (<see cref="OneEnvelopeServes"/>); lattice: widely spaced
+    /// carriers get their own fundamentals; single: one envelope spans them all.</param>
     /// <param name="ZmeasWarning">The one warning an old file's retired <c>Zmeas</c> other than 50 earns; null when it
     /// has none, or 50.</param>
     /// <param name="ProbesNote">The one note an old file's retired <c>Probes</c> list earns; null when it has none.</param>
@@ -202,13 +203,46 @@ public static class EnvelopeRunner
         return StepRule(src, plan.Params, fundamentals, fundamentals == 1 && groups > 1).Oversample;
     }
 
+    /// <summary>How many steps of one envelope cost what one step of the lattice does. Measured on one transistor and a few nodes, where the lattice
+    /// is at its best: 22 with carriers 80 MHz apart, 34 at 400 MHz. A larger circuit's lattice costs far more.</summary>
+    private const double StepsPerLatticeStep = 32;
+
+    /// <summary>The longest run <c>auto</c> gives one envelope: every step's voltages and currents are kept, about 5 kB on a small circuit.</summary>
+    internal const double MostSteps = 1.5e6;
+
+    /// <summary>
+    /// Whether <c>Envelope=auto</c> runs widely spaced carriers as one envelope. It does wherever that is the faster way and can hold the signal:
+    /// the carriers' third-order products stay above DC, every P1Tone lies on one of its harmonics (an LO off them needs a fundamental of its own),
+    /// its steps, finer by the spacing, cost less than the lattice's few, and their record fits in memory. A stated Step was chosen for the carriers'
+    /// own envelopes, and keeps the lattice. More than two groups have no lattice, so its cost is not asked.
+    /// </summary>
+    private static bool OneEnvelopeServes(Plan plan, Core.Devices.ModSourceModel[] src, IReadOnlyList<(string Name, double Hz)> tones, int groups)
+    {
+        var p = plan.Params;
+        if (groups < 2 || p.StepS > 0) return false;
+        double f0 = src[0].FcHz;
+        if (tones.Any(t => !EnvelopeEngineMt.Reaches([f0], f0, p.MaxHarm, plan.MaxMixOrder, t.Hz))) return false;
+        double[] at = [.. src.SelectMany(s => s.Signal.Carriers.Select(c => s.FcHz + c.OffsetHz))];
+        if (Math.Max(Math.Abs(2 * at.Min() - at.Max() - f0), Math.Abs(2 * at.Max() - at.Min() - f0)) >= f0) return false;
+        double one = StepRule(src, p, 1, spanIntermod: true).StepS;
+        return p.StopS / one <= MostSteps && (groups > 2 || StepRule(src, p, 2, spanIntermod: false).StepS / one <= 1.001 * StepsPerLatticeStep);
+    }
+
+    /// <summary>The plan with <c>auto</c> made <c>single</c> where one envelope serves; otherwise as it is.</summary>
+    internal static Plan Settled(Plan plan, ElaboratedNetlist nl)
+    {
+        if (plan.Mode != "auto") return plan;
+        var src = nl.Components.Select(c => c.Model).OfType<Core.Devices.ModSourceModel>().ToArray();
+        return src.Length > 0 && OneEnvelopeServes(plan, src, EnvelopeEngineMt.ToneSources(nl), EnvelopeEngineMt.Plan(src).Count) ? plan with { Mode = "single" } : plan;
+    }
+
     /// <summary>The fundamentals a run takes (one, or the lattice's carrier groups and off-carrier tones) and the carrier
     /// groups.</summary>
     private static (int Fundamentals, int Groups) Fundamentals(Plan plan, Core.Devices.ModSourceModel[] src,
                                                                 IReadOnlyList<(string Name, double Hz)> tones)
     {
         int groups = EnvelopeEngineMt.Plan(src).Count;
-        int fundamentals = plan.Mode == "single"
+        int fundamentals = plan.Mode == "single" || (plan.Mode == "auto" && OneEnvelopeServes(plan, src, tones, groups))
             ? 1
             : EnvelopeEngineMt.Plan(src, tones, src[0].FcHz, plan.Params.MaxHarm, plan.MaxMixOrder).Count;
         return (fundamentals, groups);
@@ -268,9 +302,12 @@ public static class EnvelopeRunner
         foreach (var m in allSrc) _ = m.Signal;
         // A P1Tone off the carriers' frequencies (an LO) is a fundamental of its own (brief NZ-11).
         var toneSources = EnvelopeEngineMt.ToneSources(first);
+        bool chosen = plan.Mode == "auto";
+        plan = Settled(plan, first);
         var (fundamentals, groups) = Fundamentals(plan, allSrc, toneSources);
         if (plan.Mode == "single" && groups > 1)
-            note?.Invoke($"envelope: Envelope=single - one envelope around {allSrc[0].FcHz / 1e9:0.####} GHz spans all {groups} carrier groups and their IM3 (no lattice)");
+            note?.Invoke($"envelope: Envelope={(chosen ? "auto" : "single")} - one envelope around {allSrc[0].FcHz / 1e9:0.####} GHz spans all {groups} carrier groups and their IM3 (no lattice)"
+                         + (chosen && groups == 2 ? ". Its IM5 between the carriers can be several dB off; use Envelope=lattice to read that" : ""));
         foreach (var (key, warning) in EnvelopeIgnoredSources.Find(plan, first)) first.AddWarningOnce(key, warning.Render());
         if (fundamentals > 2)
             throw new InvalidOperationException($"envelope: {fundamentals} widely spaced carrier groups would need {fundamentals} fundamentals; up to 2 are supported");
