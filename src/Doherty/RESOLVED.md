@@ -1,5 +1,14 @@
 # `src/Doherty` — findings
 
+## A 2nd harmonic capacitor in a laminate module (2026-12-30)
+
+- **It was a packaged design's only.** A module's parts are not the die plan's, so the table did nothing there. `ModuleSpec.Gate2f0` puts a MOS capacitor on the die's own ground pad between the die and the gate's land, with a bar via of its own. The gate's row
+  moves 0.2 mm away and the die stays, so the combiner is untouched. The peaking's row had no line left between its inductor and its blocking capacitor: each gives half.
+- **The loop is not sized to the capacitor; the capacitor is sized to the loop.** A module's loops are as low as the bonder makes them, so C follows from the drawn wires (`BondLoop.Inductance`: Neumann's integral with the plane's image, inner integral in closed form),
+  not L from a chosen C. Three 1 mil wires 0.3 mm high are 0.2 nH: 2 pF at 3.5 GHz.
+- **Its wires take turns with the gate's own on the pad.** Each is laid between its neighbours' ways as it is between their balls, so none crosses another though the gate's feet stand wider than their balls.
+- **It is off by default**: on a 3.5 GHz module, designed again with both on, the line-up's efficiency was 0.6 to 3.5 points lower than without.
+
 ## Solid planes, and wires as low as possible (2026-12-29)
 
 - **A module's ground planes were written as strips.** The openings were left out by cutting the plane into rectangles edge to edge: the same copper, but every picture showed horizontal cuts, and a reader takes them for a process

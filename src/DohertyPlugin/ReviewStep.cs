@@ -213,7 +213,7 @@ internal static partial class ReviewStep
             if (GateSources(inp, id, bench.Cnl, bench.Product, lo, hi, messages) is { } gates)
                 made["gates"] = new JsonArray([.. gates.Select((g, k) => (JsonNode)new JsonObject
                 {
-                    ["name"] = g.Name, ["on"] = inp.Trap(k == 0 ? "main" : "peaking") is not null, ["f"] = Numbers(g.F.Where((_, i) => i % 2 == 0)),
+                    ["name"] = g.Name, ["on"] = inp.Second(k == 0 ? "main" : "peaking") is not null, ["f"] = Numbers(g.F.Where((_, i) => i % 2 == 0)),
                     ["r"] = Numbers(g.Z.Where((_, i) => i % 2 == 0).Select(z => z.Real)), ["x"] = Numbers(g.Z.Where((_, i) => i % 2 == 0).Select(z => z.Imaginary)),
                 })]);
             static JsonObject Mu(string name, double[] f, (double Load, double Source)[] mu, (double Db, double At) loss)
@@ -291,9 +291,9 @@ internal static partial class ReviewStep
         {
             double needs = paths.Max(p => (double?)p["loss"] ?? double.PositiveInfinity);
             bool? steady = whole.Length > 0 ? whole.All(w => (double)w["least"]! >= 1) : null;
-            var figure = ReportStep.PathFigure(true, needs, steady);
+            var figure = ReportStep.PathFigure(true, needs, steady, inp.PathLoss);
             Row("Each path's stability", needs == 0 ? "μ, μ′ ≥ 1" : double.IsFinite(needs) ? $"needs {F(needs, "0.0")} dB input loss" : "no input loss is enough",
-                !inp.PathStable ? null : (bool?)figure["met"] == true ? "good" : (bool?)figure["near"] == true ? "fair" : "bad", inp.PathStable ? "required" : "not required");
+                !inp.PathStable ? null : (bool?)figure["met"] == true ? "good" : (bool?)figure["near"] == true ? "fair" : "bad", !inp.PathStable ? "not required" : inp.PathLoss > 0 ? $"at most {F(inp.PathLoss, "0.#")} dB" : "required");
         }
         foreach (var (w, name) in whole.Zip(["Full Doherty, peaking class AB", "Full Doherty, peaking class C"]))
             Row(name, $"μ, μ′ ≥ {F(Math.Floor(100 * (double)w["least"]!) / 100, "0.00")}", (double)w["least"]! >= 1 ? "good" : "bad", "≥ 1");

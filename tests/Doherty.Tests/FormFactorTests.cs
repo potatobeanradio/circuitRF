@@ -144,6 +144,18 @@ public sealed class FormFactorTests : IDisposable
         Assert.Equal((said, met, near), ((string)figure["value"]!, (bool)figure["met"]!, (bool)figure["near"]!));
     }
 
+    /// <summary>Within the input loss that is allowed it is met, but only when the whole amplifier is stable without it.</summary>
+    [Theory]
+    [InlineData(1.7, true, "1.7 dB", true)]
+    [InlineData(1.7, false, "FAIL", false)]
+    [InlineData(3.2, true, "FAIL", false)]
+    [InlineData(0, true, "PASS", true)]
+    public void APathWithinTheInputLossAllowed_IsMet(double needs, bool whole, string said, bool met)
+    {
+        var figure = ReportStep.PathFigure(true, needs, whole, 3);
+        Assert.Equal((said, met), ((string)figure["value"]!, (bool)figure["met"]!));
+    }
+
     /// <summary>The module's artwork is drawn on the shipped laminate's layers by number.</summary>
     [Fact]
     public void TheModulesLayers_AreTheShippedLaminates()

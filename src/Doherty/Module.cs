@@ -39,6 +39,10 @@ public sealed record ModuleRoute(string Pin, double Wide, double Length)
     public double Henries(ModuleBoard b) => 4e-7 * Math.PI * b.Gap / 4 / (Wide * 1e-3 + 0.44 * b.Gap) * Length * 1e-3 + 2 * 0.05e-9;
 }
 
+/// <summary>A second harmonic resonator at a final gate: a MOS capacitor on the die's own ground pad, on wires of its own from the gate pad. Its
+/// capacitor (F; 0 is what resonates with the wires as drawn at <paramref name="At"/> times 2f0), its wires, and what a square metre of it holds, F.</summary>
+public sealed record ModuleTrap(double C, double At, int Wires, double Density);
+
 /// <summary>A two-stage Doherty in one laminate module (<see cref="DohertyModule"/>).</summary>
 public sealed record ModuleSpec
 {
@@ -56,6 +60,8 @@ public sealed record ModuleSpec
     /// <summary>The pins; what the module has unless told otherwise.</summary>
     public IReadOnlyList<ModulePin> Pins { get; init; } = DohertyModule.Pins;
     public ModulePin Pin(string net) => Pins.FirstOrDefault(q => q.Name == net) ?? throw new ArgumentException($"No pin of the module is {net}.");
+    /// <summary>The second harmonic's resonator at the main's and the peaking's gate; null without one.</summary>
+    public IReadOnlyList<ModuleTrap?> Gate2f0 { get; init; } = [null, null];
     /// <summary>The wires are asked for as low as possible, and the drawings say so.</summary>
     public bool Low { get; init; }
     public double DieDepth { get; init; } = 0.8e-3;
@@ -253,6 +259,7 @@ public static class DohertyModule
         var cells = new List<PlacedCell>();
         string nm = s.Place.Name;
         cells.AddRange(Dies(s));
+        cells.AddRange(Traps(s));
         var routes = new List<ModuleRoute>();
         var whole = Product(s, cells, true, routes);
         var final = Product(s, cells, false, []);
@@ -295,6 +302,62 @@ public static class DohertyModule
     /// <summary>The balls' pitch on the die: as the feet's where the die is wide enough.</summary>
     internal static double Spread(ModuleSpec s, int k) => Math.Min(Pitch, (DieWidth(s, k) - 0.3) / (Wires(s, k) - 1));
 
+    // the second harmonic's capacitor stands between the die and the gate's land, on the die's own ground pad, mm: from the die to it, how deep it is, and from it to the land
+    private const double TrapOff = 0.15, TrapDeep = 0.25, TrapLand = 0.2;
+    private static ModuleTrap? TrapOf(ModuleSpec s, int k) => k > 0 ? s.Gate2f0[k - 1] : null;
+    /// <summary>From the die's gate side to its wires' feet, mm: farther where the second harmonic's capacitor stands between.</summary>
+    public static double GateFoot(ModuleSpec s, int k) => TrapOf(s, k) is null ? Outside : TrapOff + TrapDeep + TrapLand + FootIn;
+    /// <summary>From the die's gate side to the middle of that capacitor, mm.</summary>
+    public const double TrapMiddle = TrapOff + TrapDeep / 2;
+    public const double TrapDepth = TrapDeep;
+
+    /// <summary>How many wires its resonator has: as many as asked for, or as the gate's pad has room for beside the ones that feed it.</summary>
+    public static int TrapWires(ModuleSpec s, int k) =>
+        TrapOf(s, k) is not { } t ? 0 : Math.Clamp(t.Wires, 1, Math.Max(1, 1 + (int)((DieWidth(s, k) - 0.3) / (2 * s.WireDiameter * 1e3) + 1e-6) - Wires(s, k)));
+
+    /// <summary>The wires on a gate's pad, across it from its middle, mm: where each has its ball and its foot, and whether it is the resonator's. The two
+    /// kinds take turns, and none crosses another on its way out.</summary>
+    private static (double Ball, double Foot, bool Trap)[] OnGate(ModuleSpec s, int k)
+    {
+        int n = Wires(s, k), all = n + TrapWires(s, k);
+        double spread = Math.Min(Pitch, (DieWidth(s, k) - 0.3) / (all - 1)), feet = Math.Max(Pitch, spread), part = (Inside + TrapMiddle) / (Inside + GateFoot(s, k));
+        double Ball(int rank) => (rank - (all - 1) / 2.0) * spread;
+        int[] rank = [.. Enumerable.Range(0, n).Select(i => (int)Math.Floor((i + 0.5) / n * all + 1e-9))];
+        (double Ball, double Foot)[] feed = [.. rank.Select((r, i) => (Ball(r), (i - (n - 1) / 2.0) * feet))];
+        return [.. Enumerable.Range(0, all).Select(r =>
+        {
+            if (Array.IndexOf(rank, r) is var own && own >= 0) return (feed[own].Ball, feed[own].Foot, false);
+            // between its neighbours' ways as it is between their balls; past the last of them, beside it
+            double y = Ball(r);
+            double Way((double Ball, double Foot) q) => q.Ball + (q.Foot - q.Ball) * part;
+            int after = Array.FindIndex(feed, q => q.Ball > y);
+            return (y, after < 0 ? Way(feed[^1]) + y - feed[^1].Ball : after == 0 ? Way(feed[0]) + y - feed[0].Ball
+                : Way(feed[after - 1]) + (Way(feed[after]) - Way(feed[after - 1])) * (y - feed[after - 1].Ball) / (feed[after].Ball - feed[after - 1].Ball), true);
+        })];
+    }
+
+    private static (double X, double Y, double Z)[] TrapWire(ModuleSpec s, double x, double y, int side, double ball, double foot) =>
+        s.Board.Under + s.Board.Height + s.DieTop is var z ? BondLoop.Tall(((x - side * Inside) * U, (y + ball) * U, z), ((x + side * TrapMiddle) * U, (y + foot) * U, z), Inside * U, z + s["Hg"]) : [];
+
+    /// <summary>The second harmonic's resonator as it is built: its capacitor, F, its wires' inductance, H, where the two resonate, Hz, its wires, and the
+    /// capacitor's middle and width across the gate, mm; null without one.</summary>
+    public static (double C, double L, double F, int Wires, double Y, double Wide)? Trap(ModuleSpec s, int k)
+    {
+        if (TrapOf(s, k) is not { } t) return null;
+        var own = OnGate(s, k).Where(q => q.Trap).ToArray();
+        double l = BondLoop.Inductance([.. own.Select(q => TrapWire(s, 0, 0, -1, q.Ball, q.Foot))], s.WireDiameter, s.Board.Under);
+        double c = t.C > 0 ? t.C : Math.Max(1, Math.Round(1e13 * GateTrap.Of(l, t.At * 2 * s.Place.Problem.Centre))) / 1e13;
+        double low = own.Min(q => q.Foot), high = own.Max(q => q.Foot);
+        return (c, l, 1 / (2 * Math.PI * Math.Sqrt(l * c)), own.Length, (low + high) / 2, Math.Max(Math.Max(0.2, high - low + 0.15), Math.Ceiling(c / t.Density * 1e6 / (TrapDeep - 0.1) * 100) / 100 + 0.1));
+    }
+
+    private static IEnumerable<PlacedCell> Traps(ModuleSpec s)
+    {
+        for (int k = 1; k < 3; k++)
+            if (Trap(s, k) is { } t)
+                yield return PackagedPlacement.Cap(s.Layers, $"{s.Place.Name}_c2f_{Device[k]}", new("C2f0", 0, 0, t.Wide * U, TrapDeep * U), "  C:C1 T 0 C=C2f0", new() { ["C2f0"] = N(t.C) });
+    }
+
     private static IEnumerable<PlacedCell> Dies(ModuleSpec s)
     {
         for (int k = 0; k < 3; k++)
@@ -324,28 +387,34 @@ public static class DohertyModule
         double Die(int k, double x, double y, int way, string g, string gl, string d, string dl)
         {
             string t = "DMP"[k].ToString();
-            double away = Outside - FootIn, centre = x + way * (away + depth / 2), z1 = s.Board.Under + s.Board.Height, z0 = z1 + s.DieTop;
+            double away = Outside - FootIn, near = GateFoot(s, k) - FootIn, centre = x + way * (near + depth / 2), z1 = s.Board.Under + s.Board.Height, z0 = z1 + s.DieTop;
             a.Put($"{nm}_die_{Device[k]}:X{t}1 {g} {d} F=F Heat=Heat", $"X{t}1", centre, y, way > 0 ? 270 : 90);
+            var gates = OnGate(s, k);
             int n = Wires(s, k);
-            foreach (var (what, from, to, side, loop) in new[] { ("G1", g, gl, -way, s["Hg"]), ("D1", d, dl, way, s["Hd"]) })
+            void Array(string what, string from, string to, IEnumerable<(double X, double Y, double Z)[]> wires)
             {
-                double x0 = centre + side * (depth / 2 - Inside), x1 = centre + side * (depth / 2 + Outside);
-                var wires = new JsonArray();
-                for (int i = 0; i < n; i++)
+                var made = new JsonObject
                 {
-                    double at = i - (n - 1) / 2.0, y0 = y + at * Spread(s, k), y1 = y + at * Math.Max(Pitch, Spread(s, k));
-                    wires.Add(new JsonObject
-                    {
-                        ["DiameterNm"] = Nm(s.WireDiameter), ["Material"] = "Gold",
-                        ["Points"] = new JsonArray([.. BondLoop.Tall((x0 * U, y0 * U, z0), (x1 * U, y1 * U, z1), Inside * U, z0 + loop).Select(p => (JsonNode)new JsonArray(Nm(p.X), Nm(p.Y), Nm(p.Z)))]),
-                    });
-                }
-                var made = new JsonObject { ["Name"] = t + what, ["Wires"] = wires, ["PlaneZNm"] = Nm(s.Board.Under) };
+                    ["Name"] = t + what, ["PlaneZNm"] = Nm(s.Board.Under),
+                    ["Wires"] = new JsonArray([.. wires.Select(w => (JsonNode)new JsonObject { ["DiameterNm"] = Nm(s.WireDiameter), ["Material"] = "Gold", ["Points"] = new JsonArray([.. w.Select(p => (JsonNode)new JsonArray(Nm(p.X), Nm(p.Y), Nm(p.Z)))]) })]),
+                };
                 if (s.Low) made["AsLowAsPossible"] = true;
                 arrays.Add(made);
                 pairs.Add((from, to));
             }
-            return x + way * (2 * away + depth);
+            IEnumerable<(double X, double Y, double Z)[]> Out(int side, double out_, double loop, IEnumerable<(double Ball, double Foot)> at) =>
+                at.Select(q => BondLoop.Tall(((centre + side * (depth / 2 - Inside)) * U, (y + q.Ball) * U, z0), ((centre + side * (depth / 2 + out_)) * U, (y + q.Foot) * U, z1), Inside * U, z0 + loop));
+            Array("G1", g, gl, Out(-way, GateFoot(s, k), s["Hg"], gates.Where(q => !q.Trap).Select(q => (q.Ball, q.Foot))));
+            if (Trap(s, k) is { } trap)
+            {
+                string c = $"c2{char.ToLowerInvariant(t[0])}";
+                double edge = centre - way * depth / 2;
+                a.Put($"{nm}_c2f_{Device[k]}:CT{t} {c}", $"CT{t}", edge - way * TrapMiddle, y + trap.Y, way > 0 ? 270 : 90);
+                Array("G3", g, c, gates.Where(q => q.Trap).Select(q => TrapWire(s, edge, y, -way, q.Ball, q.Foot)));
+                if (trap.Wires < TrapOf(s, k)!.Wires) notes.Add($"{(k == 1 ? "Main" : "Peaking")} gate: {trap.Wires} wires fit to its 2nd harmonic capacitor, not {TrapOf(s, k)!.Wires}.");
+            }
+            Array("D1", d, dl, Out(way, Outside, s["Hd"], Enumerable.Range(0, n).Select(i => (i - (n - 1) / 2.0) is var at ? (at * Spread(s, k), at * Math.Max(Pitch, Spread(s, k))) : default)));
+            return x + way * (near + away + depth);
         }
 
         const double yd = -1.6, ym = -0.1, yp = 1.25, left = -4.67;
@@ -403,21 +472,24 @@ public static class DohertyModule
         a.Shunt("CWM", "wm", "Cwm", "01005", -4.0, ym + 0.15, 90, clear: true);
         a.Shunt("CWP", "wp", "Cwp", "01005", bar, yp + 0.15, 90, clear: true);
         // the main's phase leads through a series capacitor, which also keeps its gate bias off the splitter; the peaking's lags through a series inductor
-        const double gate = -1.9, apart = 0.3;
+        // the peaking's row has no line to spare: the block stands closer to the gate's match and the inductor closer to the splitter
+        double closer = (GateFoot(s, 2) - Outside) / 2, apart = 0.3 - closer;
+        // the dies stay where they are: what the second harmonic's capacitor takes is taken off the way to the gate
+        double[] gates = [.. new[] { 1, 2 }.Select(k => -1.9 - (GateFoot(s, k) - Outside))];
         var (hx, _) = a.C("CHM", "wm", "om", "Chm", "01005", bar + 0.18, ym, 0);
-        a.Line("TGM1", "om", "gm1", Mm(0.2 * U), 0.2, gate - 0.1 - hx, hx, ym, 0);
-        var (px, _) = a.L("LLP", "wp", "op", "Llp", "0201", bar + 0.22, yp, 0);
+        a.Line("TGM1", "om", "gm1", Mm(0.2 * U), 0.2, gates[0] - 0.1 - hx, hx, ym, 0);
+        var (px, _) = a.L("LLP", "wp", "op", "Llp", "0201", bar + 0.22 - closer, yp, 0);
         // the block's far pad is the gate match's own
-        var (qx, _) = a.Line("TGP1", "op", "op1", Mm(0.2 * U), 0.2, gate - apart - 2 * Chip("01005").Half * 1e3 - px, px, yp, 0);
+        var (qx, _) = a.Line("TGP1", "op", "op1", Mm(0.2 * U), 0.2, gates[1] - apart - 2 * Chip("01005").Half * 1e3 - px, px, yp, 0);
         a.Shunt("CLP", "op", "Clp", "01005", px, yp + 0.2, 90, clear: true);
         a.C("CBP", "op1", "gp1", "10e-12", "01005", qx, yp, 0);
-        a.Land(gate - apart, yp - 0.15, gate, yp + 0.15);
+        a.Land(gates[1] - apart, yp - 0.15, gates[1], yp + 0.15);
 
         // the final's gates and dies: the main's bias and drain feed below its row, the peaking's above its own
         foreach (var (k, t, y, w, away) in new[] { (1, "M", ym, Even(Math.Max(Row(1) + 0.15, 0.75) * U) * 1e3, -1), (2, "P", yp, Even(Row(2) * U + 0.15e-3) * 1e3, 1) })
         {
             string l = t.ToLowerInvariant();
-            double turn = 90 * away;
+            double turn = 90 * away, gate = gates[k - 1];
             a.Shunt("CG" + t, $"g{l}1", "Cg" + l, "01005", t == "M" ? gate - 0.2 : gate, y + away * 0.2, turn, clear: true);
             var (x, _) = a.L("LG" + t, $"g{l}1", $"g{l}2", "Lg" + l, "0201", gate, y, 0);
             (x, _) = a.Line("LDG" + t, $"g{l}2", $"g{l}3", Mm(w * U), w, 0.55, x + 0.05, y, 0);
@@ -487,7 +559,7 @@ public static class DohertyModule
         string[] pins = driver ? ["RF", "OUT", "VDD_D", "VDD_M", "VDD_P", "VG_D", "VG_M", "VG_P"] : ["RF", "OUT", "VDD_M", "VDD_P", "VG_M", "VG_P"];
         var values = Values.Where(q => q.Name is not ("Ll" or "Lo" or "Hg" or "Hd") && (driver || Regex.IsMatch(a.Body.ToString(), $@"\b{q.Name}\b"))).ToDictionary(q => q.Name, q => N(q.Name[0] == 'W' ? Even(s[q.Name]) : s[q.Name]));
         var b = new StringBuilder();
-        foreach (var d in dies.Where(c => c.Role == "die" && (driver || !c.Name.EndsWith("_driver", StringComparison.Ordinal)))) b.Append(d.Cnl);
+        foreach (var d in dies.Where(c => c.Role is "die" or "part" && (driver || !c.Name.EndsWith("_driver", StringComparison.Ordinal)))) b.Append(d.Cnl);
         b.AppendLine($"define {name} ({string.Join(" ", pins)})");
         b.AppendLine($"  parameters F={N(s.Place.Problem.Centre)} F0={N(s.Place.Problem.Centre)} Heat=1");
         foreach (var (key, value) in values) b.AppendLine($"  {key}={value}");
@@ -597,11 +669,19 @@ public static class DohertyModule
             Rect(at[0] - dx - 0.08, at[1] - dy - 0.08, at[0] + dx + 0.08, at[1] + dy + 0.08, m[0].Layer);
             bars.Add((at[0] - dx - 0.1, at[1] - dy - 0.1, at[0] + dx + 0.1, at[1] + dy + 0.1));
             int n = (int)((2 * dx + 0.15) / 0.25);
-            for (int j = 0; j < n; j++)
+            void Bar(double x, double y, double half)
             {
-                double x = at[0] + (j - (n - 1) / 2.0) * 0.25;
-                if (s.Board.Bars.Count == last) foreach (var bar in s.Board.Bars) Rect(x - 0.05, at[1] - dy, x + 0.05, at[1] + dy, bar);
-                else for (double y = -dy + 0.1; y <= dy - 0.1 + 1e-9; y += 0.25) foreach (var v in s.Board.Levels) Via(x, at[1] + y, v);
+                if (s.Board.Bars.Count == last) foreach (var bar in s.Board.Bars) Rect(x - 0.05, y - half, x + 0.05, y + half, bar);
+                else for (double v = -half + 0.1; v <= half - 0.1 + 1e-9; v += 0.25) foreach (var level in s.Board.Levels) Via(x, y + v, level);
+            }
+            for (int j = 0; j < n; j++) Bar(at[0] + (j - (n - 1) / 2.0) * 0.25, at[1], dy);
+            // the second harmonic's capacitor on the same ground, with a bar via of its own
+            if (Trap(s, k) is { } trap)
+            {
+                double x = at[0] - dx - TrapMiddle, y = at[1] + trap.Y, deep = TrapDeep / 2, wide = trap.Wide / 2;
+                Rect(x - deep - 0.08, Math.Min(y - wide, at[1] - dy) - 0.08, at[0] - dx, Math.Max(y + wide, at[1] + dy) + 0.08, m[0].Layer);
+                bars.Add((x - deep - 0.1, y - wide - 0.1, at[0] - dx, y + wide + 0.1));
+                Bar(x, y, wide);
             }
         }
         // the grounds stitched to each other and to the ground pad wherever nothing else passes

@@ -97,6 +97,8 @@ internal sealed class Inputs
     public double BoardAmAm;
     /// <summary>Each path has to be unconditionally stable on the board: the report passes or fails it.</summary>
     public bool PathStable = true;
+    /// <summary>The loss at a path's input that may be counted on to make it unconditionally stable, dB.</summary>
+    public double PathLoss;
     /// <summary>Whether the report gives emission outside the channel, its limit in dBm/MHz, and how far past the channel's edge, MHz.</summary>
     public bool Emission = true;
     public double EmissionLimit = -13, EmissionOffset = 4;
@@ -146,9 +148,11 @@ internal sealed class Inputs
     public List<(string Device, bool On, double C, int Count, double Mil, double At)> Gate2f0 = [];
     /// <summary>Tune on model chooses its capacitor and its resonance.</summary>
     public bool Gate2Free = true;
-    /// <summary>The device's resonator, where it has one: a leaded or leadless package has room for it, a module or a bare die does not.</summary>
-    public (string Device, bool On, double C, int Count, double Mil, double At)? Trap(string device) =>
-        Gate2f0.FindIndex(r => r.Device == device && r.On) is int i and >= 0 && Package.Trim().Length > 0 && !Laminate.Is(Package) ? Gate2f0[i] : null;
+    /// <summary>The device's resonator, where it has one: in a package or in a module; a bare die has no place for it.</summary>
+    public (string Device, bool On, double C, int Count, double Mil, double At)? Second(string device) =>
+        Gate2f0.FindIndex(r => r.Device == device && r.On) is int i and >= 0 && Package.Trim().Length > 0 && (!Laminate.Is(Package) || ModuleStep.On(this)) ? Gate2f0[i] : null;
+    /// <summary>The same in a package with leads or lands, where Simulate wires sizes its wires. A module has its own (<see cref="ModuleSpec.Gate2f0"/>).</summary>
+    public (string Device, bool On, double C, int Count, double Mil, double At)? Trap(string device) => Laminate.Is(Package) ? null : Second(device);
     /// <summary>The wire arrays built as low as possible, by the die plan's names; "main lead" is what runs from a gate lead.</summary>
     public readonly SortedSet<string> Low = new(StringComparer.Ordinal);
     /// <summary>The same for every wire of a laminate module.</summary>
@@ -355,7 +359,7 @@ internal sealed class Inputs
                 o.Chain.Add(new ChainRow(S(r, "path", "main"), S(r, "segment", "segment"), S(r, "state", "free"), S(r, "is", "series L"),
                     R(r, "value", 0), R(r, "deg", 0), S(r, "extra", ""), B(r, "access", false)));
         o.Arrangement = Was(S(p, "arrangement", o.Arrangement), ArrangementWords); o.Room = Was(S(p, "room", o.Room), RoomWords);
-        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads); o.DrawingUnits = S(p, "drawingUnits", o.DrawingUnits); o.Emission = B(p, "emission", true); o.EmissionLimit = R(p, "emissionLimit", -13); o.EmissionOffset = R(p, "emissionOffset", 4); o.PathStable = B(p, "pathStable", true); o.BoardAmAm = R(p, "boardAmAm", 0); o.RealChips = S(p, "boardChips", "ideal") == "real"; o.BoardIn = Q(p, "boardIn", 0); o.BoardOut = Q(p, "boardOut", 0); o.BoardCaps = S(p, "boardCaps", o.BoardCaps); o.GateBlock = (Q(p, "gateBlockMain", 0), Q(p, "gateBlockPeak", 0)); o.OutCaps = S(p, "outCaps", o.OutCaps); o.GainGoal = Q(p, "gainGoal", 15);
+        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads); o.DrawingUnits = S(p, "drawingUnits", o.DrawingUnits); o.Emission = B(p, "emission", true); o.EmissionLimit = R(p, "emissionLimit", -13); o.EmissionOffset = R(p, "emissionOffset", 4); o.PathStable = B(p, "pathStable", true); o.BoardAmAm = R(p, "boardAmAm", 0); o.RealChips = S(p, "boardChips", "ideal") == "real"; o.BoardIn = Q(p, "boardIn", 0); o.BoardOut = Q(p, "boardOut", 0); o.BoardCaps = S(p, "boardCaps", o.BoardCaps); o.GateBlock = (Q(p, "gateBlockMain", 0), Q(p, "gateBlockPeak", 0)); o.OutCaps = S(p, "outCaps", o.OutCaps); o.GainGoal = Q(p, "gainGoal", 15); o.PathLoss = Q(p, "pathLoss", 0);
         o.DieTechnology = p["dieTech"] as JsonObject; o.DieTech = TechText(p["dieTech"]); o.PcbTech = TechText(p["pcbTech"]); o.PcbTechnology = p["pcbTech"] as JsonObject;
         o.Cshunt = Q(p, "cshunt", 120e-12); o.CshuntFree = B(p, "cshuntFree", false);
         o.BbMainMode = S(p, "bbMain", "by package"); o.BbPeakMode = S(p, "bbPeak", "by package");
@@ -454,7 +458,7 @@ internal sealed class Inputs
     public string HeavyKey()
     {
         var c = (JsonObject)Raw.DeepClone();
-        foreach (var k in new[] { "drive", "f", "view92", "tryRow", "loadRow", "bench", "pathStable", "gainGoal", "emission", "emissionLimit", "emissionOffset" }.Concat(Phase4Keys)) c.Remove(k);
+        foreach (var k in new[] { "drive", "f", "view92", "tryRow", "loadRow", "bench", "pathStable", "pathLoss", "gainGoal", "emission", "emissionLimit", "emissionOffset" }.Concat(Phase4Keys)) c.Remove(k);
         // What the plugin itself sends back (the best centre, a preset's values, an older document's words) comes in again with the next
         // change: it is the same design, not one to work out again.
         foreach (var k in new[] { "supplies", "nu", "alphaMode", "alpha", "family", "sizes3" }) c.Remove(k);

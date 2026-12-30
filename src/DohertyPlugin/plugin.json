@@ -51,6 +51,7 @@
     { "name": "stages",   "label": "Stages",     "kind": "choice", "options": ["final only", "with driver"], "default": "final only" },
     { "name": "form", "label": "Form factor", "kind": "choice", "options": ["not chosen", "High-power discrete", "DFN", "Laminate module", "MMIC"], "default": "not chosen", "tip": "Fills in the settings that usually go with it; what you set stays" },
     { "name": "pathStable", "label": "Each path must be unconditionally stable", "kind": "bool", "default": true, "tip": "Report passes or fails μ and μ′ of the main and peaking paths on the board" },
+    { "name": "pathLoss", "label": "Input loss allowed for it", "kind": "quantity", "unit": "dB", "default": "0 dB", "min": "0 dB", "max": "10 dB", "chars": 6, "tip": "A path passes if this much input loss would make it stable and the full Doherty is stable" },
     { "name": "emissionInfo", "label": "Measured at", "kind": "readout" },
     { "name": "formInfo", "label": "Form factor", "kind": "readout" },
     { "name": "formTable", "label": "What goes with it", "kind": "readout" },
@@ -348,7 +349,7 @@
         { "name": "at",    "label": "Resonance ÷ 2f0", "kind": "real", "min": 0.5, "max": 2, "chars": 4, "default": 1.1 }
       ],
       "default": [["main", false, "0 pF", 8, 2, 1.1], ["peaking", false, "0 pF", 8, 2, 1.1]] },
-    { "name": "gate2Free", "label": "Tune its C and resonance", "kind": "bool", "default": true, "tip": "Tune on model picks both for efficiency; off keeps the ones typed" },
+    { "name": "gate2Free", "label": "Tune its C and resonance", "kind": "bool", "default": true, "tip": "Tune on model, or Design module, picks both for efficiency; off keeps those typed" },
     { "name": "gate2Table", "label": "Tried, against no 2nd harmonic capacitor", "kind": "readout" },
     { "name": "inPkgInfo", "label": "Gate, matched in the package", "kind": "readout" },
     { "name": "splitter", "label": "Splitter", "kind": "choice", "options": ["Wilkinson + line", "coupler + line", "lumped Wilkinson"], "default": "Wilkinson + line", "tip": "How one input feeds both gates" },
@@ -513,7 +514,7 @@
                     {"param": "form"},
                     {"readout": "formInfo", "as": "text"},
                     {"group": "Product", "children": [{"param": "package"}, {"param": "stages"}]},
-                    {"group": "Requirement", "children": [{"param": "pathStable"}]},
+                    {"group": "Requirement", "children": [{"param": "pathStable"}, {"param": "pathLoss"}]},
                     {"readout": "formTable", "as": "table"},
                     {"messages": true}
                   ]

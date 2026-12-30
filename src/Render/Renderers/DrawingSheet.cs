@@ -101,6 +101,9 @@ internal sealed class DrawingSheet(SKCanvas canvas, float scale, float x0, float
         C.DrawPath(b, _ink);
     }
 
+    /// <summary>How wide <see cref="Say"/> draws a text.</summary>
+    public float Wide(string text) => Text.MeasureText(text);
+
     /// <summary>Text on a white patch, so a line behind it does not strike it through.</summary>
     public void Say(string text, float x, float y, SKTextAlign align = SKTextAlign.Center, bool bold = false, SKColor? color = null, bool patch = true)
     {

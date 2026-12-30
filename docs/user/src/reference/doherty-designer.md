@@ -151,6 +151,7 @@ yet can be placed too.
 - **Package** lists the packages of that family. It makes the later steps use the package's leads and free area.
 - **Each path must be unconditionally stable** makes that a requirement. The report's result slide then says pass or fail
   beside the other goals, or *Not required*. It starts on for a high-power discrete and a DFN, which are matched partly on the board, and off for a laminate module and an MMIC.
+- **Input loss allowed for it** lets a path pass that is not stable by itself but would be with no more loss than this at its input. The full Doherty must be stable without it. 0 dB asks for paths that are stable as drawn.
 - **Gate damping**, on the Circuit step, steadies each gate on the board. *R* goes in the input line; *L* and *C* in series carry the band past it, so set them to resonate at the band.
   Count the board lines that reach them, about 1.7 nH on a 20 mil board: at 2.14 GHz use 3 nH with 1.2 pF. *Design board* stops and says where they resonate if that is more than 8 % off. They need 5 mm of the input.
   *Feed* is the gate bias line's length in degrees and the resistor behind it. Zeros leave a part out. Press **Design board** after a change.
@@ -251,7 +252,11 @@ an IPD with one has only its shunt capacitor.
 
 **A 2nd harmonic capacitor at the gate** is a MOS capacitor beside the die, on wires of its own from the gate pad to ground through it (the **G3** wires). The two resonate near the second
 harmonic and short it at the gate, which can raise efficiency. Turn it on for each device in the table: it usually matters most on the main device, and a new high-power discrete starts with
-it there only. It works in any leaded or leadless package, not in a module or on an MMIC.
+it there only. A DFN, a QFN and a laminate module have the same table, and start with it off. An MMIC has none.
+
+- **In a laminate module** the capacitor stands on the die's own ground pad, between the die and the gate's land, with a bar via of its own. It needs the module's parts: press **Design module**
+  first. With **C** at 0 its value is what resonates with the wires as drawn; **Design module** then tunes it with the module's other parts. The gate's match moves 0.2 mm away from the die.
+- **It does not always help.** Compare the result with and without it, each tuned again, before you keep it.
 
 - **C** at 0 starts from 10 pF at 2 GHz, less at a higher frequency, and never more than half of the gate's own capacitance.
 - **Resonance ÷ 2f0** says where it resonates. Exactly 1 is seldom the best.
@@ -485,7 +490,8 @@ The efficiency an amplifier is bought on, at four levels:
 
 L1 and L2 are given at the specified average and at the highest average that meets the limits. L3 and L4 run at the
 centre frequency and the specified average, and take minutes. With a board, **Run DPD** runs on it at the low, middle and high
-frequencies, and can take an hour or more.
+frequencies: minutes for each frequency with a 20 or 100 MHz carrier. Run it once with each **NR carrier** you need: the report keeps the last run of every carrier width of the same design and
+gives each its own slides and results.
 
 **NR carrier**, on the Target step, is the channel the envelope and DPD benches play, 20 to 100 MHz, with 30 kHz subcarriers. The ACLR offset, the emission and the baseband
 impedance follow it. **Run average** plays the same signal without a predistorter, in minutes, and gives what an amplifier is first measured for: average power, efficiency, gain, the average supply current of each device, the peak it reaches and the ACLR as it is.
@@ -642,6 +648,7 @@ For anyone, or any agent, setting up the runs by hand.
 
 - **Try 20 to 50 µs before the full record.** The log shows *retaken* steps and the time left. A run that retakes most of its steps will not get better by waiting.
 - **DVR first, two iterations.** Traps and a Doherty's turn-on bend the gain where a low-order polynomial cannot follow. One iteration leaves part of the correction undone.
+- **If the ACLR gets worse from run to run with a wide carrier**, soften the turn-on: more damping at the main gate, or an earlier peaking gate. On its *_dpd* bench, **Learning** DLA may also hold where ILA does not.
 - **Leave room at the peak.** DPD can only raise a peak the amplifier still has power for. If the peaks sit at saturation, use more crest factor reduction or less average power.
 - **"Envelope segments disagree at their seams"** means the segments started with different memory. Give a longer `Warmup`, or run fewer segments.
 

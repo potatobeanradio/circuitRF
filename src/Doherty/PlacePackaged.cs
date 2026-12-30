@@ -88,6 +88,8 @@ public sealed record GateTrap(double C, double Missing = 0)
 {
     /// <summary>The wires' inductance that resonates <paramref name="c"/> at <paramref name="f"/>.</summary>
     public static double L(double c, double f) => 1 / (Math.Pow(2 * Math.PI * f, 2) * c);
+    /// <summary>The capacitor that resonates wires of <paramref name="l"/> at <paramref name="f"/>.</summary>
+    public static double Of(double l, double f) => L(l, f);
 
     /// <summary>The capacitor a design starts from, F: 10 pF at 2 GHz, less at a higher frequency, and no more than half of the gate's own, which
     /// it loads at the fundamental.</summary>
@@ -460,8 +462,8 @@ public static class PackagedPlacement
             {
                 var ch = Bar("C2f0");
                 string chCell = $"{nm}_c2f_{t}";
-                cells.Add(trap.Missing == 0 ? Cap(s, chCell, ch, "  C:C1 T 0 C=C2f0", new() { ["C2f0"] = N(trap.C) })
-                    : Cap(s, chCell, ch, "  L:L1 T n1 L=Lmore\n  C:C1 n1 0 C=C2f0", new() { ["Lmore"] = N(trap.Missing), ["C2f0"] = N(trap.C) }));
+                cells.Add(trap.Missing == 0 ? Cap(s.Layers, chCell, ch, "  C:C1 T 0 C=C2f0", new() { ["C2f0"] = N(trap.C) })
+                    : Cap(s.Layers, chCell, ch, "  L:L1 T n1 L=Lmore\n  C:C1 n1 0 C=C2f0", new() { ["Lmore"] = N(trap.Missing), ["C2f0"] = N(trap.C) }));
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine($"  {chCell}:CH{T} ch{t}");
                 place.Add(Pose($"CH{T}", ch.X, ch.Y, sign > 0 ? 0 : 180));
@@ -483,7 +485,7 @@ public static class PackagedPlacement
                     : two
                     ? Two(s, ciCell, ("IN", "G"), ci, alongX: false, 1, "  C:C1 IN 0 C=Clead\n  L:L1 IN n1 L=Lser\n  R:R1 n1 G R=max(Rser,1e-6)\n  C:C2 G 0 C=Cgate", "IN L1 R1 G",
                         new() { ["Clead"] = N(im.CLead), ["Lser"] = N(im.Lser), ["Rser"] = N(im.Rser), ["Cgate"] = N(im.CGate) })
-                    : Cap(s, ciCell, ci, "  C:C1 T 0 C=Cin", new() { ["Cin"] = N(im.CGate) }));
+                    : Cap(s.Layers, ciCell, ci, "  C:C1 T 0 C=Cin", new() { ["Cin"] = N(im.CGate) }));
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine(two ? $"  {ciCell}:CI{T} {from} {at}" : $"  {ciCell}:CI{T} {at}");
                 place.Add(Pose($"CI{T}", ci.X, ci.Y, sign > 0 ? 0 : 180));
@@ -514,7 +516,7 @@ public static class PackagedPlacement
             {
                 var cm = Bar("Cmatch");
                 string cmCell = $"{nm}_cm_{t}";
-                cells.Add(Cap(s, cmCell, cm, $"  C:C1 T 0 C=Cmatch", new() { ["Cmatch"] = N(o.Cmatch) }));
+                cells.Add(Cap(s.Layers, cmCell, cm, $"  C:C1 T 0 C=Cmatch", new() { ["Cmatch"] = N(o.Cmatch) }));
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine($"  {cmCell}:CM{T} cm{t}");
                 place.Add(Pose($"CM{T}", cm.X, cm.Y, 0));
@@ -530,7 +532,7 @@ public static class PackagedPlacement
             {
                 var cs = Bar("Cshunt");
                 string csCell = $"{nm}_csh_{t}";
-                cells.Add(Cap(s, csCell, cs, "  C:C1 T 0 C=Csh", new() { ["Csh"] = N(o.Cshunt) }));
+                cells.Add(Cap(s.Layers, csCell, cs, "  C:C1 T 0 C=Csh", new() { ["Csh"] = N(o.Cshunt) }));
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine($"  {csCell}:CS{T} cs{t}");
                 place.Add(Pose($"CS{T}", cs.X, cs.Y, 0));
@@ -544,7 +546,7 @@ public static class PackagedPlacement
                     // or before it, where the capacitor stands far enough back
                     double to = sign * cs.Y + cs.H / 2 + Gap + s.DecapSize <= sign * bar.Y + bar.H / 2 + 1e-9 ? sign : -sign, dy = cs.Y + to * (cs.H / 2 + Gap + s.DecapSize / 2);
                     string decCell = $"{nm}_dec_{t}";
-                    cells.Add(Cap(s, decCell, new PartRect("decap", cs.X, dy, cs.W, s.DecapSize), "  R:RS T n1 R=max(Rdec,1e-6)\n  C:C1 n1 0 C=Cdec", new() { ["Rdec"] = N(o.Decoupling.TotalR), ["Cdec"] = N(o.Decoupling.C) }));
+                    cells.Add(Cap(s.Layers, decCell, new PartRect("decap", cs.X, dy, cs.W, s.DecapSize), "  R:RS T n1 R=max(Rdec,1e-6)\n  C:C1 n1 0 C=Cdec", new() { ["Rdec"] = N(o.Decoupling.TotalR), ["Cdec"] = N(o.Decoupling.C) }));
                     defs.Append(cells[^1].Cnl);
                     body.AppendLine($"  {decCell}:DC{T} dc{t}");
                     place.Add(Pose($"DC{T}", cs.X, dy, 0));
@@ -569,7 +571,7 @@ public static class PackagedPlacement
                 if (outward == 0) outward = Math.Sign(Bar("Cshunt").X) is 0 ? -1 : Math.Sign(Bar("Cshunt").X);
                 var cs = Bar("Cshunt") with { X = Bar("Cshunt").X + outward * more / 2, W = Bar("Cshunt").W + more };
                 string csCell = $"{nm}_csh_{t}";
-                cells.Add(Cap(s, csCell, cs, "  C:C1 T 0 C=Csh", new() { ["Csh"] = N(o.Cshunt) }));
+                cells.Add(Cap(s.Layers, csCell, cs, "  C:C1 T 0 C=Csh", new() { ["Csh"] = N(o.Cshunt) }));
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine($"  {csCell}:CS{T} cs{t}");
                 place.Add(Pose($"CS{T}", cs.X, cs.Y, 0));
@@ -588,7 +590,7 @@ public static class PackagedPlacement
                     string decCell = $"{nm}_dec_{t}";
                     var decV = new Dictionary<string, string> { ["Rdec"] = N(o.Decoupling.TotalR), ["Cdec"] = N(o.Decoupling.C) };
                     double foot = video is null ? s.DecapSize / 4 : PadCentre(s.DecapSize);
-                    if (video is null) cells.Add(Cap(s, decCell, decRect, "  R:RS T n1 R=max(Rdec,1e-6)\n  C:C1 n1 0 C=Cdec", decV));
+                    if (video is null) cells.Add(Cap(s.Layers, decCell, decRect, "  R:RS T n1 R=max(Rdec,1e-6)\n  C:C1 n1 0 C=Cdec", decV));
                     else
                     {
                         decV["Rjoin"] = "0";
@@ -942,12 +944,12 @@ public static class PackagedPlacement
         string.Create(CultureInfo.InvariantCulture, $"{part}={x * 1e3:0.####}mm,{y * 1e3:0.####}mm,{rot:0}");
 
     /// <summary>A capacitor die: a one-pin block (T, to its grounded back) and its layout, one pad over the whole top.</summary>
-    private static PlacedCell Cap(PackagedSpec s, string name, PartRect r, string body, Dictionary<string, string> v)
+    internal static PlacedCell Cap(DieLayers layers, string name, PartRect r, string body, Dictionary<string, string> v)
     {
         var b = Placement.Block(name, "T", v);
         b.AppendLine(body);
         long hw = Nm(r.W / 2), hh = Nm(r.H / 2), inset = Nm(CapInset);
-        string clay = Clay(s.Layers, hw, hh, [("T", 0, 0, -hw + inset, -hh + inset, hw - inset, hh - inset, 90)]);
+        string clay = Clay(layers, hw, hh, [("T", 0, 0, -hw + inset, -hh + inset, hw - inset, hh - inset, 90)]);
         return Placement.End(b, name, "part", v) with { Arrange = Sheets.Of([], ("", "", "T", "")), Files = new Dictionary<string, string> { [name + ".clay"] = clay } };
     }
 

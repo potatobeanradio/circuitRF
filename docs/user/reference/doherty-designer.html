@@ -227,7 +227,7 @@ step's table shows the usual value beside yours.</p>
 </tr>
 <tr>
 <td><strong>DFN</strong></td>
-<td>Leadless plastic package, matched on the board</td>
+<td>Leadless plastic package (DFN or QFN), matched on the board</td>
 <td>The dies on the pad, wired to the leads, in layout and 3D: gates at the bottom, drains at the top</td>
 </tr>
 <tr>
@@ -245,9 +245,11 @@ step's table shows the usual value beside yours.</p>
 <p>What Place writes is a start: a workspace with the schematics, layout and 3D view connected, for you to finish. A design that does not meet its targets
 yet can be placed too.</p>
 <ul>
+<li><strong>Bond wires</strong> start at 1 mil in a DFN, a QFN and a laminate module, and at 2 mil in a flanged package. Change them in the wire tables on <em>Output Assembly</em> and <em>Input</em>.</li>
 <li><strong>Package</strong> lists the packages of that family. It makes the later steps use the package's leads and free area.</li>
 <li><strong>Each path must be unconditionally stable</strong> makes that a requirement. The report's result slide then says pass or fail
 beside the other goals, or <em>Not required</em>. It starts on for a high-power discrete and a DFN, which are matched partly on the board, and off for a laminate module and an MMIC.</li>
+<li><strong>Input loss allowed for it</strong> lets a path pass that is not stable by itself but would be with no more loss than this at its input. The full Doherty must be stable without it. 0 dB asks for paths that are stable as drawn.</li>
 <li><strong>Gate damping</strong>, on the Circuit step, steadies each gate on the board. <em>R</em> goes in the input line; <em>L</em> and <em>C</em> in series carry the band past it, so set them to resonate at the band.
 Count the board lines that reach them, about 1.7 nH on a 20 mil board: at 2.14 GHz use 3 nH with 1.2 pF. <em>Design board</em> stops and says where they resonate if that is more than 8 % off. They need 5 mm of the input.
 <em>Feed</em> is the gate bias line's length in degrees and the resistor behind it. Zeros leave a part out. Press <strong>Design board</strong> after a change.</li>
@@ -370,13 +372,22 @@ what it came to. Press <strong>Simulate wires</strong> to size the gate wires, t
 an IPD with one has only its shunt capacitor.</p>
 <p><strong>A 2nd harmonic capacitor at the gate</strong> is a MOS capacitor beside the die, on wires of its own from the gate pad to ground through it (the <strong>G3</strong> wires). The two resonate near the second
 harmonic and short it at the gate, which can raise efficiency. Turn it on for each device in the table: it usually matters most on the main device, and a new high-power discrete starts with
-it there only. It works in any leaded or leadless package, not in a module or on an MMIC.</p>
+it there only. A DFN, a QFN and a laminate module have the same table, and start with it off. An MMIC has none.</p>
 <ul>
-<li><strong>C</strong> at 0 starts from 10 pF at 2 GHz, less at a higher frequency, and never more than half of the gate's own capacitance.</li>
-<li><strong>Resonance ÷ 2f0</strong> says where it resonates. Exactly 1 is seldom the best.</li>
-<li>With <strong>Tune its C and resonance</strong> ticked, <strong>Tune on model</strong> tries half to one and a half times the usual C, and resonances from 0.85 to 1.3 times 2f0. It keeps the pair with the best score at
-the worst frequency in the band, lists what each gains over having none, in points of efficiency less what it loses in gain, peak power and flatness, then draws the wires for it and tunes the rest again. Another C than the usual one has to be clearly better. Untick it to keep the values you typed.</li>
-<li>Its wires share the gate pad with the input match's, so there are fewer of those, and it loads the gate at the fundamental: run <strong>Tune on model</strong> and <strong>Design board</strong> again after turning it on.</li>
+<li><p><strong>In a laminate module</strong> the capacitor stands on the die's own ground pad, between the die and the gate's land, with a bar via of its own. It needs the module's parts: press <strong>Design module</strong>
+first. With <strong>C</strong> at 0 its value is what resonates with the wires as drawn; <strong>Design module</strong> then tunes it with the module's other parts. The gate's match moves 0.2 mm away from the die.</p>
+</li>
+<li><p><strong>It does not always help.</strong> Compare the result with and without it, each tuned again, before you keep it.</p>
+</li>
+<li><p><strong>C</strong> at 0 starts from 10 pF at 2 GHz, less at a higher frequency, and never more than half of the gate's own capacitance.</p>
+</li>
+<li><p><strong>Resonance ÷ 2f0</strong> says where it resonates. Exactly 1 is seldom the best.</p>
+</li>
+<li><p>With <strong>Tune its C and resonance</strong> ticked, <strong>Tune on model</strong> tries half to one and a half times the usual C, and resonances from 0.85 to 1.3 times 2f0. It keeps the pair with the best score at
+the worst frequency in the band, lists what each gains over having none, in points of efficiency less what it loses in gain, peak power and flatness, then draws the wires for it and tunes the rest again. Another C than the usual one has to be clearly better. Untick it to keep the values you typed.</p>
+</li>
+<li><p>Its wires share the gate pad with the input match's, so there are fewer of those, and it loads the gate at the fundamental: run <strong>Tune on model</strong> and <strong>Design board</strong> again after turning it on.</p>
+</li>
 </ul>
 <h2 id="module">Module</h2>
 <p>For a laminate module with a driver and a fitted transistor model. The step holds every part of the module: the driver and its match, the splitter, both final stages' input
@@ -396,9 +407,10 @@ modulated run and the DPD run. <em>Review</em> and <em>Report</em> read the modu
 <p>The module has 26 pads of 0.4 mm on a 1 mm pitch round one 8 × 4 mm ground pad, numbered counter-clockwise from the upper left, top view. RF comes in on the left and leaves on the right, there between
 ground pads, and each die has its own gate and drain pin. Every pin is reached by laminate copper and vias; wires go only from a die to the lands beside it, with room for a 150 µm bonding tool.</p>
 <p>A gate resistance of 10 to 20 Ω·mm on the dies steadies both paths for a decibel or two of gain.</p>
+<p>The report has a <em>Cross-section</em> slide for the driver, the main and the peaking die, cut from the module's 3D view: the die, its wires, every metal of the laminate and the copper bar vias down to the ground pad, with their width, length and pitch.</p>
 <h3 id="density">Metal density</h3>
-<p>Laminate suppliers limit how much of each metal is copper, over the panel and in a small window. The limits are <strong>Density</strong> rules of the module's technology: a minimum, a maximum and the window. <strong>Check Design Rules</strong> reports
-every place outside them, and the report has a <em>Metal density</em> slide with each metal's share, its least and most in a window, and the places to change: blue has too little copper, red too much.</p>
+<p>Laminate suppliers limit how much of each metal is copper, over the panel and in a small window. The limits are <strong>Density</strong> rules of the module's technology: a minimum, a maximum and the window. <strong>Check Design Rules</strong> reports every place outside them. The report's <em>Metal density</em> slide shows each metal as it is drawn, its share of the module, the least and most in a window,
+and how many windows are outside the limits. Ground planes are solid; if your supplier wants less copper, add openings to the layout.</p>
 <p>The technology that comes with circuitRF has 30 to 85 % in a 2 mm window, as warnings. <strong>These are assumed.</strong> Put your supplier's numbers in the technology's design rules.</p>
 <h2 id="circuit">Circuit</h2>
 <p><strong>Place</strong> writes the design into the workspace as ordinary cells, all in one folder with the design's <strong>Name</strong>, which every cell's name starts with. If
@@ -557,6 +569,8 @@ and its resistance at 0 Hz; its RF resistance is within about 10 % in a close ro
 <li><strong>The drain wires come first when efficiency is short.</strong> The drain match inside the package transforms a few ohms with a high Q, so a change of 5 to 10 % in one loop, or in the coupling between the lead wires and the shunt
 capacitor's wires, can double the load the die sees. The board cannot undo that over the whole band; the loops can.</li>
 <li><strong>Loops have a range</strong>, 0.1 to 2 mm high. If a loop is already at 2 mm and needs to be longer, use fewer wires in that row or move its capacitor further away, then design again.</li>
+<li><strong>As low as possible (ALAP)</strong>, on the page with the wire arrays, holds the ticked wires at the lowest loop that can be bonded: 0.3 mm in a leadless package, 0.1 mm in a cavity package. Optimize then changes their number of
+wires and the parts around them, not their height, and says so when the inductance is still off. A module has one tick for all its wires. The report and the drawings say ALAP beside the height in mm or mil.</li>
 <li><strong>Gate and drain wires couple more in 3D</strong> than the wire model says, because the current also runs down through the dies. It costs gain rather than power. Room between the input and the output wires is what lowers it.</li>
 <li><strong>Pad capacitance is counted twice.</strong> The solve sees each chip capacitor's own plate, 0.3 to 2 pF in a typical design, and the capacitor's value includes it as well. It costs about 0.1 dB. For an exact
 number, take the plate's capacitance off the value on the <code>_em</code> schematic.</li>
@@ -659,7 +673,8 @@ plots go, and the page says to simulate again.</p>
 </table>
 <p>L1 and L2 are given at the specified average and at the highest average that meets the limits. L3 and L4 run at the
 centre frequency and the specified average, and take minutes. With a board, <strong>Run DPD</strong> runs on it at the low, middle and high
-frequencies, and can take an hour or more.</p>
+frequencies: minutes for each frequency with a 20 or 100 MHz carrier. Run it once with each <strong>NR carrier</strong> you need: the report keeps the last run of every carrier width of the same design and
+gives each its own slides and results.</p>
 <p><strong>NR carrier</strong>, on the Target step, is the channel the envelope and DPD benches play, 20 to 100 MHz, with 30 kHz subcarriers. The ACLR offset, the emission and the baseband
 impedance follow it. <strong>Run average</strong> plays the same signal without a predistorter, in minutes, and gives what an amplifier is first measured for: average power, efficiency, gain, the average supply current of each device, the peak it reaches and the ACLR as it is.
 The report sets it beside the one-tone power sweep averaged over the same signal. A wide carrier needs its symbols: 100 MHz takes several times as long as 20 MHz for the same accuracy. <strong>PAPR after CFR</strong> is the crest the signal is clipped to before the predistorter.</p>
@@ -895,6 +910,7 @@ where the solder is over its limit or the dies were simulated more than 15 °C f
 <ul>
 <li><strong>Try 20 to 50 µs before the full record.</strong> The log shows <em>retaken</em> steps and the time left. A run that retakes most of its steps will not get better by waiting.</li>
 <li><strong>DVR first, two iterations.</strong> Traps and a Doherty's turn-on bend the gain where a low-order polynomial cannot follow. One iteration leaves part of the correction undone.</li>
+<li><strong>If the ACLR gets worse from run to run with a wide carrier</strong>, soften the turn-on: more damping at the main gate, or an earlier peaking gate. On its <em>_dpd</em> bench, <strong>Learning</strong> DLA may also hold where ILA does not.</li>
 <li><strong>Leave room at the peak.</strong> DPD can only raise a peak the amplifier still has power for. If the peaks sit at saturation, use more crest factor reduction or less average power.</li>
 <li><strong>&quot;Envelope segments disagree at their seams&quot;</strong> means the segments started with different memory. Give a longer <code>Warmup</code>, or run fewer segments.</li>
 </ul>

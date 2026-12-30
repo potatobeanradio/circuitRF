@@ -29,8 +29,8 @@ internal static class FormFactor
     private static JsonArray Wires(double mil, params double[] counts) =>
         [.. new[] { ("main series", 2.0), ("main shunt", 2.5), ("peaking series", 2.0), ("peaking shunt", 2.5) }.Select((a, i) =>
             (JsonNode)new JsonObject { ["array"] = a.Item1, ["count"] = counts[i], ["dia"] = mil, ["len"] = a.Item2 })];
-    private static JsonArray Second(bool main, double mil) =>
-        [.. new[] { "main", "peaking" }.Select(d => (JsonNode)new JsonObject { ["device"] = d, ["on"] = main && d == "main", ["c"] = 0.0, ["count"] = 8.0, ["dia"] = mil, ["at"] = 1.1 })];
+    private static JsonArray Second(bool main, double mil, double count = 8) =>
+        [.. new[] { "main", "peaking" }.Select(d => (JsonNode)new JsonObject { ["device"] = d, ["on"] = main && d == "main", ["c"] = 0.0, ["count"] = count, ["dia"] = mil, ["at"] = 1.1 })];
     private static JsonArray InParts(double mil) =>
         [.. new[] { "main", "peaking" }.Select(d => (JsonNode)new JsonObject { ["device"] = d, ["c"] = 0.0, ["count"] = 8.0, ["dia"] = mil, ["l"] = 0.0, ["cl"] = 0.0 })];
     private static JsonArray Dies(params double[] watts) =>
@@ -45,7 +45,7 @@ internal static class FormFactor
         new("stages", "Stages", "final only", [null, null, "with driver", "with driver"]),
         new("inPkg", "Input match in package", "none", ["T match", null, null, null]),
         new("inParts", "Input wires in package", InParts(Thick), [null, InParts(Thin), InParts(Thin), null]),
-        new("gate2f0", "2nd harmonic at the gate", Second(false, Thick), [Second(true, Thick), Second(false, Thin), Second(false, Thin), null]),
+        new("gate2f0", "2nd harmonic at the gate", Second(false, Thick), [Second(true, Thick), Second(false, Thin, 3), Second(false, Thin, 3), null]),
         new("mainDies", "Main dies", 2.0, [null, 1.0, 1.0, 1.0]),
         new("peakDies", "Peaking dies", 2.0, [null, 1.0, 1.0, 1.0]),
         new("wires", "Wire arrays", Wires(Thick, 12, 8, 16, 8), [null, Wires(Thin, 4, 2, 4, 2), Wires(Thin, 4, 2, 4, 2), null]),
@@ -70,7 +70,7 @@ internal static class FormFactor
     [
         [("smt", null)],
         [("biasLeads", null), ("smt", null)],
-        [("pads", null), ("biasLeads", null), ("gate2f0", null), ("gate2Free", null), ("bbMain", "off"), ("bbPeak", "off"), ("portKind", null)],
+        [("pads", null), ("biasLeads", null), ("bbMain", "off"), ("bbPeak", "off"), ("portKind", null)],
         [("package", "none"), ("biasLeads", null), ("gate2f0", null), ("gate2Free", null), ("inPkg", "none"), ("inPads", null), ("inPkgR", null), ("inParts", null), ("bbMain", "off"), ("bbPeak", "off"), ("portKind", null), ("smt", null)],
     ];
 

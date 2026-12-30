@@ -520,6 +520,7 @@ internal static class Networks
         var m = InputMatch(inp, p4, state);
         var traps = Devices.Select(d => (Name: Designer.Cap(d), Trap: Trap(inp, p4.Design, d))).Where(q => q.Trap is not null).Select(q =>
             $"{q.Name} 2nd harmonic: {F(q.Trap!.Value.C * 1e12, "0.#")} pF and {F(q.Trap.Value.L * 1e9, "0.00#")} nH of wire, resonant at {Designer.Fq(q.Trap.Value.At * 2 * p4.Design.Centre)} ({F(q.Trap.Value.At, "0.00")} × 2f0).").ToList();
+        if (Laminate.Is(inp.Package) && !ModuleStep.On(inp) && inp.Gate2f0.Any(r => r.On)) traps.Add("2nd harmonic capacitors: Design module puts them in the module.");
         if (m[0] is null) return inp.InPkg == "none" ? string.Join("\n", traps) : "Needs a package type.";
         static string Z(Complex z) => Math.Abs(z.Imaginary) < 0.05 ? $"{F(z.Real, "0.0#")} Ω" : $"{F(z.Real, "0.0#")} {(z.Imaginary < 0 ? "−" : "+")} j{F(Math.Abs(z.Imaginary), "0.0")} Ω";
         var lines = new List<string>();

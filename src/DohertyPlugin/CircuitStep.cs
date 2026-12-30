@@ -428,8 +428,19 @@ internal static class CircuitStep
         }
         middle!["runs"] = runs;
         middle["design"] = design;
+        // the same amplifier's runs with a carrier of another width stay beside this one
+        if (state?["run15"] is JsonObject last && (string?)last["design"] == design)
+        {
+            JsonObject[] others = [.. DpdRuns(last).Where(r => (double?)r["channel"] != (double?)middle["channel"]).Select(r => (JsonObject)r.DeepClone())];
+            foreach (var o in others) o.Remove("others");
+            if (others.Length > 0) middle["others"] = new JsonArray([.. others]);
+        }
         return new JsonObject { ["run15"] = middle };
     }
+
+    /// <summary>Every DPD run kept in <paramref name="run15"/>, one for each carrier width, the narrowest first; none without a frequency run on the board.</summary>
+    internal static JsonObject[] DpdRuns(JsonNode? run15) => [.. new[] { run15 }.Concat(run15?["others"] as JsonArray ?? []).OfType<JsonObject>()
+        .Where(r => r["runs"] is JsonArray { Count: > 0 }).OrderBy(r => (double?)r["channel"] ?? 20)];
 
     private static JsonNode? Finite(double v) => double.IsFinite(v) ? Math.Round(v, 3) : null;
 

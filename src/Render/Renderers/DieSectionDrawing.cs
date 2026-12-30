@@ -104,6 +104,7 @@ public static class DieSectionDrawing
                 s.C.DrawLine(left - 14, text[i], left - 2, mid[i], line);
             }
 
+        var said = new List<(string Group, string Text, float X, float Y)>();
         foreach (string g in wires ? groups : [])
         {
             var all = d.Wires.Where(q => q.Group == g).ToList();
@@ -117,7 +118,15 @@ public static class DieSectionDrawing
                 s.C.DrawPath(path, ink);
             }
             var top = q.Points.MaxBy(p => p.Z);
-            s.Say($"{g}, {all.Count} wires, loop {u.Of(top.Z - d.Thick)}{(q.AsLowAsPossible ? " ALAP" : "")} over the die", s.X(alongX ? top.X : top.Y), s.Y(top.Z) - 6, color: Ink_(g));
+            said.Add((g, $"{g}, {all.Count} wires, loop {u.Of(top.Z - d.Thick)}{(q.AsLowAsPossible ? " ALAP" : "")} over the die", s.X(alongX ? top.X : top.Y), s.Y(top.Z) - 6));
+        }
+        // side by side where two groups rise from one pad
+        if (said.Count > 0)
+        {
+            said = [.. said.OrderBy(q => q.X)];
+            float wide = said.Max(q => s.Wide(q.Text)) + 8;
+            float[] at = Spread([.. said.Select(q => q.X)], wide, left + wide / 2, right - wide / 2);
+            for (int i = 0; i < said.Count; i++) s.Say(said[i].Text, at[i], said[i].Y, color: Ink_(said[i].Group));
         }
 
         // the vias the cut goes through under the die: the pitch and the width of one, then the die's own

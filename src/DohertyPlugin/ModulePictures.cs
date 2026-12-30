@@ -78,21 +78,30 @@ internal static class ModulePictures
     {
         var d = new Drawing();
         int[] metal = s.Board.Metals[0].Layer, body = s.Board.Metals[2].Layer, tool = s.Board.Metals[^1].Layer, wire = s.Board.Levels[0], other = s.Board.Edge ?? [15, 0];
-        double half = s.DieDepth * 500, top = s.DieTop * 1e3, land = half + DohertyModule.Outside - DohertyModule.FootIn, foot = half + DohertyModule.Outside, chip = foot + 0.4, tall = top + Math.Max(s["Hg"], s["Hd"]) * 1e3 + 0.35;
+        double half = s.DieDepth * 500, top = s.DieTop * 1e3, land = half + DohertyModule.Outside - DohertyModule.FootIn, foot = half + DohertyModule.Outside, near = half + DohertyModule.GateFoot(s, die), chip = near + 0.4, tall = top + Math.Max(s["Hg"], s["Hd"]) * 1e3 + 0.35;
         const double under = 0.1;
         // the laminate's surface, the die on it, the lands and a chip beside the gate's
         d.Rect(body, -chip - 0.75, -under - 0.025, foot + 0.75, -0.025);
         d.Rect(metal, -half - 0.08, -0.025, half + 0.08, 0);
-        d.Rect(metal, -chip - 0.7, -0.025, -land, 0); d.Rect(metal, land, -0.025, foot + 0.7, 0);
+        d.Rect(metal, -chip - 0.7, -0.025, -near + DohertyModule.FootIn, 0); d.Rect(metal, land, -0.025, foot + 0.7, 0);
         d.Rect(other, -half, 0, half, top);
         d.Rect(other, -chip - 0.6, 0, -chip, 0.3);
         d.Text(other, -0.06, top * 0.4, "die", 0.05); d.Text(other, -chip - 0.42, 0.15, "0201 chip", 0.07);
-        foreach (var (side, loop) in new[] { (-1, s["Hg"]), (1, s["Hd"]) })
+        if (DohertyModule.Trap(s, die) is not null)
         {
-            var p = BondLoop.Tall((half * 1e-3 - DohertyModule.Inside * 1e-3, 0, s.DieTop), (foot * 1e-3, 0, 0), DohertyModule.Inside * 1e-3, s.DieTop + loop);
+            // the second harmonic's capacitor on the die's own ground, its wire landing in its middle
+            double mid = half + DohertyModule.TrapMiddle, deep = DohertyModule.TrapDepth / 2;
+            d.Rect(metal, -mid - deep - 0.08, -0.025, -half, 0);
+            d.Rect(other, -mid - deep, 0, -mid + deep, top);
+            d.Text(other, -mid - 0.05, top * 0.4, "C 2f0", 0.05);
+            d.Wire(wire, s.WireDiameter * 1e3, BondLoop.Tall((half * 1e-3 - DohertyModule.Inside * 1e-3, 0, s.DieTop), (mid * 1e-3, 0, s.DieTop), DohertyModule.Inside * 1e-3, s.DieTop + s["Hg"]).Select(q => (-q.X * 1e3, q.Z * 1e3)));
+        }
+        foreach (var (side, loop, foot_) in new[] { (-1, s["Hg"], near), (1, s["Hd"], foot) })
+        {
+            var p = BondLoop.Tall((half * 1e-3 - DohertyModule.Inside * 1e-3, 0, s.DieTop), (foot_ * 1e-3, 0, 0), DohertyModule.Inside * 1e-3, s.DieTop + loop);
             d.Wire(wire, s.WireDiameter * 1e3, p.Select(q => (side * q.X * 1e3, q.Z * 1e3)));
             double open = Tip / 2 + (tall - 0.02) * Math.Tan(Half);
-            d.Poly(tool, (side * foot - Tip / 2, 0.02), (side * foot + Tip / 2, 0.02), (side * foot + open, tall), (side * foot - open, tall));
+            d.Poly(tool, (side * foot_ - Tip / 2, 0.02), (side * foot_ + Tip / 2, 0.02), (side * foot_ + open, tall), (side * foot_ - open, tall));
         }
         double high = s.DieTop * 1e3 + s["Hd"] * 1e3;
         d.Size(half - DohertyModule.Inside - 0.12, top, half - DohertyModule.Inside - 0.12, high, s.Low ? "loop over the die, ALAP" : "loop over the die", -0.12, high + 0.08);
@@ -100,7 +109,7 @@ internal static class ModulePictures
         // the tool's nearest point to a corner: along the cone's normal
         void Room(double corner, double z, int side, string to, double tx, double ty)
         {
-            double off = Math.Abs(foot * side - corner), gap = (off - Tip / 2) * Math.Cos(Half) - (z - 0.02) * Math.Sin(Half), way = Math.Sign(foot * side - corner);
+            double at = (side < 0 ? near : foot) * side, off = Math.Abs(at - corner), gap = (off - Tip / 2) * Math.Cos(Half) - (z - 0.02) * Math.Sin(Half), way = Math.Sign(at - corner);
             d.Size(corner, z, corner + way * gap * Math.Cos(Half), z - gap * Math.Sin(Half), to, tx, ty);
         }
         Room(half, top, 1, "tool to die", half + 0.02, tall + 0.1);

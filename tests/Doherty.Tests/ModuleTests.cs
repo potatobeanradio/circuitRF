@@ -28,6 +28,42 @@ public sealed class ModuleTests
         Assert.DoesNotContain(final, p => p.Contains(":Cid", StringComparison.OrdinalIgnoreCase) || p.Contains(":LFD ", StringComparison.Ordinal));
     }
 
+    /// <summary>A straight wire flat over a ground plane has the inductance the textbook gives it, and two far apart have half.</summary>
+    [Fact]
+    public void AFlatWiresInductance_IsTheTextbooks()
+    {
+        const double l = 10e-3, h = 0.4e-3, d = 25.4e-6;
+        (double, double, double)[] At(double y) => [(0, y, h), (l, y, h)];
+        double one = BondLoop.Inductance([At(0)], d, 0), book = 2e-7 * l * Math.Log(4 * h / d);
+        Assert.InRange(one / book, 0.94, 1.0);      // the ends take a little off
+        Assert.InRange(BondLoop.Inductance([At(0), At(5e-3)], d, 0) / one, 0.5, 0.51);
+    }
+
+    /// <summary>The second harmonic's capacitor at a gate: with none typed it is the one its own wires resonate with where that was asked for, its wires cross
+    /// no other on the pad, and the die and all of the drain side stay where they were.</summary>
+    [Fact]
+    public void ASecondHarmonicCapacitor_ResonatesWithItsWires_AndMovesOnlyTheGateSide()
+    {
+        var plain = Spec();
+        var with = plain with { Gate2f0 = [new(0, 1.1, 3, 5e-5), new(0, 1.1, 3, 5e-5)] };
+        for (int k = 1; k < 3; k++)
+        {
+            var t = DohertyModule.Trap(with, k)!.Value;
+            Assert.InRange(t.F / (2 * with.Place.Problem.Centre), 1.03, 1.17);
+            Assert.InRange(t.L, 0.15e-9, 0.3e-9);      // three wires side by side, 0.2 nH by a separate integration
+        }
+        string Cell(ModuleSpec s) => DohertyModule.Cells(s).Single(c => c.Name == DohertyModule.Product("M")).Cnl;
+        string a = Cell(plain), b = Cell(with);
+        Assert.DoesNotContain("c2f", a);
+        Assert.Matches(@"M_c2f_main:CTM c2m", b);
+        Assert.Matches(@"M_c2f_peak:CTP c2p", b);
+        string Where(ModuleSpec s, string part) => Regex.Match(DohertyModule.Cells(s).Single(c => c.Name == DohertyModule.Product("M")).Derive!, $"\"{part}=([^\"]+)").Groups[1].Value;
+        foreach (string part in new[] { "XM1", "XP1", "LDDM", "LFP", "TEE", "CBL" }) Assert.Equal(Where(plain, part), Where(with, part));
+        Assert.NotEqual(Where(plain, "LGM"), Where(with, "LGM"));
+        Assert.Empty(DohertyModule.Cells(with).SelectMany(c => c.Notes ?? []));
+        Assert.NotEmpty(DohertyModule.Cells(plain with { Gate2f0 = [new(0, 1.1, 50, 5e-5), null] }).SelectMany(c => c.Notes ?? []));
+    }
+
     /// <summary>A combiner line shorter than the way it has to go is drawn as short as it can be, and said.</summary>
     [Fact]
     public void ALineTooShortForItsBends_IsSaid()

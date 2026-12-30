@@ -35,6 +35,9 @@ internal static class ModuleStep
             (double?)stack[metal[metal.Count / 2]]["thickness"] ?? 18e-6, Between(metal[1] + 1, metal.Last(i => (bool?)stack[i]["isGround"] == true)));
     }
 
+    /// <summary>The two final devices and what the search calls their second harmonic capacitors.</summary>
+    private static readonly (string Device, string Part)[] Devices = [("main", "C2m"), ("peaking", "C2p")];
+
     /// <summary>The module as designed; <paramref name="set"/> in place of the panel's values while one is searched for.</summary>
     public static ModuleSpec Spec(Inputs inp, PlaceSpec place, IReadOnlyDictionary<string, double>? set = null, string? staging = null)
     {
@@ -47,6 +50,8 @@ internal static class ModuleStep
         {
             Place = place, Driver = new PlacedModel(models[0].File, (int)Math.Round(mm * 4), vgs, inp.GateRMm / mm), Vdd = inp.MainVdd, Board = Board(tech), Layers = die.Layers, DieTop = die.Top,
             Drive = 1e-3 * Math.Pow(10, inp.ModuleDrive / 10), DieMmPerMm = inp.DieMmPerMm, DieDepth = inp.DieDepth, PadTempC = inp.PadTempC,
+            Gate2f0 = [.. Devices.Select(q => inp.Second(q.Device) is { } r
+                ? new ModuleTrap(set?.TryGetValue(q.Part, out double c) == true ? c : r.C, r.At, r.Count, inp.CapMm * 1e-6) : null)],
             Pins = inp.ModulePins, Low = inp.ModuleLow, Set = Lowest(set ?? inp.ModuleParts.ToDictionary(q => q.Part, q => q.Value * Unit(q.Part)), inp.ModuleLow),
         };
     }
@@ -84,8 +89,10 @@ internal static class ModuleStep
     }
 
     /// <summary>Every part of the module, what it is and its value with its unit.</summary>
-    internal static string[][] Parts(Inputs inp) => [.. DohertyModule.Values.Select(v => (string[])[v.Name, v.What,
-        $"{F(inp.ModuleParts.FirstOrDefault(q => q.Part == v.Name) is { Part: not null } own ? own.Value : v.Start / Unit(v.Name), "0.###")} {v.Unit switch { "F" => "pF", "H" => "nH", "m" => "mm", _ => "Ω" }}"])];
+    internal static string[][] Parts(Inputs inp, ModuleSpec? spec = null) => [.. DohertyModule.Values.Select(v => (string[])[v.Name, v.What,
+        $"{F(inp.ModuleParts.FirstOrDefault(q => q.Part == v.Name) is { Part: not null } own ? own.Value : v.Start / Unit(v.Name), "0.###")} {v.Unit switch { "F" => "pF", "H" => "nH", "m" => "mm", _ => "Ω" }}"]),
+        .. Devices.Select((q, k) => (q.Part, At: inp.Second(q.Device), q.Device, Made: spec is null ? null : DohertyModule.Trap(spec, k + 1))).Where(q => q.At is not null).Select(q => (string[])[q.Part, $"{Designer.Cap(q.Device)} gate, 2nd harmonic C",
+            q.Made is { } t ? $"{F(t.C * 1e12, "0.##")} pF, {t.Wires} G3 wires, {F(t.F / (spec!.Place.Problem.Centre * 2), "0.00")} × 2f0" : q.At!.Value.C > 0 ? $"{F(q.At.Value.C * 1e12, "0.##")} pF" : $"at {F(q.At.Value.At, "0.00")} × 2f0"])];
 
     /// <summary>The page's table; empty where this design is no module.</summary>
     public static void Readouts(Inputs inp, JsonObject ro) => ro["moduleTable"] = !On(inp) ? Designer.Table([""], [""], []) : Designer.Table(["Part", "", "Value"], ["", "", ""], [.. Parts(inp)]);
@@ -130,6 +137,16 @@ internal static class ModuleStep
         var p4 = Networks.Compute(inp, h, state);
         var place = CircuitStep.Spec(inp, p4, InputStep.Compute(inp, p4, state));
         var x = DohertyModule.Values.ToDictionary(v => v.Name, v => inp.ModuleParts.FirstOrDefault(q => q.Part == v.Name) is { Part: not null } own ? own.Value * Unit(v.Name) : v.Start);
+        // the second harmonic's capacitors go along with the rest, from the ones typed or the ones the drawn wires resonate with
+        ModuleValue[] all = [.. DohertyModule.Values];
+        var seconds = new List<string>();
+        for (int k = 0; k < 2; k++)
+            if (DohertyModule.Trap(Spec(inp, place, x), k + 1) is { } trap)
+            {
+                x[Devices[k].Part] = trap.C;
+                all = [.. all, new(Devices[k].Part, "", trap.C, 0.3 * trap.C, 3 * trap.C, "F")];
+                if (inp.Gate2Free) seconds.Add(Devices[k].Part);
+            }
         double average = inp.AveragePower, peak = average * Math.Pow(10, inp.Distribution.PaprDb / 10), low = p4.Spec.Low, high = p4.Spec.High, final = inp.GainGoal > 0 ? inp.GainGoal : 14;
         string name = CircuitStep.Name(inp);
         (double First, double Last) told = (double.NaN, double.NaN);
@@ -153,7 +170,7 @@ internal static class ModuleStep
 
         foreach (bool whole in new[] { false, true })
         {
-            string[] keys = whole ? Drivers : Finals;
+            string[] keys = whole ? Drivers : [.. Finals, .. seconds];
             const int Steps = 5;
             if (Run(x, whole) is not { } r) { messages.Add(Designer.Msg("error", "The module did not simulate at its starting values.")); return null; }
             double cost = r.Sum(v => v * v), damp = 0.03;
@@ -164,7 +181,7 @@ internal static class ModuleStep
                 var j = new double[r.Length, keys.Length];
                 for (int k = 0; k < keys.Length; k++)
                 {
-                    var v = DohertyModule.Values.First(q => q.Name == keys[k]);
+                    var v = all.First(q => q.Name == keys[k]);
                     double move = x[v.Name] * 1.05 <= v.High ? 1.05 : 1 / 1.05;
                     if (Run(new(x) { [v.Name] = x[v.Name] * move }, whole) is not { } moved) continue;    // it did not solve there: it stays this step
                     for (int i = 0; i < r.Length; i++) j[i, k] = (moved[i] - r[i]) * Math.Sign(move - 1);
@@ -176,7 +193,7 @@ internal static class ModuleStep
                     var to = new Dictionary<string, double>(x);
                     for (int k = 0; k < keys.Length; k++)
                     {
-                        var v = DohertyModule.Values.First(q => q.Name == keys[k]);
+                        var v = all.First(q => q.Name == keys[k]);
                         to[v.Name] = Math.Clamp(x[v.Name] * Math.Pow(1.05, Math.Clamp(d[k], -8, 8)), v.Low, v.High);
                     }
                     if (Run(to, whole) is not { } tried || tried.Sum(v => v * v) is var c && c >= 0.998 * cost) continue;
@@ -187,7 +204,18 @@ internal static class ModuleStep
             }
             if (!whole) told.Last = cost;
         }
-        set["moduleParts"] = new JsonArray([.. x.Select(q => (JsonNode)new JsonArray(q.Key, F(q.Value / Unit(q.Key), "0.####")))]);
+        if (seconds.Count > 0)
+        {
+            var made = Spec(inp, place, x);
+            for (int k = 0; k < 2; k++)
+                if (seconds.Contains(Devices[k].Part) && DohertyModule.Trap(made, k + 1) is { } trap && inp.Gate2f0.FindIndex(q => q.Device == Devices[k].Device) is int row and >= 0)
+                {
+                    inp.Gate2f0[row] = inp.Gate2f0[row] with { C = trap.C, At = Math.Clamp(trap.F / (2 * place.Problem.Centre), 0.5, 2) };
+                    messages.Add(Designer.Msg("info", $"{Designer.Cap(Devices[k].Device)} gate, 2nd harmonic: {F(trap.C * 1e12, "0.##")} pF resonant at {F(inp.Gate2f0[row].At, "0.00")} × 2f0."));
+                }
+            Networks.SetTraps(inp, set);
+        }
+        set["moduleParts"] = new JsonArray([.. x.Where(q => DohertyModule.Values.Any(v => v.Name == q.Key)).Select(q => (JsonNode)new JsonArray(q.Key, F(q.Value / Unit(q.Key), "0.####")))]);
         messages.Add(Designer.Msg("info", $"The module's parts are set. What it falls short by went from {F(told.First, "0.#")} to {F(told.Last, "0.#")} in the final stage. Place, then Simulate."));
         return new JsonObject { ["module"] = new JsonObject { ["at"] = F((low + high) / 2, "R"), ["short"] = Math.Round(told.Last, 3) } };
     }

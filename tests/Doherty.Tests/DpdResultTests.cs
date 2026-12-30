@@ -16,11 +16,11 @@ public sealed class DpdResultTests
         string dir = Directory.CreateTempSubdirectory("crf-dpd").FullName;
         try
         {
-            var state = new Axis("state", [0, 1]);
+            var states = new Axis("state", [0, 1]);
             var ds = new DataSet();
-            foreach (var (name, a, b) in new[] { ("Pavg_dBm", 49.2, 49.3), ("DE_pct", 60.0, 61), ("EVM_pct", 9.0, 2), ("Gt_dB", 14.4, 14.2) }) ds.Add(name, new DataCube([state], [a, b]));
-            ds.Add("ACLR", new DataCube([state, new Axis("of", [0, 1, 2, 3, 4])], [49, -29, -30, -40, -41, 49, -50, -51, -52, -53]));
-            ds.Add("PSD", new DataCube([state, new Axis("freq", [-1e6, 0, 1e6], "Hz")], [-60, -10, -61, -80, -10, -81]));
+            foreach (var (name, a, b) in new[] { ("Pavg_dBm", 49.2, 49.3), ("DE_pct", 60.0, 61), ("EVM_pct", 9.0, 2), ("Gt_dB", 14.4, 14.2) }) ds.Add(name, new DataCube([states], [a, b]));
+            ds.Add("ACLR", new DataCube([states, new Axis("of", [0, 1, 2, 3, 4])], [49, -29, -30, -40, -41, 49, -50, -51, -52, -53]));
+            ds.Add("PSD", new DataCube([states, new Axis("freq", [-1e6, 0, 1e6], "Hz")], [-60, -10, -61, -80, -10, -81]));
             string npy = Path.Combine(dir, "run.npy");
             using (var to = File.Create(npy)) DataSetExporter.ExportNpy(ds, to);
             Designer.Staging = dir;
@@ -34,6 +34,12 @@ public sealed class DpdResultTests
             Assert.Equal(2.14e9, (double)kept["f"]!);
             Assert.Equal(-50, (double)kept["runs"]![1]!["states"]![1]!["acpr1"]!);
             Assert.NotEmpty(kept.ToJsonString());
+
+            // a run with another carrier keeps this one beside it, and running that again replaces only its own
+            var state = new JsonObject { ["run15"] = kept.DeepClone() };
+            for (int k = 0; k < 2; k++)
+                state = CircuitStep.DpdBand(null, Inputs.Read([]), spec with { Dpd = spec.Dpd with { Carrier = new NrCarrier(100) } }, bench, [2.14e9], [], state)!;
+            Assert.Equal([(20, 3), (100, 1)], CircuitStep.DpdRuns(state["run15"]).Select(r => ((double)r["channel"]!, r["runs"]!.AsArray().Count)));
         }
         finally
         {
