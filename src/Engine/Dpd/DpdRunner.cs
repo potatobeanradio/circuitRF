@@ -462,6 +462,7 @@ public static class DpdRunner
         object? driveInfo = null;
         DpdCwCurve? sweep = null;
         double targetDbm = double.NaN, pCompDbm = double.NaN;
+        double peakShort = 0;                                            // the signal's peaks over the most the amplifier gives, held there
         bool checkPout = false;                                          // the no-DPD run checks (and corrects once) the drive
         if (drive == "pin")
             pinDbm = a.Values.TryGetValue("Pin", out var pinTxt) && pinTxt.Trim().Length > 0 ? Num("Pin") : src.PavgDbm;
@@ -497,8 +498,8 @@ public static class DpdRunner
             {
                 targetDbm = Num("Pout");
                 if (curve is not null && Int("Iterations") > 0
-                    && curve.PinDbm.Zip(curve.GainDb, (pi, gi) => pi + gi).Max() is var top && targetDbm + paprCfr > top)
-                    throw new DpdRefusalException(DpdDiagnostics.PeaksAboveSaturation(a.Name, targetDbm + paprCfr, targetDbm, paprCfr, top));
+                    && curve.PinDbm.Zip(curve.GainDb, (pi, gi) => pi + gi).Max() is var top)
+                    peakShort = DpdPeaks.Short(a.Name, src.FcHz, targetDbm, paprCfr, top, control, note);
             }
             else
             {
@@ -881,6 +882,7 @@ public static class DpdRunner
         ds.Add("__DpdPin_dBm", DataCube.Scalar(pinDbm));
         ds.Add("__DpdTargetPout_dBm", DataCube.Scalar(targetDbm));
         ds.Add("__DpdPcomp_dBm", DataCube.Scalar(pCompDbm));
+        if (peakShort > 0) ds.Add("__DpdPeakShort_dB", DataCube.Scalar(peakShort));
         ds.Add("__DpdPaprOrig_dB", DataCube.Scalar(paprOrig));
         ds.Add("__DpdPaprCfr_dB", DataCube.Scalar(paprCfr));
         ds.Add("__DpdRate_Hz", DataCube.Scalar(rate));
@@ -941,6 +943,8 @@ public static class DpdRunner
         ds.Add("__DpdEnvelopeRuns", DataCube.Scalar(calls));
         note?.Invoke($"DPD '{a.Name}': {calls} envelope runs; ACPR1 {Worst(aclr, 0, carriers.Count):0.0} -> {Worst(aclr, 1, carriers.Count):0.0} dBc, " +
                      $"Pout {10 * Math.Log10(s0.PoutW) + 30:0.00} -> {10 * Math.Log10(s1.PoutW) + 30:0.00} dBm");
+        if (carriers.Count > 0 && DpdMetrics.HeldByRate(freqAxis.Values, Psd(ys[0]), Psd(ys[1]), carriers.Min(c => c.OffsetHz - c.OccupiedBwHz / 2), carriers.Max(c => c.OffsetHz + c.OccupiedBwHz / 2), rate))
+            note?.Invoke($"DPD '{a.Name}': what is left is flat over the DPD's band: try a higher Rate");
         return ds;
     }
 

@@ -515,6 +515,27 @@ public sealed class LayoutNetlistTests : IDisposable
     }
 
     /// <summary>
+    /// A line's metal on copper of a net it has no pin on is a short, on a pad between its ends (P2) and on another line crossing it
+    /// (C); the pad under its own end (P1), the line that goes on from it (B) and one beside it with a gap are none.
+    /// </summary>
+    [Fact]
+    public void ALineLyingOnAnothersCopper_IsAShort()
+    {
+        string pad = PartCell("Pad1", Top, ("P", 0, 0)), line = LineCell("Line2mm", Mm(2), Um(500));
+        var netlist = Read(MakeBoard(TwoLayerTech(groundReference: false), (view, layoutDir) =>
+        {
+            view.Instances.Add(Place(pad,  layoutDir, Mm(1), Mm(5), 0, false, "P1"));
+            view.Instances.Add(Place(line, layoutDir, Mm(1), Mm(5), 0, false, "A"));
+            view.Instances.Add(Place(line, layoutDir, Mm(3), Mm(5), 0, false, "B"));
+            view.Instances.Add(Place(pad,  layoutDir, Mm(2), Mm(5) + Um(300), 0, false, "P2"));
+            view.Instances.Add(Place(line, layoutDir, Mm(4), -Mm(4), 90, false, "C"));
+            view.Instances.Add(Place(pad,  layoutDir, Mm(2), Mm(5) - Um(400), 0, false, "P3"));
+        }));
+        Assert.Equal([("A", "P2 pin P"), ("B", "C")], netlist.Notes.Where(n => n.Id == "lvs.part.copper-short")
+            .Select(n => ($"{n.Arguments["path"]}", $"{n.Arguments["other"]}")));
+    }
+
+    /// <summary>
     /// A cell whose ports are the ends of its feed line: its own pins sit on the line's pins. The line is a body and its copper
     /// left the partition, so a boundary pin read on the copper alone found none and each port compared as an open.
     /// </summary>

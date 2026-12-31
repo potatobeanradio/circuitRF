@@ -144,8 +144,13 @@ public static class BoardDrawing
     // small on a slide: the board plain, and each plane a dashed line across its trace, named past the board's nearer edge
     private static void Planes(SKCanvas c, BoardPlan plan, float w, float h)
     {
-        const float Room = 14, Past = 5;
-        using var s = Sheet(c, plan, w, h, 2, 2, Room, Room);
+        const float Room = 14, Past = 5, Row = 9;
+        // across a line that runs up the board, the name goes to the side the line comes from
+        var rows = new[] { true, false }.ToDictionary(up => up, up => plan.Planes.Select(p => (p.Label, Line: plan.Lines.FirstOrDefault(l => l.Ref == p.Ref.Split('@')[0]), At: plan.PlaneOf(p.Ref)))
+            .Where(p => p.At is { } q && (q.Upright ? q.Y >= plan.Outline.Cy : p.Line!.Box.Cy >= q.Y) == up).OrderBy(p => p.At!.Value.X).ToList());
+        // names that would run into each other stand one under the other
+        float Of(bool up) => Room + Row * Math.Clamp(rows[up].Count - 1, 0, 2);
+        using var s = Sheet(c, plan, w, h, 2, 2, Of(true), Of(false));
         Board(s, plan, BoardCopper);
         foreach (var p in plan.Parts) s.Shape(Rect(p.Box.X0, p.Box.Y0, p.Box.X1, p.Box.Y1), Die, null);
         foreach (var o in plan.Openings)
@@ -163,18 +168,20 @@ public static class BoardDrawing
         line.PathEffect = dash;
         foreach (bool up in new[] { true, false })
         {
-            // across a line that runs up the board, the name goes to the side the line comes from
-            var row = plan.Planes.Select(p => (p.Label, Line: plan.Lines.FirstOrDefault(l => l.Ref == p.Ref.Split('@')[0]), At: plan.PlaneOf(p.Ref)))
-                .Where(p => p.At is { } q && (q.Upright ? q.Y >= plan.Outline.Cy : p.Line!.Box.Cy >= q.Y) == up).OrderBy(p => p.At!.Value.X).ToList();
-            foreach (var (label, trace, place) in row)
+            var ends = new List<float>();
+            foreach (var (label, trace, place) in rows[up])
             {
                 var at = place!.Value;
                 float x = s.X(at.X), y = s.Y(at.Y), half = (float)(at.Upright ? trace!.Box.H : trace!.Box.W) * s.Scale / 2 + Past, edge = up ? s.Y(plan.Outline.Y1) : s.Y(plan.Outline.Y0);
                 if (at.Upright) c.DrawLine(x, y - half, x, y + half, line); else c.DrawLine(x - half, y, x + half, y, line);
                 if (!at.Upright) x += half;
-                c.DrawLine(x, at.Upright ? y + (up ? -half : half) : y, x, edge + (up ? -2 : 2), leader);
-                float wide = s.Bold.MeasureText(label) / 2 + 2;
-                s.Say(label, Math.Clamp(x, wide, w - wide), edge + (up ? -4 : 10), bold: true, color: Plane, patch: false);
+                float wide = s.Bold.MeasureText(label) / 2 + 2, mid = Math.Clamp(x, wide, w - wide);
+                int level = ends.FindIndex(e => e <= mid - wide);
+                if (level < 0) { level = ends.Count; ends.Add(0); }
+                ends[level] = mid + wide;
+                float down = Row * level;
+                c.DrawLine(x, at.Upright ? y + (up ? -half : half) : y, x, edge + (up ? -2 - down : 2 + down), leader);
+                s.Say(label, mid, edge + (up ? -4 - down : 10 + down), bold: true, color: Plane, patch: false);
             }
         }
     }

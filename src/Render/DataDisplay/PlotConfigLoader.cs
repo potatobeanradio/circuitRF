@@ -396,6 +396,7 @@ public static class PlotConfigLoader
         trace.ShownBy         = traceConfig.ShownBy;
         trace.ShownByInverted = traceConfig.ShownByInverted;
         trace.Label = string.IsNullOrEmpty(traceConfig.Label) ? null : traceConfig.Label;
+        trace.NoLegend = traceConfig.NoLegend;
         if (!string.IsNullOrEmpty(traceConfig.XSourcePath))
             trace.XSourcePath = sources.ResolveAbs(traceConfig.XSourcePath);
         trace.MatrixFormat          = traceConfig.MatrixFormat;

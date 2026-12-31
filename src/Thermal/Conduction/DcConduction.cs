@@ -68,7 +68,7 @@ public sealed record DcConductionProblem(ThermalMesh Mesh, IReadOnlyList<double?
 /// <summary>The DC scattering matrix (port order as given, real, referred to each port's Z₀), or the refusal; what was solved.</summary>
 public sealed record DcConductionResult(double[,]? S, string? Refusal, IReadOnlyList<string> Notes, int Unknowns, int Elements, double ElapsedMs);
 
-public static class DcConduction
+public static partial class DcConduction
 {
     /// <summary>How far S may be from Sᵀ, and σ_max(S) above 1, before the answer is a solver defect.</summary>
     public const double Tolerance = 1e-9;
@@ -272,7 +272,7 @@ public static class DcConduction
         int nt = terminals.Count;
         var groupOf = terminals.Select(t => path.Find(t)).ToArray();
         // thin metal: a factorisation stays small, and the iterative solver needs thousands of steps a contact
-        var options = new ThermalSolveOptions { DirectBelow = 400_000, RelativeTolerance = 1e-13, MaxIterations = 5000, Cancellation = ct };
+        var options = new ThermalSolveOptions { DirectBelow = FactorisedBelow, RelativeTolerance = 1e-13, MaxIterations = 5000, Cancellation = ct };
         var solve = PreparedSolve.Create(a, symmetric: true, ThermalSolverKind.Auto, options);
         var rt = new double[nt, nt];
         double worstResidual = 0;

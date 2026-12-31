@@ -20,14 +20,17 @@ No results ship. EMerge is installed from **Settings ▸ Solvers**.
 
 | S21 | Wire-bonded, 3D | Wire-bonded, circuit | Flipped, 3D | Flipped, circuit |
 |---|---|---|---|---|
-| 10 GHz | −0.29 dB | −0.60 dB | −0.28 dB | −0.12 dB |
-| 20 GHz | −2.1 dB | −0.7 dB | −0.48 dB | −0.20 dB |
-| 30 GHz | −8.5 dB | −6.8 dB | −0.44 dB | −0.26 dB |
-| 40 GHz | −8.6 dB | −10.1 dB | −0.47 dB | −0.33 dB |
+| 10 GHz | −0.31 dB | −0.78 dB | −0.29 dB | −0.12 dB |
+| 20 GHz | −2.1 dB | −2.0 dB | −0.49 dB | −0.20 dB |
+| 30 GHz | −8.5 dB | −10.2 dB | −0.44 dB | −0.26 dB |
+| 40 GHz | −8.6 dB | −13.1 dB | −0.47 dB | −0.33 dB |
 
 Both say the same thing about the choice: the wires fail above about 16 GHz, and the pillars go on past 40. The bond wire
 is long because the tool that places it needs room. It rises 300 µm over the die and lands 300 µm outside the die's edge,
 so that the tool's tip clears the edge on its way down.
+
+Each wire array says what its ends stand on: **Start landing** *Line or lead*, **End landing** *Die or chip*. With that the
+circuit puts the start of the wires' failure where 3D has it.
 
 ## Why the 3D run matters
 

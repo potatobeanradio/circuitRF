@@ -672,6 +672,9 @@ namespace CircuitRF.Render.DataDisplay
         /// </summary>
         public string? LegendLabel { get; set; }
 
+        /// <summary>The legend has no entry for this trace: a caption says what its line type means.</summary>
+        public bool NoLegend { get; set; }
+
         /// <summary>
         /// True where the plot's OWNER computed this trace's values and handed them to
         /// <c>SetCubeData</c> — there is no data source behind it to resolve against.
@@ -1968,6 +1971,7 @@ namespace CircuitRF.Render.DataDisplay
             // copy/paste on. The back-branch VALUES are not copied: they belong to a gather, and
             // the copy re-resolves like every other cube field above.
             MirrorPatternAngle = src.MirrorPatternAngle;
+            NoLegend           = src.NoLegend;
             PatternWholePlane  = src.PatternWholePlane;
             ReferenceInputPowerDbmOverride = src.ReferenceInputPowerDbmOverride;
             BakedReferenceInputPowerDbm    = src.BakedReferenceInputPowerDbm;

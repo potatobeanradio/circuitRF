@@ -26,13 +26,19 @@ internal static class FormFactor
     }
     /// <summary>Bond wire in a plastic package or a module, and in a flanged one, mil.</summary>
     private const double Thin = 1, Thick = 2;
+    /// <summary>In place of a frequency, how far above the band's centre it is: it follows the band while it is not typed over.</summary>
+    private const string Above = "1.03 f0";
+    /// <summary>As many wires as fit on the die.</summary>
+    private const double Fill = 0;
     private static JsonArray Wires(double mil, params double[] counts) =>
         [.. new[] { ("main series", 2.0), ("main shunt", 2.5), ("peaking series", 2.0), ("peaking shunt", 2.5) }.Select((a, i) =>
             (JsonNode)new JsonObject { ["array"] = a.Item1, ["count"] = counts[i], ["dia"] = mil, ["len"] = a.Item2 })];
     private static JsonArray Second(bool main, double mil, double count = 8) =>
         [.. new[] { "main", "peaking" }.Select(d => (JsonNode)new JsonObject { ["device"] = d, ["on"] = main && d == "main", ["c"] = 0.0, ["count"] = count, ["dia"] = mil, ["at"] = 1.1 })];
-    private static JsonArray InParts(double mil) =>
-        [.. new[] { "main", "peaking" }.Select(d => (JsonNode)new JsonObject { ["device"] = d, ["c"] = 0.0, ["count"] = 8.0, ["dia"] = mil, ["l"] = 0.0, ["cl"] = 0.0 })];
+    private static JsonArray Damping(double main) =>
+        [.. new[] { "main", "peaking" }.Select(d => (JsonNode)new JsonObject { ["device"] = d, ["deg"] = 90.0, ["rf"] = 0.0, ["r"] = d == "main" ? main : 0.0, ["l"] = 0.0, ["c"] = 0.0 })];
+    private static JsonArray InParts(double mil, double count = 8) =>
+        [.. new[] { "main", "peaking" }.Select(d => (JsonNode)new JsonObject { ["device"] = d, ["c"] = 0.0, ["count"] = count, ["dia"] = mil, ["l"] = 0.0, ["cl"] = 0.0 })];
     private static JsonArray Dies(params double[] watts) =>
         [.. watts.Select(w => (JsonNode)new JsonObject { ["name"] = $"{w.ToString("0.#", CultureInfo.InvariantCulture)} W", ["power"] = w, ["obo"] = 8.0, ["priority"] = 1.0 })];
 
@@ -41,24 +47,33 @@ internal static class FormFactor
     [
         new("power", "Average power", 100.0, [80.0, 10.0, 8.0, 5.0]),
         new("process", "Process", "48 V GaN", [null, null, null, "28 V GaN"]),
-        new("package", "Package", "none", ["TO-248-6-2", "DFN-7x10-10", "LGA-10x6-26", null]),
+        new("package", "Package", "none", ["TO-248-4-2", "DFN-7x10-10", "LGA-10x6-26", null]),
         new("stages", "Stages", "final only", [null, null, "with driver", "with driver"]),
         new("inPkg", "Input match in package", "none", ["T match", null, null, null]),
-        new("inParts", "Input wires in package", InParts(Thick), [null, InParts(Thin), InParts(Thin), null]),
+        new("inParts", "Input wires in package", InParts(Thick), [InParts(Thick, Fill), InParts(Thin), InParts(Thin), null]),
         new("gate2f0", "2nd harmonic at the gate", Second(false, Thick), [Second(true, Thick), Second(false, Thin, 3), Second(false, Thin, 3), null]),
-        new("mainDies", "Main dies", 2.0, [null, 1.0, 1.0, 1.0]),
-        new("peakDies", "Peaking dies", 2.0, [null, 1.0, 1.0, 1.0]),
-        new("wires", "Wire arrays", Wires(Thick, 12, 8, 16, 8), [null, Wires(Thin, 4, 2, 4, 2), Wires(Thin, 4, 2, 4, 2), null]),
+        new("mainDies", "Main dies", 2.0, [1.0, 1.0, 1.0, 1.0]),
+        new("peakDies", "Peaking dies", 2.0, [1.0, 1.0, 1.0, 1.0]),
+        new("wires", "Wire arrays", Wires(Thick, 12, 8, 16, 8), [Wires(Thick, Fill, 8, Fill, 8), Wires(Thin, 4, 2, 4, 2), Wires(Thin, 4, 2, 4, 2), null]),
         new("arrangement", "Output wires", "shunt L", [null, "series wires", "series wires", null]),
         new("bbMain", "Main baseband net", "by package", ["on", "off", "off", "off"]),
         new("bbPeak", "Peaking baseband net", "by package", ["on", "off", "off", "off"]),
         new("chain", "Wires and leads", Chain("free", "locked", 0.1), [null, null, null, Chain("absent", "absent", 0.1)]),
-        new("dieFrom", "Die temperature from", "typed", ["heat sink", null, null, null]),
+        new("dieFrom", "Die temperature from", "Typed", ["Own heat", "Own heat", "Own heat", null]),
         new("splitter", "Splitter", "Wilkinson + line", [null, null, "lumped Wilkinson", "lumped Wilkinson"]),
+        // a high-power GaN device has gain to spare and is unstable round its band without this: resistance at its gates, low gate wires, and a resistor the signal goes past
+        new("gateR", "Added gate resistance", 0.0, [20.0, null, null, null]),
+        // a match in the package resonant just above the band: from where Tune's own choice starts, a large device's harmonic balance did not converge
+        new("inRes", "Input resonance", 0.0, [Above, null, null, null]),
+        new("inPkgR", "Raise gate R to", 5.0, [45.0, null, null, null]),
+        new("gateLoop", "Gate wire loop", 0.3e-3, [0.17e-3, null, null, null]),
+        new("gateDamping", "Gate damping", Damping(0), [Damping(62), null, null, null]),
+        // the peaking device starts late and is the larger
+        new("tuneRatio", "Input split", 1.0, [1.3, null, null, null]),
         // a device matched partly in its package and partly on the board is judged at the board; a module or an MMIC is matched inside
         new("pathStable", "Each path must be unconditionally stable", true, [null, null, false, false]),
         new("smt", "Chip parts", "none", [null, null, "01005", null]),
-        new("boardChips", "Board capacitors", "ideal", [null, "real", null, null]),
+        new("boardChips", "Board capacitors", "ideal", ["real", "real", null, null]),
         // a laminate module's few short wires cost no more memory as they are drawn
         new("emBond", "Wire bonds in 3D EM", "Ribbon per array", [null, null, "As drawn", null]),
         new("products", "Die plan", Dies(40, 60, 80, 100), [null, Dies(10), Dies(8), Dies(5)]),
@@ -115,13 +130,26 @@ internal static class FormFactor
         var was = msg["state"]?["form"] as JsonObject;
         string form = Text(p, "form");
         int k = Of(p);
-        if (k < 0 || (string?)was?["name"] == form) return false;
+        if (k < 0) return false;
         var wrote = was?["wrote"] as JsonObject ?? [];
+        JsonNode At(JsonNode want) => !JsonNode.DeepEquals(want, Above) ? want : Inputs.Read(p).BandRanges is { Count: > 0 } b ? Math.Round(1.03 * (b.Min(r => r.Low) + b.Max(r => r.High)) / 2 / 1e7) * 1e7 : 0.0;
+        if ((string?)was?["name"] == form)
+        {
+            // the band moved: what follows it does, where it still is as written
+            bool moved = false;
+            foreach (var s in Settings.Where(s => s.By[k] is { } by && JsonNode.DeepEquals(by, Above) && wrote[s.Name] is not null))
+            {
+                var to = At(s.By[k]!);
+                if (Same(to, wrote[s.Name]) || !Same(p[s.Name], wrote[s.Name])) continue;
+                (p[s.Name], wrote[s.Name], set[s.Name], moved) = (to.DeepClone(), to.DeepClone(), to.DeepClone(), true);
+            }
+            return moved;
+        }
         var now = new JsonObject();
         List<string> did = [], kept = [];
         foreach (var s in Settings)
         {
-            var want = s.By[k] ?? s.New;
+            var want = At(s.By[k] ?? s.New);
             bool mine = p[s.Name] is null || Same(p[s.Name], s.New) || wrote[s.Name] is { } w && Same(p[s.Name], w);
             if (Same(p[s.Name], want)) { now[s.Name] = want.DeepClone(); continue; }
             if (!mine) { kept.Add(s.Label); continue; }
@@ -163,9 +191,13 @@ internal static class FormFactor
             "chain" => v is JsonArray rows ? rows.OfType<JsonObject>().All(r => (string?)r["state"] == "absent") ? "none"
                 : string.Join(", ", rows.OfType<JsonObject>().Where(r => (string?)r["path"] == "main" && (string?)r["state"] != "absent").Select(r => ((string?)r["segment"] ?? "").ToLowerInvariant())) : "",
             "products" => v is JsonArray dies ? string.Join(", ", dies.OfType<JsonObject>().Select(r => N(Num(r["power"]) ?? 0))) + " W" : "",
-            "wires" => v is JsonArray w ? $"{string.Join(", ", w.OfType<JsonObject>().Select(r => N(Num(r["count"]) ?? 0)))} × {Mils(w)}" : "",
+            "wires" => v is JsonArray w ? $"{string.Join(", ", w.OfType<JsonObject>().Select(r => Num(r["count"]) is > 0 and var n ? N(n) : "all that fit"))} × {Mils(w)}" : "",
             "inParts" => v is JsonArray g ? Mils(g) : "",
             "gate2f0" => v is JsonArray at ? string.Join(", ", at.OfType<JsonObject>().Where(r => r["on"] is JsonValue on && on.TryGetValue(out bool yes) && yes).Select(r => (string?)r["device"])) is { Length: > 0 } with ? with : "none" : "",
+            "gateDamping" => v is JsonArray t ? string.Join(", ", t.OfType<JsonObject>().Select(r => N(Num(r["r"]) ?? 0))) + " Ω" : "",
+            "inPkgR" => $"{N(Num(v) ?? 0)} Ω",
+            "inRes" => Num(v) is > 0 and var hz ? $"{N(hz / 1e9)} GHz" : v is JsonValue t && t.TryGetValue(out string? above) ? above : "Tune picks",
+            "gateLoop" => $"{N(1e3 * (Num(v) ?? 0))} mm",
             "power" => $"{N(Num(v) ?? 0)} W",
             "pathStable" => v is JsonValue b && b.TryGetValue(out bool on) && on ? "yes" : "no",
             _ => Num(v) is { } d ? N(d) : (string?)v ?? "",

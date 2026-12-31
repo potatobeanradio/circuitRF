@@ -61,6 +61,17 @@ public sealed class PackagedPlacementTests
     private static (double X, double Y) End(JsonNode wire, int at) =>
         ((double)wire["Points"]!.AsArray()[at < 0 ? ^1 : 0]![0]! * 1e-9, (double)wire["Points"]!.AsArray()[at < 0 ? ^1 : 0]![1]! * 1e-9);
 
+    /// <summary>Phases at uneven steps are swept as they are asked for: read off a sweep of even steps they stand under the wrong results.</summary>
+    [Fact]
+    public void AnUnevenListOfPhases_IsSweptAsWritten()
+    {
+        var s = Spec([null, null]);
+        s = s with { Place = s.Place with { Models = [new("m.cmodel", 14, -3.3, 6), new("m.cmodel", 29, -5.8, 3)] } };
+        string cnl = PackagedPlacement.TuneBench(s, [(5, -1, 1), (5, -1, 1)], [2e9], [-6], [-90, 0, 30], [0.5, 1]);
+        Assert.Contains("Var=lag Values=\"-90,0,30\"", cnl, StringComparison.Ordinal);
+        Assert.Contains("Var=vn Start=0.5 Stop=1 ", cnl, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EachDevicesBiasWires_RunFromAPadOfTheirOwn_ToTheLeadBesideIt()
     {
@@ -304,6 +315,7 @@ public sealed class PackagedPlacementTests
         const string was = "P|3|7|t.ctech|0|0.0001|1|1|shunt L|0.25|0.0008|0.001|main series:1:2,main shunt:0:2|T match1i0.0015520.5main:2E-12:3:2|<15.2; 3>|main series:0.0004|0.0018<15.2; 3>|a.cmodel|8|-3.2|-6|100|0.8";
         static bool Holds(string now) => Plugin.TuneStep.Holds(was, now);
         Assert.True(Holds(was.Replace("series:1:", "series:3:").Replace("2E-12:3:", "2.5E-12:5:").Replace("<15.2; 3>", "<15.4; 2.6>").Replace("|8|", "|6|")));
+        Assert.True(Holds(was.Replace("|100|0.8", "|own85|0.8")));      // the dies' temperatures alone
         Assert.False(Holds(was.Replace("shunt:0:", "shunt:2:")));
         Assert.False(Holds(was.Replace("P|3|7", "P|3|8")));
         Assert.False(Holds(was.Replace("<15.2; 3>", "<19; 3>")));
@@ -387,6 +399,16 @@ public sealed class PackagedPlacementTests
         string[] added = [.. damped.Keys.Except(bare.Keys)];
         Assert.Equal(14, added.Length);
         Assert.Equal(["qm", "qp"], added.SelectMany(n => damped[n]).Intersect(bare.Values.SelectMany(v => v)).Order());
+    }
+
+    /// <summary>The land of a gate's chip ends before the branch that leaves the damper's first line: on it, it would join two nets.</summary>
+    [Fact]
+    public void ADampersBranch_IsClearOfTheChipsLand()
+    {
+        var damper = new GateDamper(1, 2, 18, 3e-9, 1.2e-12);
+        var x = JsonNode.Parse(OddBoard([damper, damper]).Derive!)!["place"]!.AsArray().Select(p => Regex.Match((string)p!, @"^(\w+)=([-\d.]+)mm")).ToDictionary(m => m.Groups[1].Value, m => double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
+        const double land = 1.4, branch = 0.4;   // half of an 0805's lands end to end, half the branch's width, mm
+        foreach (string t in new[] { "M", "P" }) Assert.InRange(x[$"CG{t}"] - land - (x[$"TLD{t}3"] + branch), 0.099, 0.2);
     }
 
     /// <summary>The board's pieces meet: each line is a whole number of micrometres long, an even number wide and starts on one, so two that share an

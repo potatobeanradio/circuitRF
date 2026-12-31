@@ -304,6 +304,10 @@ indices, and never a coordinate where a name exists. These are the ones you will
 <td>Two or more schematic nets are one piece of copper, <strong>with the metal that joins them and its coordinate</strong></td>
 </tr>
 <tr>
+<td><code>lvs.part.copper-short</code></td>
+<td>A line, bend, tee or spiral lies on copper of a net it has no pin on, <strong>naming the part it lies on and the coordinate</strong></td>
+</tr>
+<tr>
 <td><code>lvs.terminal.wrong-net</code></td>
 <td>A terminal is on one net in the drawing and reaches a different one in the artwork, <strong>naming both</strong></td>
 </tr>
@@ -580,9 +584,10 @@ copper is still what the copper <em>looks</em> like, not what the fab will build
 cannot manufacture is caught by design rules and by the process's own sign-off, not here.</li>
 </ol>
 <p>One more, and it is a limit of the reading rather than a non-goal: <strong>a line joins other copper only at
-its ends.</strong> A trace that overlaps a line part-way along without covering an end, or a stub that meets a
-line with no tee, reads as not connected. The schematic cannot draw that junction either, so the
-comparison reports it as an open. And a part is read this way only when it is placed as a part —
+its ends.</strong> Copper of another net that overlaps a line part-way along, or a second line crossing it, is
+reported as a short of its own (<code>lvs.part.copper-short</code>), because the schematic cannot draw that
+junction. Copper that only touches the line's side, or that no pin is on, is not reported. Where the schematic
+does join the two, at the line's end say, the comparison reports an open instead. And a part is read this way only when it is placed as a part —
 a spiral drawn as loose shapes, with no placement, is still copper, which is what
 <a href="#recognize">device recognition</a> is for.</p>
 

@@ -305,7 +305,7 @@ public static class PackagedPlacement
     /// <summary>The product cell's name.</summary>
     public static string Product(PackagedSpec s) => s.Place.Name + (s.Package.Laminate ? "_module" : "_pkg");
 
-    public static IReadOnlyList<PlacedCell> Cells(PackagedSpec s) => Build(s, probe: false).Cells;
+    public static IReadOnlyList<PlacedCell> Cells(PackagedSpec s) => [.. Build(s, probe: false).Cells.Select(c => c with { Cnl = s.Place.Warm(c.Cnl) })];
 
     /// <summary>The product's S-parameter bench (DOH-13): the product with its dies taken out, a 50 Ω port on each product
     /// pin and on each die's gate and drain pad, the video pins on a choke; <c>analysis SP1</c> over
@@ -839,7 +839,7 @@ public static class PackagedPlacement
             b.AppendLine(j == k ? $"Port:P2 b{t} 0 Num=2 Z=50 Ohm" : $"R:RO{T} b{t} 0 R=50");
         }
         b.AppendLine(bias ? "analysis DC1 type=dc\nmeasure Idq = DC1.I(\"IDQ\")" : $"analysis SP1 type=sparam start={N(f0)} stop={N(f1)} npts={points}");
-        return b.ToString();
+        return s.Place.Warm(b.ToString());
     }
 
     /// <summary>The packaged amplifier's output with a source on each gate lead's line, HB over frequency, the peaking gate bias, the peaking lag
@@ -873,7 +873,9 @@ public static class PackagedPlacement
         b.AppendLine($"{prod}:XP {string.Join(" ", pins.Select(x => x.ToLowerInvariant()))} F=RFfreq Heat=0");
         b.AppendLine($"{(s.Combiner is not null ? "R:XC node out R=1e-6" : $"{nm}_comb:XC node out")}\nIProbe:IOUT out o2\nR:RL o2 0 R={N(((StarNetwork)ps.Problem.Network).Termination.R)}");
         b.AppendLine("analysis HB1 type=hb Tone=RFfreq MaxHarm=4 FFTOverSample=4 Tol=1e-6 DriveStepping=IfNecessary MaxIter=40");
-        string Sweep(string name, string var, IReadOnlyList<double> v, string inner) =>
+        // a list with other steps in it is written as it is: from its ends alone the results stood under the wrong values
+        bool Even(IReadOnlyList<double> v) => Enumerable.Range(1, Math.Max(0, v.Count - 1)).All(i => Math.Abs(v[i] - v[i - 1] - (v[^1] - v[0]) / (v.Count - 1)) < 1e-6 * Math.Abs(v[^1] - v[0]));
+        string Sweep(string name, string var, IReadOnlyList<double> v, string inner) => !Even(v) ? $"analysis {name} type=parametric_sweep Var={var} Values=\"{string.Join(",", v.Select(x => N(x)))}\" Inner={inner}" :
             $"analysis {name} type=parametric_sweep Var={var} Start={N(v[0])} Stop={N(v[^1])} Step={N(v.Count > 1 ? (v[^1] - v[0]) / (v.Count - 1) : 1)} Inner={inner}";
         b.AppendLine(Sweep("SWD", "vn", drives, "HB1"));
         b.AppendLine(Sweep("SWL", "lag", lags, "SWD"));
@@ -887,7 +889,7 @@ public static class PackagedPlacement
             b.AppendLine($"measure Zr_{t} = real({z})\nmeasure Zi_{t} = imag({z})");
         }
         b.AppendLine("measure Ph_deg = phase(HB1.V(\"out\",1)/HB1.V(\"sm\",1))");
-        return b.ToString();
+        return ps.Warm(b.ToString());
     }
 
     /// <summary>

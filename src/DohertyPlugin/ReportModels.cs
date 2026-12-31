@@ -27,7 +27,7 @@ internal static class ReportModels
             {
                 "phi1" => $"gate lag, capture {Tau("TauCapt1")}, release {Tau("TauEmit1")}", "phi2" => $"drain lag, capture {Tau("TauCapt2")}, release {Tau("TauEmit2")}", _ => s,
             }));
-            return new Transistor(Path.GetFileName(path), $"{core} FET, currents and charges, in an extracted parasitic network",
+            return new Transistor(Path.GetFileName(path), $"{core} FET in an extracted parasitic network",
                 states.Length > 0 ? traps + (!states.Contains("phi1") ? "; no gate lag" : !states.Contains("phi2") ? "; no drain lag" : "") : "none in the model", states.Length > 0, m["Thermal"] is JsonObject);
         }
     }

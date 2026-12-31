@@ -52,6 +52,33 @@ internal static class ModelStep
         })];
     }
 
+    /// <summary>The main device's idle current as a part of its peak current, and how far from that a gate voltage may be: outside, it is no class AB bias of this device.</summary>
+    private const double Idle = 0.015, Far = 6;
+
+    /// <summary>A new design's gate voltages set from the model's own transfer curve: another device's leave the main device deep in class A, or off, and no match
+    /// or network can answer for it. A voltage that was typed is kept, and what it gives is said.</summary>
+    public static void Bias(Inputs inp, Heavy h, JsonNode? id, JsonObject set, JsonArray messages)
+    {
+        if (Info(inp, out _) is not { } m || Designer.Staging is null) return;
+        string copy = Path.Combine(Designer.Staging, "doherty-" + Path.GetFileNameWithoutExtension(m.Name) + "-" + inp.Leads.Replace(' ', '-') + ".cmodel");
+        m.CopyTo(copy, inp.Leads);
+        var mr = new ModelRef { File = copy, Fingers = Plan(inp, h, m)[0].Fingers, UnitWidthUm = m.UnitWidthUm };
+        const double From = -10, To = 8, By = 0.1;
+        if (TuneStep.Run(inp, id, Benches.Transfer(mr, inp.MainVdd, From, To, By, inp.DieTempC), "doherty-transfer", [], partial: true) is not { } npy || !npy.Has("Idq")) return;
+        var amps = npy.Reals("Idq").Values;
+        var at = Enumerable.Range(0, amps.Length).Where(k => double.IsFinite(amps[k])).ToArray();
+        double peak = 1000 * h.Process.PeakCurrentPerMm, idle = Idle * peak;
+        if (at.Length < 3 || Benches.GateVoltages([.. at.Select(k => From + By * k)], [.. at.Select(k => amps[k])], mr.WidthMm, inp.MainVgs, idle, 0.8 * peak, Math.Clamp(h.Arch.Design.BreakDrive, 0.1, 0.8)) is not { } v
+            || v.MainMaPerMm >= idle / Far && v.MainMaPerMm <= idle * Far) return;
+        var fresh = new Inputs();
+        string now = $"{F(inp.MainVgs, "0.0#")} V gives {F(v.MainMaPerMm, "0.#")} mA/mm on this model, {F(v.Main, "0.00")} V gives {F(idle, "0.#")}";
+        if (inp.MainVgs != fresh.MainVgs) { messages.Add(Designer.Msg("warning", $"Main Vgs {now}.", "mainVgs")); return; }
+        bool peaking = inp.PeakVgs == fresh.PeakVgs;
+        messages.Add(Designer.Msg("info", $"Gate voltages from the model: main {F(v.Main, "0.00")} V{(peaking ? $", peaking {F(v.Peaking, "0.00")} V" : "")}. {now}."));
+        set["mainVgs"] = $"{F(inp.MainVgs = Math.Round(v.Main, 2), "0.##")} V";
+        if (peaking) set["peakVgs"] = $"{F(inp.PeakVgs = Math.Round(v.Peaking, 2), "0.##")} V";
+    }
+
     /// <summary>Takes the extracted model's per-mm values into the design: the process's Cds, and the device's gm, Cgs, Cgd and input resistance.</summary>
     public static JsonObject? Use(Inputs inp, Heavy h, Level2Laws[]? laws, JsonObject set, JsonArray messages)
     {
@@ -129,13 +156,14 @@ internal static class ModelStep
 
     /// <summary>The Extract button: stages each device's benches at its scaled size and runs them in circuitRF, then fits.
     /// Returns the state to keep, or null with a message.</summary>
-    public static JsonObject? Extract(Inputs inp, Heavy h, JsonNode? id, JsonArray messages)
+    public static JsonObject? Extract(Inputs inp, Heavy h, JsonNode? id, JsonObject set, JsonArray messages)
     {
         if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Extraction runs inside circuitRF.")); return null; }
         var m = Info(inp, out var why);
         if (m is null) { messages.Add(Designer.Msg("error", why ?? "Choose a model first.", "model")); return null; }
         string copy = Path.Combine(Designer.Staging, "doherty-" + Path.GetFileNameWithoutExtension(m.Name) + "-" + inp.Leads.Replace(' ', '-') + ".cmodel");
         m.CopyTo(copy, inp.Leads);
+        Bias(inp, h, id, set, messages);
         var plan = Plan(inp, h, m);
         double f0 = h.Arch.Centre;
         double ratio = h.First.MainRopt > 0 ? h.First.MainBackoffLoad / h.First.MainRopt : 2;

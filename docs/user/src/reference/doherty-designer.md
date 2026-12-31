@@ -52,7 +52,7 @@ moves it up to the Tools menu itself. In a source build, build
 ## The window {#window}
 
 - **The toolbar**, along the top: the document's commands, one glyph per plot (its name is the tooltip; a plot with nothing to
-  show is greyed), and the **Drive** and **Frequency** sliders. Double-click a slider's value to type it. Frequency has
+  show is greyed), and the **Drive** and **Frequency** sliders, and [**Version**](#versions). Double-click a slider's value to type it. Frequency has
   a notch at each band's edges, a shorter one at each band's centre, and Drive one at every 0.25; a drag near one lands on it.
   Double-click the Frequency thumb to go to the centre of the band. Drag the toolbar's bottom edge to size it.
 - **Steps**, down the left. You can enter at any step and go back at any time. A step's buttons are at the top of its page.
@@ -147,14 +147,17 @@ step's table shows the usual value beside yours.
 What Place writes is a start: a workspace with the schematics, layout and 3D view connected, for you to finish. A design that does not meet its targets
 yet can be placed too.
 
+- **A high-power discrete** starts with one die a device, as many wires as fit on the dies, and what keeps large GaN devices steady: added gate resistance, a low gate wire loop and gate damping. Its input resonance is set 3 % above the
+  band's centre and follows the band until you type your own.
+- **Wires 0** in a series array or at a gate means as many as fit on the die.
 - **Bond wires** start at 1 mil in a DFN, a QFN and a laminate module, and at 2 mil in a flanged package. Change them in the wire tables on *Output Assembly* and *Input*.
 - **Package** lists the packages of that family. It makes the later steps use the package's leads and free area.
 - **Each path must be unconditionally stable** makes that a requirement. The report's result slide then says pass or fail
   beside the other goals, or *Not required*. It starts on for a high-power discrete and a DFN, which are matched partly on the board, and off for a laminate module and an MMIC.
 - **Input loss allowed for it** lets a path pass that is not stable by itself but would be with no more loss than this at its input. The full Doherty must be stable without it. 0 dB asks for paths that are stable as drawn.
-- **Gate damping**, on the Circuit step, steadies each gate on the board. *R* goes in the input line; *L* and *C* in series carry the band past it, so set them to resonate at the band.
+- **Gate damping**, on the Circuit step, steadies each gate on the board. *R* goes in the input line; *L* and *C* in series carry the band past it. At 0 they are worked out as sold values that resonate at the band's centre; if you type them, make them resonate there.
   Count the board lines that reach them, about 1.7 nH on a 20 mil board: at 2.14 GHz use 3 nH with 1.2 pF. *Design board* stops and says where they resonate if that is more than 8 % off. They need 5 mm of the input.
-  *Feed* is the gate bias line's length in degrees and the resistor behind it. Zeros leave a part out. Press **Design board** after a change.
+  *Feed* is the gate bias line's length in degrees and the resistor behind it. *R* at 0 leaves the damping out. Press **Design board** after a change.
 - Which pads of a leadless package are the gates and drains is on the [Pinout](#pinout) step. Give each device a bias lead there too (*Main baseband*, *Peaking baseband*): a drain with none is supplied by a thin line
   on the board from the start of its output line. Board lines are kept clear of the pads beside them, used or not.
 - **A module's laminate** is circuitRF's *Module Laminate 4-Layer*: four metals, 75 µm filled vias, and **bar vias** stacked under each die down
@@ -203,6 +206,9 @@ itself a Doherty is another `.cdoherty` document, named in *Doherty driver*.
 This step sets the ideal devices of the Architecture step against real ones. Devices are described at four levels: **0** ideal current generators; **1** per-mm values (gm, Cgs, Cgd, Rin, Roff, Cds)
 with a soft turn-on and a knee; **2** laws extracted against drive from a nonlinear model you pick (**Extract**), or
 load-pull data (**Read**); and the nonlinear model itself in the placed circuit.
+
+**Extract** and **Tune on model** first read the model's drain current against its gate voltage. If *Main Vgs* and *Peaking Vgs* are still at their defaults and those put the main device outside class AB on your model, both are
+set from the curve: the main near 1.5 % of the peak current, the peaking below pinch-off by as much as its turn-on needs. A voltage you typed stays, and the message says what it gives and what would suit the model.
 
 The level-1 drain current, which Place writes into every die, is
 
@@ -270,6 +276,7 @@ For a laminate module with a driver and a fitted transistor model. The step hold
 matches, their drain feeds, the combiner and the output match, in chip parts, laminate lines and bond wires.
 
 - **Design module** moves the values on the module's own simulation, at the edges and the middle of the band, until it meets the efficiency, the peak power and the gain as closely as it can.
+  It tunes the main's and the peaking gate voltage with them, and aims half a decibel over the signal's peak, which DPD needs. It takes only line lengths that can be drawn. Allow five to ten minutes.
   It also keeps the output rising with the drive: where the main saturates before the peaking device takes over, the output stands still for a few decibels and DPD cannot correct it. If the report
   lists that, set the peaking gate voltage less negative and design the module again.
   Bias stays where you set it. Give the main device its class AB bias first.
@@ -339,6 +346,22 @@ schematic's values. **Keep in step** pushes changes as you go when no conflict i
 lengths in harmonic balance with your transistor model. Run it again after a change to the package, the wires or the gate feed. Once it has run,
 the Scoreboard and the efficiency ledger show what the model gives on the board in place of the evaluator's estimate.
 
+**Tune parts**, beside Design board, takes the board from there: it changes the capacitors on the board and in the package, the wire loops, the peaking gate voltage and then the lines together, for peak power, efficiency, gain and stability at once.
+It simulates hundreds of trials on the model and takes about 20 minutes. After **Stop**, press it again to use the best so far. Place writes the result.
+
+Design board and Tune parts end with the stability of the whole amplifier between its connectors, with the peaking gate in class AB and in class C. Below μ = 1 the Scoreboard shows it as failed.
+
+**What is left to do by hand on a high-power discrete.** The form factor's values and the buttons bring a new design to a board that runs, but often not to one that is stable: a large GaN device
+can still show μ below 1 in and just above its band. Tune parts cannot always repair that, and spends its trials on stability instead of efficiency. These settings steady it; after changing them, press **Tune**, **Design board** and
+**Tune parts** again:
+
+- **Gate damping:** a short bias feed at each gate, 20 to 30° long, that ends in 2 to 3 Ω. The larger the die, the lower the resistor.
+- **Main die** and **Peaking die**: type sizes about 30 % over what the peak power needs. The output network, wires and leads take about 1 dB.
+- **Line at gate lead** about 4 mm in place of the widest that fits, and **Die to input capacitor** 2 to 3 mm, which keeps the gate wires clear of the drain's.
+- **Peaking Vgs** and **Split, peaking ÷ main**, for the balance between peak power and gain.
+
+If Design board then says that no capacitor match for the input can be drawn, change the input capacitors or the wires at the gates as the message says, then press Tune again.
+
 **Board size.** *Input side, longest* and *Output side, longest* limit how far the board reaches from the package's centre to each edge. At 0 they come from the frequency, the peak power
 and the package; type your own to change them. *Input shunt capacitors* says how a long input is shortened: with **as needed**, an input that is too long in lines alone gets one short line
 per gate with a chip capacitor to ground at each end. Bends take up what length the phase needs, and where they cannot, one gate's match stands behind a piece of line that delays it. Design board says what each side came to, and warns when one is over.
@@ -365,25 +388,33 @@ gates draw current at full drive, each ohm also costs a little peak power.
 device's S, Z, μ and μ′ at the package leads, efficiency and gain over drive, stability, wire and trace temperatures, and the spectra if DPD has been run. Two pages give the baseband impedance, as |Z| from 1 MHz to 1 GHz, at each die's drain and gate, with the first resonance of each. Every picture is vector, and
 each says what it leaves out. It gives efficiency twice: on one tone at the average power, and averaged over the signal, which is lower.
 
-**Simulate on**, above *Report*, chooses what the amplifier is simulated on: *Equations*, or the [3D EM](#em3d) result. The two reports have files of their own, `… design review.pdf` and `… design review, 3D EM.pdf`.
+**Report shows**, above *Report*, chooses what is in it. Each has a file of its own.
 
-- The title page says which, and so does a small mark at the right of every results slide's title.
-- *3D EM* needs a solve of the geometry as it stands. Without one the report is refused, with what to press. It never falls back to equations.
-- In a report on 3D EM the first table gives the equations beside it, each run as its own bench is placed. A 3D block has no wire and no line in it any more, so **wire and trace temperatures are still from equations**, and so is a module's path cut out by itself. Those slides are marked *Equations*.
+| Report shows | What you get | File |
+| --- | --- | --- |
+| *Equation-based Model* | The design on equations: wBond and microstrip components. Nothing about 3D EM. | `… design review, Equation-based Model.pdf` |
+| *3D EM-based Model* | The design on its [3D EM](#em3d) result, and how that was solved. | `… design review, 3D EM-based Model.pdf` |
+| *Both* | The two side by side: tables with a column for each, curves in one plot, the 3D EM-based Model solid and the Equation-based Model dashed. What is the same stands once. | `… design review, both models.pdf` |
+
+- It is *Equation-based Model* until there is a 3D EM result and *Both* from then on, until you pick one. With [two versions](#versions) of the design, *Equation-based Model* reports the version *Equations*, *3D EM-based Model* the version *3D EM* and *Both* each on the model it was tuned on, with a slide that compares them. It does not matter which one is on the page.
+- *3D EM-based Model* and *Both* need a solve of the geometry as it stands. Without one the report is refused, with what to press.
+- Every number of *Both* is the one its own report gives. Two drawings that differ are both shown.
+- The small mark at the right of a results slide's title says what its numbers stand on. A 3D block has no wire and no line in it any more, so **wire and trace temperatures are from the Equation-based Model** in every report, and so is a module's path cut out by itself.
+- DPD and average runs are taken from the design they were run on. Where there is none, the place says so.
 - Every result on 3D EM says **which wires it was solved with**: *As drawn*, *Ribbon per wire* or *Ribbon per array*. With ribbons alone the title page says *not confirmed with wires as drawn*. Where both were solved, the results are on the solve with the wires as drawn and the table lists both; a DPD or average run made on the quick one is marked with its own wires.
-  Each path's stability uses the solved package between board lines on equations.
+  Each path's stability uses the solved package between board lines of the Equation-based Model.
 - *How it was solved* says what was solved together and where it is cut, one mesh or two and the error that has been seen to leave, how the wires were modelled, whether the design was retuned on 3D EM, and what changed.
 - *3D EM solves* is a row for each solve: solver, tetrahedra, unknowns, ports, mesh, sweep, time, memory and the largest singular value. What a result file does not state is left empty: keep the `.cemr` file and the folder that lie beside it.
 - **Stability on a quick solve is not confirmed.** From 4 GHz up, ribbons read the coupling between the gate and the drain wires about a fifth low, and each path then looks steadier than it is. The stability slides and the result say so until *Final 3D EM* has solved the wires as drawn.
+- *What it is* gives the result of [layout against schematic](lvs.html) for the package and board, or the module and final stage, as placed and saved: errors and warnings by kind.
 - **The report runs the placed schematics**, your own edits in them, and changes only the frequencies it asks for. The slide *Run it again* names the bench behind each set of numbers. Open it and press Simulate, or run it with the CLI:
   `circuitrf hb Doherty/Doherty_board_driveup/schematic/Doherty_board_driveup.csch`. The benches sweep the drive to 1.6 times the rated one, so that the peak power is in them.
+  Where the signal's peak is over what the amplifier gives, *Run DPD* runs up to 0.1 dB short and asks beyond that: **Run Anyway** holds the peaks there. Without a window, add `--force`.
   **Run DPD**, **Run average** and the comparison after **Run 3D EM** run the placed schematics too.
 - **A schematic you edited after Place counts**, saved or not, and so does a cell below it that is open in another tab. The report's title page and *Run it again* say `edited after Place`, and the scoreboard lists the cells. **Place** writes them anew.
 - **Press Place** when the report asks for it: the design has changed on the page since, or there is a newer 3D EM result than the one the placed schematics read.
-- The same slide lists what a result holds beyond the shipped components: nothing on equations (bond wires are the [wBond](components.md#wbond) component, each array's [Landing](wbond.md#landing) set by Place: *Die or chip* on a die or a capacitor, *Line or lead* on a lead, a line or a laminate), an S-parameter block for each solve on 3D EM. Efficiency with the signal and the temperatures are worked out by the Designer from those runs.
-- An equations report of a design with a valid solve says so. A design **retuned on 3D EM reads worse on equations**, and is meant to.
-
-Without a choice made it is *Equations*, which every design has. A successful **Run 3D EM** sets it to *3D EM*.
+- The same slide lists what a result holds beyond the shipped components: nothing for the Equation-based Model (bond wires are the [wBond](components.md#wbond) component, each array's [Landing](wbond.md#landing) set by Place: *Die or chip* on a die or a capacitor, *Line or lead* on a lead, a line or a laminate), an S-parameter block for each solve for the 3D EM-based Model. Efficiency with the signal and the temperatures are worked out by the Designer from those runs.
+- A version **retuned on 3D EM reads worse on the Equation-based Model**, and is meant to.
 
 The result slide judges peak power, efficiency, **Gain goal**, the flange solder, the board's two sides and each path's stability together: green is met, red is missed, and orange is missed by a little, up to
 0.5 dB of peak power, 1 point of efficiency or 1 dB of gain.
@@ -416,6 +447,7 @@ the main device's G2. With several dies in a device, `_1`, `_2` follow.
 A second simulation of the same amplifier, for more accuracy than line models give: the board, the package and its bond wires are solved in 3D, and the Doherty is simulated again on the
 result, beside the one on line models. The line-model simulation stays as it is, and is what the other steps use. It needs a package, a designed board and a 3D solver; the one chosen
 in **Settings ▸ Solvers** is used.
+[AN-07](../app-notes/an07-tuning-an-amplifier-on-3d-em.html) has the order of tuning that worked, and what to check before it.
 
 1. **Place** the design. Its 3D views are made then, ready to solve.
 2. **Run 3D EM.** The solves run one at a time, then the Doherty is simulated on line models and on the 3D result. **Stop** ends it.
@@ -435,7 +467,7 @@ The sweep always runs from 0 Hz to the fifth harmonic of the band's top, whateve
 **Two stages.** *Run 3D EM* is the quick solve, for the rounds of tuning; *Final 3D EM* the one to trust. Both are kept, so another pick for *Wire bonds* leaves the final solve valid. With *As drawn* picked the two are the same, and *Final 3D EM* is greyed. What comes after it
 (the comparison, *Rematch on 3D*, DPD, the report, the schematic Place adds) stands on the final one until the geometry changes. After a rematch that changes wire loops, the next quick solve
 is taken with the difference that the last final one showed, so the next round starts from the better of the two. That difference is dropped when a wire count, a wire's diameter or the package changes.
-The final solve's 3D view is `…_drawn`, beside the placed one. The memory it should take is said before it starts: a module with 20 wires took 9 GB, a flanged package with 185 does not fit in 16 GB.
+The final solve's 3D view is `…_drawn`, beside the placed one. The memory it should take is said before it starts: a module with 20 wires took 9 GB; a flanged package with 185 wires took 8 GB and 3 minutes, on one mesh made coarser at the board's metal so that it fits.
 
 **More memory than there is.** Once a mesh is made, and before it is solved, its memory is estimated. Past what the computer has, or past your own limit under *Settings ▸ Solvers*, circuitRF asks: **Use Split** sets *Solve* to *Split*, then Place and run again;
 **Run Anyway** solves it whole, on the disk where the memory ends, which can take hours; **Cancel** solves nothing. Without a window the run stops and says so: `circuitrf plugin run … --action runEm --force` runs it anyway, `--set emHow=Split` divides it, and `--memory-limit 12` is a limit of your own, in GB.
@@ -455,6 +487,21 @@ more than 1.15, does drop them. When you like what you see on 3D, run **Rematch 
 
 After a rematch the line models read worse than before it, because the wires and the board now make up for what only 3D sees. Judge the design by the 3D results from then on.
 
+#### Two versions: Equations and 3D EM {#versions}
+
+The first **Rematch on 3D** leaves your design as it is and makes a second version of it, tuned on the solves. **Version**, on the toolbar, chooses which of the two the pages show and *Place*, *Run 3D EM*,
+*Run DPD*, *Run average* and *Report* work on. Switching changes no file and is one step of Undo.
+
+- **Each version has a folder of its own**: *Equations* stays in `Doherty`, *3D EM* goes to `Doherty_3D` when you press **Place**, with cells named the same way. Neither refers to the other, so you can open, run, copy or delete either.
+- **Each has its own** chip parts, bond wires, board lines and gate voltages, and its own solves, runs and reports.
+- **Everything else is one setting for both**: target, devices, package, board, 3D EM settings. Change one that the tuning depends on, and the Designer says which versions to tune again.
+- **Build the 3D EM version.** *Equations* is for quick what-if work: built as it is, it would give about its own 3D EM result.
+- *Rematch on 3D* goes on with the *3D EM* version from then on. Pressed on *Equations*, it asks before it makes the *3D EM* version anew.
+- Clear **Keep equation version** to have the first rematch change the design itself, as one version.
+
+A report that shows *Both* has a slide that compares them: each on equations and on 3D EM, *not run* where it was not, and the parts and dimensions that differ. For all of it, run **Run 3D EM** and *Run DPD* on both. A version that cannot be run
+somewhere says why: after a rematch the peak power on equations is often too low for the signal.
+
 You can also change the geometry yourself and go round the same way. Only what changed is solved.
 
 - **Main load too reactive at f0**: the lines act longer or shorter than their models. Change the drain line's length first, then the shunt wires (D2).
@@ -467,7 +514,7 @@ A metal cover on side walls keeps the amplifier's field in, and gives its output
 
 - **What is drawn.** A ring of copper round the board's edge with a row of vias to the backside ground, walls on the ring, and the cover on the walls. The board grows to take them. Each RF line and supply line runs on to the
   board's edge through an opening of its own, 2 mm high and as wide as the line and three board heights either side, where the ring stops too. In the 3D view the cover is see-through.
-- **Height** is inside, from the board's top copper to the cover, 3 mm to begin with. It is `ShieldHeight` in the 3D view, and the walls follow it. Change it here or there: a height changed in the view is taken into the setting.
+- **Height** is inside, from the board's top copper to the cover, 6 mm to begin with. It is `ShieldHeight` in the 3D view, and the walls follow it. Change it here or there: a height changed in the view is taken into the setting.
   Lower than the tallest part with 0.3 mm of room is refused. **Margin** is from the copper and parts to the walls.
 - **What is solved.** What a shield adds is a way from the output's lines back to the input's, so both sides of the board are in one solve. *Split* is then two solves: the package under the cover, and the whole board under it. It leaves out what
   the package's wires couple to the board by way of the shield. *One solve* has that too, where the computer has the memory: a 45 by 30 mm board with its leadless package did not fit in 16 GB. The results say **Shield: height 3 mm** wherever they are used.
@@ -479,7 +526,7 @@ A metal cover on side walls keeps the amplifier's field in, and gives its output
 **The cover's height hardly moves its resonances** (**Compare heights** solves them at twice and three times the height). The field stands from floor to cover, and the frequencies follow the length and width. They are lowered a little by the board, more under a low cover. To move one away from the band,
 change the board's size (*Margin*), or put a grounded post or wall across the box.
 
-**These are where the resonances are, not whether the amplifier oscillates.** That takes the devices' gain: run *3D EM* with the shield, then look at the stability in **Review** and in the report on 3D EM.
+**These are where the resonances are, not whether the amplifier oscillates.** That takes the devices' gain: run *3D EM* with the shield. It ends with the stability of the whole amplifier under it, from 10 MHz to twice the band with the peaking amplifier in class AB and in class C, and says so where μ or μ′ falls below 1; the report on 3D EM has the plots. **Review** runs on equations and does not know the shield. So check the resonances first, then make one solve at the height you mean to build. A resonance between the band and its second harmonic (*chips have gain* in the table) is no safer than one in the band: under a low cover it carries the output back to the input there, 30 dB stronger than an open board does, and an amplifier that is stable without the cover can lose its stability while its power, efficiency and gain in the band stay as they were. What helps is height, which weakens that coupling more than it moves the resonance: a 3.5 GHz leadless amplifier was not stable with a cover 3 mm above the board, and was with one at 6 or 10 mm; its limit lies between 3 and 6 mm. Absorber under the lid damps the resonance.
 
 **A laminate module's** shield stands on the board the module is put on, which is not in this design. It is solved as metal walls and a cover round the module, *Margin* from its edges, standing on the ground it is soldered to: no
 ring, vias or openings, and *Height* is from that ground. Its resonances depend on that board, so *Check resonances* is greyed.
@@ -501,7 +548,7 @@ are greyed. The table then has the line-up and, below it, the final stage alone.
 
 **Good to know**
 
-- **Leave *Wire bonds* at *Ribbon per array* for a package with many wires.** With a hundred or more *As drawn* it could not be meshed at all on a 16 GB computer. See
+- **Leave *Wire bonds* at *Ribbon per array* while you tune a package with many wires.** *As drawn* (*Final 3D EM*) fits 185 wires in 16 GB, but on one mesh, not two taken to an element size of zero, and near the memory's limit. See
   [EM Setup ▸ Wire bonds](em-setup.html#ribbon-wires).
 - **Set *Board capacitors* to *real* before the first 3D run**, and press **Design board** again. The solve has the inductance of the board under each chip. A board designed with ideal capacitors has nothing in it to answer that:
   one design lost 7 dB of gain and 45 points of efficiency on 3D.
@@ -526,7 +573,8 @@ are greyed. The table then has the line-up and, below it, the final stage alone.
 - **Set `L` and `C` to 0 on the schematic's Package** if you wire a 3D result up yourself: the leads are already in it. The `_em` schematic has no Package part, so there is nothing to set. Set the S-parameter block's `InterpDomain` to `RI` too: between 0 Hz and the first frequency solved, magnitude and phase do not interpolate well, and the bias network and any
   modulated signal live there.
 - **A 3D view or a layout edited by hand** is solved as it stands, its mesh settings too, and the table says *solved, edited*. That goes for every cell under the view: change a line inside the package and the old result reads *changed, solve again*. The solver
-  reads files, so with edits not yet saved *Run 3D EM* asks first: **Save**, **Use Saved** or **Cancel**. In *Split* the two board halves are layouts of their own, so edit those. A port taken out of the view that the bench needs is named, and nothing is solved. *Rematch on 3D* works on the design as placed, so not on an edited view: Place would write over the edits.
+  reads files, so with edits not yet saved *Run 3D EM* asks first: **Save**, **Use Saved** or **Cancel**. In *Split* the two board halves are layouts of their own, so edit those. A port taken out of the view that the bench needs is named, and nothing is solved. *Rematch on 3D* works on the design as placed, so not on an edited view: Place would write over the edits. Mesh, solver and sweep settings changed by hand are no such edit (*solved, mesh set by hand*), if *Run 3D EM* was pressed once before them.
+- **One solve that does not fit your memory**: raise *Edge refinement* in the 3D view's setup (0.21 solved a whole board and package in 8 GB); *Mesh at* hardly changes it. Coarser reads less accurately. Place sets the mesh back.
 - **Place writes the design's own drawings again**, over your edits. It asks before it replaces a placed design, and does not while one of its files is open or has unsaved changes.
 
 ## Review {#review}
@@ -573,8 +621,8 @@ centre frequency and the specified average, and take minutes. With a board, **Ru
 frequencies: minutes for each frequency with a 20 or 100 MHz carrier. Run it once with each **NR carrier** you need: the report keeps the last run of every carrier width of the same design and
 gives each its own slides and results.
 
-**Simulate on**, among the DPD settings, runs *Run DPD* and *Run average* on *Equations* or on the *3D EM* result. Both are kept, and each knows what it ran on: a report on 3D EM takes the runs on 3D EM, and shows one on equations
-only where there is no other, marked *Equations*. A new solve needs a new run.
+**Simulate on**, among the DPD settings, runs *Run DPD* and *Run average* on *Equations* or on the *3D EM* result. Both are kept, and each knows what it ran on: a report takes the runs made on what it shows,
+and no others. A new solve needs a new run.
 
 **NR carrier**, on the Target step, is the channel the envelope and DPD benches play, 20 to 100 MHz, with 30 kHz subcarriers. The ACLR offset, the emission and the baseband
 impedance follow it. **Run average** plays the same signal without a predistorter, in minutes, and gives what an amplifier is first measured for: average power, efficiency, gain, the average supply current of each device, the peak it reaches and the ACLR as it is.
@@ -645,7 +693,7 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
 - **Linearized efficiency is not swept in power**: L2 to L4 are at the specified average (and L2 at the highest average
   meeting the limits), so the curve of linearized ACLR against efficiency is not drawn. Two-input DPD is not built.
 - **A packaged design is limited by the wires the package can hold.** Simulate wires says what each array reaches; the
-  [example](../examples/index.html#ex-doherty-packaged) reaches at most about 27 W at the band centre where the evaluator, with the network's own
+  [example](../examples/index.html#ex-doherty-packaged) gives about 127 W at the band centre where the evaluator, with the network's own
   values, says 540 W.
 - **Packaged, the evaluator and HB disagree at some drives** (up to twice apart in output power): the coupling between
   each die's gate and drain inside the package is not in the evaluator.
@@ -714,12 +762,20 @@ For anyone, or any agent, setting up the runs by hand.
 
 **Temperature and traps**
 
-- `Heat=0` turns self-heating off and holds the dies at `temp`. The benches do this, so give the hot die's temperature, not the room's.
-  *Die temperature from* **heat sink** works it out, and the wire feet's with it, from *Flange solder* on **Output Assembly**, to 5 °C. **typed** keeps yours, and the feet at 125 °C.
+- `Heat=0` turns self-heating off and holds each die at a temperature you give. The benches do this, so it has to be the hot die's temperature, not the room's.
+- **Die temperature from** (**Devices**, under *Model*):
+  - **Own heat**: each die as hot as its own heat makes it at the average power, down through the layers of its package to *Heat sink °C*. That is the temperature below the flange's solder, at the underside of the board for a leadless
+    package, or at a laminate module's ground pad. *Find temperatures* simulates the heat, works out the temperatures and repeats until they stay within 2 °C (four rounds at most). Tune, *Design board*, *Design module* and *Rematch* do it at their end.
+    Before the first simulation the heat is an estimate.
+  - **Typed**: your values for main, peaking and, in a line-up, driver.
+- Under a leadless package's pad the heat goes down the plated holes as drawn, or a **copper coin**. Under a module's dies it goes down the copper bars as drawn. Assumed: 20 µm of die attach at 57 W/(m·K), a 0.508 mm lead frame at 320 W/(m·K), 25 µm of
+  copper on the holes' walls, and the solder of *Flange solder*.
+- A transistor model's temperature law ends somewhere: the page names a die that is past it. The placed benches hold the temperatures as `Tmain`, `Tpeak` and `Tdriver`, or as the one `temp` where all are the same.
 - **The heat sink's temperature is not the solder's.** *Heat sink °C* is that of a flat plane *Depth* below the solder. The hottest point of the solder between the package's flange and the heat sink has to
   stay under *Max solder °C*. The table gives both ways round: the solder with the heat sink hot, and how hot the heat sink may be. Every value is a setting: solder thickness and conductivity (lower it for voids), the depth and the metal.
 - The table's heat is an estimate made before anything is simulated. The report's *Solder joint temperature* slide takes each die's heat from harmonic balance, over the signal, and lists an open item
-  where the solder is over its limit or the dies were simulated more than 15 °C from what they reach.
+  where the solder or a die is over its limit (*Max solder °C*, *Max die °C*). A die more than 25 °C from the temperature it was simulated at is also shown on the *Requirements and result* slide: set *Die temperature from* to
+  **Own heat** and simulate again.
 - These are equations: steady heat flow through die, flange, solder and heat sink, with the heat even over each die. A gate finger's own peak is higher. For that, or for a heat sink that is not a flat block, use a
   [thermal setup](em-3d.html) of a 3D view.
 - The board's traces heat up from the board's own temperature, just above the heat sink's, not from the dies'.
@@ -753,8 +809,8 @@ circuitrf plugin run amp.cdoherty --action designInput --workspace .
 circuitrf plugin run amp.cdoherty --action board --workspace .
 circuitrf plugin run amp.cdoherty --place .
 circuitrf plugin run amp.cdoherty --action report --workspace .
-circuitrf plugin run amp.cdoherty --action report --workspace . --set reportOn="3D EM"
+circuitrf plugin run amp.cdoherty --action report --workspace . --set reportOn=Both
 circuitrf hb Doherty_pkg_driveup/schematic/Doherty_pkg_driveup.csch
 ```
 
-A table cell is `--set "wires[1].count=24"` (rows count from 1).
+A table cell is `--set "wires[1].count=24"` (rows count from 1). `--set version="3D EM"` works on that [version](#versions).

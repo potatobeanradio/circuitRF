@@ -326,8 +326,8 @@ internal static class Plugin
         var options = new PluginStartOptions
         {
             Trust = prefs.Trust(), Policy = prefs.Policy(InstallRoot()), Verbs = PluginVerbs.Instance,
-            // --force answers an EM run's question about memory, as `em --force` does; without it such a run is not started
-            AskMemory = force ? _ => true : null, MemoryLimitBytes = memoryLimit is null ? null : () => CircuitRF.Design.Em3d.Em3dMemoryLimit.Bytes(memoryLimit),
+            // --force answers what a run asks, as `em --force` and `dpd --force` do; without it such a run is not started
+            AskMemory = force ? _ => true : null, AskRun = force ? _ => true : null, MemoryLimitBytes = memoryLimit is null ? null : () => CircuitRF.Design.Em3d.Em3dMemoryLimit.Bytes(memoryLimit),
         };
         if (entry.Manifest is { } m0 && doc is not null) doc = PluginDocument.Against(doc, m0);
         if (saveAs is not null && entry.Manifest?.Document is null)
@@ -446,6 +446,7 @@ internal static class Plugin
                         Console.WriteLine(result.CellDir);
                         JsonRun.AddOutput("cell", result.CellDir!);
                         foreach (string note in result.Notes) JsonRun.Report(CliDiagnostics.PluginMessage(label, "warning", $"{result.CellName}: {note}"));
+                        foreach (string bad in result.Shorts) JsonRun.Report(CliDiagnostics.PluginMessage(label, "error", $"{result.CellName}: {bad}"));
                         placed.Add(new JsonObject
                         {
                             ["cell"] = result.CellName, ["directory"] = result.CellDir,
@@ -473,7 +474,7 @@ internal static class Plugin
             ["exported"] = run.Exported.Count == 0 ? null : new JsonArray([.. run.Exported.Select(p => (JsonNode)p)]),
             ["report"] = run.Placed?.Report?.DeepClone(),
         };
-        return run.Failed ? 1 : 0;
+        return run.Failed || run.Placements.Any(p => p.Shorts.Count > 0) ? 1 : 0;
     }
 
     // ── deny ──────────────────────────────────────────────────────────────────

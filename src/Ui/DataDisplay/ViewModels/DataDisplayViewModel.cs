@@ -2581,6 +2581,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
             // than one it cannot draw: the picture is right until someone saves, and then it is
             // silently a quarter-disc again.
             MirrorPatternAngle = t.MirrorPatternAngle,
+            NoLegend           = t.NoLegend,
             PatternWholePlane  = t.PatternWholePlane,
             ReferenceInputPowerDbmOverride = t.ReferenceInputPowerDbmOverride,
             CubeSlice     = t.Slice is null

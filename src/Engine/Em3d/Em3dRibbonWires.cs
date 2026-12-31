@@ -120,6 +120,23 @@ public static class Em3dRibbonWires
         };
     }
 
+    /// <summary><paramref name="problem"/> at 0 Hz with its bond wires not meshed: each a resistor between its feet. A wire a ribbon cannot be stays a
+    /// solid; the same problem when that is all of them.</summary>
+    public static Em3dProblem AsLinks(Em3dProblem problem)
+    {
+        var balled = problem.Solids.Select(s => s.Name).Where(n => n.Contains("/ball/", StringComparison.Ordinal))
+                            .Select(n => n[..n.LastIndexOf("/ball/", StringComparison.Ordinal)]).ToHashSet(StringComparer.Ordinal);
+        var sigma = problem.Materials.ToDictionary(m => m.Name, m => m.SigmaSm, StringComparer.Ordinal);
+        var links = new Dictionary<string, Em3dWireLink>(StringComparer.Ordinal);
+        foreach (var s in problem.Solids)
+            if (s.Primitive is Em3dSweep w && !balled.Contains(s.Name) && Loop.Of(w) is { } loop) links[s.Name] = loop.Link(s.Name, sigma.GetValueOrDefault(s.Material));
+        return links.Count == 0 ? problem : problem with
+        {
+            Solids = [.. problem.Solids.Where(s => !links.ContainsKey(s.Name))],
+            WireLinks = [.. problem.WireLinks, .. links.Values],
+        };
+    }
+
     // ── rows ────────────────────────────────────────────────────────────────
 
     /// <summary>The wires that make one sheet: side by side, of one loop, no wire of another row between them; and whether such a wire is what ends

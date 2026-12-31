@@ -5,6 +5,13 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## A DPD whose peaks the amplifier cannot give is asked about, not refused (2026-12-30)
+
+A run was refused for 0.02 dB of peak power. `DpdPeaks.Short` is the one place that decides: up to 0.1 dB short runs with a warning, more goes through
+`RunControl.Confirm` (*Run Anyway* or *Cancel*), and a run with nobody to ask is refused, naming `--force`. The drive needs nothing new, `PeakLimit=auto` already holds it at the
+top of the sweep. The question travels in the run's own control, so Simulate, the `dpd` verb and a plugin's `simulate` need no second check, and nothing is swept twice.
+`__DpdPeakShort_dB` is in the result only where peaks were held. A control passed to a sweep's points is a `Child`, which has to carry `Confirm` or every swept run is refused.
+
 ## An op-amp macromodel against its rail: no DC point here, and no transient on either external solver (2026-12-29)
 
 A follower with its input at 0 V on a single supply. Three separate faults (issue 162).

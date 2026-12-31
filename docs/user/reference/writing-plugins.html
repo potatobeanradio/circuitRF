@@ -956,7 +956,7 @@ Results land in your staging folder, never in the workspace.</p>
 </tr>
 <tr>
 <td><code>simulate</code></td>
-<td><code>cnl</code>: a staged <code>.cnl</code>; <code>analysis</code>: its analysis name (optional when the file has one); <code>partial</code>: true to take a run that did not converge everywhere, NaN at those points and <code>partial: true</code> in the reply</td>
+<td><code>cnl</code>: a staged <code>.cnl</code>; <code>analysis</code>: its analysis name (optional when the file has one); <code>partial</code>: true to take a run that did not converge everywhere, NaN at those points and <code>partial: true</code> in the reply; <code>force</code>: true to answer yes where a DPD run asks about peaks the amplifier cannot give (the reply says <code>forced: true</code> when it asked)</td>
 <td><code>{result: &lt;staged .npy&gt;, touchstone: &lt;staged .sNp, for a plain S-parameter run&gt;, cubes: [names], messages}</code>. Runs S-parameter, DC, harmonic-balance and transient analyses</td>
 </tr>
 <tr>
@@ -988,6 +988,11 @@ Results land in your staging folder, never in the workspace.</p>
 <td><code>schematic</code></td>
 <td><code>path</code> (optional): a <code>.csch</code> or a cell folder, relative to the workspace; without it, the schematic in front</td>
 <td><code>{live, path, cnl, base, pins: [{instance, type, pin, net, pinType}], messages}</code>: its connections, with the edits not yet saved when <code>live</code> is true. <code>cnl</code> is the staged netlist, sub-cells included; relative file names in it are relative to <code>base</code>. <code>pins</code> lists the top level's pins, numbered from 1; <code>pinType</code> is the <a href="symbol-editor.html#pins">type</a> the symbol gives the pin, null for none. Read-only</td>
+</tr>
+<tr>
+<td><code>lvs</code></td>
+<td><code>path</code>: a cell folder with a schematic and a layout</td>
+<td><code>{errors, warnings, waived, errorKinds: {id: count}, warningKinds: {id: count}}</code>: the layout compared with the schematic, as <code>circuitRF lvs</code> does it. It reads the saved files</td>
 </tr>
 <tr>
 <td><code>help</code></td>

@@ -52,6 +52,9 @@ public static class Shield
     /// <summary>The air a solve has outside the walls. On a small shielded board every S is within 0.01 of one with 10 mm, at its resonance too; at 1.5 mm that is 0.09 there.</summary>
     public const double Outside = 4e-3;
 
+    /// <summary>How many times finer the solved boards' points are than without a cover.</summary>
+    internal const int FinerBy = 8;
+
     /// <summary>The least room between a part and the lid.</summary>
     public const double Gap = 0.3e-3;
 
@@ -241,6 +244,9 @@ public static class Shield
         {
             foreach (string side in new[] { "XMin", "XMax", "YMin", "YMax" }) box[side] = new JsonObject { ["PaddingUm"] = Outside * 1e6, ["Boundary"] = "Absorbing" };
             foreach (string side in new[] { "ZMin", "ZMax" }) box[side] = new JsonObject { ["PaddingUm"] = 0, ["Boundary"] = "Pec" };
+            // a resonance under the cover is 20 to 30 MHz wide: between two points 85 MHz apart its peak is lost, though the fit has it. More points cost no solve
+            if (derive["em"]!["Frequency"] is JsonObject f && double.TryParse((string?)f["StepExpr"], NumberStyles.Float, CultureInfo.InvariantCulture, out double step))
+                f["StepExpr"] = (step / FinerBy).ToString("0.#########", CultureInfo.InvariantCulture);
         }
         var notes = board.Notes.Concat(p.Problems).ToList();
         if (Low(p.Tallest, s.Height) is { } low) notes.Add(low);
@@ -283,7 +289,7 @@ public static class Shield
         foreach (string its in new[] { "objects3d", "variables3d" }) derive[its] = of[its]!.DeepClone();
         var em = (JsonObject)derive["em"]!;
         em["ComponentPorts"] = new JsonArray([.. from.SelectMany(d => d["em"]!["ComponentPorts"] as JsonArray ?? []).Select(p => p!.DeepClone())]);
-        em["AirBox"] = of["em"]!["AirBox"]!.DeepClone();
+        foreach (string its in new[] { "AirBox", "Frequency" }) if (of["em"]![its] is { } mine) em[its] = mine.DeepClone();
         return new PlacedCell(cell, "em", cnl, new Dictionary<string, string>())
         {
             Derive = derive.ToJsonString(), Files = new Dictionary<string, string> { [cell + ".clay"] = Cleared(board) },

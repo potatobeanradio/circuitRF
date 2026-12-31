@@ -516,6 +516,7 @@ public static class LayoutRead
         var boundary = BoundaryNetsOf(view, cellDir, tech, pieces, nets, hierarchy, bodies, bumpTips);
 
         nets.ReportLabelDisagreements(notes);
+        PartCopper.Report(view, placed, flat.Shapes, bodies, pads, origins, insides, pieces, nets, devices, padGeometry, tech, naming, notes);
 
         // ── Where all of it IS (R-lvs8-2c) ─────────────────────────────────────────────────────
         var netOfPiece = new int[pieces.Count];

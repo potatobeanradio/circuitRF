@@ -53,6 +53,41 @@ public static class Benches
 {
     private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
+    /// <summary>The drain current over the gate voltage at the supply, no signal: read <c>Idq</c> (A) over vg.</summary>
+    public static string Transfer(ModelRef m, double vdd, double lowV, double highV, double stepV, double tempC) => $"""
+        ; Doherty Designer transfer bench: {Path.GetFileName(m.File)} at N={m.Fingers}, Vdd {N(vdd)} V
+        temp={N(tempC)}
+        vg={N(lowV)}
+        Vdc:VG g 0 Vdc=vg
+        Vdc:VD sup 0 Vdc={N(vdd)}
+        IProbe:Id sup d
+        ComposedFET:X1 g d 0 File="{m.File}" N={m.Fingers} SelfHeating={(m.SelfHeating ? "true" : "false")}
+        analysis DC1 type=dc
+        analysis SW type=parametric_sweep Var=vg Start={N(lowV)} Stop={N(highV)} Step={N(stepV)} Inner=DC1
+        measure Idq = DC1.I("Id")
+
+        """;
+
+    /// <summary>The gate voltages a transfer curve asks for: the main device's at <paramref name="idleMaPerMm"/> mA/mm, and the peaking device's so far
+    /// below pinch-off (a fifteenth of that) that it turns on at <paramref name="turnOn"/> of the drive that takes it to <paramref name="fullMaPerMm"/>, or to
+    /// four fifths of the curve's most where that is less. Null when
+    /// the curve does not cross them.</summary>
+    public static (double Main, double Peaking, double MainMaPerMm)? GateVoltages(IReadOnlyList<double> vgs, IReadOnlyList<double> amps, double widthMm, double present, double idleMaPerMm, double fullMaPerMm, double turnOn)
+    {
+        double[] i = [.. amps.Select(a => 1000 * Math.Abs(a) / widthMm)];
+        double? At(double ma)
+        {
+            for (int k = 1; k < i.Length; k++)
+                if (i[k - 1] < ma && i[k] >= ma && i[k - 1] > 0) return vgs[k - 1] + (vgs[k] - vgs[k - 1]) * Math.Log(ma / i[k - 1]) / Math.Log(i[k] / i[k - 1]);
+            return null;
+        }
+        if (At(idleMaPerMm) is not { } main || At(idleMaPerMm / 15) is not { } pinch) return null;
+        double top = At(Math.Min(fullMaPerMm, 0.8 * i.Max()))!.Value;
+        int j = Math.Clamp(vgs.TakeWhile(v => v <= present).Count(), 1, vgs.Count - 1);
+        double now = present <= vgs[0] ? i[0] : present >= vgs[^1] ? i[^1] : i[j - 1] + (i[j] - i[j - 1]) * (present - vgs[j - 1]) / (vgs[j] - vgs[j - 1]);
+        return (main, pinch - turnOn / (1 - turnOn) * (top - pinch), now);
+    }
+
     /// <summary>A drive sweep of <paramref name="points"/> gate swings from <paramref name="lowV"/> to
     /// <paramref name="highV"/> (V peak) into load <paramref name="z"/> at <paramref name="f"/>. Read: V("g",1), V("d",1),
     /// I("Ig",1), I("Id",1) and I("Id",0) at each point of the sweep over vn. With <paramref name="absorbF"/> (farads) a

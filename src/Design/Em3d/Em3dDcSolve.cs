@@ -27,18 +27,31 @@ public static class Em3dDcSolve
         var prep = Prepare(problem, workDir, ct, gmsh);
         var notes = new List<string>(prep.Notes);
         if (prep.Meshed is not { } meshed) return new Em3dDcResult(null, prep.Refusal, notes, 0, clock.Elapsed.TotalMilliseconds);
-        var r = DcConduction.Solve(meshed.Problem, ct);
+        var r = DcConduction.SolveLarge(meshed.Problem, i => prep.Lowered!.Bodies[i].Name, ct);
         notes.AddRange(r.Notes);
         double ms = clock.Elapsed.TotalMilliseconds;
         notes.Add($"The DC row took {ms / 1000:0.##} s in all, meshing included.");
         return new Em3dDcResult(r.S, r.Refusal, notes, r.Elements, ms);
     }
 
-    /// <summary>The lowering and the mesh read back, without the solve: what the tests of the contacts read.</summary>
+    /// <summary>From this many wires on they are not meshed at all: the mesh of a packaged device's 185 failed after 44 s.</summary>
+    private const int ManyWires = 100;
+
+    /// <summary>The lowering and the mesh read back, without the solve: what the tests of the contacts read. Bond wires drawn as solids that
+    /// Gmsh cannot mesh, or a hundred or more of them, are resistors between their feet, as a wire solved as a ribbon is.</summary>
     public static Em3dDcPrepared Prepare(Em3dProblem problem, string workDir, CancellationToken ct, SolverReadiness? gmsh = null)
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(workDir);
+        var linked = new Lazy<Em3dProblem>(() => Em3dRibbonWires.AsLinks(problem));
+        if (problem.Solids.Count(s => s.Primitive is Em3dSweep) >= ManyWires) return PrepareOnce(linked.Value, workDir, ct, gmsh, out _);
+        var first = PrepareOnce(problem, workDir, ct, gmsh, out bool noMesh);
+        return noMesh && !ReferenceEquals(linked.Value, problem) ? PrepareOnce(linked.Value, workDir, ct, gmsh, out _) : first;
+    }
+
+    private static Em3dDcPrepared PrepareOnce(Em3dProblem problem, string workDir, CancellationToken ct, SolverReadiness? gmsh, out bool noMesh)
+    {
+        noMesh = false;
         var notes = new List<string>();
         var low = Em3dDcLowering.Build(problem, out string? refusal);
         if (low is null) return new(null, null, refusal, notes);
@@ -50,6 +63,7 @@ public static class Em3dDcSolve
         var step = PalaceRun.Mesh(workDir, low.Gmsh, gmsh.Installation!.Path, null, ct,
                                   straight: () => GmshGeoWriter.WriteThermal(low.Input with { StraightSided = true }), curvingMinutes: 1);
         if (step.Cancelled) throw new OperationCanceledException(ct);
+        noMesh = !step.Ok;
         if (!step.Ok) return new(low, null, $"The DC conduction mesh could not be made: {step.Message}", notes);
         var raw = MshReader.Read(Path.Combine(workDir, GmshGeoWriter.MeshFile));
         var meshed = Em3dDcLowering.Read(low, raw, out refusal);

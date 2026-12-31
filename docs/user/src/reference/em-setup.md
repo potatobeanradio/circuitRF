@@ -1066,8 +1066,8 @@ are meshed as drawn. It is on unless a setup says `"RobustMeshing": false`, whic
 on a placed layout is inferred on the outline robust meshing leaves, by `check` and by the run alike, and an edge that
 touched a point the cleanup moved moves with it; the port's line in `check` says by how much.
 
-<a id="ribbon-wires"></a>**Wire bonds** (`BondWires`), below Robust meshing on a driven Palace or EMerge setup, says what is solved for each bond wire. A package with a
-hundred wires as drawn cannot be meshed on an ordinary computer; as ribbons it can. Where a solver cannot do the one picked, the run says what it solved instead.
+<a id="ribbon-wires"></a>**Wire bonds** (`BondWires`), below Robust meshing on a driven Palace or EMerge setup, says what is solved for each bond wire. A package with
+a hundred or more wires as drawn sets the size of the mesh by its wires alone, and fits a 16 GB computer only with a coarse mesh elsewhere (*Edge refinement* about 0.5: 185 wires, 57,000 tetrahedra, 8 GB); as ribbons it takes far less. Where a solver cannot do the one picked, the run says what it solved instead.
 
 | Choice | In the file | What is solved |
 |---|---|---|

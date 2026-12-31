@@ -9,18 +9,18 @@ namespace CircuitRF.Doherty.Plugin;
 internal static partial class ModuleStep
 {
     /// <summary>What a drive-up reads at one frequency: efficiency over the signal, of all it draws; peak power, dB; gain at the average power, dB; and how much that gain
-    /// moves over drive, dB rms; and the gain at the lowest level, dB, which a main gate nearer to pinch-off gives away: the sweep's efficiency likes that, a linearizer does
-    /// not.</summary>
-    private readonly record struct Reads(double Efficiency, double Peak, double Gain, double Ripple, double Low);
+    /// moves over drive, dB rms; and how far the gain falls from its highest to small signal, dB. A main gate nearer to pinch-off gives that away: the efficiency likes it and
+    /// one tone at the average does not show it, but a signal passes through there all the time, and a fall of 9 dB instead of 2 costs a linearizer about 5 dB.</summary>
+    private readonly record struct Reads(double Efficiency, double Peak, double Gain, double Ripple, double Fall);
 
     private const int Trials = 16, Generations = 26;
 
-    // close where the signal is: these 14 give the efficiency over the signal of the placed bench's 32 within 0.01 points; as many at even steps read it 1 to 3 points low, a solved module's less than the circuit's
-    private const string Drives = "0.05,0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.5,0.6,0.75,0.95,1.25,1.6";
+    // close where the signal is: these give the efficiency over the signal of the placed bench's 32 within 0.01 points; as many at even steps read it 1 to 3 points low, a solved module's less than the circuit's. The first is small signal, for the fall alone
+    private const string Drives = "0.004,0.05,0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.5,0.6,0.75,0.95,1.25,1.6";
 
     /// <summary>How far under the goals a run is, each in units of what would be noticed: a point of efficiency, 0.3 dB of peak power, 0.7 dB of gain.</summary>
     private static double[] Misses(Reads now, Reads goal) =>
-        [(goal.Efficiency - now.Efficiency) / 0.01, (goal.Peak - now.Peak) / 0.3, (goal.Gain - now.Gain) / 0.7, 0.5 * (now.Ripple - Math.Max(goal.Ripple, 0.35)) / 0.2, (goal.Low - now.Low) / 3];
+        [(goal.Efficiency - now.Efficiency) / 0.01, (goal.Peak - now.Peak) / 0.3, (goal.Gain - now.Gain) / 0.7, 0.5 * (now.Ripple - Math.Max(goal.Ripple, 0.35)) / 0.2, now.Fall - Math.Max(goal.Fall, 3)];
 
     /// <summary>A miss as the search adds it up, squared: the third power, so that the worst of them counts most, and smooth where the goal is met.</summary>
     private static double Weighed(double miss) => Math.Pow(0.15 * Math.Log(1 + Math.Exp(Math.Clamp(miss / 0.15, -50, 500))), 1.5);
@@ -111,7 +111,7 @@ internal static partial class ModuleStep
         string key = string.Join("|", new[] { low, high, average, inp.Vdd, inp.ModuleDrive }.Select(v => F(v, "R"))) + "|" + Drives;
         Reads[][] goals;
         if (state?["module"]?["goals"] is JsonArray kept && (string?)state["module"]!["goalsFor"] == key)
-            goals = [.. kept.Select(b => (Reads[])[.. b!.AsArray().Select(r => new Reads((double)r![0]!, (double)r[1]!, (double)r[2]!, (double)r[3]!, r.AsArray().Count > 4 ? (double)r[4]! : -100))])];      // goals saved before there was a fifth: none for it
+            goals = [.. kept.Select(b => (Reads[])[.. b!.AsArray().Select(r => new Reads((double)r![0]!, (double)r[1]!, (double)r[2]!, (double)r[3]!, (double)r[4]!))])];
         else
         {
             Designer.Say($"{Button}: the goals, on the circuit", 0);
@@ -188,7 +188,7 @@ internal static partial class ModuleStep
         (set["mainVgs"], set["peakVgs"], set["drvVgs"]) = ($"{F(values["Vgm"], "0.00")} V", $"{F(values["Vgp"], "0.00")} V", F(values["Vgd"], "0.00"));
         messages.Add(Designer.Msg("info", $"Gate voltages: main {F(inp.MainVgs, "0.00")} → {F(values["Vgm"], "0.00")} V, peaking {F(inp.PeakVgs, "0.00")} → {F(values["Vgp"], "0.00")} V, driver {F(driver, "0.00")} → {F(values["Vgd"], "0.00")} V."));
         string Against(Reads[]? now, Reads[] goal) => now is null ? "did not simulate" :
-            $"{F(now.Zip(goal, (a, b) => a.Peak - b.Peak).Min(), "+0.0;-0.0")} dB of peak power, {F(100 * now.Zip(goal, (a, b) => a.Efficiency - b.Efficiency).Min(), "+0.0;-0.0")} points, {F(now.Zip(goal, (a, b) => a.Gain - b.Gain).Min(), "+0.0;-0.0")} dB of gain";
+            $"{F(now.Zip(goal, (a, b) => a.Peak - b.Peak).Min(), "+0.0;-0.0")} dB of peak power, {F(100 * now.Zip(goal, (a, b) => a.Efficiency - b.Efficiency).Min(), "+0.0;-0.0")} points, {F(now.Zip(goal, (a, b) => a.Gain - b.Gain).Min(), "+0.0;-0.0")} dB of gain, which falls {F(now.Max(r => r.Fall), "0.0")} dB to small signal";
         messages.Add(Designer.Msg("info", $"Against the circuit, each at its worst in the band: final stage {Against(before, goals[0])} before, {Against(last[0], goals[0])} now; line-up {Against(last[1], goals[1])}."));
         messages.Add(Designer.Msg("info", "Place, then Run 3D EM. The metal has not changed, so it is not solved again."));
         return new JsonObject
@@ -196,7 +196,7 @@ internal static partial class ModuleStep
             ["module"] = new JsonObject
             {
                 ["at"] = F((low + high) / 2, "R"), ["goalsFor"] = key,
-                ["goals"] = new JsonArray([.. goals.Select(b => (JsonNode)new JsonArray([.. b.Select(r => (JsonNode)new JsonArray(Math.Round(r.Efficiency, 5), Math.Round(r.Peak, 4), Math.Round(r.Gain, 4), Math.Round(r.Ripple, 4), Math.Round(r.Low, 4)))]))]),
+                ["goals"] = new JsonArray([.. goals.Select(b => (JsonNode)new JsonArray([.. b.Select(r => (JsonNode)new JsonArray(Math.Round(r.Efficiency, 5), Math.Round(r.Peak, 4), Math.Round(r.Gain, 4), Math.Round(r.Ripple, 4), Math.Round(r.Fall, 4)))]))]),
             },
         };
 
@@ -228,6 +228,6 @@ internal static partial class ModuleStep
         double from = Math.Max(Db(average) - 7, Db(p[0]) + 0.01), to = Math.Min(Db(average) + 7, Db(p[top]) - 0.7);
         double[] g = [.. Enumerable.Range(0, 30).Select(i => Gain(Math.Pow(10, (from + (to - from) * i / 29) / 10)))];
         double mean = g.Average();
-        return new(TuneStep.Averaged(p, dc, average, signal), Db(p[top]), Gain(average), Math.Sqrt(g.Average(v => (v - mean) * (v - mean))), gain[0]);
+        return new(TuneStep.Averaged(p, dc, average, signal), Db(p[top]), Gain(average), Math.Sqrt(g.Average(v => (v - mean) * (v - mean))), gain[..(top + 1)].Max() - gain[0]);
     }
 }

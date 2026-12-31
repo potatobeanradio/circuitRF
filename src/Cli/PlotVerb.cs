@@ -102,6 +102,7 @@ internal static class PlotVerb
         public int?    Color;    // an index of TraceProperties.ColorLUT
         public double? Width;
         public double? Opacity;
+        public bool    NoLegend;
         public MarkerType? Glyph;      // a glyph at every point
         public double? GlyphSize;
         public int? GlyphColor;    // the line's own where none is stated
@@ -375,7 +376,7 @@ internal static class PlotVerb
             "  a trace spec is comma-separated key=value: cube=S i=2 j=1 y=db20 axis=left|right|y3|y4 xaxis=x|x2\n" +
             "  file=<result> on a trace reads that result instead of the command's, so two runs share one plot\n" +
             "                      label=\"As built\" names the trace in the legend, axis and marker box\n" +
-            "                      color=blue line=solid|dashed|dotted width=1.5 opacity=0.4\n" +
+            "                      color=blue line=solid|dashed|dotted width=1.5 opacity=0.4 legend=off\n" +
             "                      glyph=circle|square|diamond|triangle|plus|cross at every point, glyphsize=5 glyphcolor=red\n" +
             "  an antenna pattern: cube=farfield.U (F1.farfield.U from a fields analysis) cut=<phi deg>|all [port=<n>] [freq=2.45G]; decibels unless y= says\n" +
             "                      cut=<deg> is the PLANE at that phi — theta swept, and the phi+180\n" +
@@ -873,6 +874,10 @@ internal static class PlotVerb
                         case "dotted": spec.Line = LineType.Dotted; break;
                         default: return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "line", value, "solid, dashed or dotted")));
                     }
+                    break;
+                case "legend":
+                    if (value.ToLowerInvariant() is not ("on" or "off")) return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "legend", value, "on or off")));
+                    spec.NoLegend = value.Equals("off", StringComparison.OrdinalIgnoreCase);
                     break;
                 case "color":
                     if (!TraceColors.TryGetValue(value.ToLowerInvariant(), out int colour))
@@ -1770,6 +1775,7 @@ internal static class PlotVerb
             var (tc, refusal) = BuildTrace(o.Traces[i], data, sourceName, i, o.Type);
             if (refusal is { } r) return (null, r);
             tc!.Label = o.Traces[i].Label;
+            tc.NoLegend = o.Traces[i].NoLegend;
             if (o.Traces[i].Line is { } lineType) tc.Properties.LineType = lineType;
             if (o.Traces[i].Color is { } chosen) tc.Properties.LineColorIndex = tc.Properties.MarkerColorIndex = chosen;
             if (o.Traces[i].Width is { } width) tc.Properties.LineWidth = width;

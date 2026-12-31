@@ -71,7 +71,7 @@ internal static class LinearizedStep
                 ? $"Lineup: not met, {F(ls.ShortfallDb, "0.0")} dB short at {Mhz(ls.Frequency)} MHz; highest {F(lu.MaxAverage, "0")} W, η {F(100 * lu.EffAtMax, "0.0")} %."
                 : $"Lineup: η {F(100 * lu.WorstAtSpec, "0.0")} % at {F(inp.AveragePower, "0")} W; highest {F(lu.MaxAverage, "0")} W, η {F(100 * lu.EffAtMax, "0.0")} %.");
         ro["linInfo"] = string.Join("\n", info);
-        ro["l4Info"] = (string?)run?["conditions"] ?? $"Run DPD: the placed design at the average power, on {(inp.DpdEm ? "3D EM" : "equations")}.";
+        ro["l4Info"] = (string?)run?["conditions"] ?? $"Run DPD: the placed design at the average power, on the {(inp.DpdEm ? EmStep.EmModel : EmStep.EqModel)}.";
 
         // L3 and L4: the last DPD run, both states at the same output power
         var l4 = new JsonArray();

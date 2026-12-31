@@ -341,7 +341,7 @@ public static class LvsRun
         // Brief LVS 16: the reading's turned parts, kept where the comparison bears them out — a
         // part renamed after its neighbour, or one a short has stood the other net's names beside,
         // is not a turned part and is already reported as what it is (LvsCompare's header).
-        notes.AddRange(layoutNetlist.Notes.Where(n =>
+        notes.AddRange(layoutNetlist.Notes.Where(n => !PartCopper.Meant(n, comparison.Opens)).Where(n =>
             n.Id != "lvs.device.turned"
             || n.Arguments.TryGetValue("path", out object? path) && path is string p
                && comparison.Turned.Contains(p)));

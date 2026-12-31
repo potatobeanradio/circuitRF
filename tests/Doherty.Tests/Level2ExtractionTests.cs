@@ -73,4 +73,24 @@ public class Level2ExtractionTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "circuitRF.slnx"))) dir = dir.Parent;
         return Path.Combine(dir!.FullName, "examples", "Pulsed Radar", "radar-gan", "radar_gan_8x250.cmodel");
     }
+
+    /// <summary>A new design's gate voltages may be another device's: the model's own transfer curve gives the main one its idle current, and the
+    /// peaking one the depth below pinch-off that turns it on at the drive asked for.</summary>
+    [Fact]
+    public void GateVoltages_ComeFromTheTransferCurve()
+    {
+        double[] v = [.. Enumerable.Range(0, 131).Select(k => -10 + 0.1 * k)];
+        double[] amps = [.. v.Select(x => 0.04 * Math.Log(1 + Math.Exp((x + 3) / 0.1)))];     // 2 mm, 200 mA/mm a volt above -3 V
+        var g = Benches.GateVoltages(v, amps, 2, present: -2, idleMaPerMm: 15, fullMaPerMm: 600, turnOn: 0.4)!.Value;
+        Assert.InRange(20 * Math.Log(1 + Math.Exp((g.Main + 3) / 0.1)), 14, 16);
+        Assert.Equal(200, g.MainMaPerMm, 0);
+        Assert.InRange(g.Peaking, -5.9, -5.3);       // pinch-off near -3.3 V, full current at 0 V
+        // a device that turns on at a positive gate voltage, and never reaches the current asked for
+        double[] up = [.. Enumerable.Range(0, 181).Select(k => -10 + 0.1 * k)];
+        var l = Benches.GateVoltages(up, [.. up.Select(x => 2e-3 * 250 * Math.Tanh(0.03 * Math.Log(1 + Math.Exp((x - 2.5) / 0.1))))], 2, present: -2.6, idleMaPerMm: 4, fullMaPerMm: 800, turnOn: 0.4)!.Value;
+        Assert.InRange(l.Main, 2.2, 2.6);
+        Assert.InRange(l.Peaking, -2, l.Main - 1);
+        Assert.Equal(0, l.MainMaPerMm, 3);
+        Assert.Null(Benches.GateVoltages(v, [.. v.Select(_ => 0.0)], 2, -2, 15, 600, 0.4));
+    }
 }

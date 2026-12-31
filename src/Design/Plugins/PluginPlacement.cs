@@ -73,6 +73,9 @@ public sealed record PluginPlacementResult(
     /// <summary>DOH-12: what the cell's <see cref="PluginPlacedCell.Derive"/> steps said — a refused step and the warnings
     /// of the ones run. The cell is placed either way.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+
+    /// <summary>Parts of the placed layout whose copper lies on another net's: errors, for the layout is not the schematic. The cell is placed all the same.</summary>
+    public IReadOnlyList<string> Shorts { get; init; } = [];
 }
 
 /// <summary>
@@ -350,17 +353,18 @@ public static class PluginPlacement
 
         // 5. What the plugin asked circuitRF to make from the placed schematic (DOH-12): each step the GUI command's own function.
         IReadOnlyList<string> notes = [];
+        var shorts = new List<string>();
         if (cell.Derive is { } derive)
         {
             string? schematic = written.FirstOrDefault(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase));
             if (schematic is null) notes = ["Nothing was made from the schematic: " + (undrawn ?? "the cell has none.")];
             else
-                try { notes = PlacedDerivation.Run(cellDir, schematic, derive, written); }
+                try { notes = PlacedDerivation.Run(cellDir, schematic, derive, written, shorts); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException
                                               or ArgumentException or InvalidOperationException)
                 { notes = [$"Making {name}'s layout stopped part way: {e.Message}"]; }
         }
-        return new PluginPlacementResult(PluginPlacementOutcome.Placed, name, cellDir, written, point, []) { Notes = notes };
+        return new PluginPlacementResult(PluginPlacementOutcome.Placed, name, cellDir, written, point, []) { Notes = notes, Shorts = shorts };
 
         PluginPlacementResult Refused(IReadOnlyList<string> why) => new(PluginPlacementOutcome.Refused, name, null, [], null, why);
     }

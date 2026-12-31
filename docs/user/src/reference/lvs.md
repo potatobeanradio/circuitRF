@@ -189,6 +189,7 @@ indices, and never a coordinate where a name exists. These are the ones you will
 | `lvs.device.reversed` | A diode or other one-way two-pin part placed end for end, **naming both nets**. An **error**: the board would assemble it backwards |
 | `lvs.net.open` | One schematic net is two or more separate pieces of copper, **with the pins on each** |
 | `lvs.net.short` | Two or more schematic nets are one piece of copper, **with the metal that joins them and its coordinate** |
+| `lvs.part.copper-short` | A line, bend, tee or spiral lies on copper of a net it has no pin on, **naming the part it lies on and the coordinate** |
 | `lvs.terminal.wrong-net` | A terminal is on one net in the drawing and reaches a different one in the artwork, **naming both** |
 | `lvs.property.mismatch` | A value disagrees, **with both values and the tolerance that was applied** |
 | `lvs.pin.no-copper` | A pad that lands on nothing at all |
@@ -436,8 +437,9 @@ Four things, stated plainly, because a check whose boundary is unstated is one p
    cannot manufacture is caught by design rules and by the process's own sign-off, not here.
 
 One more, and it is a limit of the reading rather than a non-goal: **a line joins other copper only at
-its ends.** A trace that overlaps a line part-way along without covering an end, or a stub that meets a
-line with no tee, reads as not connected. The schematic cannot draw that junction either, so the
-comparison reports it as an open. And a part is read this way only when it is placed as a part &mdash;
+its ends.** Copper of another net that overlaps a line part-way along, or a second line crossing it, is
+reported as a short of its own (`lvs.part.copper-short`), because the schematic cannot draw that
+junction. Copper that only touches the line's side, or that no pin is on, is not reported. Where the schematic
+does join the two, at the line's end say, the comparison reports an open instead. And a part is read this way only when it is placed as a part &mdash;
 a spiral drawn as loose shapes, with no placement, is still copper, which is what
 [device recognition](#recognize) is for.

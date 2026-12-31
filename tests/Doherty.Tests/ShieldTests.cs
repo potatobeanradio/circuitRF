@@ -27,7 +27,7 @@ public class ShieldTests
     {
         Derive = new JsonObject
         {
-            ["frame"] = "layout", ["view3d"] = true, ["em"] = new JsonObject { ["AirBox"] = new JsonObject() },
+            ["frame"] = "layout", ["view3d"] = true, ["em"] = new JsonObject { ["AirBox"] = new JsonObject(), ["Frequency"] = new JsonObject { ["StepExpr"] = "0.085" } },
             ["place"] = new JsonArray("XP=0mm,0mm,0", "TLI=-10mm,0mm,0", "TLO=6mm,0mm,0", "CBP=6mm,-6mm,270", "VCBP=6mm,-9mm,0", "TLSP3=6mm,-3mm,0", "TLVM3=-6mm,3mm,180"),
         }.ToJsonString(),
         Files = new Dictionary<string, string> { ["DA_board.clay"] = """{"Shapes":[{"$type":"Rect","X1":-10000000,"Y1":-16000000,"X2":10000000,"Y2":10000000,"Layer":{"Layer":8,"Datatype":0}}],"Instances":[]}""" },
@@ -79,6 +79,7 @@ public class ShieldTests
         Assert.Contains(derive["variables3d"]!.AsArray(), v => (string?)v!["Name"] == "ShieldHeight" && (string?)v["Expression"] == "3" && (string?)v["Unit"] == "Mm");
         foreach (string side in new[] { "XMin", "XMax", "YMin", "YMax" }) Assert.Equal(4000, (double)derive["em"]!["AirBox"]![side]!["PaddingUm"]!, 6);
         foreach (string side in new[] { "ZMin", "ZMax" }) Assert.Equal("Pec", (string?)derive["em"]!["AirBox"]![side]!["Boundary"]);
+        Assert.Equal("0.010625", (string?)derive["em"]!["Frequency"]!["StepExpr"]);      // a resonance under the cover is a few of these wide
     }
 
     [Fact]
@@ -86,6 +87,15 @@ public class ShieldTests
     {
         Assert.DoesNotContain(Made().Cell.Notes, n => n.StartsWith(Shield.TooLow));
         Assert.Contains(Made(Spec with { Height = 2.5e-3 }).Cell.Notes, n => n.StartsWith(Shield.TooLow));      // a 1210 capacitor
+    }
+
+    [Fact]
+    public void WhatIsSaidOfItsStability_NamesTheClassAndWhere()
+    {
+        double[] f = [5.6e9, 5.7e9, 5.8e9, 5.9e9];
+        (double, double)[] steady = [(1.2, 1.1), (1.1, 1.3), (1.05, 1.1), (1.2, 1.2)], weak = [(1.2, 1.1), (0.71, 0.9), (0.95, 1.1), (1.2, 1.2)];
+        Assert.Equal("Stable under the shield.", Plugin.ShieldStep.Steady([("AB", f, steady), ("C", f, steady)]));
+        Assert.Equal("Not stable under the shield (peaking class C: μ 0.71, below 1 over 5.70–5.80 GHz). Try a higher one.", Plugin.ShieldStep.Steady([("AB", f, steady), ("C", f, weak)]));
     }
 
     [Fact]

@@ -335,7 +335,7 @@ public sealed class MissingVerbsCliTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void AnAssemblyDrawing_IsInTheTechnologysUnit_AndNamesWhatEachWireLandsOn()
     {
-        string clay = Path.Combine(RepoRoot(), "examples", "Doherty Packaged", "Doherty_pkg", "layout", "Doherty_pkg.clay"), dir = Dir("sheets");
+        string clay = Path.Combine(RepoRoot(), "examples", "Doherty Packaged", "Doherty", "Doherty_pkg", "layout", "Doherty_pkg.clay"), dir = Dir("sheets");
         string Sheet(string sheet, params string[] more)
         {
             string svg = Path.Combine(dir, sheet + more.Length + ".svg");

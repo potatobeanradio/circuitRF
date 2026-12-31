@@ -19,6 +19,7 @@ public static partial class BasebandBench
     public static readonly string[] Drains = ["DM", "DP"];
 
     [GeneratedRegex(@"^\s*\w+_die_(main|peak):(\S+) (\S+) (\S+)(.*)$")] private static partial Regex Die();
+    [GeneratedRegex(@"^\s*\w+_die_(main|peak|driver):(\S+) (\S+) (\S+)(.*)$")] private static partial Regex AnyDie();
     [GeneratedRegex(@"^(analysis|measure|V_1Tone:SRC|MOD_Source:SRC|R:RSRC)\b")] private static partial Regex Bench();
 
     /// <summary>One sweep of the four pads and the four leads: ports 1 to 4 the pads in <see cref="Pads"/>'s order, and with the devices in 5 to 8 their leads.</summary>
@@ -57,15 +58,16 @@ public static partial class BasebandBench
         return string.Join('\n', lines.Select(l => l.StartsWith("analysis DPD1 ", StringComparison.Ordinal) ? l + $" Baseband=\"{key}\"" : l));
     }
 
-    /// <summary>The bench with each device's heat measured, W, as <c>Heat_main</c> and <c>Heat_peak</c>: what goes into its dies at drain and gate, DC and
+    /// <summary>The bench with each device's heat measured, W, as <c>Heat_main</c>, <c>Heat_peak</c> and, in a line-up, <c>Heat_driver</c>: what goes into its dies at drain and gate, DC and
     /// every harmonic, less what comes out. Losses in the wires, the package and the board are not in it.</summary>
     public static string Heated(string bench, string package, int harmonics)
     {
         var lines = bench.TrimEnd('\n').Split('\n').ToList();
         var dies = Probe(lines, gates: true);
         string at = Path(lines, package);
-        foreach (var (name, k) in new[] { ("main", "M"), ("peak", "P") })
+        foreach (var (name, k) in new[] { ("main", "M"), ("peak", "P"), ("driver", "D") })
         {
+            if (!dies.Any(d => d[1..] == k)) continue;
             var terms = dies.Where(d => d[1..] == k).GroupBy(d => d).SelectMany(g => g.Select((d, i) => (V: $"{at}.bb{d}{i + 1}", I: $"{at}.IB{d}{i + 1}")))
                 .SelectMany(p => Enumerable.Range(0, harmonics + 1).Select(n => $"{(n == 0 ? "" : "0.5*")}real(HB1.V(\"{p.V}\",{n})*conj(HB1.I(\"{p.I}\",{n})))"));
             lines.Add($"measure Heat_{name} = {string.Join("+", terms)}");
@@ -115,8 +117,8 @@ public static partial class BasebandBench
         var at = new List<string>();
         for (int i = 0; i < lines.Count; i++)
         {
-            if (Die().Match(lines[i]) is not { Success: true } m) continue;
-            string k = m.Groups[1].Value == "main" ? "M" : "P", g = m.Groups[3].Value, d = m.Groups[4].Value;
+            if ((gates ? AnyDie() : Die()).Match(lines[i]) is not { Success: true } m) continue;
+            string k = m.Groups[1].Value switch { "main" => "M", "peak" => "P", _ => "D" }, g = m.Groups[3].Value, d = m.Groups[4].Value;
             int n = at.Count(a => a == "D" + k) + 1;
             string cell = lines[i].TrimStart()[..lines[i].TrimStart().IndexOf(' ')];
             lines[i] = $"  {cell} {(gates ? $"bbG{k}{n}" : g)} bbD{k}{n}{m.Groups[5].Value}";

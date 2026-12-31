@@ -31,7 +31,7 @@ internal static partial class EmStep
     {
         var text = new StringBuilder();
         foreach (var (name, bytes) in drawings)
-            text.Append(name).Append(Geometry(name, Path.GetExtension(name) == ".c3d" ? Encoding.UTF8.GetBytes(AsDrawn(Encoding.UTF8.GetString(bytes))) : bytes));
+            text.Append(Versions.Plainly(name)).Append(Geometry(name, Path.GetExtension(name) == ".c3d" ? Encoding.UTF8.GetBytes(AsDrawn(Encoding.UTF8.GetString(bytes))) : bytes));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
     }
 
@@ -82,7 +82,7 @@ internal static partial class EmStep
                 var reply = Designer.Host!(id, new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetRelativePath(Designer.Workspace!, view).Replace('\\', '/'), ["otherwise"] = Otherwise(b) });
                 if ((made = (string?)reply["touchstone"]) is null)
                 {
-                    if (Divided(b, reply, messages, set)) return false;
+                    if (Divided(inp, b, reply, messages, set)) return false;
                     messages.Add(Designer.Msg("error", $"{b.Title}, wires as drawn: {(string?)reply["error"] ?? "no result"}"));
                     return false;
                 }

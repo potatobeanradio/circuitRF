@@ -1,0 +1,123 @@
+{
+  "FormatVersion": 6,
+  "GridSize": 100,
+  "PortCount": 6,
+  "Primitives": [
+    {
+      "$type": "Rect",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "Filled": false,
+      "Cx": 0,
+      "Cy": 0,
+      "W": 360,
+      "H": 560
+    },
+    {
+      "$type": "Rect",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Thin",
+      "Filled": false,
+      "Cx": 0,
+      "Cy": 0,
+      "W": 340,
+      "H": 540
+    },
+    {
+      "$type": "Line",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "X1": -180,
+      "Y1": -100,
+      "X2": -300,
+      "Y2": -100
+    },
+    {
+      "$type": "Line",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "X1": -180,
+      "Y1": 100,
+      "X2": -300,
+      "Y2": 100
+    },
+    {
+      "$type": "Line",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "X1": 180,
+      "Y1": -100,
+      "X2": 300,
+      "Y2": -100
+    },
+    {
+      "$type": "Line",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "X1": 180,
+      "Y1": 100,
+      "X2": 300,
+      "Y2": 100
+    },
+    {
+      "$type": "Line",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "X1": -100,
+      "Y1": -280,
+      "X2": -100,
+      "Y2": -400
+    },
+    {
+      "$type": "Line",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "X1": 100,
+      "Y1": -280,
+      "X2": 100,
+      "Y2": -400
+    }
+  ],
+  "Pins": [
+    {
+      "LocalX": -300,
+      "LocalY": -100,
+      "PortIndex": 0,
+      "Name": "IN_M"
+    },
+    {
+      "LocalX": -300,
+      "LocalY": 100,
+      "PortIndex": 1,
+      "Name": "IN_P"
+    },
+    {
+      "LocalX": 300,
+      "LocalY": -100,
+      "PortIndex": 2,
+      "Name": "OUT_M",
+      "NameAlign": "Right"
+    },
+    {
+      "LocalX": 300,
+      "LocalY": 100,
+      "PortIndex": 3,
+      "Name": "OUT_P",
+      "NameAlign": "Right"
+    },
+    {
+      "LocalX": -100,
+      "LocalY": -400,
+      "PortIndex": 4,
+      "Name": "VID_M",
+      "NameAlign": "Top"
+    },
+    {
+      "LocalX": 100,
+      "LocalY": -400,
+      "PortIndex": 5,
+      "Name": "VID_P",
+      "NameAlign": "Top"
+    }
+  ]
+}

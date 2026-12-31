@@ -1,0 +1,999 @@
+{
+  "FormatVersion": 2,
+  "CellName": "Doherty_core",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "XIMAIN",
+      "Symbol": "Generic",
+      "X": 1400,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "CellRef": "../../Doherty_in_main"
+    },
+    {
+      "InstanceName": "XBMAIN",
+      "Symbol": "Generic",
+      "X": 2400,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          255,
+          0
+        ]
+      ],
+      "CellRef": "../../Doherty_bias"
+    },
+    {
+      "InstanceName": "XDMAIN1",
+      "Symbol": "Generic",
+      "X": 3600,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "F",
+          "Expression": "F",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "CellRef": "../../Doherty_dev_main"
+    },
+    {
+      "InstanceName": "RWMAIN1",
+      "Symbol": "Resistor",
+      "X": 4600,
+      "Y": 0,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "1e-5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "WSMAIN1",
+      "Symbol": "WSProbe",
+      "X": 5300,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": []
+    },
+    {
+      "InstanceName": "XDMAIN2",
+      "Symbol": "Generic",
+      "X": 3600,
+      "Y": 1700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "F",
+          "Expression": "F",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "CellRef": "../../Doherty_dev_main"
+    },
+    {
+      "InstanceName": "RWMAIN2",
+      "Symbol": "Resistor",
+      "X": 4600,
+      "Y": 1700,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "1e-5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "WSMAIN2",
+      "Symbol": "WSProbe",
+      "X": 5300,
+      "Y": 1700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": []
+    },
+    {
+      "InstanceName": "XOMAIN",
+      "Symbol": "Generic",
+      "X": 5900,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "CellRef": "../../Doherty_out_main"
+    },
+    {
+      "InstanceName": "XIPEAK",
+      "Symbol": "Generic",
+      "X": 1400,
+      "Y": 2700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "CellRef": "../../Doherty_in_peak"
+    },
+    {
+      "InstanceName": "XBPEAK",
+      "Symbol": "Generic",
+      "X": 2400,
+      "Y": 2700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          255,
+          0
+        ]
+      ],
+      "CellRef": "../../Doherty_bias"
+    },
+    {
+      "InstanceName": "XDPEAK1",
+      "Symbol": "Generic",
+      "X": 3600,
+      "Y": 2700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "F",
+          "Expression": "F",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "CellRef": "../../Doherty_dev_peak"
+    },
+    {
+      "InstanceName": "RWPEAK1",
+      "Symbol": "Resistor",
+      "X": 4600,
+      "Y": 2700,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "1e-5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "WSPEAK1",
+      "Symbol": "WSProbe",
+      "X": 5300,
+      "Y": 2700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": []
+    },
+    {
+      "InstanceName": "XDPEAK2",
+      "Symbol": "Generic",
+      "X": 3600,
+      "Y": 4400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "F",
+          "Expression": "F",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "CellRef": "../../Doherty_dev_peak"
+    },
+    {
+      "InstanceName": "RWPEAK2",
+      "Symbol": "Resistor",
+      "X": 4600,
+      "Y": 4400,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "1e-5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "WSPEAK2",
+      "Symbol": "WSProbe",
+      "X": 5300,
+      "Y": 4400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": []
+    },
+    {
+      "InstanceName": "XOPEAK",
+      "Symbol": "Generic",
+      "X": 5900,
+      "Y": 2700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "CellRef": "../../Doherty_out_peak"
+    },
+    {
+      "InstanceName": "XC",
+      "Symbol": "Generic",
+      "X": 6900,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "CellRef": "../../Doherty_comb"
+    },
+    {
+      "InstanceName": "PIN1",
+      "Symbol": "Pin",
+      "X": 500,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "RFMAIN",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN2",
+      "Symbol": "Pin",
+      "X": 500,
+      "Y": 2700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "RFPEAK",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN3",
+      "Symbol": "Pin",
+      "X": 7700,
+      "Y": 0,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "3",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "OUT",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN4",
+      "Symbol": "Pin",
+      "X": 3600,
+      "Y": -900,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "4",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VDD",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          280,
+          -354
+        ]
+      ]
+    },
+    {
+      "InstanceName": "PIN5",
+      "Symbol": "Pin",
+      "X": 2400,
+      "Y": 900,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VGMAIN",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          280,
+          -354
+        ]
+      ]
+    },
+    {
+      "InstanceName": "PIN6",
+      "Symbol": "Pin",
+      "X": 2400,
+      "Y": 3600,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "6",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VGPEAK",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          280,
+          -354
+        ]
+      ]
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          7100,
+          0
+        ],
+        [
+          7600,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          600,
+          0
+        ],
+        [
+          1200,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          600,
+          2700
+        ],
+        [
+          1200,
+          2700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2400,
+          300
+        ],
+        [
+          2400,
+          800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2400,
+          3000
+        ],
+        [
+          2400,
+          3500
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1600,
+          0
+        ],
+        [
+          2200,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1600,
+          2700
+        ],
+        [
+          2200,
+          2700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3800,
+          0
+        ],
+        [
+          4400,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3800,
+          1700
+        ],
+        [
+          4400,
+          1700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3800,
+          2700
+        ],
+        [
+          4400,
+          2700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3800,
+          4400
+        ],
+        [
+          4400,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4800,
+          0
+        ],
+        [
+          5300,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4800,
+          1700
+        ],
+        [
+          5300,
+          1700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4800,
+          2700
+        ],
+        [
+          5300,
+          2700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4800,
+          4400
+        ],
+        [
+          5300,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          5400,
+          0
+        ],
+        [
+          5700,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          5400,
+          2700
+        ],
+        [
+          5700,
+          2700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2600,
+          0
+        ],
+        [
+          3400,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3200,
+          0
+        ],
+        [
+          3200,
+          1700
+        ],
+        [
+          3400,
+          1700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2600,
+          2700
+        ],
+        [
+          3400,
+          2700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3200,
+          2700
+        ],
+        [
+          3200,
+          4400
+        ],
+        [
+          3400,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          6100,
+          0
+        ],
+        [
+          6700,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          6400,
+          0
+        ],
+        [
+          6400,
+          2700
+        ],
+        [
+          6100,
+          2700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3600,
+          -300
+        ],
+        [
+          3600,
+          -500
+        ],
+        [
+          4100,
+          -500
+        ],
+        [
+          4100,
+          1200
+        ],
+        [
+          3600,
+          1200
+        ],
+        [
+          3600,
+          1400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4100,
+          1200
+        ],
+        [
+          4100,
+          2200
+        ],
+        [
+          3600,
+          2200
+        ],
+        [
+          3600,
+          2400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4100,
+          2200
+        ],
+        [
+          4100,
+          3900
+        ],
+        [
+          3600,
+          3900
+        ],
+        [
+          3600,
+          4100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3600,
+          -500
+        ],
+        [
+          3600,
+          -800
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [
+    {
+      "X": 5400,
+      "Y": 1700,
+      "Name": "dmain",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5400,
+      "Y": 0,
+      "Name": "dmain",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5400,
+      "Y": 4400,
+      "Name": "dpeak",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5400,
+      "Y": 2700,
+      "Name": "dpeak",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1900,
+      "Y": 0,
+      "Name": "amain",
+      "OwnerWireIndex": 5,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3000,
+      "Y": 0,
+      "Name": "gmain",
+      "OwnerWireIndex": 17,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4000,
+      "Y": 0,
+      "Name": "ddmain1",
+      "OwnerWireIndex": 7,
+      "SegmentIndex": 0,
+      "AlongT": 0.3333333333333333,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5000,
+      "Y": 0,
+      "Name": "wmain1",
+      "OwnerWireIndex": 11,
+      "SegmentIndex": 0,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 6400,
+      "Y": 1300,
+      "Name": "node",
+      "OwnerWireIndex": 22,
+      "SegmentIndex": 0,
+      "AlongT": 0.48148148148148145,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4000,
+      "Y": 1700,
+      "Name": "ddmain2",
+      "OwnerWireIndex": 8,
+      "SegmentIndex": 0,
+      "AlongT": 0.3333333333333333,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5000,
+      "Y": 1700,
+      "Name": "wmain2",
+      "OwnerWireIndex": 12,
+      "SegmentIndex": 0,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1900,
+      "Y": 2700,
+      "Name": "apeak",
+      "OwnerWireIndex": 6,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3000,
+      "Y": 2700,
+      "Name": "gpeak",
+      "OwnerWireIndex": 19,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4000,
+      "Y": 2700,
+      "Name": "ddpeak1",
+      "OwnerWireIndex": 9,
+      "SegmentIndex": 0,
+      "AlongT": 0.3333333333333333,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5000,
+      "Y": 2700,
+      "Name": "wpeak1",
+      "OwnerWireIndex": 13,
+      "SegmentIndex": 0,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4100,
+      "Y": 4400,
+      "Name": "ddpeak2",
+      "OwnerWireIndex": 10,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5000,
+      "Y": 4400,
+      "Name": "wpeak2",
+      "OwnerWireIndex": 14,
+      "SegmentIndex": 0,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    }
+  ],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  }
+}

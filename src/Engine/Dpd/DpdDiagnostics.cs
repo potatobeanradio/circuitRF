@@ -52,9 +52,15 @@ public static class DpdDiagnostics
     /// <summary>Known from the power sweep, seconds into a run that takes much longer: no predistorter can make these peaks.</summary>
     public static Diagnostic PeaksAboveSaturation(string analysis, double peakDbm, double pavgDbm, double paprDb, double mostDbm) => Diagnostic.Create(
         "dpd.drive.peaks-above-saturation", DiagnosticSeverity.Error,
-        "DPD '{analysis}': the signal peaks at {peak} dBm ({pavg} dBm average + {papr} dB), and the most this amplifier gives is {most} dBm. Nothing was run. Set Cfr to {cfr} or less, or lower Pout.",
-        ("analysis", analysis), ("peak", Math.Round(peakDbm, 1)), ("pavg", Math.Round(pavgDbm, 1)), ("papr", Math.Round(paprDb, 1)), ("most", Math.Round(mostDbm, 1)),
+        "DPD '{analysis}': the signal peaks at {peak} dBm ({pavg} dBm average + {papr} dB), and the most this amplifier gives is {most} dBm. Nothing was run. Set Cfr to {cfr} or less, lower Pout, or run it anyway (--force).",
+        ("analysis", analysis), ("peak", Math.Round(peakDbm, 2)), ("pavg", Math.Round(pavgDbm, 2)), ("papr", Math.Round(paprDb, 2)), ("most", Math.Round(mostDbm, 2)),
         ("cfr", Math.Floor(2 * (mostDbm - pavgDbm - 0.5)) / 2));
+
+    /// <summary>The same peaks, run: held at what the amplifier gives.</summary>
+    public static Diagnostic PeaksHeld(string analysis, double carrierHz, double shortDb, double mostDbm) => Diagnostic.Create(
+        "dpd.drive.peaks-held", DiagnosticSeverity.Warning,
+        "DPD '{analysis}': peak power {short} dB short at {f} MHz; the signal's peaks are held at {most} dBm.",
+        ("analysis", analysis), ("short", shortDb), ("f", carrierHz / 1e6), ("most", Math.Round(mostDbm, 2)));
 
     /// <summary>A short trial at the drive's highest peaks failed, so the whole record would have.</summary>
     public static Diagnostic TrialFailed(string analysis, string what, double peakDbm, double atS, string why) => Diagnostic.Create(

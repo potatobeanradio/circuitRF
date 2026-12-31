@@ -76,6 +76,14 @@ public sealed class FormFactorTests : IDisposable
         FormFactor.Table(p);
     }
 
+    /// <summary>A damper with its L and C left at 0 gets values as they are sold, resonant at the centre with the board's lines; what is typed is kept.</summary>
+    [Fact]
+    public void ADampersCoilAndCapacitor_AreWorkedOut_WhereTheyAreZero()
+    {
+        foreach (double f in new[] { 0.9e9, 2.14e9, 3.5e9, 5.5e9 }) Assert.InRange(new GateDamper(1, 2, 62, 0, 0).At(f, 1.6e-9, 0, 0).Resonance(1.6e-9) / f, 0.94, 1.06);
+        Assert.Equal((8.2e-9, 1e-12), new GateDamper(1, 2, 62, 0, 0).At(2.14e9, 0, 8.2e-9, 1e-12) is var d ? (d.L, d.C) : default);
+    }
+
     /// <summary>A goal missed by no more than its margin is near, not failed outright.</summary>
     [Theory]
     [InlineData(59.7, 60, 1, false, true)]
@@ -104,6 +112,11 @@ public sealed class FormFactorTests : IDisposable
         Assert.Equal(["Gain with DPD", "-", "-", "-"], rows[1]);
         Assert.Equal("-31.6 → -49.8 dBc", rows[2][2]);
         Assert.All(ReportStep.DpdRows(null, fs), r => Assert.All(r[1..], v => Assert.Equal("-", v)));
+        var refused = new JsonArray(new JsonObject { ["f"] = fs[0], ["why"] = "the signal peaks at 48.9 dBm (40.8 dBm average + 8.1 dB), and the most this amplifier gives is 48.8 dBm." });
+        Assert.Equal("peak too low", ReportStep.DpdRows(null, fs, null, refused).Single(r => r[0].StartsWith("ACLR", StringComparison.Ordinal))[1]);
+        // run with its peaks held: a row says how far
+        var held = new JsonArray(new JsonObject { ["f"] = fs[2], ["short"] = 0.6 });
+        Assert.Equal("0.6 dB short", ReportStep.DpdRows(held, fs)[0][3]);
     }
 
     /// <summary>A plot's limits clear its curves above and below, and where a curve crosses the plot's left edge between two points of the sweep.</summary>

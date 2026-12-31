@@ -8,8 +8,8 @@ namespace CircuitRF.Doherty.Plugin;
 /// </summary>
 internal static class PadVias
 {
-    /// <summary>The pitch the field is drawn near, m, and a via where the technology names none.</summary>
-    private const double Pitch = 1e-3, Pad = 0.6e-3, Drill = 0.3e-3;
+    /// <summary>The pitch the field is drawn near, m, a via where the technology names none, and the copper on a hole's wall.</summary>
+    internal const double Pitch = 1e-3, Pad = 0.6e-3, Drill = 0.3e-3, Wall = 25e-6;
 
     /// <summary>The field's via centres, m from the package's middle: even counts both ways, so the pin's own via stands free between the middle four.</summary>
     internal static List<(double X, double Y)> At(IReadOnlyList<(double X, double Y)> ring, double pad)

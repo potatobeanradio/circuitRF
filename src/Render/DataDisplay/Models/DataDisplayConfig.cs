@@ -611,6 +611,10 @@ public sealed class TraceConfig
     /// </summary>
     public bool MirrorPatternAngle { get; set; }
 
+    /// <summary>See <see cref="Trace.NoLegend"/>. Not written when false.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoLegend { get; set; }
+
     /// <summary>One trace drawing BOTH halves of a cut — see <see cref="Trace.PatternWholePlane"/>.
     /// <b>False by default</b>, so every `.cdd` written before 2026-09-11 keeps the two-trace form
     /// it was authored in.</summary>

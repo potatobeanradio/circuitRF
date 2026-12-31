@@ -4234,6 +4234,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // Progress<T> captures the UI SynchronizationContext here, so every observation lands
                 // on the UI thread without the engine knowing anything about threading.
                 Progress = new Progress<RunProgress>(p => ReportRunProgress(live, runLabel, p)),
+                Confirm = q => ConfirmRun(q.Heading, q.Text, runLabel),
             };
             var control = Control();
             string inFlight = $"the simulation '{testBenchName}'";
@@ -10224,6 +10225,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private readonly List<IProgressMessage> _emRunRows = [];
 
     private bool ConfirmEmMemory(CircuitRF.Design.Em3d.Em3dMemoryVerdict verdict) => ConfirmEmMemory(verdict, null);
+
+    /// <summary>What an analysis asks before it goes on past a limit: Run Anyway or Cancel.</summary>
+    /// <param name="over">The window the question belongs to, a plugin's; null is this one's.</param>
+    private bool ConfirmRun(string heading, string text, string title, Window? over = null)
+        => Dispatcher.UIThread.InvokeAsync(() => (over ?? ResolveOwner(null)) is { } owner
+            ? Views.Dialogs.TextConfirmDialog.AskAsync(owner, title, heading, text, "Run Anyway") : Task.FromResult(false)).GetAwaiter().GetResult();
 
     /// <param name="over">The window the question belongs to, a plugin's; null is this one's.</param>
     private bool ConfirmEmMemory(CircuitRF.Design.Em3d.Em3dMemoryVerdict verdict, Window? over)

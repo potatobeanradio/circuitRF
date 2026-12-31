@@ -82,7 +82,7 @@ internal static class AverageStep
             sets.Add(set);
         }
         if (sets.Count == 0) return null;
-        messages.Add(Designer.Msg("info", $"Average performance: {string.Join("; ", ((JsonArray)sets[0]!["runs"]!).Select(r => $"{Mhz((double)r!["f"]!)} MHz {F((double)r["de"]!, "0.0")} %"))} at {F(spec.Dpd.PoutDbm, "0.0")} dBm{(on is null ? "" : $" on {on.Named}")}."));
+        messages.Add(Designer.Msg("info", $"Average performance: {string.Join("; ", ((JsonArray)sets[0]!["runs"]!).Select(r => $"{Mhz((double)r!["f"]!)} MHz {F((double)r["de"]!, "0.0")} %"))} at {F(spec.Dpd.PoutDbm, "0.0")} dBm{(on is null ? "" : $" on the {on.Named}")}."));
         var made = new JsonObject { ["channel"] = spec.Dpd.Carrier.ChannelMHz, ["pout"] = spec.Dpd.PoutDbm, ["crest"] = spec.Dpd.CfrDb, ["ms"] = ms, ["on"] = on is null ? EmStep.OnEquations : EmStep.On3dEm, ["sets"] = sets };
         if (on is not null) (made["solves"], made["wires"]) = (on.Key, on.Wires);
         return new JsonObject { [on is null ? "average" : "averageEm"] = made };

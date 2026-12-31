@@ -57,11 +57,11 @@ public sealed class EmReportTests
     public void AResultOn3D_SaysItsWires()
     {
         EmStep.Solves On(string wires) => new(c => c, null, "", [], wires);
-        Assert.Equal(("3D EM, wires As drawn", ""), (On("As drawn").Named, On("As drawn").Unconfirmed));
-        Assert.Equal(("3D EM, wires Ribbon per array", "not confirmed with wires as drawn"), (On("Ribbon per array").Named, On("Ribbon per array").Unconfirmed));
+        Assert.Equal(("3D EM-based Model, wires As drawn", ""), (On("As drawn").Named, On("As drawn").Unconfirmed));
+        Assert.Equal(("3D EM-based Model, wires Ribbon per array", "not confirmed with wires as drawn"), (On("Ribbon per array").Named, On("Ribbon per array").Unconfirmed));
         Assert.Equal("how the bond wires were solved is not recorded", On("").Unconfirmed);
-        Assert.Equal("3D EM, wires Ribbon per array", EmStep.RanOn(JsonNode.Parse("""{"on":"3D EM","wires":"Ribbon per array"}""")));
-        Assert.Equal("Equations", EmStep.RanOn(new JsonObject()));
+        Assert.Equal("3D EM-based Model, wires Ribbon per array", EmStep.RanOn(JsonNode.Parse("""{"on":"3D EM","wires":"Ribbon per array"}""")));
+        Assert.Equal("Equation-based Model", EmStep.RanOn(new JsonObject()));
     }
 
     /// <summary>A retune is told apart from a design as equations gave it, and a design made anew on equations forgets it.</summary>
@@ -135,6 +135,7 @@ public sealed class EmReportTests
             Assert.StartsWith("Press Place", PlacedBench.Read(null, state, "y_dpd", Bench).Why);
             EmStep.Solves On(string file) => new(c => c, null, "k", [(new EmBlock("whole", "x_em", "Whole"), Path.Combine(ws, "results", file))]);
             Read(Bench, On("a b.s2p"));
+            Assert.EndsWith("of an earlier design.", PlacedBench.Read(null, state, "x_dpd", Bench.Replace("R=50", "R=49"), On("a b.s2p")).Why);
             Assert.StartsWith("Press Place", PlacedBench.Read(null, state, "x_dpd", Bench, On("final.s2p")).Why);
             // the 3D cells answer to the names they have on equations
             Assert.Equal("define X_module (A)\nend X_module\ndefine X_moduleamp (A)\n  X_module:X1 A\n", PlacedBench.AsDesigned("define X_module_em (A)\nend X_module_em\ndefine X_module_emamp (A)\n  X_module_em:X1 A\n"));
@@ -182,5 +183,92 @@ public sealed class EmReportTests
             Assert.Equal(drawn, DieTechnology.Pads(inp), 9);
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>A rematch leaves the design it started from as the equation version; each version comes back as it was left, and a setting both have marks both.</summary>
+    [Fact]
+    public void TwoVersions_KeepTheirOwn_AndShareTheRest()
+    {
+        static JsonObject P(string json) => (JsonObject)JsonNode.Parse(json)!;
+        string root = Directory.CreateTempSubdirectory("crf-versions-").FullName;
+        string? was = Designer.Workspace;
+        try
+        {
+            Designer.Workspace = root;
+            Directory.CreateDirectory(Path.Combine(root, "results"));
+            File.WriteAllText(Path.Combine(root, "results", "PA_emmod Driven.s2p"), "solve");
+            var p = P("""{"version":"Equations","power":{"value":12,"unit":"W","text":"12 W"},"mainVgs":{"value":-3.4,"unit":"V","text":"-3.40 V"},"wires":[{"array":"main series","count":2}],"placeName":"PA","reportOn":"3D EM","dpdOn":"Equations","emMesh":3}""");
+            var before = P("""{"form":{"name":"x"},"p12":{"folder":"PA"},"run15":{"f":1},"em3d":{"blocks":{"module":{"key":"K","file":"results/PA_emmod Driven.s2p"}}}}""");
+            var after = (JsonObject)before.DeepClone();
+            after["module"] = new JsonObject { ["at"] = 1 };
+            var set = P("""{"mainVgs":"-3.60 V"}""");
+            Versions.Split(p, before, set, after, []);
+            Assert.Equal(("3D EM", "PA_3D", "3D EM"), ((string?)set["version"], (string?)set["placeName"], Versions.Now(after)));
+            Assert.Null(after["p12"]);       // it has not been placed yet, nor run
+            Assert.Equal("results/PA_3D_emmod Driven.s2p", (string?)after["em3d"]!["blocks"]!["module"]!["file"]);
+            Assert.True(File.Exists(Path.Combine(root, "results", "PA_3D_emmod Driven.s2p")));
+
+            // the page as circuitRF has it after that reply
+            var on3 = (JsonObject)p.DeepClone();
+            (on3["version"], on3["placeName"], on3["dpdOn"], on3["mainVgs"]) = ("3D EM", "PA_3D", "3D EM", P("""{"value":-3.6,"unit":"V","text":"-3.60 V"}"""));
+            var msg = new JsonObject { ["type"] = "update", ["params"] = on3.DeepClone(), ["state"] = after.DeepClone() };
+            Assert.False(Versions.Follow(msg, []));
+            msg["params"]!["version"] = "Equations";
+            var back = new JsonObject();
+            Assert.True(Versions.Follow(msg, back));
+            Assert.Equal(("-3.40 V", "PA", null), ((string?)back["mainVgs"], (string?)back["placeName"], (string?)back["reportOn"]));       // what the report shows is one setting for both
+            var state = (JsonObject)msg["state"]!.DeepClone();
+            state.Remove("versions");
+            Assert.True(JsonNode.DeepEquals(before, state));
+            // on the equation version a rematch asks first
+            Assert.True(Versions.Asks("rematch", msg["state"], []));
+            msg["params"]!["version"] = "3D EM";
+            Assert.True(Versions.Follow(msg, []));
+            Assert.True(JsonNode.DeepEquals(on3, msg["params"]) && JsonNode.DeepEquals(after, msg["state"]));
+
+            Assert.Null(Versions.Retune(on3, after));
+            on3["emMesh"] = 4;       // the solves go by that themselves
+            Assert.Null(Versions.Retune(on3, after));
+            on3["power"] = P("""{"value":15,"unit":"W","text":"15 W"}""");
+            var (behind, changed) = Versions.Behind(on3, after);
+            Assert.Equal(["Equations", "3D EM"], behind);
+            Assert.Equal(["power"], changed);
+        }
+        finally { Designer.Workspace = was; Directory.Delete(root, true); }
+    }
+
+    /// <summary>The comparison of the two says what was not run, and why a design has no DPD on equations; a report of both holds each number as its own report has it.</summary>
+    [Fact]
+    public void TheComparison_SaysWhatWasNotRun()
+    {
+        var eq = new Versions.Figures([49.0, 53, 54, 14], null, -53.3, null, new JsonObject { ["Cid"] = "0.9 pF", ["Lid"] = "2 nH" });
+        var em = new Versions.Figures([48.2, 50, 51, 13], [49.1, 54.6, 55.9, 14.3], null, -48.7, new JsonObject { ["Cid"] = "0.95 pF", ["Lid"] = "2 nH" });
+        var (_, rows, differ) = Versions.Compared(eq, em, 48.95);
+        Assert.Equal(["Peak power", "49.0 dBm", "not run", "48.2 dBm", "49.1 dBm"], rows[1]);
+        Assert.Equal(["Worst ACLR with DPD", "-53.3 dBc", "not run", "peak 0.8 dB short", "-48.7 dBc"], rows[^1]);
+        Assert.Equal([["Cid", "0.9 pF", "0.95 pF"]], differ);
+
+        static JsonObject P(string json) => (JsonObject)JsonNode.Parse(json)!;
+        static string[] Row(JsonNode? r) => [.. ((JsonArray)r!).Select(v => (string)v!)];
+        var on3 = P("""{"columns":["","3400 MHz","3500 MHz"],"rows":[["Peak","49.1","49.3"],["DPD","-48.7","-"],["Goal","49","49"]]}""");
+        var onEq = P("""{"columns":["","3400 MHz","3500 MHz"],"rows":[["Peak","48.2","49.3"],["Goal","49","49"]]}""");
+        // wide enough: a column they do not agree on is two
+        var wide = ReportBoth.Tables(on3, onEq, 600)!;
+        Assert.Equal(["", "3400 MHz\n3D EM-based", "\nEquation-based", "3500 MHz\n3D EM-based", "\nEquation-based"], Row(wide["columns"]));
+        Assert.Equal(["Peak", "49.1", "48.2", "49.3", "49.3"], Row(wide["rows"]![0]));
+        Assert.Equal(["DPD", "-48.7", "", "-", ""], Row(wide["rows"]![1]));
+        // too narrow: a row they do not agree on is two
+        Assert.Equal(["Peak, Equation-based", "48.2", "49.3"], Row(ReportBoth.Tables(on3, onEq, 60)!["rows"]![1]));
+        Assert.Equal("y:range=-2:2,step=0.5", ReportBoth.Wider("y:range=-1:2,step=0.5", "y:range=-2:1.5,step=0.5"));
+        Assert.Equal("3D EM-based Model: Peak 49.1 dBm. Equation-based Model: Peak 48.2 dBm. One tone.", ReportBoth.Sentences("Peak 49.1 dBm. One tone.", "Peak 48.2 dBm. One tone."));
+    }
+
+    /// <summary>What the layout against its schematic found, by kind; nothing found is a nought, never an empty cell.</summary>
+    [Fact]
+    public void TheLayoutsErrors_AreSaidByKind()
+    {
+        var lvs = new System.Text.Json.Nodes.JsonObject { ["errors"] = 12, ["warnings"] = 0, ["errorKinds"] = new System.Text.Json.Nodes.JsonObject { ["lvs.net.open"] = 11, ["lvs.part.copper-short"] = 1 }, ["warningKinds"] = new System.Text.Json.Nodes.JsonObject() };
+        Assert.Equal("11 net open, 1 part copper short", ReportStep.Found(lvs, "error"));
+        Assert.Equal("0", ReportStep.Found(lvs, "warning"));
     }
 }

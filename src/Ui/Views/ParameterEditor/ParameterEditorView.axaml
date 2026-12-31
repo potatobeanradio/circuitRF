@@ -386,7 +386,7 @@
                     </ItemsControl>
 
                     <!-- What each array's ends stand on: a field of the design itself, as the wBond editor's. -->
-                    <Grid ColumnDefinitions="80,*,64,*,64" IsVisible="{Binding WBondLandings.Count}" Margin="0,2,0,3">
+                    <Grid ColumnDefinitions="54,*,63,*,63" IsVisible="{Binding WBondLandings.Count}" Margin="0,2,0,3">
                         <TextBlock Text="Landing" FontSize="11"/>
                         <TextBlock Grid.Column="1" Text="Start" FontSize="10" VerticalAlignment="Bottom" Foreground="{DynamicResource SystemBaseMediumColor}"/>
                         <TextBlock Grid.Column="3" Text="End" FontSize="10" VerticalAlignment="Bottom" Foreground="{DynamicResource SystemBaseMediumColor}"/>
@@ -394,7 +394,7 @@
                     <ItemsControl ItemsSource="{Binding WBondLandings}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="wb:WBondLandingRow">
-                                <Grid ColumnDefinitions="80,*,64,*,64" Margin="0,0,0,3">
+                                <Grid ColumnDefinitions="54,*,63,*,63" Margin="0,0,0,3">
                                     <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding WiresText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                     <ComboBox Grid.Column="1" ItemsSource="{x:Static wb:WBondLandingRow.Choices}" SelectedIndex="{Binding StartIndex}"
                                               IsEnabled="{Binding CanSetStart}" ToolTip.Tip="{Binding StartTip}" ToolTip.ShowOnDisabled="True"

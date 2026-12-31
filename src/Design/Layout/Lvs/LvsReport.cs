@@ -366,7 +366,7 @@ internal static class LvsReport
                 // R-lvs13-3c. The FOOT, at the coordinate the conversion produced — not the
                 // wBond's other feet, which are the part that landed correctly. The box is the
                 // wire's own diameter where there is one, so there is always a ring to click on.
-                case "lvs.wbond.foot-on-nothing" or "lvs.wbond.foot-in-cell":
+                case "lvs.wbond.foot-on-nothing" or "lvs.wbond.foot-in-cell" or "lvs.part.copper-short":
                 {
                     int device = Layout(Text(diagnostic, "path"));
                     long half = PadFloor / 2;

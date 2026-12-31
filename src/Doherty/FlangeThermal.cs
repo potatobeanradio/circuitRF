@@ -19,6 +19,8 @@ public sealed record FlangeStack
     public double SinkK { get; init; } = 393;
     /// <summary>How far the heat sink runs past the flange on every side; null for as far as the heat spreads.</summary>
     public double? SinkPast { get; init; }
+    /// <summary>Whether heat also runs sideways below the solder. Not in a board, where it goes down the plated holes and the laminate between them holds it.</summary>
+    public bool SinkSpreads { get; init; } = true;
     public double DieThick { get; init; } = 100e-6;
     public double AttachThick { get; init; } = 20e-6;
     public double AttachK { get; init; } = 57;
@@ -78,6 +80,17 @@ public sealed class FlangeThermal
                     _joined[r, c] += Twice(r / SlowY) * Twice(r % SlowY) / (stack.X * stack.Y) * _px[a, r / SlowY] * _px[a, c / SlowY] * inner[r % SlowY, c % SlowY];
         }
     }
+
+    /// <summary>A leadless package's lead frame on the board's ground: dies, attach, frame, solder, then the board under the pad with its underside held. Heat goes down
+    /// that board in <paramref name="holes"/> plated holes, their copper taken as spread evenly under the pad, or in a copper coin.</summary>
+    public static FlangeStack Leadless(double x, double y, double board, int holes, double drill, double wall, bool coin) => new()
+    {
+        X = x, Y = y, FlangeThick = FrameThick, FlangeK = FrameK, SinkThick = board, SinkPast = 0, SinkSpreads = coin,
+        SinkK = coin ? CopperK : Math.Max(LaminateK, CopperK * holes * Math.PI * (drill - wall) * wall / (x * y)),
+    };
+
+    /// <summary>Assumed: the lead frame, m and W/(m·K), and copper's and a laminate's conductivity.</summary>
+    public const double FrameThick = 0.508e-3, FrameK = 320, CopperK = 390, LaminateK = 0.5;
 
     /// <summary>4H silicon carbide's conductivity, W/(m·K): it falls as the die heats.</summary>
     public static double SiliconCarbideK(double tempC) => 383 * Math.Pow((tempC + 273.15) / 293.15, -1.5);
@@ -151,7 +164,7 @@ public sealed class FlangeThermal
                 else
                 {
                     // too short a ripple to reach past the flange's edge: each by itself
-                    double z = Math.Tanh(g * _s.SinkThick) / (_s.SinkK * g);
+                    double z = _s.SinkSpreads ? Math.Tanh(g * _s.SinkThick) / (_s.SinkK * g) : _s.SinkThick / _s.SinkK;
                     q = _flux[a, b] / Stack(z, 1, g).Die.Q;
                     t = z * q;
                 }
@@ -228,7 +241,7 @@ public sealed class FlangeThermal
         return q;
     }
 
-    private double SinkRise(int a, int b) => Gamma(a, b, _wx, _wy) is var g && g > 0 ? Math.Tanh(g * _s.SinkThick) / (_s.SinkK * g) : _s.SinkThick / _s.SinkK;
+    private double SinkRise(int a, int b) => _s.SinkSpreads && Gamma(a, b, _wx, _wy) is var g && g > 0 ? Math.Tanh(g * _s.SinkThick) / (_s.SinkK * g) : _s.SinkThick / _s.SinkK;
     private static double Twice(int i) => i == 0 ? 1 : 2;
     private static double Gamma(int a, int b, double x, double y) => Math.PI * Math.Sqrt(a * a / (x * x) + b * b / (y * y));
     private static double Cos(int i, double at, double size) => Math.Cos(i * Math.PI * (at / size + 0.5));

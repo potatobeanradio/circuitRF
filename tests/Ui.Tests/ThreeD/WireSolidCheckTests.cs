@@ -134,6 +134,14 @@ public sealed class WireSolidCheckTests
             Assert.Empty(Said(a => (a.StartLanding, a.EndLanding) = (line, die)));
             Assert.Equal(["IN start NotAChip", "IN end NotALine", "OUT start NotAChip", "OUT end NotALine"], Said(a => (a.StartLanding, a.EndLanding) = (die, line)));
             Assert.Equal(["IN end Thin", "OUT end Thin"], Said(a => (a.StartLanding, a.EndLanding, a.EndLandingNm) = (line, die, 30_000)));
+            // From Layout in the wire editor, on the first array, set the wrong way round.
+            Said(a => (a.StartLanding, a.EndLanding, a.EndLandingNm) = (die, line, null));
+            var editor = new CircuitRF.Ui.WBond.WBondViewModel(WBondIo.ReadFile(wbond)) { ReadLandings = now => WireSolidCheck.LandingsOf(clay, inner, now, cws, null) };
+            Assert.Equal("", editor.SetGroupLandingFromLayout(0));
+            Assert.Equal((line, die), (editor.Design.Arrays[0].StartLanding, editor.Design.Arrays[0].EndLanding));
+            Assert.Equal((die, line), (editor.Design.Arrays[1].StartLanding, editor.Design.Arrays[1].EndLanding));
+            editor.Undo();
+            Assert.Equal((die, line), (editor.Design.Arrays[0].StartLanding, editor.Design.Arrays[0].EndLanding));
         }
         finally { Directory.Delete(root, true); }
     }

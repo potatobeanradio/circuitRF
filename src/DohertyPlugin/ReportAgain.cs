@@ -19,9 +19,9 @@ internal static class ReportAgain
     /// <summary>What a result holds beyond the components of the placed schematic.</summary>
     internal static List<string[]> Beyond(bool any3d, IReadOnlyList<EmSolves> solves, bool held)
     {
-        var rows = new List<string[]> { new[] { "On equations", "Nothing. Bond wires are the wBond component, lines and vias the microstrip components, all in the placed schematic." } };
+        var rows = new List<string[]> { new[] { EmStep.EqModel, "Nothing. Bond wires are the wBond component, lines and vias the microstrip components, all in the placed schematic." } };
         if (!any3d) return rows;
-        foreach (var s in solves) rows.Add([$"On 3D EM: {s.Title}", $"An S-parameter block (SnP) solved by {s.Solver}{(s.Wires.Length > 0 ? $", wires {s.Wires}" : "")}, in place of its lines{(s.Wires.Length > 0 ? " and wBonds" : "")}."]);
+        foreach (var s in solves) rows.Add([$"{EmStep.EmModel}: {s.Title}", $"An S-parameter block (SnP) solved by {s.Solver}{(s.Wires.Length > 0 ? $", wires {s.Wires}" : "")}, in place of its lines{(s.Wires.Length > 0 ? " and wBonds" : "")}."]);
         rows.Add(["Held difference, final less quick", held ? "Not in any number here. Rematch adds it to a quick solve while it searches." : "None."]);
         return rows;
     }

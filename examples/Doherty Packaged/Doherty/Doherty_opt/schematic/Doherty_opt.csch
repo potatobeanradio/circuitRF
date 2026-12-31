@@ -1,0 +1,1019 @@
+{
+  "FormatVersion": 2,
+  "CellName": "Doherty_opt",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "VGMAIN",
+      "Symbol": "Vdc",
+      "X": 2400,
+      "Y": 2700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Vdc",
+          "Expression": "Vg_main",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Voltage"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          270,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "SMAIN",
+      "Symbol": "ToneSource",
+      "X": 0,
+      "Y": 2000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Freq",
+          "Expression": "RFfreq",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Frequency"
+        },
+        {
+          "Name": "V",
+          "Expression": "5.427104*vn",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Voltage"
+        },
+        {
+          "Name": "Phase",
+          "Expression": "-(0*RFfreq/f0\u002B0*(RFfreq/f0-1))",
+          "Unit": "deg",
+          "ShowOnSchematic": false,
+          "Dimension": "Angle"
+        },
+        {
+          "Name": "Vdc",
+          "Expression": "0",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "Voltage"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          290,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "RSMAIN",
+      "Symbol": "Resistor",
+      "X": 1500,
+      "Y": 1500,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.67341167",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "VGPEAK",
+      "Symbol": "Vdc",
+      "X": 3300,
+      "Y": 2700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Vdc",
+          "Expression": "Vg_peak",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Voltage"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          270,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "SPEAK",
+      "Symbol": "ToneSource",
+      "X": 0,
+      "Y": 4000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Freq",
+          "Expression": "RFfreq",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Frequency"
+        },
+        {
+          "Name": "V",
+          "Expression": "5.7225558*vn*split",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Voltage"
+        },
+        {
+          "Name": "Phase",
+          "Expression": "-(306.9852\u002B-236.94134*(RFfreq/f0-1)\u002Bdph)",
+          "Unit": "deg",
+          "ShowOnSchematic": false,
+          "Dimension": "Angle"
+        },
+        {
+          "Name": "Vdc",
+          "Expression": "0",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "Voltage"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          290,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "RSPEAK",
+      "Symbol": "Resistor",
+      "X": 1500,
+      "Y": 3500,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.31632433",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "VD",
+      "Symbol": "Vdc",
+      "X": 0,
+      "Y": 500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Vdc",
+          "Expression": "Vdd",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Voltage"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          270,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "IDD",
+      "Symbol": "IProbe",
+      "X": 1500,
+      "Y": -100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          330,
+          -265
+        ]
+      ]
+    },
+    {
+      "InstanceName": "X1",
+      "Symbol": "Generic",
+      "X": 2500,
+      "Y": 1600,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "F",
+          "Expression": "RFfreq",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          515,
+          -318
+        ]
+      ],
+      "CellRef": "../../Doherty_core"
+    },
+    {
+      "InstanceName": "IOUT",
+      "Symbol": "IProbe",
+      "X": 4200,
+      "Y": 1500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          330,
+          -265
+        ]
+      ]
+    },
+    {
+      "InstanceName": "RL",
+      "Symbol": "Resistor",
+      "X": 5000,
+      "Y": 2100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "50",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GND1",
+      "Symbol": "Ground",
+      "X": 0,
+      "Y": 700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND2",
+      "Symbol": "Ground",
+      "X": 5000,
+      "Y": 2300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND3",
+      "Symbol": "Ground",
+      "X": 3300,
+      "Y": 2900,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND4",
+      "Symbol": "Ground",
+      "X": 2400,
+      "Y": 2900,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND5",
+      "Symbol": "Ground",
+      "X": 0,
+      "Y": 2200,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND6",
+      "Symbol": "Ground",
+      "X": 0,
+      "Y": 4200,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "VAR1",
+      "Symbol": "Var",
+      "X": 0,
+      "Y": -1500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "RFfreq",
+          "Expression": "1979103300",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "vn",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Vdd",
+          "Expression": "48",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "f0",
+          "Expression": "1979103300",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Vg_main",
+          "Expression": "0",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Vg_peak",
+          "Expression": "-3.2932401",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "split",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "dph",
+          "Expression": "0",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "MEAS1",
+      "Symbol": "Meas",
+      "X": 1700,
+      "Y": -1200,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Pout_W",
+          "Expression": "real(0.5*HB1.V(\u0022out\u0022,1)*conj(HB1.I(\u0022IOUT\u0022,1)))",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Pdc_W",
+          "Expression": "Vdd*real(HB1.I(\u0022IDD\u0022,0))",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Eff",
+          "Expression": "Pout_W/Pdc_W",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          4300,
+          1600
+        ],
+        [
+          5000,
+          1600
+        ],
+        [
+          5000,
+          1900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2800,
+          1600
+        ],
+        [
+          4200,
+          1600
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1700,
+          1500
+        ],
+        [
+          2200,
+          1500
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2200,
+          1700
+        ],
+        [
+          2000,
+          1700
+        ],
+        [
+          2000,
+          3500
+        ],
+        [
+          1700,
+          3500
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1300,
+          1500
+        ],
+        [
+          0,
+          1500
+        ],
+        [
+          0,
+          1800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1300,
+          3500
+        ],
+        [
+          0,
+          3500
+        ],
+        [
+          0,
+          3800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1500,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1600,
+          0
+        ],
+        [
+          2500,
+          0
+        ],
+        [
+          2500,
+          1200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2400,
+          2000
+        ],
+        [
+          2400,
+          2500
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2600,
+          2000
+        ],
+        [
+          2600,
+          2300
+        ],
+        [
+          3300,
+          2300
+        ],
+        [
+          3300,
+          2500
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [
+    {
+      "X": 800,
+      "Y": 0,
+      "Name": "sup",
+      "OwnerWireIndex": 6,
+      "SegmentIndex": 0,
+      "AlongT": 0.4666666666666667,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2000,
+      "Y": 0,
+      "Name": "vdd",
+      "OwnerWireIndex": 7,
+      "SegmentIndex": 0,
+      "AlongT": 0.4444444444444444,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 700,
+      "Y": 1500,
+      "Name": "smain",
+      "OwnerWireIndex": 4,
+      "SegmentIndex": 0,
+      "AlongT": 0.46153846153846156,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1900,
+      "Y": 1500,
+      "Name": "rfmain",
+      "OwnerWireIndex": 2,
+      "SegmentIndex": 0,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2000,
+      "Y": 2600,
+      "Name": "rfpeak",
+      "OwnerWireIndex": 3,
+      "SegmentIndex": 1,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3500,
+      "Y": 1600,
+      "Name": "out",
+      "OwnerWireIndex": 1,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2400,
+      "Y": 2200,
+      "Name": "vgmain",
+      "OwnerWireIndex": 8,
+      "SegmentIndex": 0,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2900,
+      "Y": 2300,
+      "Name": "vgpeak",
+      "OwnerWireIndex": 9,
+      "SegmentIndex": 1,
+      "AlongT": 0.42857142857142855,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4600,
+      "Y": 1600,
+      "Name": "o2",
+      "OwnerWireIndex": 0,
+      "SegmentIndex": 0,
+      "AlongT": 0.42857142857142855,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 700,
+      "Y": 3500,
+      "Name": "speak",
+      "OwnerWireIndex": 5,
+      "SegmentIndex": 0,
+      "AlongT": 0.46153846153846156,
+      "OffsetX": 0,
+      "OffsetY": 0
+    }
+  ],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  },
+  "Analyses": [
+    {
+      "Type": "hb",
+      "Name": "HB1",
+      "Enabled": true,
+      "ToneExpr": "RFfreq",
+      "NumFreqsExpr": "1",
+      "MaxMixOrderExpr": "5",
+      "MaxHarmonicExpr": "6",
+      "FFTOverSampleExpr": "8",
+      "TolExpr": "1e-7",
+      "DriveSteppingExpr": "IfNecessary",
+      "GuardHarmonicExpr": "0",
+      "LambdaExpr": "1",
+      "MaxIterExpr": "100"
+    },
+    {
+      "Type": "sweep",
+      "Name": "SWD",
+      "Enabled": true,
+      "PsaVarName": "vn",
+      "PsaInnerName": "HB1",
+      "PsaMode": "StepSize",
+      "PsaStart": 0.308,
+      "PsaStop": 1,
+      "PsaStepOrCount": 0.692,
+      "PsaKind": "Linear"
+    },
+    {
+      "Type": "sweep",
+      "Name": "SWF",
+      "Enabled": true,
+      "PsaVarName": "RFfreq",
+      "PsaInnerName": "SWD",
+      "PsaMode": "StepSize",
+      "PsaStart": 1805000000,
+      "PsaStop": 2170000000,
+      "PsaStepOrCount": 182500000,
+      "PsaKind": "Linear"
+    }
+  ],
+  "Tuning": {
+    "Variables": [
+      {
+        "Key": "Vg_peak",
+        "Tune": true,
+        "Opt": true,
+        "Min": "-3.7932401",
+        "Max": "-2.7932401"
+      },
+      {
+        "Key": "split",
+        "Tune": true,
+        "Opt": true,
+        "Min": "0.7",
+        "Max": "1.4"
+      },
+      {
+        "Key": "dph",
+        "Tune": true,
+        "Opt": true,
+        "Min": "-30",
+        "Max": "30"
+      },
+      {
+        "Key": "Doherty_out_main:Lsh",
+        "Tune": true,
+        "Min": "1.0470345E-09",
+        "Max": "1.9444927E-09"
+      },
+      {
+        "Key": "Doherty_out_main:Csh",
+        "Tune": true,
+        "Min": "7E-11",
+        "Max": "1.3E-10"
+      },
+      {
+        "Key": "Doherty_out_main:Ldec",
+        "Tune": true,
+        "Min": "2.1E-10",
+        "Max": "3.9E-10"
+      },
+      {
+        "Key": "Doherty_out_main:Cdec",
+        "Tune": true,
+        "Min": "7E-09",
+        "Max": "1.3E-08"
+      },
+      {
+        "Key": "Doherty_out_main:Lser",
+        "Tune": true,
+        "Min": "3.5E-11",
+        "Max": "6.5E-11"
+      },
+      {
+        "Key": "Doherty_out_main:Llead",
+        "Tune": true,
+        "Min": "2.3847399E-10",
+        "Max": "4.4288027E-10"
+      },
+      {
+        "Key": "Doherty_out_main:Clead",
+        "Tune": true,
+        "Min": "1.8854638E-12",
+        "Max": "3.5015756E-12"
+      },
+      {
+        "Key": "Doherty_out_main:Zb",
+        "Tune": true,
+        "Min": "10.5",
+        "Max": "19.5"
+      },
+      {
+        "Key": "Doherty_out_main:Eb",
+        "Tune": true,
+        "Min": "63",
+        "Max": "117"
+      },
+      {
+        "Key": "Doherty_out_main:Crf",
+        "Tune": true,
+        "Min": "1.68E-11",
+        "Max": "3.12E-11"
+      },
+      {
+        "Key": "Doherty_out_main:Lrf",
+        "Tune": true,
+        "Min": "1.8862103E-10",
+        "Max": "3.5029621E-10"
+      },
+      {
+        "Key": "Doherty_out_main:Z1",
+        "Tune": true,
+        "Min": "7.5979225",
+        "Max": "14.110428"
+      },
+      {
+        "Key": "Doherty_out_main:E1",
+        "Tune": true,
+        "Min": "31.712812",
+        "Max": "58.895222"
+      },
+      {
+        "Key": "Doherty_out_peak:Lsh",
+        "Tune": true,
+        "Min": "7.5915679E-10",
+        "Max": "1.4098626E-09"
+      },
+      {
+        "Key": "Doherty_out_peak:Csh",
+        "Tune": true,
+        "Min": "7E-11",
+        "Max": "1.3E-10"
+      },
+      {
+        "Key": "Doherty_out_peak:Ldec",
+        "Tune": true,
+        "Min": "2.1E-10",
+        "Max": "3.9E-10"
+      },
+      {
+        "Key": "Doherty_out_peak:Cdec",
+        "Tune": true,
+        "Min": "7E-09",
+        "Max": "1.3E-08"
+      },
+      {
+        "Key": "Doherty_out_peak:Lser",
+        "Tune": true,
+        "Min": "3.5E-11",
+        "Max": "6.5E-11"
+      },
+      {
+        "Key": "Doherty_out_peak:Llead",
+        "Tune": true,
+        "Min": "2.3847399E-10",
+        "Max": "4.4288027E-10"
+      },
+      {
+        "Key": "Doherty_out_peak:Clead",
+        "Tune": true,
+        "Min": "1.8854638E-12",
+        "Max": "3.5015756E-12"
+      },
+      {
+        "Key": "Doherty_out_peak:Zb",
+        "Tune": true,
+        "Min": "10.5",
+        "Max": "19.5"
+      },
+      {
+        "Key": "Doherty_out_peak:Eb",
+        "Tune": true,
+        "Min": "63",
+        "Max": "117"
+      },
+      {
+        "Key": "Doherty_out_peak:Crf",
+        "Tune": true,
+        "Min": "1.68E-11",
+        "Max": "3.12E-11"
+      },
+      {
+        "Key": "Doherty_out_peak:Lrf",
+        "Tune": true,
+        "Min": "1.8862103E-10",
+        "Max": "3.5029621E-10"
+      },
+      {
+        "Key": "Doherty_out_peak:Z1",
+        "Tune": true,
+        "Min": "4.9081597",
+        "Max": "9.1151537"
+      },
+      {
+        "Key": "Doherty_out_peak:E1",
+        "Tune": true,
+        "Min": "36.863807",
+        "Max": "68.461357"
+      },
+      {
+        "Key": "Doherty_out_peak:Z2",
+        "Tune": true,
+        "Min": "19.807884",
+        "Max": "36.78607"
+      },
+      {
+        "Key": "Doherty_out_peak:E2",
+        "Tune": true,
+        "Min": "53.109108",
+        "Max": "98.631202"
+      },
+      {
+        "Key": "Doherty_comb:Z1",
+        "Tune": true,
+        "Min": "11.431877",
+        "Max": "21.230629"
+      },
+      {
+        "Key": "Doherty_comb:E1",
+        "Tune": true,
+        "Min": "29.747488",
+        "Max": "55.245334"
+      },
+      {
+        "Key": "Doherty_comb:Z2",
+        "Tune": true,
+        "Min": "22.903118",
+        "Max": "42.534362"
+      },
+      {
+        "Key": "Doherty_comb:E2",
+        "Tune": true,
+        "Min": "49.387325",
+        "Max": "91.719319"
+      }
+    ],
+    "Goals": [
+      {
+        "Name": "Peak",
+        "Expression": "Pout_W",
+        "Analysis": "SWF",
+        "Range": {
+          "Axis": "vn",
+          "Lo": "1",
+          "Hi": "1"
+        },
+        "Type": "Ge",
+        "Limit": "501.2",
+        "Weight": 1,
+        "Enabled": true
+      },
+      {
+        "Name": "EffBackoff",
+        "Expression": "Eff",
+        "Analysis": "SWF",
+        "Range": {
+          "Axis": "vn",
+          "Lo": "0.308",
+          "Hi": "0.308"
+        },
+        "Type": "Ge",
+        "Limit": "0.6",
+        "Weight": 1,
+        "Enabled": true
+      }
+    ],
+    "Optimizer": {
+      "Algorithm": "pattern",
+      "MaxEvaluations": 60,
+      "Seed": 1
+    }
+  }
+}

@@ -402,6 +402,35 @@ public static partial class EmBlocks
         return ($"define {name} ({string.Join(" ", nets)})\n{string.Join('\n', inner.Skip(1).Take(count - 2).Where(l => !Part(l)))}\nend {name}\n", [.. pins.Select((_, k) => $"P{k + 1}"), .. pads.Select(p => p.Port)], nets);
     }
 
+    /// <summary>The definitions in <paramref name="bench"/> of the cells <paramref name="cell"/> uses and does not define, as the line between two dies is one: before it, the text runs without the bench.</summary>
+    public static string Uses(string bench, string cell)
+    {
+        var lines = bench.Split('\n').ToList();
+        var here = cell.Split('\n').Select(l => Define().Match(l)).Where(m => m.Success).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var there = lines.Select(l => Define().Match(l)).Where(m => m.Success).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var text = new StringBuilder();
+        foreach (string type in cell.Split('\n').Select(Read).OfType<Item>().Select(i => i.Type).Distinct())
+            if (there.Contains(type) && here.Add(type) && Find(lines, type) is var (at, count)) text.Append(string.Join('\n', lines.GetRange(at, count))).Append('\n');
+        return text.ToString();
+    }
+
+    /// <summary>The bench with the package's metal, its models as they are, taken into a cell of its own (<see cref="Metal"/>) as the instance <c>EMP</c>, so that its loops can be <see cref="Resized"/>:
+    /// the same circuit. With the cell's ports; null where the metal is no cell.</summary>
+    public static (string Bench, string Cell, IReadOnlyList<string> Ports)? Apart(string bench, string product, string name)
+    {
+        if (Metal(bench, product, name) is not { } metal) return null;
+        var lines = bench.Split('\n').ToList();
+        var (at, count) = Find(lines, product);
+        var inside = metal.Cell.Split('\n').ToHashSet(StringComparer.Ordinal);
+        string[] parts = [.. lines.GetRange(at + 1, count - 2).Where(l => !inside.Contains(l))];
+        // a parameter is read on both sides
+        string[] own = [.. lines.GetRange(at + 1, count - 2).Where(l => l.TrimStart().StartsWith("parameters ", StringComparison.Ordinal))];
+        lines.RemoveRange(at + 1, count - 2);
+        lines.InsertRange(at + 1, [.. own, .. parts, $"  {name}:EMP {string.Join(" ", metal.Nets)}"]);
+        lines.Insert(at, metal.Cell);
+        return (string.Join('\n', lines), metal.Cell, metal.Ports);
+    }
+
     /// <summary>The ports a view of the package, or with <paramref name="board"/> of both in one, has to have for the bench and does not: the pins, the chips on the board, every pad of a part.</summary>
     public static IReadOnlyList<string> Missing(string bench, string product, string? board, IReadOnlyCollection<string> ports)
     {

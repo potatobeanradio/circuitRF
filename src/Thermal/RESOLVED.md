@@ -341,3 +341,24 @@ capacitor reads |S₂₁| ≈ 1e-16. Nothing is a penalty term and nothing inver
 
 **Tie, resistor or nothing is decided here** (`DcConduction.LumpedAtDc`), so the classification the lowering applies is the one
 the solver's test holds.
+
+## A 0 Hz solve of a large conductor mesh did not end: metal that carries nothing is bounded, not solved
+
+A shield cover over two boards took the conductor mesh from 160,000 to 464,000 nodes, 60 % of them in the cover, its walls and
+its via rows. Above 400,000 unknowns the solve was iterative, thousands of CG steps a contact at 1e-13, for 26 contacts: hours,
+with nothing said. Raising the limit does not help: a minimum-degree factorisation of that matrix passes 5 GB.
+
+`DcConduction.SolveLarge` takes the largest bodies out that hold no contact and without which every contact is joined to the
+same others as before, until 300,000 nodes stay, and solves twice: without them, and with each as one potential. Rayleigh's
+monotonicity puts the truth between the two, so the difference is a bound and not an estimate. Agreeing within 1e-5 in S (1 mΩ
+in series at 50 Ω), the mean is written and the notes name the bodies and the difference; otherwise less is left out, and then
+the whole is solved, for five minutes at most: past that the file has no 0 Hz row and the run says why. A mesh below the limit is
+solved exactly as it was.
+
+Taking out too much is what the bounds catch: brought down to 200,000 nodes, a whole amplifier lost one of two bond wires to a pad,
+which carries half the current, and the two solves were apart.
+
+## Bond wires drawn as wires at 0 Hz (2026-12-30)
+
+A package with 185 hexagonal bond wires could not be meshed for its 0 Hz row: without the skin-depth sizes the wires' surfaces are left too coarse beside each other and the boundary is not recovered. At 0 Hz a wire is its resistance and nothing else,
+so `Em3dRibbonWires.AsLinks` puts a resistor between each wire's feet: tried again that way when the mesh fails, and straight away above a hundred wires. The lead and pad metal stays meshed.

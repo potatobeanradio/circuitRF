@@ -118,11 +118,15 @@ internal sealed class Inputs
     public string Bench = "Drive-up", EmHow = "One solve";
     public string EmBond = "Ribbon per array";
     public bool EmWires = true;
+    /// <summary>Whether the first rematch on 3D leaves the design as it is and makes a second version (<see cref="Versions"/>).</summary>
+    public bool KeepEquations = true;
     /// <summary>The metal cover over the board: how high it is inside, how far its walls stand off, their thickness, and the vias under them (a pitch of 0 is chosen), m.</summary>
     public bool Shield;
-    public double ShieldHeight = 3e-3, ShieldMargin = 3e-3, ShieldWall = 1e-3, ShieldPitch, ShieldDrill = 0.3e-3;
+    public double ShieldHeight = 6e-3, ShieldMargin = 3e-3, ShieldWall = 1e-3, ShieldPitch, ShieldDrill = 0.3e-3;
     /// <summary>What the report, and what Run DPD and Run average, simulate the amplifier on: the 3D EM result, or its equations.</summary>
-    public bool ReportEm, DpdEm;
+    public bool DpdEm;
+    /// <summary>Equations, 3D EM or Both.</summary>
+    public string ReportShows = EmStep.EqModel;
     /// <summary>The frequency the 3D elements are sized at, Hz.</summary>
     public double EmMesh = 3e9;
     // phase 6 (DOH-15): the DPD bench's learning iterations and linearizer model
@@ -133,6 +137,8 @@ internal sealed class Inputs
     public double JBetween = 0.7, JHold, JMaxDrive = 10, BiasScale = 1, VtSigma = 0.1, EtBias;
     public bool TwoDrives;
     public List<(string Array, int Count, double Mil, double Mm)> Wires = [];
+    /// <summary>The rows whose wires are typed as 0: as many as fit on the die, by the array's name, or the device's with "gate".</summary>
+    public readonly HashSet<string> Filled = [];
     /// <summary>A laminate module's parts, each by its name in the module's cell, in pF, nH, Ω and mm; empty until Design module.</summary>
     public List<(string Part, double Value)> ModuleParts = [];
     /// <summary>The Pinout page: the pinout chosen, its table, and what they make of the module's pins.</summary>
@@ -174,7 +180,7 @@ internal sealed class Inputs
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
         "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "drvVgs", "moduleDrive", "moduleParts", "moduleLow", "alap", "pinout", "pins", "driverDoc", "dpdIter", "avgOver", "dpdOn", "reportOn", "dpdModel", "dpdLearn", "dpdAt", "dpdCfr", "carrier",
         "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads", "inPkg", "inPads", "inPkgR", "inParts", "gate2f0", "gate2Free",
-        "dieTemp", "dieFrom", "sinkTemp", "solderLimit", "solderUm", "solderK", "sinkMm", "sinkMetal"];
+        "dieTemp", "dieTempPeak", "dieTempDriver", "padTo", "dieFrom", "sinkTemp", "solderLimit", "solderUm", "solderK", "sinkMm", "sinkMetal"];
 
     /// <summary>Gate peripheries as typed, mm: both given, or none (the power sizes them).</summary>
     public double MainMm, PeakMm;
@@ -189,14 +195,23 @@ internal sealed class Inputs
     /// <summary>Tune leaves the package's input capacitors as typed.</summary>
     public bool KeepInputC;
     /// <summary>The die temperature at the average power, °C, and the peaking input's power over the main's that Tune on model splits for.</summary>
-    public double DieTempC, TuneRatio, TuneGainDb;
-    /// <summary>Where the die temperature comes from: typed, or worked out from the heat sink's (<see cref="Temperatures"/>), which sets the wire feet's too.</summary>
-    public bool DieFromSink;
+    public double TuneRatio, TuneGainDb;
+    /// <summary>The dies' temperatures, °C: main, peaking and, in a line-up, driver. As typed, or each from its own heat (<see cref="Temperatures"/>), which sets the wire feet's too.</summary>
+    public double[] DieC = [100, 100, 100];
+    public bool OwnHeat;
+    /// <summary>A die that has no temperature of its own yet, as in a document from before each had one: it takes the main's.</summary>
+    public bool[] DieAsMain = [false, true, true];
+    public double DieTempC => DieC[0];
+    public bool Lineup => ModuleStep.On(this);
+    /// <summary>The dies' temperatures in words: one where they are all the same.</summary>
+    public string DiesSaid => DieC[1] == DieC[0] && (!Lineup || DieC[2] == DieC[0]) ? $"{DieC[0]:0} °C" : $"main {DieC[0]:0} °C, peaking {DieC[1]:0} °C{(Lineup ? $", driver {DieC[2]:0} °C" : "")}";
+    /// <summary>Under a leadless package's pad: a copper coin in the board in place of its plated holes.</summary>
+    public bool Coin;
     public double PadTempC = PackagedPlacement.PadTempC;
     /// <summary>The metal under the board, °C, which its traces' heating stands on.</summary>
     public double BoardTempC = 85;
     /// <summary>The heat sink at its hot end, °C, <see cref="SinkMm"/> below the flange's solder, and the most that solder may reach.</summary>
-    public double SinkC = 85, SolderLimitC = 105, SolderUm = 50, SolderK = 58, SinkMm = 3;
+    public double SinkC = 85, SolderLimitC = 105, DieLimitC = 225, SolderUm = 50, SolderK = 58, SinkMm = 3;
     public string SinkMetal = "copper";
     /// <summary>The board line under each gate lead, mm wide; 0 is the widest that fits.</summary>
     public double GateLineMm;
@@ -374,14 +389,14 @@ internal sealed class Inputs
         o.BbMainMode = S(p, "bbMain", "by package"); o.BbPeakMode = S(p, "bbPeak", "by package");
         o.BbMain = o.BbMainMode != "off"; o.BbPeak = o.BbPeakMode != "off";   // "by package" is settled by Networks.Package
         o.DieMmPerMm = R(p, "dieLen", 0.1); o.DieDepth = Q(p, "dieDepth", 0.9e-3); o.CapDepth = Q(p, "capDepth", 0.5e-3); o.CapBeside = S(p, "capAt", "before the die") == "beside the die"; o.Joined = S(p, "combiner", "on the board") == "in the package"; o.IpdWidth = R(p, "ipdWidth", 0.2) * 1e-3; o.IpdLength = R(p, "ipdLength", 1.5) * 1e-3; o.IpdShift = R(p, "ipdShift", 0) * 1e-3; o.CapOutMain = Q(p, "capOutMain", 0); o.CapOutPeak = Q(p, "capOutPeak", 0); o.CapBackMain = Q(p, "capBackMain", 0); o.CapBackPeak = Q(p, "capBackPeak", 0); o.NodeAtPeaking = o.Joined || S(p, "nodeAt", "main") == "peaking";
-        o.GateRMm = R(p, "gateR", 0); o.GateRPeakMm = R(p, "gateRPeak", 0); o.GateFeedR = Q(p, "gateFeedR", 2); o.DieTempC = R(p, "dieTemp", 100); o.DieFromSink = S(p, "dieFrom", "typed") == "heat sink"; o.TuneRatio = R(p, "tuneRatio", 1); o.TuneGainDb = Q(p, "tuneGain", 15); o.GateLineMm = R(p, "gateLine", 0); o.LeadKeep = Q(p, "leadKeep", 1e-3); o.PartGap = Q(p, "partGap", 0.3e-3); o.InGap = Q(p, "inGap", 0.6e-3); o.GateLoop = Q(p, "gateLoop", 0.3e-3); o.DrainLoop = Q(p, "drainLoop", 0.5e-3); o.ShuntLoop = Q(p, "shuntLoop", 0); o.OutRes = Q(p, "outRes", 0); o.InRes = Q(p, "inRes", 0);
-        o.BoardTempC = o.SinkC = R(p, "sinkTemp", 85); o.SolderLimitC = R(p, "solderLimit", 105); o.SolderUm = R(p, "solderUm", 50); o.SolderK = R(p, "solderK", 58);
+        o.GateRMm = R(p, "gateR", 0); o.GateRPeakMm = R(p, "gateRPeak", 0); o.GateFeedR = Q(p, "gateFeedR", 2); o.DieAsMain = [false, R(p, "dieTempPeak", 0) == 0, R(p, "dieTempDriver", 0) == 0]; o.DieC = [R(p, "dieTemp", 100), R(p, o.DieAsMain[1] ? "dieTemp" : "dieTempPeak", 100), R(p, o.DieAsMain[2] ? "dieTemp" : "dieTempDriver", 100)]; o.OwnHeat = S(p, "dieFrom", "Typed") is "Own heat" or "heat sink"; o.Coin = S(p, "padTo", "plated holes") == "copper coin"; o.TuneRatio = R(p, "tuneRatio", 1); o.TuneGainDb = Q(p, "tuneGain", 15); o.GateLineMm = R(p, "gateLine", 0); o.LeadKeep = Q(p, "leadKeep", 1e-3); o.PartGap = Q(p, "partGap", 0.3e-3); o.InGap = Q(p, "inGap", 0.6e-3); o.GateLoop = Q(p, "gateLoop", 0.3e-3); o.DrainLoop = Q(p, "drainLoop", 0.5e-3); o.ShuntLoop = Q(p, "shuntLoop", 0); o.OutRes = Q(p, "outRes", 0); o.InRes = Q(p, "inRes", 0);
+        o.BoardTempC = o.SinkC = R(p, "sinkTemp", 85); o.SolderLimitC = R(p, "solderLimit", 105); o.DieLimitC = R(p, "dieLimit", 225); o.SolderUm = R(p, "solderUm", 50); o.SolderK = R(p, "solderK", 58);
         o.SinkMm = R(p, "sinkMm", 3); o.SinkMetal = S(p, "sinkMetal", o.SinkMetal);
         o.DecC = Q(p, "decC", 10e-9); o.DecSelf = Q(p, "decSelf", 0); o.DecOwnR = Q(p, "decOwnR", 0); o.DecR = Q(p, "decR", 0.5); o.DecL = Q(p, "decL", 0.3e-9);
         o.RfLimit = R(p, "rfLimit", 30);
         o.JMatch = S(p, "jMatch", o.JMatch); o.JBetween = R(p, "jBetween", 0.7); o.JHold = R(p, "jHold", 0); o.JMaxDrive = R(p, "jMaxDrive", 10);
         o.Splitter = S(p, "splitter", o.Splitter); o.Smt = S(p, "smt", o.Smt); o.TwoDrives = B(p, "twoDrives", false); o.BiasScale = R(p, "biasScale", 1); o.VtSigma = R(p, "vtSigma", 0.1); o.EtBias = R(p, "etBias", 0);
-        o.PlaceName = S(p, "placeName", o.PlaceName); o.KeepInStep = B(p, "keepInStep", false); o.Bench = S(p, "bench", o.Bench); o.EmHow = S(p, "emHow", o.EmHow); o.EmWires = B(p, "emWires", true); o.Shield = B(p, "emShield", false); o.ShieldHeight = Q(p, "shieldHeight", 3e-3); o.ShieldMargin = Q(p, "shieldMargin", 3e-3); o.ShieldWall = Q(p, "shieldWall", 1e-3); o.ShieldPitch = Q(p, "shieldPitch", 0); o.ShieldDrill = Q(p, "shieldDrill", 0.3e-3); o.EmBond = S(p, "emBond", o.EmBond); o.EmMesh = Q(p, "emMesh", o.EmMesh); o.ReportEm = S(p, "reportOn", EmStep.OnEquations) == EmStep.On3dEm; o.DpdEm = S(p, "dpdOn", EmStep.OnEquations) == EmStep.On3dEm;
+        o.PlaceName = S(p, "placeName", o.PlaceName); o.KeepInStep = B(p, "keepInStep", false); o.Bench = S(p, "bench", o.Bench); o.EmHow = S(p, "emHow", o.EmHow); o.EmWires = B(p, "emWires", true); o.KeepEquations = B(p, "keepEq", true); o.Shield = B(p, "emShield", false); o.ShieldHeight = Q(p, "shieldHeight", 3e-3); o.ShieldMargin = Q(p, "shieldMargin", 3e-3); o.ShieldWall = Q(p, "shieldWall", 1e-3); o.ShieldPitch = Q(p, "shieldPitch", 0); o.ShieldDrill = Q(p, "shieldDrill", 0.3e-3); o.EmBond = S(p, "emBond", o.EmBond); o.EmMesh = Q(p, "emMesh", o.EmMesh); o.ReportShows = EmStep.Shows(S(p, "reportOn", o.ReportShows)); o.DpdEm = S(p, "dpdOn", EmStep.OnEquations) == EmStep.On3dEm;
         o.DpdIter = Math.Clamp((int)R(p, "dpdIter", 1), 1, 3); o.DpdModel = S(p, "dpdModel", o.DpdModel); o.DpdLearn = S(p, "dpdLearn", o.DpdLearn); o.DpdAt = S(p, "dpdAt", o.DpdAt); o.AverageOverSymbol = S(p, "avgOver", "Slot") == "Symbol"; o.DpdCfr = Q(p, "dpdCfr", 0); o.CarrierMHz = double.TryParse(S(p, "carrier", "20 MHz").Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture, out double wide) ? wide : 20;
         o.BiasLines = (int)R(p, "biasLines", 2); o.BiasZ = Q(p, "biasZ", 30); o.BiasMain = R(p, "biasMain", 90); o.BiasPeak = R(p, "biasPeak", 90);
         o.BiasFree = B(p, "biasFree", false); o.BiasC = Q(p, "biasC", 12e-12); o.BiasCL = Q(p, "biasCL", 0); o.FeedW = Q(p, "feedW", 0.5e-3);
@@ -393,7 +408,7 @@ internal sealed class Inputs
                 o.GateDamping.Add((S(r, "device", "main"), Math.Clamp(R(r, "deg", 90), 15, 120), Q(r, "rf", 0), Q(r, "r", 0), Q(r, "l", 0), Q(r, "c", 0)));
         if (p["inParts"] is JsonArray inParts)
             foreach (var r in inParts.OfType<JsonObject>())
-                o.InParts.Add((S(r, "device", "main"), Q(r, "c", 0), (int)Math.Max(1, R(r, "count", 8)), R(r, "dia", 2), Q(r, "l", 0), Q(r, "cl", 0)));
+                { if (R(r, "count", 8) < 1) o.Filled.Add(S(r, "device", "main") + " gate"); o.InParts.Add((S(r, "device", "main"), Q(r, "c", 0), R(r, "count", 8) is >= 1 and var wires0 ? (int)wires0 : 8, R(r, "dia", 2), Q(r, "l", 0), Q(r, "cl", 0))); }
         o.Gate2Free = B(p, "gate2Free", true);
         if (p["ownLines"] is JsonArray typed)
             o.OwnLines = [.. typed.OfType<JsonObject>().Select(r => (S(r, "of", "main"), R(r, "z", 50), R(r, "deg", 30)))];
@@ -408,7 +423,13 @@ internal sealed class Inputs
             foreach (var r in caps.OfType<JsonObject>()) o.BbCaps.Add(new BasebandCap(Q(r, "c", 10e-6), Q(r, "l", 0.3e-9), Q(r, "r", 0.01)));
         else o.BbCaps.Add(new BasebandCap(10e-6));
         if (p["wires"] is JsonArray wires)
-            foreach (var r in wires.OfType<JsonObject>()) o.Wires.Add((S(r, "array", "main series"), (int)R(r, "count", 12), R(r, "dia", 2), R(r, "len", 2)));
+            foreach (var r in wires.OfType<JsonObject>())
+            {
+                string array = S(r, "array", "main series");
+                bool fill = R(r, "count", 12) < 1 && array.EndsWith("series", StringComparison.Ordinal);
+                if (fill) o.Filled.Add(array);
+                o.Wires.Add((array, fill ? array == "main series" ? 12 : 16 : (int)R(r, "count", 12), R(r, "dia", 2), R(r, "len", 2)));
+            }
         else o.Wires.AddRange([("main series", 12, 2, 2), ("main shunt", 8, 2, 2.5), ("peaking series", 16, 2, 2), ("peaking shunt", 8, 2, 2.5)]);
         o.Starts = Math.Max(1, (int)R(p, "starts", 6)); o.LimGain = R(p, "limGain", 3); o.LimPm = R(p, "limPm", 0); o.SpreadCds = R(p, "spreadCds", 0);
         o.Drive = R(p, "drive", 1); o.F = Q(p, "f", 2e9); o.View92 = S(p, "view92", "at output power");

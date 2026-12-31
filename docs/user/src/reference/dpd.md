@@ -201,7 +201,9 @@ Doherty, needs 64. Fewer points run faster and use less memory, but can leave an
 The envelope analysis run on its own is not affected.
 
 **Rate** is the DPD sample rate: **auto** is the smallest 1.92 MHz × 2<sup>k</sup> rate of at least 12 times the signal
-bandwidth (245.76 MHz for a 20 MHz carrier). **Node A** applies the DPD at a node inside the circuit, such as a
+bandwidth (245.76 MHz for a 20 MHz carrier). An amplifier with a driver can distort over a wider band than a low
+rate covers. What lies outside cannot be corrected and folds back into the band as a flat floor. The run then says
+*what is left is flat over the DPD's band*, and a higher Rate helps where more taps, terms or iterations do not. **Node A** applies the DPD at a node inside the circuit, such as a
 final stage's gate, instead of at the source.
 
 ## Sweeps {#sweeps}

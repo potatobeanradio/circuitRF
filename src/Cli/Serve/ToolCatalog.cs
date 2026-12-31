@@ -716,7 +716,8 @@ internal static class ToolCatalog
                 new("dpd", ["dpd"],
                     [new("path", true, "The .cnl or .csch whose predistortion (type=dpd) analyses to run.")],
                     [Analysis, Set, Output, All, .. HostOptions,
-                     new("key", "--key", OptKind.StrRepeat, "Replace one key of the dpd directive, as Key=value (Model=GMP, K=9, Cfr=8, CorrectionBW=100MHz ...).")],
+                     new("key", "--key", OptKind.StrRepeat, "Replace one key of the dpd directive, as Key=value (Model=GMP, K=9, Cfr=8, CorrectionBW=100MHz ...)."),
+                     new("force", "--force", OptKind.Flag, "Run a signal whose peaks are more than 0.1 dB above what the amplifier gives, its peaks held there.")],
                     "Digital predistortion: the dpd analysis takes its envelope analysis's modulated source as the reference, drives the "
                   + "circuit with the predistorted signal through the circuit envelope engine, and learns an MP / GMP model by indirect "
                   + "learning (ILA, with keep-best rollback) or the model-free ILC bound. The drive is a stated Pin, a target Pout, or "

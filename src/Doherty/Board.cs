@@ -90,6 +90,24 @@ public readonly record struct GateDamper(double Feed, double FeedR, double R, do
         return 1 / (1 / R + 1 / new System.Numerics.Complex(Loss(L, f), w * (L + lines) - (C > 0 ? 1 / (w * C) : 0)));
     }
 
+    /// <summary>This one with its inductor and capacitor, one of them or both worked out where they are 0: from values as they are sold, so that with <paramref name="lines"/> H of line
+    /// they resonate at <paramref name="centre"/>, Hz.</summary>
+    public GateDamper At(double centre, double lines, double l, double c)
+    {
+        if (!(R > 0)) return this with { L = l, C = c };
+        // a coil of 110 Ω at the centre: a good part is sold for it at 1 to 6 GHz, and the capacitor is not yet too small to buy
+        if (!(l > 0)) l = Sold(c > 0 ? 1 / (Math.Pow(2 * Math.PI * centre, 2) * c) - lines : 110 / (2 * Math.PI * centre));
+        return this with { L = l, C = c > 0 ? c : Sold(1 / (Math.Pow(2 * Math.PI * centre, 2) * (l + lines))) };
+    }
+
+    private static readonly double[] E24 = [1, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2, 2.2, 2.4, 2.7, 3, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1, 10];
+    private static double Sold(double v)
+    {
+        if (!(v > 0)) return 0;
+        double of = Math.Pow(10, Math.Floor(Math.Log10(v)));
+        return of * E24.MinBy(e => Math.Abs(Math.Log(v / of / e)));
+    }
+
     /// <summary>Where the inductor and the capacitor resonate, and so carry the signal past the resistor, Hz.</summary>
     public double Resonance(double lines) => 1 / (2 * Math.PI * Math.Sqrt((L + lines) * C));
 }
@@ -168,6 +186,8 @@ public static class DohertyBoard
     private static double Resonant(double hz, double l) => Math.Round(1e13 / (Math.Pow(2 * Math.PI * hz, 2) * l)) / 1e13;
     // a damper in a gate's line: the line either end that its branch leaves from, how far beside the line the branch runs, and the width of what joins them
     private const double Tap = 1e-3, Beside = 2.1e-3, Join = 0.8e-3;
+    // the line from the gate's chip to the resistor: past what the chip's 0805 land covers of it, 0.1 mm clear, and as long again as the branch is wide, or the land lies on the branch
+    private const double Lead = 0.45e-3 + 0.1e-3 + Join;
 
     /// <summary>How much of a gate's line its damper takes, m.</summary>
     private static double DamperLength(BoardSpec s, int k) => s.Damper(k).R > 0 ? 2 * Tap + 4 * Half("0603") : 0;
@@ -186,7 +206,7 @@ public static class DohertyBoard
             var m = Abcd.Line(z0, 2 * Math.PI * s.Centre * l * Math.Sqrt(e) / 299792458);
             return (m.A * z + m.B) / (m.C * z + m.D);
         }
-        return Along(Along(load, Tap) + s.Damper(k).Series(s.Centre, DamperLines(line)), DamperLength(s, k) - Tap - 2 * Half("0603"));
+        return Along(Along(load, Lead) + s.Damper(k).Series(s.Centre, DamperLines(line)), DamperLength(s, k) - Lead - 2 * Half("0603"));
     }
 
     /// <summary>How far a gate this far from the board's axis stands from its splitter output, m.</summary>
@@ -476,9 +496,9 @@ public static class DohertyBoard
             {
                 // the resistor in the line; the inductor and the capacitor beside it, on the side toward the other device, clear of the match's own capacitor
                 double inner = k == 0 ? -1 : 1, by0 = gy + inner * Beside, half0 = Half("0603"), end = q - DamperLength(s, k), down = inner > 0 ? 90 : 270;
-                double tapA = q - Tap / 2, tapB = end + Tap / 2, chips = tapA - tapB - Join, gapL = (chips - 4 * half0) / 2;
-                a.Put($"MLIN:TLD{t}1 {n}d1 {n}d2 W={Mm(w50)} L={Mm(Tap)}", $"TLD{t}1", q, gy, 180);
-                double r = Series(a, $"R:RS{t} {n}d2 {n}d3 R={Placement.N(damper.R)}", $"RS{t}", q - Tap, gy, 180, "0603");
+                double tapA = q - Lead + Join / 2, tapB = end + Tap / 2, chips = tapA - tapB - Join, gapL = (chips - 4 * half0) / 2;
+                a.Put($"MLIN:TLD{t}1 {n}d1 {n}d2 W={Mm(w50)} L={Mm(Lead)}", $"TLD{t}1", q, gy, 180);
+                double r = Series(a, $"R:RS{t} {n}d2 {n}d3 R={Placement.N(damper.R)}", $"RS{t}", q - Lead, gy, 180, "0603");
                 a.Put($"MLIN:TLD{t}2 {n}d3 q{n} W={Mm(w50)} L={Mm(r - end)}", $"TLD{t}2", r, gy, 180);
                 a.Put($"MLIN:TLD{t}3 {n}d2 {n}d4 W={Mm(Join)} L={Mm(Beside + Join / 2)}", $"TLD{t}3", tapA, gy, down);
                 a.Put($"MLIN:TLD{t}4 q{n} {n}d5 W={Mm(Join)} L={Mm(Beside + Join / 2)}", $"TLD{t}4", tapB, gy, down);

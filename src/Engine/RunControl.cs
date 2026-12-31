@@ -48,6 +48,9 @@ public sealed record RunProgress(
 /// </summary>
 public sealed record RunNote(bool Warning, string Text, string? File = null, string? Install = null, object? Offer = null);
 
+/// <summary>What a run asks before it goes on past a limit it knows of, for the person to answer: Run Anyway or Cancel.</summary>
+public sealed record RunQuestion(string Heading, string Text);
+
 /// <summary>
 /// Cancellation and progress for an engine run — the ONE object every engine takes, so a caller
 /// wires both concerns once rather than threading two parameters through every signature.
@@ -140,6 +143,17 @@ public sealed class RunControl
     /// the cell's name; returns where that solve reports. It counts its own points, so it never ticks this run's counters. A
     /// <see cref="Child"/> passes it on. Null: such a solve reports nothing.</summary>
     public Func<string, IProgress<RunProgress>?>? SolveStarted { get; init; }
+
+    /// <summary>Asks the person whether to go on, true to run anyway; on the run's thread, one question at a time. Null refuses, which is
+    /// a run with nobody to ask. A <see cref="Child"/> passes it on.</summary>
+    public Func<RunQuestion, bool>? Confirm { get; set; }
+
+    /// <summary>The answer to <paramref name="question"/>; false where there is nobody to ask.</summary>
+    public bool Ask(RunQuestion question)
+    {
+        if (Confirm is not { } confirm) return false;
+        lock (confirm) { Token.ThrowIfCancellationRequested(); return confirm(question); }
+    }
 
     /// <summary>Total leaf work units for the WHOLE run, across every analysis. 0 = indeterminate.</summary>
     public long Total { get; set; }
@@ -275,7 +289,7 @@ public sealed class RunControl
     /// enclosing sweep with a point that is not the point it asked for — a shorter axis inside a
     /// longer one. The outer loop reads the stop and stops adding POINTS; the inner one always runs
     /// the point it was given to completion.</para>
-    public RunControl Child() => new() { Token = Token, Total = Total, SolveStarted = SolveStarted };
+    public RunControl Child() => new() { Token = Token, Total = Total, SolveStarted = SolveStarted, Confirm = Confirm };
 
     /// <summary>Shows progress made elsewhere as this run's own: a host's, which counts there.</summary>
     public void Show(RunProgress p)

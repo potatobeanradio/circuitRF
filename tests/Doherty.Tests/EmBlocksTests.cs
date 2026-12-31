@@ -173,6 +173,47 @@ const string Clay = """{"Pins":[{"Name":"T","X":0,"Y":0,"Layer":{"Layer":1,"Data
         Assert.DoesNotContain("SRLC", text, StringComparison.Ordinal);
         Assert.Equal("M_metal:EMP o xp_d", Line(text, "M_metal:EMP"));
         Assert.StartsWith("L:EML0S xp_d em0S L=", Line(EmBlocks.Resized(text, EmBlocks.Metal(Bench, "P", "M_metal")!.Value.Ports, [new("XM1.D", "P1", null, 1e-9, 0, 0)], [0.8]), "L:EML0S"), StringComparison.Ordinal);
+        // the package on its own models: the same parts, its metal one cell deeper
+        var apart = EmBlocks.Apart(Bench, "P", "M_metal")!.Value;
+        Assert.StartsWith("L:EML0S ", Line(EmBlocks.Resized(apart.Bench, apart.Ports, [new("XM1.D", "P1", null, 1e-9, 0, 0)], [0.8]), "L:EML0S"), StringComparison.Ordinal);
+        string[] Items(string cnl) => [.. cnl.Split('\n').Where(l => l.StartsWith("  ", StringComparison.Ordinal) && !l.Contains(":EMP ", StringComparison.Ordinal) && !l.StartsWith("  parameters", StringComparison.Ordinal)).Order()];
+        Assert.Equal(Items(Bench), Items(apart.Bench));
+    }
+
+    /// <summary>A gate row's count goes into the gate rows' table: the drain row with the same row number keeps its own, or the output network changes under Tune.</summary>
+    [Fact]
+    public void AGateRowsCount_LeavesTheDrainRowsAlone()
+    {
+        var inp = new Plugin.Inputs { Wires = [("main series", 1, 2, 1), ("peaking series", 3, 2, 1)], InParts = [("main", 2.5e-12, 2, 2, 0, 0), ("peaking", 4e-12, 3, 2, 0, 0)] };
+        Plugin.Networks.SetCount(inp, "main gate", 4);
+        Assert.Equal([1, 3], inp.Wires.Select(r => r.Count));
+        Assert.Equal([4, 3], inp.InParts.Select(r => r.Count));
+        Plugin.Networks.SetCount(inp, "peaking series", 5);
+        Assert.Equal([1, 5], inp.Wires.Select(r => r.Count));
+    }
+
+    /// <summary>A view whose mesh, solver or sweep was changed by hand after Place still is the design as placed, so it can be rematched; one with a port moved or other wires is not.</summary>
+    [Fact]
+    public void AMeshSetByHand_IsStillTheDesignAsPlaced()
+    {
+        string root = Directory.CreateTempSubdirectory("crf-mesh-").FullName;
+        try
+        {
+            string At(string ext, string sub) => Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Amp_board", sub)).FullName, "Amp_board" + ext);
+            string view = At(".c3d", "3d"), netlist = At(".cnl", "schematic");
+            string View(double x, double edge, string stop, string wires) =>
+                $$$"""{"Ports": [{"Name": "P1", "X": {{{x}}}}], "Look": {"Zoom": {{{edge}}}}, "Setups": [{"Name": "Driven", "Frequency": {"StopExpr": "{{{stop}}}"}, "BondWires": "{{{wires}}}", "EMerge": {"EdgeRefinement": {{{edge}}}}}]}""";
+            Directory.CreateDirectory(Path.Combine(root, "Amp_pkg"));
+            File.WriteAllText(netlist, ""); File.SetLastWriteTimeUtc(netlist, DateTime.UtcNow.AddMinutes(-5));
+            File.WriteAllText(view, View(1, 1, "10", "Round"));
+            var block = new EmBlock("whole", "Amp_board", "Board, package and wires");
+            var state = new JsonObject { ["p12"] = new JsonObject { ["drawn"] = new JsonObject { ["Amp_board"] = "k" } }, ["em3d"] = new JsonObject { ["shapes"] = new JsonObject { ["Amp_board"] = Plugin.EmStep.Shape(view) + "|k" } } };
+            bool Passes(string text) { File.WriteAllText(view, text); return Plugin.EmStep.OnlyMesh(root, block, "Amp_pkg", state); }
+            Assert.True(Passes(View(1, 2, "8", "Round")));
+            Assert.False(Passes(View(3, 2, "8", "Round")));
+            Assert.False(Passes(View(1, 2, "8", "Row")));
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     /// <summary>A result's geometry is every drawing under the view: a line's layout two cells down is one of them, a generated cell is not. A port taken out of the view is named.</summary>
@@ -205,5 +246,21 @@ const string Clay = """{"Pins":[{"Name":"T","X":0,"Y":0,"Layer":{"Layer":1,"Data
         const string Bench = "define Die (G D S)\n  R:R1 D 0 R=1\nend Die\ndefine Ln (A B)\n  MLIN:T A B W=1 mm L=1 mm\nend Ln\ndefine P (IN OUT)\n  Die:XM1 g d 0\n  Ln:TIM a b\n  wBond:W1 d a g IN b OUT\nend P\n";
         Assert.Equal(["P2", "XM1.D"], EmBlocks.Missing(Bench, "P", null, ["P1", "XM1.G", "TIM.A", "TIM.B"]));
         Assert.Equal(["P1", "P2", "XM1.G", "XM1.D", "TIM.A", "TIM.B"], EmBlocks.Metal(Bench, "P", "M")!.Value.Ports);
+        // run by itself, the metal needs the line it keeps
+        Assert.Equal("define Ln (A B)\n  MLIN:T A B W=1 mm L=1 mm\nend Ln\n", EmBlocks.Uses(Bench, EmBlocks.Metal(Bench, "P", "M")!.Value.Cell));
+    }
+
+    /// <summary>Place names the 3D benches it does not write: they belong to an earlier design. The boards that a solve is made from are not among them.</summary>
+    [Fact]
+    public void BenchesOnAnEarlierSolve_AreNamed()
+    {
+        string root = Directory.CreateTempSubdirectory("crf-left-").FullName;
+        try
+        {
+            foreach (string c in new[] { "D_board", "D_emin", "D_emout", "D_em", "D_emamp", "D_em_driveup", "D_pkg_em" }) Directory.CreateDirectory(Path.Combine(root, c));
+            Assert.Equal(["D_em", "D_em_driveup", "D_emamp", "D_pkg_em"], Plugin.EmStep.Left3d(root, ["D_board", "D_emin", "D_emout"]));
+            Assert.Empty(Plugin.EmStep.Left3d(root, ["D_em", "D_emamp", "D_em_driveup", "D_pkg_em"]));
+        }
+        finally { Directory.Delete(root, true); }
     }
 }

@@ -32,6 +32,7 @@
   the metal the circuit gave it, and in the placed cell with its technology's. Searches (Tune, Rematch, Design board) still write their own. The extraction is respelled (`Tidy`) because what adds the probes and cuts finds its lines by their spelling.
   An edit is told by the file times of a cell's `.csch` and `.cnl`, which Place writes together, and by the open tabs with changes. A signal or correction chosen on the page after Place takes the bench's place, unless the bench itself was edited.
 - **A bench placed before the final solve goes on reading the quick one**, which has a file of its own. `PlacedBench.Read` compares the names of the S-parameter files with the solves that stand, and refuses with "press Place" where they differ.
+  A solve of a changed design has the same file names, and Place writes the 3D cells only while their solve stands, so the design in the placed 3D bench is compared as well: a report once took one with a gate voltage of two designs ago.
 - **The placed cells on 3D EM have names of their own** (`..._em`), and what adds probes, ports and cuts finds the amplifier by the names it has on equations. `PlacedBench.AsDesigned` gives them back in the netlist that runs; the names a user reads are the placed ones.
 - **Stability is judged only on wires as drawn.** The same amplifier with its package solved with one ribbon an array and then with its wires as drawn: the input loss a path needed went from 0.1 to 2.6 dB on the main and from 0.9 to 12.2 dB on the peaking one, since ribbons read the gate to drain
   coupling about a fifth low from 4 GHz up. On ribbons a pass is therefore shown as "Open", not confirmed, (`EmStep.Solves.Unsteady`); a miss stays a miss.
@@ -804,3 +805,90 @@ What `EmBlocks.Setup`, `Edges` and `Twice` write, and why. A 50 × 25 mm flanged
 - **A solve of the whole module has the driver's places in it when the final is run alone.** Left open they ring, and an envelope run diverges there (a drain voltage of 1e24 V) while harmonic balance is fine. Each has 1 kΩ in the placed schematic now; the place of the
   interstage chip is on the final's input, where that would take 0.2 dB of gain, and stays open.
 - **A tip is at most 100 characters**, and one that is longer keeps the whole plugin from loading.
+- **Two versions of a design are two whole designs in one document** (`Versions.cs`). The page holds one, in the ordinary parameters and state, so no step had to learn of them; the other's own parameters and state wait in `state.versions.other`.
+  The name to place under is one of a version's own parameters: a folder and every cell's prefix follow from it, and *New name* at Place works for either. Parameters are kept as they were sent, text included, so a value comes back as it was typed.
+- **A solve's key has the cell names in it**, so a second version under another name would be solved again though its metal is the same. While it is on the page its drawings are read with the name of the version it was made from, and its
+  first solves are copied to files of its own name, since the other's next solve writes over them.
+- **What marks a version as to be tuned again is a list, setting by setting.** One hash over all of them would call every design out of date when the plugin gets a new setting. File paths count by their names, and values the Designer derives do not count.
+- **A report of both is made from the two reports, not from the runs** (`ReportBoth.cs`). Each side's slides are built as for its own report and then set side by side, so no number can differ from it, and a new slide joins in without a rule of its own.
+  Two slides pair by title, their items by place and kind, table rows by name. A column both agree on stands once. Three things would have been wrong quietly: the second build writes the same file names as the first, so each side's files are copied
+  to names of their own; a Smith chart's reference is chosen from the loads it shows, so two charts are drawn as one only where the references agree; and two drawings are the same only if the cells placed in them are, so what is compared is their content with the version's name taken out.
+- **A solve copied to another name takes its record with it.** The result alone gives every number, but how the wires were drawn, the mesh and the solver are in the `.cemr` and `problem.json` beside it: without them the report said the wire type was not recorded and
+  held the stability back for a reason that did not exist. A second simulation on a solve already there is named as one in the history, not listed as a solve.
+- **A sweep's points that did not converge are left out and counted**, on the slide and in the table's own cell. As NaN they had passed through an average as 0.0 %. The engine has already tried them again from their neighbours, and the report's run with finer steps. No sentence
+  says which version to build unless all four numbers are there.
+- **What a report lists as fitted is read from the placed cells, never from the page's settings.** *Design board* and *Rematch* move the capacitor at each gate inside the package (`board.x`); the page keeps the value typed. The slide listing the input match printed that one,
+  4 pF where the drawing, the bench and every number had 9.2 pF. `EmStep.InputC` reads the cell, and the list of what differs between two versions now has the gate wires and capacitors too.
+- **One way to read a value between two drives.** *Run 3D EM* went straight in dB between two efficiencies, the report by output amplitude between two DC powers. At a back-off efficiency peak, with 1.7 dB between points, that is 0.5 points: the same bench read 55.6 and 55.1 %. Both do the second now.
+- **A run is kept under the netlist's text, so a version with another name lost its DPD.** `DesignOf` reads the text with the name the version was made from, as the keys of its solves do.
+- **A report says what LVS found, and asks circuitRF for it.** The plugin has no reader of layouts, so the host answers `lvs` with the verb's own counts by kind. Without it a design with 11 opens read like one with none.
+- **Two slides are merged item by item only where each item can be named.** Where the versions were run at other frequencies, texts without a heading were paired by place, and one version's DPD
+  result stood under the other one's frequency. Uneven slides with such a text now stay two slides.
+- **Rematch passes a view whose mesh, solver or sweep alone was set by hand** (`EmStep.OnlyMesh`). The mesh at metal decides the memory of a whole solve and has no setting on the page, so a small computer needs that edit. *Run 3D EM* keeps the sum of each view without
+  those settings while it is as placed (`em3d.shapes`); anything else that differs refuses as before, a view never seen as placed too. *Place* writes the view again, with its first mesh.
+- **An array's row number belongs to one table.** Drawing the gate wires again found a gate row of 2 wires under the least of 3 and wrote the 3 into the drain table at that row: *Tune on model* then worked on an output network with a third less series inductance, put the peaking gate 1.7 V deeper
+  and ended 6 points low, with no word of it. `Networks.SetCount` finds the table by the array's name, and a gate row of 2 stays at 2: it carries little.
+- **A cell run by itself needs the cells it calls.** The package's metal and the board's own cell were written out of the bench alone to pair their ports. A combiner drawn in the package calls the line cell between the dies, which only the whole bench defines: *Rematch*
+  on one solve and *Tune parts* stopped at "Cell not found" for every design joined in the package. `EmBlocks.Uses` puts the definitions of what a text uses before it.
+
+## A flanged design from New to a placed board by its buttons (2026-12-30)
+
+- **The gate voltages come from the model.** The default ones belong to another device: on a model with a lower pinch-off they were class A, 167 mA/mm, and every button after that failed with a message about something else (no input match, no
+  convergence). `ModelStep.Bias` sweeps the transfer curve before Extract and Tune (`Benches.Transfer`, `Benches.GateVoltages`). Idle is 1.5 % of the process's peak current and anything within a factor 6 of it is left alone, so a GaAs or a
+  positive-gate device is judged by its own current; only voltages still at the default are replaced.
+- **Input resonance.** Tune's own first capacitor is resonant 1.12 times above the band. With 24 and 50 mm of gate, harmonic balance did not converge from there; at 1.03 times the centre it did. A form factor's value can follow the band (`FormFactor.Above`).
+- **A damper with R and no L or C was no damper.** 0 now means worked out, as sold values, resonant at the centre with the board's lines (`GateDamper.At`).
+- **3D benches of an earlier design stay in the folder.** Place writes `_em` cells only while a solve of the present design stands, and deletes nothing. Benches left from before still simulate, with the old gate voltages and results: one gave 4.5 dB too much gain. Place now names them in a warning (`EmStep.Left3d`).
+- **The damper's first line was shorter than its neighbour's land.** The land of the gate's 0805 reaches 0.45 mm along the line that starts at it, and the branch to the damper's inductor left 0.1 mm from the start: the land lay on the branch and bridged the line. The schematic's bench cannot see that; with the bridge put into it, one board lost up to 0.3 dB of peak power and 2.8 points. The line is now long enough for the land, 0.1 mm and the branch (`Lead` in `Board.cs`), and the line behind the resistor is shorter by the same.
+- **Tune parts** is Rematch's search (`BoardStep.Polish`, `Wide`) on the package's models instead of its solve: `EmBlocks.Apart` puts the metal in a cell of its own, the same circuit, so `Resized` can turn its loops. Design board alone moves lines
+  only and never looked at stability; it now reads μ of the whole board in class AB and C at its end.
+- **The Scoreboard shows a solve, not the forecast before it.** Rematch leaves its figures in `board.model`, read on solved blocks moved to the new values. They stayed on the page after that design was solved itself, 1 dB of peak power too good on one; `BoardStep.Judge` now takes the solve.
+- **Stop throws a button's answer away** in the application, so a long search keeps its best in the plugin and the next press takes it.
+
+## A module's tuning on both models, and its DPD's rate
+
+- **Design module** searches the final stage's chips with `CovarianceSearch` after its least squares. Least squares alone stops in the nearest valley: with the wires' landings in the model a second press changed nothing at all. The lines keep what least squares gave them.
+- **Rematch on 3D** sweeps from drive 0.004, small signal, and holds how far the gain falls there (`Reads.Fall`). From 0.05 up (29 dBm of 49) a main gate nearer to pinch-off only shows as efficiency.
+- **A line-up with its driver runs its DPD at twelve times the carrier** (`DpdBench.Finer`), the memory in samples doubled with it. At six, the regrowth of two stages one after the other reaches past the DPD's band and folds back as a flat floor, 3 dB of ACPR that
+  no memory, zones, iterations or narrower carrier take off, since a narrower carrier's rate goes down with it. circuitRF's own DPD run names it (`DpdMetrics.HeldByRate`).
+- **Design module asks half a decibel of one-tone peak over the signal's** (`ModuleStep.PeakOver`). DPD in three iterations does not reach the last tenths, where a decibel of drive gives a fifth of one of output: a line-up with 0.17 dB over its
+  signal's peak was corrected to −52 dBc, and with 0.55 dB (its crest held lower) to −55. Each tenth costs about half a point of efficiency.
+- **Design module moves the main's and the peaking gate voltage too**, within 0.2 and 0.4 V, and counts a fall of the gain to small signal beyond 3 dB: no chip changes that fall, only the main's gate does.
+- **Tried and taken out: DPD learning that starts at the predistorter the power sweep predicts.** On a memoryless amplifier with a little memory added it is 6 dB ahead at the first iteration and equal at the third. On a two-stage module it was worse
+  throughout (first iteration −30 against −40 dBc, third −49 against −52), although it drove the crest 0.4 dB higher. Why its first iteration is so far off was not settled.
+- **The corners of a bent line are rounded, not its legs** (`Sheet.Path`): lengths are written to 0.1 µm, and a leg rounded by itself could end 0.1 µm short of its bend, which is an open in the layout and an error in LVS.
+- **Design module moved the combiner and the output line without asking whether both can be drawn.** Each length was within its own range, and together the combiner line lay on the output capacitor's grounded land: right on equations, 14 dBm on 3D. A step now takes
+  the lines as far as `Module.cs` can draw them (its notes on lengths), a line without the dip comes up lower where the capacitor needs it, and Place ends in an error where parts of different nets overlap.
+- **Run DPD over the band keeps the frequencies that ran** when one is refused; that one stands in `missed` with its reason (`CircuitStep.DpdBand`).
+
+## A shield cover leaves the band alone and can still make the amplifier unstable
+
+The same 3.5 GHz leadless amplifier solved without a cover and under one at 3, 6 and 10 mm: peak within 0.1 dB, efficiency over the signal within
+1.1 points, loads at the dies within VSWR 1.1 in the band. At 3 mm the space's resonance at 5.8 GHz raised S12 by 30 dB, and mu went to 0.70 with
+the peaking gate in class C and 0.92 in class AB, from 5.68 to 5.82 GHz; at 6 and 10 mm mu there was 1.03, as without a cover. So a resonance
+between the band and the second harmonic is marked *chips have gain* in the table and not left blank.
+
+**The solved file has to have points enough for it.** The fit found the resonance from 21 solves, but it was written every 85 MHz, three times the
+resonance's width: class AB read stable. The covered boards are written eight times finer (`Shield.FinerBy`); it costs no solve.
+`Shield.Boards` takes its sweep from the covered board, not from the open sides.
+
+**Review cannot see it**: it runs on equations, which know no cover. *Run 3D EM* with a cover ends with the stability of the whole amplifier on the
+solves (`ShieldStep.Steady`), says where mu falls below 1, and keeps the sentence beside the solves for the page.
+
+These are from two solves, the package and the boards under the cover, which leave out what the wires couple to the boards. The leadless amplifier in one
+solve under 3 mm is 846,000 unknowns and about 16 GB, so that was not compared.
+
+## Each die at its own temperature (2026-12-30)
+
+- **One conduction model a kind of package, all in `src/Doherty`, none of them a field solve.** Flange and leadless package share `FlangeThermal`'s series: under a leadless package the "flange" is the lead frame, the "solder" the pad's, and the "heat sink" the
+  board under it with its plated holes' copper spread evenly, not wider than the pad (`Leadless`, `SinkSpreads`). A module's dies stand on rows of copper bars, which no series of plane layers has: `BarThermal` solves them in finite volumes on the drawing's own edges.
+- **A bar's heat needs the heated strip's own size**: a finger's length by the die's active depth, from the model. An even heat over the die reads a tenth low.
+- **The temperatures are variables of the bench** (`Tmain`, `Tpeak`, `Tdriver`), handed down to each die beside its self-heating switch, with defaults in every cell between, since a cell opened alone sees no variable of the bench. With all dies equal the text is
+  the one of before, byte for byte, so no design placed before has to be placed again.
+- **What a die is at does not change what is drawn.** The key of a drawing left the values of L, C, R and Q out and has to leave the temperatures out too (`DieTemperatures.Without`), or *Own heat* on a solved design fell back on equations, where a design
+  tuned on 3D makes three times the heat: 327 °C, and the wrong answer looked settled.
+- **A tuning is kept when only the temperatures change** (`TuneStep.Holds`), and Place says so. Dropped, the design fell back on its first guess and ran away to 600 °C.
+- **The simulated heat is read at the frequency where a die gets the hottest.** The estimate before anything is simulated was up to 21 °C off for a main die.
+- **A die past the model's temperature law is a warning, not an error**: an error stops Place and the buttons that would cool the die.
+- **A setting an old file lacks takes the manifest's default**, so that is *Typed*, with 0 for the peaking and driver dies: as the main. The form factor sets *Own heat* in a new design.
+- The heat is kept, not the temperature, so another heat sink, solder or coin needs no simulation.

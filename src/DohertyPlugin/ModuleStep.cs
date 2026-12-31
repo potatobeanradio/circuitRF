@@ -35,6 +35,14 @@ internal static partial class ModuleStep
             (double?)stack[metal[metal.Count / 2]]["thickness"] ?? 18e-6, Between(metal[1] + 1, metal.Last(i => (bool?)stack[i]["isGround"] == true)));
     }
 
+    /// <summary>The laminate from its ground pad up: how thick each layer is, m, and whether it is metal.</summary>
+    internal static (double Thick, bool Metal)[] Layers(JsonObject t)
+    {
+        var stack = (t["stackup"] as JsonArray ?? []).OfType<JsonObject>().Where(l => (string?)l["kind"] is "conductor" or "dielectric" && (double?)l["thickness"] > 0).ToList();
+        int top = stack.FindIndex(l => (string?)l["kind"] == "conductor"), last = stack.FindLastIndex(l => (string?)l["kind"] == "conductor");
+        return [.. stack[top..(last + 1)].Select(l => ((double)l["thickness"]!, (string?)l["kind"] == "conductor")).Reverse()];
+    }
+
     /// <summary>The two final devices and what the search calls their second harmonic capacitors.</summary>
     private static readonly (string Device, string Part)[] Devices = [("main", "C2m"), ("peaking", "C2p")];
 
@@ -65,7 +73,7 @@ internal static partial class ModuleStep
     {
         if (cells.FirstOrDefault(c => c.Role == "die" && c.Name.EndsWith(k == 0 ? "_main" : "_peak", StringComparison.Ordinal)) is not { } die) return double.NaN;
         string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
-        string cnl = $"{die.Cnl}temp={N(inp.DieTempC)}\nVdc:VG g 0 Vdc={N(vgs)}\nVdc:VD sup 0 Vdc={N(vdd)}\nIProbe:IDQ sup d\n{die.Name}:XD g d\nanalysis DC1 type=dc\nmeasure Idq = DC1.I(\"IDQ\")\n";
+        string cnl = new DieTemperatures(inp.DieC[0], inp.DieC[1], inp.DieC[2]).Put($"{die.Cnl}temp={N(inp.DieTempC)}\nVdc:VG g 0 Vdc={N(vgs)}\nVdc:VD sup 0 Vdc={N(vdd)}\nIProbe:IDQ sup d\n{die.Name}:XD g d\nanalysis DC1 type=dc\nmeasure Idq = DC1.I(\"IDQ\")\n");
         return TuneStep.Run(inp, id, cnl, $"doherty-module-idle-{k}", messages) is { } npy && npy.Has("Idq") ? npy.Reals("Idq").Values[0] : double.NaN;
     }
 
@@ -100,10 +108,14 @@ internal static partial class ModuleStep
     // ── the button ──────────────────────────────────────────────────────────────
 
     /// <summary>What the search moves: the final stage's parts first, then the driver's with them. Resistors, blocking capacitors and wires stay.</summary>
-    private static readonly string[] Finals = ["Cin", "La", "Lb", "Cwp", "Chm", "Llp", "Clp", "Cgm", "Lgm", "Cgp", "Lgp", "Lfm", "Lfp", "Wl", "Ll", "Wo", "Lo", "Co"], Drivers = ["Cid", "Lid", "Lfd", "Cdd"];
+    private static readonly string[] Finals = ["Cin", "La", "Lb", "Cwp", "Chm", "Llp", "Clp", "Cgm", "Lgm", "Cgp", "Lgp", "Lfm", "Lfp", "Wl", "Ll", "Wo", "Lo", "Co"], Gates = ["Vgm", "Vgp"], Drivers = ["Cid", "Lid", "Lfd", "Cdd"], Lines = ["Wl", "Ll", "Wo", "Lo"];
+
+    /// <summary>What the one-tone peak is asked to be over the signal's own, dB. DPD in three iterations does not reach the last tenths, where a decibel of drive gives
+    /// a fifth of one of output: a line-up with 0.17 dB over its signal's peak corrected to −52 dBc, the same one with 0.55 dB, its signal's crest held lower, to −55.</summary>
+    internal const double PeakOver = 0.5;
 
     /// <summary>A run's shortfall, one number to each thing asked: efficiency at the average and 3 and 6 dB above it, the peak power, the gain, how
-    /// far the gain moves over drive, and how flat the output gets against the drive on the way up: where it rises half a decibel a decibel DPD no longer corrects. Zero where it is met, about one where it is as far off as would be noticed.</summary>
+    /// far the gain moves over drive and falls to small signal, and how flat the output gets against the drive on the way up: where it rises half a decibel a decibel DPD no longer corrects. Zero where it is met, about one where it is as far off as would be noticed.</summary>
     internal static double[] Short(double[] p, double[] dc, double[] gain, double average, double peak, double wanted)
     {
         int top = Array.IndexOf(p, p.Max());
@@ -111,9 +123,9 @@ internal static partial class ModuleStep
         double At(double[] v, double w) => w < p[top] ? TuneStep.AtPower(p[..(top + 1)], v[..(top + 1)], w) : v[top];
         double Eff(double db) => average * Math.Pow(10, db / 10) is var w && w < p[top] ? w / At(dc, w) : p[top] / dc[top] - 0.1 * (Db(w) - Db(p[top]));
         double at = At(gain, average);
-        return [.. new[] { (0.0, 0.62, 0.02), (3.2, 0.63, 0.03), (6.2, 0.63, 0.03) }.Select(e => Math.Max(0, e.Item2 - Eff(e.Item1)) / e.Item3), Math.Max(0, Db(peak) + 0.6 - Db(p[top])) / 0.15, Math.Max(0, wanted - at) / 0.5,
+        return [.. new[] { (0.0, 0.62, 0.02), (3.2, 0.63, 0.03), (6.2, 0.63, 0.03) }.Select(e => Math.Max(0, e.Item2 - Eff(e.Item1)) / e.Item3), Math.Max(0, Db(peak) + PeakOver - Db(p[top])) / 0.15, Math.Max(0, wanted - at) / 0.5,
             .. new[] { (-4.8, 0.7), (3.2, 0.7), (6.2, 0.8), (8.2, 1.2) }.Select(g => Math.Max(0, Math.Abs(At(gain, average * Math.Pow(10, g.Item1 / 10)) - at) - 0.7) / g.Item2),
-            Math.Max(0, 0.9 - Slope(p[..(top + 1)], gain[..(top + 1)], Db(average) - 8, Db(peak) - 3)) / 0.05];
+            Math.Max(0, 0.9 - Slope(p[..(top + 1)], gain[..(top + 1)], Db(average) - 8, Db(peak) - 3)) / 0.05, Math.Max(0, gain.Max() - gain[0] - 3)];
     }
 
     /// <summary>The least rise of the output for each decibel of drive between two output powers in dBW; 1 where nothing lies between them.</summary>
@@ -129,7 +141,7 @@ internal static partial class ModuleStep
     }
 
     /// <summary>Design module: each value of the module moved a little at a time on the module's own drive-up at the band's edges and centre, the whole step by
-    /// damped least squares; the final stage from its splitter first, then the line-up. The values go to the panel, the state gets what they were tuned for.</summary>
+    /// damped least squares; the final stage from its splitter first, then a search over its chips from there, which least squares alone leaves in the nearest valley, then the line-up. The values go to the panel, the state gets what they were tuned for.</summary>
     public static JsonObject? Act(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonObject set, JsonArray messages)
     {
         if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Design module works inside circuitRF.")); return null; }
@@ -150,41 +162,77 @@ internal static partial class ModuleStep
         double average = inp.AveragePower, peak = average * Math.Pow(10, inp.Distribution.PaprDb / 10), low = p4.Spec.Low, high = p4.Spec.High, final = inp.GainGoal > 0 ? inp.GainGoal : 14;
         string name = CircuitStep.Name(inp);
         (double First, double Last) told = (double.NaN, double.NaN);
+        // the gates decide how far the gain falls to small signal, which no chip does
+        x["Vgm"] = inp.MainVgs;
+        x["Vgp"] = inp.PeakVgs;
+        all = [.. all, new("Vgm", "", inp.MainVgs, inp.MainVgs - 0.2, inp.MainVgs + 0.2, "V"), new("Vgp", "", inp.PeakVgs, inp.PeakVgs - 0.4, inp.PeakVgs + 0.4, "V")];
+        // a chip moves by 5 % a step, a gate by a twentieth of its range
+        double Moved(ModuleValue v, double from, double steps) => Math.Clamp(v.Unit == "V" ? from + steps * (v.High - v.Low) / 20 : from * Math.Pow(1.05, steps), v.Low, v.High);
+        double Took(ModuleValue v, double from, double to) => v.Unit == "V" ? (to - from) * 20 / (v.High - v.Low) : Math.Log(to / from) / Math.Log(1.05);
 
-        double[]? Run(Dictionary<string, double> at, bool whole)
+        // the lines are drawn: lengths whose artwork has no room are no candidates, unless the ones typed have none either
+        bool Drawn(Dictionary<string, double> at) => DohertyModule.Cells(Spec(inp, place, at)).All(c => c.Notes.Count == 0);
+        bool drawn = Drawn(x);
+
+        string Bench(Dictionary<string, double> at, bool whole)
         {
             string cell = (whole ? DohertyModule.Product(name) : DohertyModule.Final(name)) + "_driveup";
             string cnl = DohertyModule.Cells(Spec(inp, place, at)).First(c => c.Name == cell).Cnl;
-            cnl = Regex.Replace(cnl, @"(?m)^analysis (\w+) .*$", m => m.Groups[1].Value switch
+            foreach (var (gate, value) in new[] { ("Vg_main", at["Vgm"]), ("Vg_peak", at["Vgp"]) }) cnl = Regex.Replace(cnl, $@"(?m)^{gate}=\S+", _ => $"{gate}={F(value, "R")}");
+            return Regex.Replace(cnl, @"(?m)^analysis (\w+) .*$", m => m.Groups[1].Value switch
             {
                 "HB1" => "analysis HB1 type=hb Tone=RFfreq MaxHarm=4 FFTOverSample=4 Tol=1e-6 DriveStepping=IfNecessary",
-                "SWD" => "analysis SWD type=parametric_sweep Var=vn Start=0.15 Stop=1.15 Step=0.125 Inner=HB1",
+                "SWD" => "analysis SWD type=parametric_sweep Var=vn Values=\"0.004,0.15,0.275,0.4,0.525,0.65,0.775,0.9,1.025,1.15\" Inner=HB1",
                 _ => $"analysis SWF type=parametric_sweep Var=RFfreq Start={F(low, "R")} Stop={F(high, "R")} Step={F((high - low) / 2, "R")} Inner=SWD",
             });
-            if (TuneStep.Run(inp, id, cnl, "doherty-module", [], "Design module", partial: true) is not { } npy) return null;
+        }
+        double[]? Run(Dictionary<string, double> at, bool whole) => Several(Bench(at, whole), 1, whole)[0];
+        // what each of the runs in one netlist falls short by; null for one that did not solve
+        double[]?[] Several(string cnl, int count, bool whole)
+        {
+            if (TuneStep.Run(inp, id, cnl, "doherty-module", [], "Design module", partial: true) is not { } npy) return new double[count][];
             double[] p = npy.Reals("Pout_W").Values, dc = npy.Reals("Pdc_W").Values, g = npy.Reals("Gain_dB").Values, d = npy.Has("Pdrv_W") ? npy.Reals("Pdrv_W").Values : new double[p.Length];
-            int n = p.Length / 3;
-            if (p.Concat(dc).Any(v => !double.IsFinite(v))) return null;
-            return [.. Enumerable.Range(0, 3).SelectMany(i => Short(p[(i * n)..((i + 1) * n)], [.. dc[(i * n)..((i + 1) * n)].Zip(d[(i * n)..((i + 1) * n)], (a, b) => a - b)], g[(i * n)..((i + 1) * n)], average, peak, whole ? final + 15 : final))];
+            int n = p.Length / 3 / count;
+            return [.. Enumerable.Range(0, count).Select(t => p[(3 * n * t)..(3 * n * (t + 1))].Concat(dc[(3 * n * t)..(3 * n * (t + 1))]).Any(v => !double.IsFinite(v)) ? null
+                : (double[])[.. Enumerable.Range(3 * t, 3).Select(i => (i * n)..((i + 1) * n)).SelectMany(i => Short(p[i], [.. dc[i].Zip(d[i], (a, b) => a - b)], g[i], average, peak, whole ? final + 15 : final))])];
+        }
+        // the final stage's chips, from where least squares left them; the lines stay, for they are drawn
+        double Search(double from)
+        {
+            const int Count = 16, Rounds = 24;
+            var chips = all.Where(v => Finals.Concat(Gates).Contains(v.Name) && !Lines.Contains(v.Name)).ToArray();
+            var start = new Dictionary<string, double>(x);
+            var search = new CovarianceSearch(new double[chips.Length], 1.2, Count);
+            for (int round = 0; round < Rounds; round++)
+            {
+                Designer.Say($"Design module, final stage: search {round + 1} of {Rounds}", 0.3 + 0.5 * round / Rounds);
+                double[][] ask = search.Ask();
+                Dictionary<string, double>[] trials = [.. ask.Select(a => chips.Select((v, k) => (v.Name, At: Moved(v, start[v.Name], a[k]))).ToDictionary(q => q.Name, q => q.At))];
+                double[] cost = [.. Several(Together(Bench(x, false), trials), Count, false).Select(q => q?.Sum(v => v * v) ?? 1e4)];
+                search.Tell([.. cost.Select((c, i) => c + 0.02 * ask[i].Select((v, k) => Math.Pow(v - Took(chips[k], start[chips[k].Name], trials[i][chips[k].Name]), 2)).Sum())]);
+                int best = Array.IndexOf(cost, cost.Min());
+                if (cost[best] < from) { from = cost[best]; foreach (var (part, value) in trials[best]) x[part] = value; }
+            }
+            return from;
         }
 
         foreach (bool whole in new[] { false, true })
         {
-            string[] keys = whole ? Drivers : [.. Finals, .. seconds];
+            string[] keys = whole ? Drivers : [.. Finals, .. Gates, .. seconds];
             const int Steps = 5;
             if (Run(x, whole) is not { } r) { messages.Add(Designer.Msg("error", "The module did not simulate at its starting values.")); return null; }
             double cost = r.Sum(v => v * v), damp = 0.03;
             if (!whole) told.First = cost;
             for (int step = 0; step < Steps && cost > 1e-3; step++)
             {
-                Designer.Say($"Design module, {(whole ? "driver" : "final stage")}: step {step + 1} of {Steps}", (whole ? 0.75 : 0) + (whole ? 0.25 : 0.75) * step / Steps);
+                Designer.Say($"Design module, {(whole ? "driver" : "final stage")}: step {step + 1} of {Steps}", (whole ? 0.8 : 0) + (whole ? 0.2 : 0.3) * step / Steps);
                 var j = new double[r.Length, keys.Length];
                 for (int k = 0; k < keys.Length; k++)
                 {
                     var v = all.First(q => q.Name == keys[k]);
-                    double move = x[v.Name] * 1.05 <= v.High ? 1.05 : 1 / 1.05;
-                    if (Run(new(x) { [v.Name] = x[v.Name] * move }, whole) is not { } moved) continue;    // it did not solve there: it stays this step
-                    for (int i = 0; i < r.Length; i++) j[i, k] = (moved[i] - r[i]) * Math.Sign(move - 1);
+                    int way = Took(v, x[v.Name], Moved(v, x[v.Name], 1)) > 0.99 ? 1 : -1;
+                    if (Run(new(x) { [v.Name] = Moved(v, x[v.Name], way) }, whole) is not { } moved) continue;    // it did not solve there: it stays this step
+                    for (int i = 0; i < r.Length; i++) j[i, k] = (moved[i] - r[i]) * way;
                 }
                 bool better = false;
                 foreach (double m in new[] { 0.1, 1, 10, 100 }.Select(q => q * damp))
@@ -194,15 +242,18 @@ internal static partial class ModuleStep
                     for (int k = 0; k < keys.Length; k++)
                     {
                         var v = all.First(q => q.Name == keys[k]);
-                        to[v.Name] = Math.Clamp(x[v.Name] * Math.Pow(1.05, Math.Clamp(d[k], -8, 8)), v.Low, v.High);
+                        to[v.Name] = Moved(v, x[v.Name], Math.Clamp(d[k], -8, 8));
                     }
+                    // the lines go as far of the step as they can be drawn
+                    for (double share = 0.5; drawn && !Drawn(to); share = share > 0.1 ? share / 2 : 0)
+                        foreach (string line in Lines) to[line] = x[line] + share * (to[line] - x[line]);
                     if (Run(to, whole) is not { } tried || tried.Sum(v => v * v) is var c && c >= 0.998 * cost) continue;
                     (x, r, cost, damp, better) = (to, tried, c, m, true);
                     break;
                 }
                 if (!better) break;
             }
-            if (!whole) told.Last = cost;
+            if (!whole) told.Last = cost > 1e-3 ? Search(cost) : cost;
         }
         if (seconds.Count > 0)
         {
@@ -216,6 +267,8 @@ internal static partial class ModuleStep
             Networks.SetTraps(inp, set);
         }
         set["moduleParts"] = new JsonArray([.. x.Where(q => DohertyModule.Values.Any(v => v.Name == q.Key)).Select(q => (JsonNode)new JsonArray(q.Key, F(q.Value / Unit(q.Key), "0.####")))]);
+        (set["mainVgs"], set["peakVgs"]) = ($"{F(x["Vgm"], "0.00")} V", $"{F(x["Vgp"], "0.00")} V");
+        messages.Add(Designer.Msg("info", $"Gate voltages: main {F(inp.MainVgs, "0.00")} → {F(x["Vgm"], "0.00")} V, peaking {F(inp.PeakVgs, "0.00")} → {F(x["Vgp"], "0.00")} V."));
         messages.Add(Designer.Msg("info", $"The module's parts are set. What it falls short by went from {F(told.First, "0.#")} to {F(told.Last, "0.#")} in the final stage. Place, then Simulate."));
         return new JsonObject { ["module"] = new JsonObject { ["at"] = F((low + high) / 2, "R"), ["short"] = Math.Round(told.Last, 3) } };
     }

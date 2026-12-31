@@ -38,6 +38,9 @@ internal static partial class EmStep
     internal static string Geometry(string file) => Geometry(file, File.ReadAllBytes(file));
 
     internal static string Geometry(string file, byte[] bytes)
+        => Versions.Renamed ? Hashed(file, Encoding.UTF8.GetBytes(Versions.Plainly(Encoding.UTF8.GetString(bytes)))) : Hashed(file, bytes);
+
+    private static string Hashed(string file, byte[] bytes)
         => Convert.ToHexString(SHA256.HashData(Path.GetExtension(file) == ".wBond" && Encoding.UTF8.GetString(bytes) is var text && Landing().IsMatch(text) ? Encoding.UTF8.GetBytes(Landing().Replace(text, "")) : bytes));
 
     /// <summary>Every file a block's solve reads.</summary>
@@ -50,7 +53,7 @@ internal static partial class EmStep
         var near = Drawings(folder, b, product).Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var text = new StringBuilder();
         foreach (string f in Under(Path.Combine(folder, ViewOf(b))).Where(f => !near.Contains(Path.GetFullPath(f))))
-            text.Append(Path.GetFileName(f)).Append(Geometry(f));
+            text.Append(Versions.Plainly(Path.GetFileName(f))).Append(Geometry(f));
         return "+" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
     }
 
@@ -58,20 +61,66 @@ internal static partial class EmStep
     internal static bool Is(JsonObject one, string key) => (string?)one["key"] is { } was && (was == key || !was.Contains('+') && was == key.Split('+')[0]);
 
     /// <summary>The cells of a block changed by hand since Place, which writes a cell's netlist with its drawings: a drawing newer than the last netlist was changed after it.</summary>
-    internal static string[] Edited(string folder, EmBlock b, string product)
+    internal static string[] Edited(string folder, EmBlock b, string product) => [.. EditedFiles(folder, b, product).Select(CellOf).Distinct()];
+
+    private static string[] EditedFiles(string folder, EmBlock b, string product)
     {
         var netlists = Directory.EnumerateDirectories(folder).Select(d => Path.Combine(d, "schematic", Path.GetFileName(d) + ".cnl")).Where(File.Exists).Select(File.GetLastWriteTimeUtc).ToList();
         if (netlists.Count == 0) return [];
         var placed = netlists.Max() + TimeSpan.FromSeconds(5);
-        return [.. StandsOn(folder, b, product).Where(f => File.GetLastWriteTimeUtc(f) > placed).Select(CellOf).Distinct()];
+        return [.. StandsOn(folder, b, product).Where(f => File.GetLastWriteTimeUtc(f) > placed)];
     }
 
-    /// <summary>Why a solved design cannot be rematched: its drawings were changed by hand, which the design does not hold and Place would write over; null when they were not.</summary>
+    /// <summary>The cells on 3D results in a placed design's folder that this Place does not write: they stand on another design's solves and values, and still simulate.</summary>
+    internal static string[] Left3d(string folder, IEnumerable<string> written) => !Directory.Exists(folder) ? [] :
+        [.. Directory.EnumerateDirectories(folder).Select(d => Path.GetFileName(d)!).Where(c => On3d().IsMatch(c)).Except(written).Order(StringComparer.Ordinal)];
+
+    [GeneratedRegex("_em(amp|_.*)?$")] private static partial Regex On3d();
+
+    // what a setup says of how it is solved. Everything else in it stands for something in the drawing: ports, boundaries, wires, films left out
+    private static readonly string[] HowSolved = ["Frequency", "Mesh", "MeshFrequencyGHz", "DispersionCorrection", "Solver3D", "Palace", "OpenEms", "EMerge"];
+
+    /// <summary>A 3D view without its mesh, solver and sweep settings and its look: two that agree are of the same metal, ports, wires and materials.</summary>
+    internal static string Shape(string view)
+    {
+        var o = (JsonObject)JsonNode.Parse(Versions.Plainly(File.ReadAllText(view)))!;
+        o.Remove("Look");
+        foreach (var s in (o["Setups"] as JsonArray ?? []).OfType<JsonObject>())
+            foreach (string k in HowSolved) s.Remove(k);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(o.ToJsonString())))[..16];
+    }
+
+    /// <summary>The <see cref="Shape"/> of every view as Place left it, kept when a solve is asked for: a mesh is made coarser by hand after a run was too large, and by then this is known. True when there was something new to keep.</summary>
+    private static bool KeepShapes(string folder, string product, IReadOnlyList<EmBlock> blocks, JsonNode? state, JsonObject em)
+    {
+        bool kept = false;
+        foreach (var b in blocks)
+        {
+            string view = Path.Combine(folder, ViewOf(b));
+            if (EditedFiles(folder, b, product).Contains(Path.GetFullPath(view), StringComparer.OrdinalIgnoreCase)) continue;
+            string now = Shape(view) + "|" + (string?)state?["p12"]?["drawn"]?[b.Cell];
+            var shapes = em["shapes"] as JsonObject ?? new JsonObject();
+            em["shapes"] = shapes;
+            kept |= (string?)shapes[b.Cell] != now;
+            shapes[b.Cell] = now;
+        }
+        return kept;
+    }
+
+    /// <summary>Whether all that was changed by hand in a block since Place is how its view is solved.</summary>
+    internal static bool OnlyMesh(string folder, EmBlock b, string product, JsonNode? state)
+    {
+        string view = Path.GetFullPath(Path.Combine(folder, ViewOf(b)));
+        return EditedFiles(folder, b, product) is [var one] && one.Equals(view, StringComparison.OrdinalIgnoreCase)
+            && (string?)state?["em3d"]?["shapes"]?[b.Cell] == Shape(view) + "|" + (string?)state?["p12"]?["drawn"]?[b.Cell];
+    }
+
+    /// <summary>Why a solved design cannot be rematched: its drawings were changed by hand, which the design does not hold and Place would write over; null when they were not. Another mesh, solver or sweep moves no metal.</summary>
     internal static string? ByHand(Inputs inp, JsonNode? state)
     {
         if (Folder(state) is not { } folder) return null;
-        string name = CircuitStep.Name(inp);
-        string[] cells = [.. Blocks(inp, name).Where(b => File.Exists(Path.Combine(folder, ViewOf(b)))).SelectMany(b => Edited(folder, b, name + "_pkg")).Distinct()];
+        string name = CircuitStep.Name(inp), product = name + "_pkg";
+        string[] cells = [.. Blocks(inp, name).Where(b => File.Exists(Path.Combine(folder, ViewOf(b))) && !OnlyMesh(folder, b, product, state)).SelectMany(b => Edited(folder, b, product)).Distinct()];
         return cells.Length == 0 ? null : $"{string.Join(", ", cells)} edited after Place: Rematch works on the design as placed. Place and Run 3D EM first.";
     }
 

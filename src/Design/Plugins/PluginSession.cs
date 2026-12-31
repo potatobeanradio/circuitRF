@@ -253,6 +253,8 @@ public sealed record PluginStartOptions
     public Func<PluginQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
     /// <summary>Asks about an EM run past the computer's memory (<see cref="PluginHostServices.AskMemory"/>); null starts none.</summary>
     public Func<CircuitRF.Design.Em3d.Em3dMemoryVerdict, bool>? AskMemory { get; init; }
+    /// <summary>What an analysis asks before it goes on past a limit (<see cref="PluginHostServices.AskRun"/>); null refuses it.</summary>
+    public Func<PluginQuestion, bool>? AskRun { get; init; }
     /// <summary>The user's own memory limit for a solver (<see cref="PluginHostServices.MemoryLimitBytes"/>).</summary>
     public Func<long?>? MemoryLimitBytes { get; init; }
     /// <summary>The files open in the window that started the plugin with changes not yet saved, for the <c>unsaved</c> call.
@@ -368,7 +370,7 @@ public sealed class PluginSession : IPluginPanelSession
         StagingDirectory = staging;
         _stdin = process.StandardInput.BaseStream;
         _stdout = new RecordingStream(process.StandardOutput.BaseStream, QuoteBytes);
-        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs) { Plugin = identity, Ask = options.Ask, AskMemory = options.AskMemory, AskUnsaved = options.AskUnsaved, MemoryLimitBytes = options.MemoryLimitBytes, UnsavedFiles = options.UnsavedFiles, OpenSchematic = options.OpenSchematic, ShowHelp = options.ShowHelp, Log = options.Log };
+        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs) { Plugin = identity, Ask = options.Ask, AskMemory = options.AskMemory, AskRun = options.AskRun, AskUnsaved = options.AskUnsaved, MemoryLimitBytes = options.MemoryLimitBytes, UnsavedFiles = options.UnsavedFiles, OpenSchematic = options.OpenSchematic, ShowHelp = options.ShowHelp, Log = options.Log };
 
         process.ErrorDataReceived += (_, e) =>
         {

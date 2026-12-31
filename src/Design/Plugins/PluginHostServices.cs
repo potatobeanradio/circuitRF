@@ -26,6 +26,9 @@ public interface IPluginVerbs
 
     /// <summary>An <c>em</c> run that asks <paramref name="memory"/> where it is estimated past the memory it has, true to run it anyway.</summary>
     PluginVerbRun Run(IReadOnlyList<string> argv, CancellationToken ct, Func<Em3dMemoryVerdict, bool> memory) => Run(argv, null, ct);
+
+    /// <summary>A run whose analysis asks <paramref name="ask"/> before it goes on past a limit, true to run it anyway.</summary>
+    PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress, Func<PluginQuestion, bool> ask) => Run(argv, exportDataTo, ct, progress);
 }
 
 /// <summary>A verb's exit code and its <c>--json</c> document (null only when it wrote none).</summary>
@@ -46,7 +49,7 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
     public const string EnvelopeRefused = "Envelope runs are started from a button.";
     public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "deviceCurrent", "read", "package", "cell", "unsaved", "schematic", "help", "requirements", "report"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "deviceCurrent", "read", "package", "cell", "unsaved", "schematic", "lvs", "help", "requirements", "report"];
 
     public const string RequirementsRefused = "A plugin's packages are checked and upgraded from a button.";
 
@@ -57,6 +60,9 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
 
     /// <summary>Asks about an EM run estimated past the memory it has, as Simulate does; true runs it anyway. Null: such a run is not started.</summary>
     public Func<Em3dMemoryVerdict, bool>? AskMemory { get; init; }
+
+    /// <summary>What an analysis asks before it goes on past a limit, as Simulate asks it; true runs it anyway. Null: it is refused.</summary>
+    public Func<PluginQuestion, bool>? AskRun { get; init; }
 
     /// <summary>The user's own memory limit for a solver, bytes, read at each run.</summary>
     public Func<long?>? MemoryLimitBytes { get; init; }
@@ -104,6 +110,7 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
                 "cell"      => Cell(call),
                 "unsaved"   => Unsaved(call, fromButton, ct),
                 "schematic" => Schematic(call, ct),
+                "lvs"       => Lvs(call, ct),
                 "solvers"   => Solvers(),
                 "picture"   => Picture(call, ct),
                 "help"      => Help(call, fromButton || ownWindow),
@@ -362,7 +369,9 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (budget is { } b && b > TimeSpan.Zero && b != Timeout.InfiniteTimeSpan) limit.CancelAfter(b);
-        var run = verbs.Run(argv, touchstone ? npy : null, limit.Token, part);
+        // a yes given for one run of a series answers the next ones: the call says force, the reply forced
+        bool forced = false, force = call["force"] is JsonValue fv && fv.TryGetValue(out bool wantedF) && wantedF;
+        var run = verbs.Run(argv, touchstone ? npy : null, limit.Token, part, q => forced = force || (AskRun?.Invoke(q) ?? false));
 
         var messages = Diagnostics(run.Document);
         if (run.ExitCode == 130 || (run.ExitCode != 0 && limit.IsCancellationRequested))
@@ -384,6 +393,7 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
 
         var reply = new JsonObject { ["result"] = npy };
         if (partial) reply["partial"] = true;
+        if (forced) reply["forced"] = true;
         if (touchstone && Outputs(run.Document, "touchstone").FirstOrDefault() is { } snp) reply["touchstone"] = snp;
         reply["cubes"] = Cubes(run.Document);
         reply["messages"] = messages;

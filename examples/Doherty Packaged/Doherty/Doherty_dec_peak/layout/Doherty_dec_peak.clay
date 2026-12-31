@@ -1,0 +1,131 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Um",
+	"SnapDbu": 1000,
+	"AngleMode": "AnyAngle",
+	"TechRef": "../../../tech/plain-die-SiC-100um.ctech",
+	"Pins": [
+		{
+			"Name": "C",
+			"X": -275000,
+			"Y": 0,
+			"WidthDbu": 350000,
+			"OutwardDeg": 180,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "V",
+			"X": 275000,
+			"Y": 0,
+			"WidthDbu": 350000,
+			"OutwardDeg": 0,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"Shapes": [
+		{
+			"$type": "Rect",
+			"X1": -500000,
+			"Y1": -500000,
+			"X2": 500000,
+			"Y2": 500000,
+			"Layer": {
+				"Layer": 20,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -500000,
+			"Y1": -500000,
+			"X2": 500000,
+			"Y2": 500000,
+			"Layer": {
+				"Layer": 9,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -450000,
+			"Y1": -450000,
+			"X2": -100000,
+			"Y2": 450000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -445000,
+			"Y1": -445000,
+			"X2": -105000,
+			"Y2": 445000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": -275000,
+			"Y": 0,
+			"Text": "C",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 100000,
+			"Y1": -450000,
+			"X2": 450000,
+			"Y2": 450000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 105000,
+			"Y1": -445000,
+			"X2": 445000,
+			"Y2": 445000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 275000,
+			"Y": 0,
+			"Text": "V",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"Instances": []
+}

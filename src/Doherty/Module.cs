@@ -233,7 +233,15 @@ public static partial class DohertyModule
         public void Path(string name, string a, string b, string w, double wide, double x, double y, bool alongX, string plane, params double[] runs)
         {
             string at = a, on = plane.Length > 0 ? $" GroundReference=\"{plane}\"" : "";
-            double[] r = [.. runs.Where(q => Math.Abs(q) > 1e-6)];
+            // each corner on the 0.1 um that a length is written to: rounded one by one, a leg could end that much short of its bend, which is an open
+            double ex = x, ey = y;
+            double[] r = [.. runs.Select((q, i) =>
+            {
+                ref double along = ref (i % 2 == 0) == alongX ? ref ex : ref ey;
+                double was = Math.Round(along, 4);
+                along += q;
+                return Math.Round(along, 4) - was;
+            }).Where(q => Math.Abs(q) > 1e-6)];
             for (int i = 0; i < r.Length; i++, alongX = !alongX)
             {
                 bool last = i == r.Length - 1;
@@ -275,9 +283,37 @@ public static partial class DohertyModule
         cells.Add(lineup with { Cnl = lineup.Cnl.TrimEnd('\n') + "\nmeasure Pdrv_W = Vdd*real(HB1.I(\"X1.IDRV\",0))\n" });
         cells.Add(Placement.DriveUpAround(place with { DrivePower = s.Drive * Math.Pow(10, 1.5), Drives = Placement.BenchDrives }, alone.Name, alone.Cnl, $"{Final(nm)}_driveup")!);
         foreach (var (amp, name) in new[] { (on, Product(nm)), (alone, Final(nm)) })
-            if (s.Place.Dpd is not null && Placement.DriveUpAround(place, amp.Name, amp.Cnl, $"{name}_dpd", "dpd") is { } dpd)
+            if (s.Place.Dpd is not null && Placement.DriveUpAround(amp == on ? place with { Dpd = s.Place.Dpd with { Finer = 2 } } : place, amp.Name, amp.Cnl, $"{name}_dpd", "dpd") is { } dpd)
                 cells.Add(dpd);
-        return cells;
+        return [.. cells.Select(c => c with { Cnl = s.Place.Warm(c.Cnl) })];
+    }
+
+    /// <summary>The dies where the module has them, driver, main and peaking, with the strip each heats and the copper bars drawn under it, m.</summary>
+    public static IReadOnlyList<BarDie> Heated(ModuleSpec s, double finger, out double padPast)
+    {
+        string[] poses = [];
+        Product(s, [.. Dies(s)], true, [], a => poses = [.. a.Place.Where(q => q.StartsWith('X'))]);
+        double past = 0;
+        var dies = new BarDie[3];
+        foreach (string pose in poses)
+        {
+            int k = "DMP".IndexOf(pose[1]);
+            double[] at = [.. pose[(pose.IndexOf('=') + 1)..].Split(',').Take(2).Select(q => double.Parse(q.Replace("mm", ""), CultureInfo.InvariantCulture) * U)];
+            double deep = s.DieDepth, wide = DieWidth(s, k) * U;
+            // the die lies on its side here: its row of fingers along y
+            var (row, length, pad) = PackagedPlacement.Heated(new PartRect("", 0, 0, wide, deep), finger);
+            past = pad;
+            dies[k] = new(at[0], at[1], deep, wide, length, row, [.. BarsAt(s).Select(x => (at[0] + x * U, at[1], 0.1 * U, wide))]);
+        }
+        padPast = past;
+        return dies;
+    }
+
+    /// <summary>Where the bars under a die stand across it, mm from its middle.</summary>
+    private static double[] BarsAt(ModuleSpec s)
+    {
+        int n = (int)((s.DieDepth * 1e3 + 0.15) / 0.25);
+        return [.. Enumerable.Range(0, n).Select(j => (j - (n - 1) / 2.0) * 0.25)];
     }
 
     /// <summary>The way each supply and gate voltage takes on the inner metal, for a report.</summary>
@@ -530,9 +566,11 @@ public static partial class DohertyModule
                 double right = Math.Clamp((ll - 2 * bend - up + e + tee) / 2, tee + bend, 3.3), dip = (ll - (2 * right - e - tee + up)) / 2;
                 // too short for the dip: straight out, up, and back over the tee
                 bool straight = dip < bend - 1e-6;
-                double level = straight ? 0.4 : Math.Min(0.4, Math.Max(end - 0.11 - wl / 2, ym + 2 * bend - dip));
+                double level = Math.Min(0.4, Math.Max(end - 0.11 - wl / 2, ym + 2 * bend - (straight ? 0 : dip)));
                 if (straight) right = (ll - up + e + tee) / 2;
                 if (straight && (right < tee + 2 * bend || right > 3.6)) notes.Add($"The combiner line is {ll.ToString("0.00", CultureInfo.InvariantCulture)} mm: its bends at {wl.ToString("0.00", CultureInfo.InvariantCulture)} mm wide need between {(2 * (tee + 2 * bend) - e - tee + up).ToString("0.00", CultureInfo.InvariantCulture)} and {(7.2 - e - tee + up).ToString("0.00", CultureInfo.InvariantCulture)} mm.");
+                // the rise beside it has to stay under the ground land of the output's capacitor
+                if (level + wl / 2 + 0.1 > end + 1e-6) notes.Add($"The combiner line, {ll.ToString("0.00", CultureInfo.InvariantCulture)} mm, and the output line, {lo.ToString("0.00", CultureInfo.InvariantCulture)} mm, do not fit together: the combiner line would lie on the output capacitor's ground.");
                 a.Line("TPN", "lp1", "pn", Mm(w * U), w, tee - branch - e, e, y, 0, deep);
                 a.Put($"MTEE:TEE cn mn pn W1=Wo W2=Wl W3={Mm(w * U)} L1={Mm(w / 2 * U)} L2={Mm(w / 2 * U)} L3={Mm(branch * U)} GroundReference=\"{deep}\"", "TEE", tee, yp + w / 2, 270);
                 double[] legs = straight ? [right - e, level - ym, tee - right, yp - edge - level] : [begin - e, -dip, right - begin, dip + level - ym, tee - right, yp - edge - level];
@@ -650,13 +688,12 @@ public static partial class DohertyModule
             double dx = s.DieDepth * 1e3 / 2, dy = DieWidth(s, k) / 2;
             Rect(at[0] - dx - 0.08, at[1] - dy - 0.08, at[0] + dx + 0.08, at[1] + dy + 0.08, m[0].Layer);
             bars.Add((at[0] - dx - 0.1, at[1] - dy - 0.1, at[0] + dx + 0.1, at[1] + dy + 0.1));
-            int n = (int)((2 * dx + 0.15) / 0.25);
             void Bar(double x, double y, double half)
             {
                 if (s.Board.Bars.Count == last) foreach (var bar in s.Board.Bars) Rect(x - 0.05, y - half, x + 0.05, y + half, bar);
                 else for (double v = -half + 0.1; v <= half - 0.1 + 1e-9; v += 0.25) foreach (var level in s.Board.Levels) Via(x, y + v, level);
             }
-            for (int j = 0; j < n; j++) Bar(at[0] + (j - (n - 1) / 2.0) * 0.25, at[1], dy);
+            foreach (double x in BarsAt(s)) Bar(at[0] + x, at[1], dy);
             // the second harmonic's capacitor on the same ground, with a bar via of its own
             if (Trap(s, k) is { } trap)
             {

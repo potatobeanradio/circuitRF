@@ -50,6 +50,11 @@ internal static class RunHost
     /// where <c>--force</c> is the answer.</summary>
     public static Func<CircuitRF.Design.Em3d.Em3dMemoryVerdict, bool>? AskMemory { get => _memory.Value; set => _memory.Value = value; }
 
+    private static readonly AsyncLocal<Func<RunQuestion, bool>?> _run = new();
+
+    /// <summary>The same for what an analysis asks before it goes on past a limit (<see cref="RunControl.Confirm"/>).</summary>
+    public static Func<RunQuestion, bool>? AskRun { get => _run.Value; set => _run.Value = value; }
+
     /// <summary>Gives whoever hosts this run its Pause, Resume and Stop (<c>job action=pause</c>). Nothing on a command line.</summary>
     public static void Offer(RunHold hold) => _host.Value?.Hold?.Invoke(hold);
 

@@ -80,6 +80,16 @@ public class Em3dRibbonWiresTests
         Assert.Equal(2, made.WireLinks.Count);
     }
 
+    /// <summary>At 0 Hz a wire that is not meshed is a resistor of its own length between its feet; one out of its plane stays a solid.</summary>
+    [Fact]
+    public void WiresAreResistorsBetweenTheirFeet_AtZeroHertz()
+    {
+        var made = Em3dRibbonWires.AsLinks(Problem(Wire("A", 0), Wire("B", 0.2e-3), Wire("C", 0.4e-3, 0.1e-3)));
+        Assert.Equal(["A", "B"], made.WireLinks.Select(l => l.Name));
+        Assert.All(made.WireLinks, l => Assert.InRange(l.Ohms, 1e-4, 1));
+        Assert.Equal("C", Assert.Single(made.Solids, s => s.Primitive is Em3dSweep).Name);
+    }
+
     [Fact]
     public void ATetrahedronInOnePlaneIsFlat_AndAThinOneIsNot()
     {

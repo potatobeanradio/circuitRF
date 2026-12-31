@@ -33,7 +33,7 @@
   </div>
 
   <h1>Doherty, a packaged device on a board</h1>
-  <p class="lede">A two-way Doherty for bands 3 and 1, placed by the Doherty Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It reaches at most about 27 W at the band centre where the design asked for 540 W, and the README says why.</p>
+  <p class="lede">A two-way Doherty for bands 3 and 1, placed by the Doherty Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It gives about 127 W at the band centre at full drive where the design asked for 540 W, and the README says why.</p>
 
 <div class="callout note">
 <span class="label">Open this example</span>
@@ -43,8 +43,9 @@
 four-lead cutout package with shunt wires and a baseband network on the video leads. Every cell here was written by the
 Doherty Designer's own <strong>Place</strong> button, from <code>Doherty.cdoherty</code>; nothing was drawn by hand.</p>
 <p><strong>What it shows:</strong> what the package does to a Doherty the evaluator says reaches about 540 W. Placed in the package, the
-same design reaches <strong>at most about 27 W at the band centre</strong> (27.3 W, 29 % drain efficiency, at 0.8 of full drive at
-1987.5 MHz), because the wire inductances the network wants cannot be built in this package.</p>
+same design gives <strong>about 127 W at the band centre</strong> (38 % drain efficiency, 4 dB of gain, at full drive at
+1987.5 MHz), because the wire inductances the network wants cannot be built in this package. A band and a package that
+do not go together look like this.</p>
 <h2 id="how-it-was-made">How it was made</h2>
 <p>In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:</p>
 <ol>
@@ -71,7 +72,7 @@ circuitrf plugin run Doherty.cdoherty --place .
 <tbody>
 <tr>
 <td><code>Doherty_pkg</code></td>
-<td>The packaged product: two dies per device, Cshunt and decoupling capacitors, the package, one wire design of 16 arrays, board lines to its six pins. Schematic, layout and 3D view</td>
+<td>The packaged product: two dies per device, Cshunt and decoupling capacitors, the package, one wire design of 16 arrays with the Landing of each foot, board lines to its six pins. Schematic, layout and 3D view</td>
 </tr>
 <tr>
 <td><code>Doherty_pkgamp</code></td>
@@ -79,14 +80,14 @@ circuitrf plugin run Doherty.cdoherty --place .
 </tr>
 <tr>
 <td><code>Doherty_pkg_driveup</code></td>
-<td><strong>The bench to run.</strong> Harmonic balance over 10 drive levels at 5 frequencies</td>
+<td><strong>The bench to run.</strong> Harmonic balance over 32 drive levels, to 1.6 of full drive, at 5 frequencies</td>
 </tr>
 <tr>
 <td><code>Doherty</code>, <code>Doherty_driveup</code> and the other benches</td>
 <td>The same amplifier without the package (see below)</td>
 </tr>
 <tr>
-<td><code>Doherty_in_*</code>, <code>Doherty_out_*</code>, <code>Doherty_comb</code>, <code>Doherty_split</code>, <code>Doherty_bias</code>, <code>Doherty_lines_*</code>, <code>Doherty_die_*</code>, <code>Doherty_dev_*</code></td>
+<td><code>Doherty_in_*</code>, <code>Doherty_out_*</code>, <code>Doherty_comb</code>, <code>Doherty_split</code>, <code>Doherty_bias</code>, <code>Doherty_lines_*</code>, <code>Doherty_die_*</code>, <code>Doherty_dev_*</code>, <code>Doherty_pkgin_*</code>, <code>Doherty_pkgsplit</code></td>
 <td>The blocks</td>
 </tr>
 </tbody>
@@ -95,70 +96,71 @@ circuitrf plugin run Doherty.cdoherty --place .
 Nothing here needs a solver beyond harmonic balance. The 3D view of <code>Doherty_pkg</code> has an EMerge setup that is not
 needed for any number below.</p>
 <h2 id="results">Results</h2>
-<p>Simulate <code>Doherty_pkg_driveup</code> (about 20 s). The highest output over the drive sweep, and what full drive gives:</p>
+<p>Simulate <code>Doherty_pkg_driveup</code> (about 40 s). What full drive gives, and the highest output over the drive sweep, which
+is at 1.6 of full drive at every frequency:</p>
 <table>
 <thead>
 <tr>
 <th>Frequency</th>
-<th>Highest output</th>
-<th>Drain efficiency there</th>
 <th>At full drive</th>
+<th>Gain there</th>
+<th>Highest output</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>1805 MHz</td>
-<td>136 W</td>
-<td>41 %</td>
-<td>136 W, 41 %</td>
+<td>152 W, 49 %</td>
+<td>4.8 dB</td>
+<td>189 W, 47 %</td>
 </tr>
 <tr>
 <td>1896 MHz</td>
-<td>90.8 W</td>
-<td>36 %</td>
-<td>90.8 W, 36 %</td>
+<td>146 W, 51 %</td>
+<td>4.6 dB</td>
+<td>174 W, 35 %</td>
 </tr>
 <tr>
 <td>1987.5 MHz</td>
-<td><strong>27.6 W</strong> (0.8 of full drive)</td>
-<td><strong>29 %</strong></td>
-<td>5.1 W, 4 %</td>
+<td><strong>127 W, 38 %</strong></td>
+<td>4.0 dB</td>
+<td>144 W, 23 %</td>
 </tr>
 <tr>
 <td>2079 MHz</td>
-<td>45.0 W</td>
-<td>48 %</td>
-<td>45.0 W, 48 %</td>
+<td>106 W, 23 %</td>
+<td>3.2 dB</td>
+<td>116 W, 15 %</td>
 </tr>
 <tr>
 <td>2170 MHz</td>
-<td>37.7 W</td>
-<td>57 %</td>
-<td>37.7 W, 57 %</td>
+<td>98.9 W, 19 %</td>
+<td>2.9 dB</td>
+<td>113 W, 13 %</td>
 </tr>
 </tbody>
 </table>
+<p>Four of the 160 points do not converge and are gaps in the plots: 2079 MHz at 0.40 of full drive, and 2170 MHz at 0.25, 0.30 and 0.35.
+None of them is in the table.</p>
 <p>The design asked for 57.3 dBm (540 W) peak and 62 % at 8 dB back-off, which the evaluator reaches with the network's
 own values.</p>
 <h2 id="what-limits-it">What limits it</h2>
 <ul>
-<li><strong>The wires.</strong> Simulate wires reports what the package can hold against what the network wants: main series 0.29 nH
-against 0.05 nH, peaking series 0.22 against 0.05 nH, peaking shunt 1.19 against 2.12 nH. Only the main shunt array
-(0.88 nH) is met.</li>
+<li><strong>The wires.</strong> Simulate wires reports what the package can hold against what the network wants: main series 0.52 nH
+against 0.05 nH, peaking series 0.38 against 0.05 nH, main shunt 1.22 against 1.50 nH. Only the peaking shunt array
+(1.08 nH) is met. These include each wire's landing: from its foot on a die or a capacitor, the current goes on down to
+the flange.</li>
 <li><strong>More series wires do not fit.</strong> 28 or 32 main series wires put the outermost feet off the die's pad, and LVS reports
 them as touching no copper. 24 and 36 are the most that pass.</li>
-<li><strong>The wires overheat.</strong> The run reports thermal runaway in four wire arrays at 1805 MHz, from half drive.</li>
-<li><strong>The input.</strong> With the package, the evaluator and HB agree on peak power to within 10 % at four of the five
-frequencies, but by up to twice apart at some drives: the coupling between each die's gate and drain inside the
-package is not in the evaluator.</li>
-<li><strong>At the band centre the output falls past 0.8 of full drive</strong>, from 28 W to 5 W at full drive.</li>
-<li><strong>The tool's own Packaged run reads close to, not exactly, these numbers</strong> (176 / 91 / 12 / 44 / 37 W at full drive):
-the Designer simulates its own wires, and the drawn cell carries the wires as the layout seats them.</li>
-<li><strong><code>Doherty_driveup</code> gives about 9 W.</strong> The bare amplifier carries the input match designed through the package, without
-the package. Read the packaged bench.</li>
+<li><strong>The wires overheat.</strong> The run reports thermal runaway in both shunt arrays of each device, from 0.6 of full drive at
+2170 MHz and from 0.9 at 1805 MHz.</li>
+<li><strong>The gain is a few dB.</strong> The splitter and the matches through the package leave each gate far from its best, and the
+coupling between each die's gate and drain inside the package is not in the evaluator.</li>
+<li><strong>Without the package</strong> the same amplifier (<code>Doherty_driveup</code>) gives 548 to 656 W and 51 to 58 % at full drive across
+the band.</li>
 </ul>
 <p><code>circuitrf check .</code> reports no errors. It warns that each block has no analysis, as a block does, and that the bonding tool has little room
-at some wire feet. <code>circuitrf lvs Doherty_pkg</code>
+at some wire feet. <code>circuitrf lvs Doherty/Doherty_pkg</code>
 reports no errors and one warning: the flange, which carries no pin.</p>
 
 </main>

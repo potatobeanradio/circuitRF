@@ -34,6 +34,8 @@ internal sealed partial record PlacedBench(string Cell, string Cnl, string[] Edi
         string staged = (string)reply["cnl"]!;
         string cnl = Tidy(File.ReadAllText(Path.IsPathRooted(staged) ? staged : Path.Combine(Designer.Staging!, staged)), (string?)reply["base"] ?? Designer.Workspace!);
         if (on is not null && !Solved(cnl).SetEquals(on.Files.Select(f => Path.GetFullPath(f.File)))) return (null, $"Press Place: {cell} is not on the latest 3D EM result.");
+        // a 3D bench is written only while its solves stand, so one from before the last change can lie beside them
+        if (on is not null && placed.Length > 0 && CircuitStep.DesignOf(AsDesigned(placed)) != CircuitStep.DesignOf(on.All(now))) return (null, $"Press Place: {cell} is of an earlier design.");
         var open = Open(id);
         string[] parts = [.. Cells(cnl).Prepend(cell).Distinct()], edited = [.. parts.Where(c => IsEdited(folder, c, open))];
         bool signal = false;

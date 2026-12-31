@@ -106,13 +106,29 @@ internal static partial class ShieldStep
     internal static string? Refusal(IEnumerable<PlacedCell> cells) => cells.SelectMany(c => c.Notes).FirstOrDefault(n => n.StartsWith(Shield.TooLow, StringComparison.Ordinal));
 
     /// <summary>What a split solve under the cover has, and what it leaves out.</summary>
-    internal const string SplitSaid = "Package and boards are solved apart under the shield: what the wires couple to the boards through the shield is left out. One solve has it.";
+    internal const string SplitSaid = "Two solves: what the wires couple to the boards through the shield is left out.";
 
     /// <summary>A comparison is marked with the cover its solves had, so no reader takes it for one without.</summary>
     internal static void Mark(Inputs inp, JsonObject em)
     {
         em.Remove("shield");
         if (On(inp)) em["shield"] = new JsonObject { ["height"] = inp.ShieldHeight, ["how"] = inp.EmHow };
+    }
+
+    /// <summary>The stability of the amplifier under the cover, on its solves: said when they are done, and kept beside them. Review runs on equations, which know no cover.</summary>
+    internal static void Steady(Inputs inp, JsonNode? id, string cnl, double f0, JsonObject em, JsonArray messages)
+    {
+        if (!On(inp) || em["shield"] is not JsonObject shield || ReportStep.Whole(inp, id, cnl, f0, messages) is not { } whole) return;
+        string said = Steady([.. whole.Select((w, i) => (i == 0 ? "AB" : "C", w.Run.F, w.Run.Both))]);
+        shield["steady"] = said;
+        messages.Add(Designer.Msg(said.StartsWith("Stable", StringComparison.Ordinal) ? "info" : "warning", said));
+    }
+
+    /// <summary>That in words, from μ and μ′ over frequency with the peaking amplifier in each class.</summary>
+    internal static string Steady(IReadOnlyList<(string Class, double[] F, (double Load, double Source)[] Mu)> runs)
+    {
+        string[] weak = [.. runs.Where(r => ReportStep.Below(r.F, r.Mu).Length > 0).Select(r => $"class {r.Class}: μ {F(r.Mu.Min(m => Math.Min(m.Load, m.Source)), "0.00")}, below 1 {ReportStep.Below(r.F, r.Mu)}")];
+        return weak.Length == 0 ? "Stable under the shield." : $"Not stable under the shield (peaking {string.Join("; ", weak)}). Try a higher one.";
     }
 
     /// <summary>The cover the 3D results are of, in words; null without one.</summary>
@@ -344,18 +360,21 @@ internal static partial class ShieldStep
 
     private static string Key(string file) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)))[..12];
 
-    /// <summary>What a resonance is near: the band, or the video band either side of its second harmonic. Elsewhere the devices still have gain.</summary>
+    /// <summary>What a resonance is near: the band, or the video band either side of its second harmonic. Between and below them the devices still have gain, and a low cover's
+    /// resonance there can make the amplifier unstable (RESOLVED).</summary>
     internal static string Near(double f, Phase4 p4)
     {
         double wide = p4.Spec.High - p4.Spec.Low;
         return f >= p4.Spec.Low && f <= p4.Spec.High ? "in the band" : f >= 2 * p4.Spec.Low - wide && f <= 2 * p4.Spec.High + wide ? "2nd harmonic"
-            : f > 0.97 * p4.Spec.Low && f < 1.03 * p4.Spec.High ? "beside the band" : "";
+            : f > 0.97 * p4.Spec.Low && f < 1.03 * p4.Spec.High ? "beside the band" : f < 2 * p4.Spec.Low ? Gain : "";
     }
+
+    private const string Gain = "chips have gain";
 
     /// <summary>The one to look at first: in the band, then beside it, then at the second harmonic, then the lowest.</summary>
     private static int Worst(IReadOnlyList<Mode> modes, Phase4 p4)
     {
-        string[] order = ["in the band", "beside the band", "2nd harmonic", ""];
+        string[] order = ["in the band", "beside the band", "2nd harmonic", Gain, ""];
         foreach (string at in order)
             for (int i = 0; i < modes.Count; i++) if (OfSpace(modes[i]) && Near(modes[i].F, p4) == at) return i;
         return -1;
@@ -386,12 +405,13 @@ internal static partial class ShieldStep
         else if (!there) info.Add("Place the design to draw the shield, then Check resonances.");
         else if (NotPlaced(inp, state) is { } stale) info.Add(stale);
         if (inp.EmHow != "One solve") info.Add(SplitSaid);
+        if (state?["em3d"]?["shield"] is JsonObject solved && Same((double?)solved["height"] ?? 0, inp.ShieldHeight) && (string?)solved["steady"] is { } steady) info.Add(steady);
+        else info.Add("Run 3D EM checks its stability under the shield.");
         if (state?["shield"] is JsonObject had && had["modes"] is JsonArray list)
         {
             var modes = Stored(list);
             bool estimate = (bool?)had["estimate"] == true, now = there && Key(file!) == (string?)had["key"];
-            info.Add(!now ? "The design has changed since the resonances were checked." : estimate ? "An estimate: an empty box of this size." : $"{(string?)had["solver"]}, without wires and chips: Q is unloaded, and lines on the board stand open.");
-            info.Add("Where the shield resonates, not whether the amplifier oscillates: that is in Review, on 3D EM.");
+            info.Add(!now ? "The design has changed since the resonances were checked." : estimate ? "An estimate: an empty box of this size." : $"{(string?)had["solver"]}, without wires and chips: Q is unloaded.");
             ro["shieldModes"] = Designer.Table(["Resonance", "Q", "In", "Near"], ["", "", "", ""], [.. modes.OrderBy(m => OfSpace(m) ? 0 : 1).Select(m => (string[])[Designer.Fq(m.F), F(m.Q, "0"), Where(m), OfSpace(m) ? Near(m.F, p4) : ""])]);
             enabled["resonanceHeights"] = now && modes.Count > 0;
             if (had["heights"] is JsonArray heights)

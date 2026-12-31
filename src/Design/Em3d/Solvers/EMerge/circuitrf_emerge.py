@@ -192,6 +192,7 @@ def main(argv):
     # and the exact intersection of two faces meeting at a few degrees along a shared edge splits that edge again on the kernel's
     # second pass.
     joins = [0.0, 1e-10, 1e-9]
+    sound_mesh(gmsh)
     for k, join in enumerate(joins):
         try:
             sim, counts, model = build(problem, os.path.dirname(path), em, gmsh, GeoVolume, GeoSurface, join)
@@ -1264,6 +1265,42 @@ def impedance(element):
 
 
 # -- the model -----------------------------------------------------------------------------------------------------------
+
+def sound_mesh(gmsh):
+    """Gmsh now and then leaves a pair of flat tetrahedra on the same four nodes, a pocket of no volume between tetrahedra that already meet
+    without it. EMerge finds a tetrahedron by its nodes, so one of the pair belongs to no solid and the run stops at its first solve
+    ("Tetrahedra detected with unassigned materials"). Such a pair is taken out where the rest is a whole mesh without it. Making the mesh
+    again does not help: it comes out the same. Every mesh EMerge asks for passes through here, a refinement's too."""
+    import numpy as np
+    mesh = gmsh.model.mesh
+    generate = mesh.generate
+
+    def checked(dim=3):
+        generate(dim)
+        if dim < 3:
+            return
+        tags, nodes = mesh.getElementsByType(4)
+        if len(tags) == 0:
+            return
+        tets = np.sort(np.asarray(nodes).reshape(-1, 4), axis=1)
+        _, first, count = np.unique(tets, axis=0, return_index=True, return_counts=True)
+        out = []
+        for k in first[count == 2]:
+            pair = np.flatnonzero((tets == tets[k]).all(axis=1))
+            shared = [len(np.flatnonzero(np.isin(tets, np.delete(tets[k], drop)).sum(axis=1) == 3)) - 2 for drop in range(4)]
+            if all(n in (0, 2) for n in shared):
+                out.extend(pair.tolist())
+        if not out:
+            return
+        gone = {int(tags[k]) for k in out}
+        for _, volume in gmsh.model.getEntities(3):
+            _, own, _ = mesh.getElements(3, volume)
+            here = [int(t) for block in own for t in block if int(t) in gone]
+            if here:
+                mesh.removeElements(3, volume, here)
+        print("circuitRF: %d flat tetrahedra on the same nodes were taken out of the mesh" % len(gone), flush=True)
+    mesh.generate = checked
+
 
 def build(problem, folder, em, gmsh, GeoVolume, GeoSurface, join=0.0):
     from emerge._emerge.attributes import FiniteThickness

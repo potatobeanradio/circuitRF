@@ -78,10 +78,12 @@ public sealed class PackageView3dTests(ITestOutputHelper output) : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Copy(f, to);
         }
-        string cell = Path.Combine(_root, "Doherty_pkg"), view = Path.Combine(cell, "3d", "Doherty_pkg.c3d"), clay = Path.Combine(cell, "layout", "Doherty_pkg.clay");
+        string cell = Path.Combine(_root, "Doherty", "Doherty_pkg"), view = Path.Combine(cell, "3d", "Doherty_pkg.c3d"), clay = Path.Combine(cell, "layout", "Doherty_pkg.clay");
         string? cws = WorkspaceRootFinder.FindAncestorCws(cell);
+        using var generated = CircuitRF.Design.Layout.PCells.GeneratedCellsRun.Prepare(clay);   // the package's footprint: a cache, not in the repository
         var doc = C3dPersistence.LoadFromFile(view);
         string[] pads = ["XM1.G", "XM1.D", "XP1.D"];
+        doc.Ports.Clear();   // the example's own, one on every pad
         foreach (string pad in pads)
             doc.Ports.Add(new C3dPort { Number = 90 + Array.IndexOf(pads, pad), Name = pad, Kind = Em3dPortKind.Lumped, Plane = C3dPlane.YZ, Rect = new C3dRect { Size = new C3dPoint2(1000, 100_000) } });
         C3dHierarchy.UpdatePorts(doc, C3dHierarchy.PortsFromLayouts(doc, view, cws));

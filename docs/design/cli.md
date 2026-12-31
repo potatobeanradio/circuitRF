@@ -2917,7 +2917,7 @@ for byte. `TrialPlotParityTests` does the same for a pass/fail family with a P1�
 R-ya9-7). Selecting a trial is the window's alone — a picture has no one to click it.
 
 **`--title-size <%>`** is Plot Properties' title size, 30 to 200 % of the ordinary one (`plot.title-size.malformed`); 100 is not written to the
-`.cdd`. A trace takes `opacity=`, above 0 and up to 1, as its card does, and `glyph=` (circle, square, diamond, triangle, plus or cross) at every point, with `glyphsize=` and `glyphcolor=`.
+`.cdd`. A trace takes `opacity=`, above 0 and up to 1, as its card does, and `glyph=` (circle, square, diamond, triangle, plus or cross) at every point, with `glyphsize=` and `glyphcolor=`. `legend=off` leaves it out of the legend, which a caption that says what a dashed line is makes room for.
 
 **`--fill`** gives a rectangular plot the shape of `--size`, with a narrow margin; without it the plot keeps its own shape in the middle of the
 page. A Smith or polar plot stays round. **`--text-scale n`** (0.5 to 3) sets a plot's lettering against its usual size, which goes with its height.
@@ -5745,10 +5745,11 @@ through the `report` host call (`plugins.md` §7).
 - Relative paths are the deck's folder's.
 - **`mark` is a few words at the right of a slide's title**, small, for what its numbers were simulated on.
 - **Items marked `"level": true` start at one height** across their columns, the lowest of them, so two plots side by side line up whatever stands above.
+- **A title or heading too long for its place is set smaller** before it is cut. A table's head and a figure's `goal` may have more than one line, with `\n`.
 
 ```json
 {"title": "…", "subtitle": "…", "footer": "…", "note": "on every slide, such as the unit", "slides": [
-  {"title": "…", "takeaway": "one line", "large": false, "mark": "what its numbers stand on", "columns": [1, 1], "items": [
+  {"title": "…", "takeaway": "one line; a longer one is set smaller, on two", "large": false, "mark": "what its numbers stand on", "columns": [1, 1], "items": [
     {"column": 0, "heading": "…", "picture": ["plot", "run.npy", "--trace", "cube=S,i=2,j=1,y=db"], "caption": "…"},
     {"column": 1, "table": {"columns": ["", "2110 MHz"], "rows": [["Peak power", "57.6 dBm"]]}},
     {"column": 1, "figures": [{"value": "60 %", "label": "Efficiency", "goal": "60 %", "met": true}, {"value": "59.7 %", "label": "missed by a little, in orange", "met": false, "near": true}]},

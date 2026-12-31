@@ -21,6 +21,10 @@ workspace's technology to them (DOH-16 part b) the example was re-made through t
 the right board lines, and every README number moved (centre 24.9 W at full drive before, 27.3 W at most after). Detail in `src/Doherty/RESOLVED.md` and the DOH-16
 brief.
 
+**Placed again (2026-12-30)** with today's plugin: its cells are in the `Doherty` folder, its wires carry Landing and it was
+designed with it, and the bench drives to 1.6 of full. Centre 127 W at full drive (27.3 W before); the bare amplifier
+548 to 656 W (it read 9 W before, on a match that was wrong for it).
+
 ## Doherty MMIC: an MMIC is the chain, not the Build choice (2026-12-18)
 
 Made like Doherty Packaged, headless through the plugin, in a workspace on the shipped GaAs technology. The Designer's

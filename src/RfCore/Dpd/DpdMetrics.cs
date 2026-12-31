@@ -34,6 +34,25 @@ namespace RfCore.Dpd
 
         public static double MeanPowerDb(ReadOnlySpan<Complex> x) => 10 * Math.Log10(Math.Max(MeanPower(x), 1e-300));
 
+        /// <summary>Whether what a DPD left is held by its own sample rate: flat from beside the carriers out to the edge of the band it runs at, with far more there before it. The amplifier's
+        /// regrowth is then wider than that band, cannot be taken off and folds back as a floor, which no more memory, zones or iterations lower.</summary>
+        /// <param name="psdBefore">The output without DPD, dB on any scale; <paramref name="psdAfter"/> with it, on the same.</param>
+        /// <param name="low">Where the carriers begin and <paramref name="high"/> where they end, Hz, as <paramref name="freq"/>.</param>
+        public static bool HeldByRate(double[] freq, double[] psdBefore, double[] psdAfter, double low, double high, double rate)
+        {
+            double wide = high - low;
+            double Mean(double[] psd, Func<double, bool> where)
+            {
+                double sum = 0; int n = 0;
+                for (int i = 0; i < freq.Length; i++) if (where(freq[i])) { sum += Math.Pow(10, psd[i] / 10); n++; }
+                return n == 0 ? double.NaN : 10 * Math.Log10(sum / n);
+            }
+            bool Beside(double f) => f < low - 0.05 * wide && f > low - 0.5 * wide || f > high + 0.05 * wide && f < high + 0.5 * wide;
+            bool Edge(double f) => Math.Abs(f) > 0.40 * rate && Math.Abs(f) < 0.47 * rate && (f < low - 0.5 * wide || f > high + 0.5 * wide);
+            double floor = Mean(psdAfter, Edge), beside = Mean(psdAfter, Beside);
+            return beside - Mean(psdAfter, f => f > low && f < high) > -55 && floor > beside - 1.5 && Mean(psdBefore, Edge) > floor + 3;
+        }
+
         /// <summary>NMSE (dB) of <paramref name="y"/> against the reference <paramref name="x"/> after delay and gain alignment.</summary>
         public static double NmseDb(ReadOnlySpan<Complex> x, ReadOnlySpan<Complex> y, int maxLag = 32, bool periodic = false)
             => DpdAlign.Align(x, y, maxLag, periodic).NmseDb;

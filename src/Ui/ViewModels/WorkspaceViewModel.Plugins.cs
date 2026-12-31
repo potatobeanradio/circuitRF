@@ -379,6 +379,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                                                        && cell.Replaces is not null && w == Path.GetFullPath(Path.IsPathRooted(cell.Replaces.Schematic) ? cell.Replaces.Schematic : Path.Combine(workspaceDir, cell.Replaces.Schematic))));
             foreach (string note in result.Notes)
                 Messages.Post(CircuitRF.Ui.Messages.MessageLevel.Warning, $"{manifest.Name}, {result.CellName}: {note}");
+            foreach (string bad in result.Shorts)
+                Messages.Post(CircuitRF.Ui.Messages.MessageLevel.Error, $"{manifest.Name}, {result.CellName}: {bad}");
             last = result.CellDir;
         }
 
@@ -567,7 +569,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                 Verbs = CircuitRF.Cli.PluginVerbs.Instance, UnsavedFiles = UnsavedFilesForPluginAsync, OpenSchematic = OpenSchematicForPluginAsync, ShowHelp = page => Task.FromResult(DocLauncher.OpenPlugin(manifest, page)), Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
                 Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
                     : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
-                AskMemory = verdict => ConfirmEmMemory(verdict, window), AskUnsaved = window is null ? null : (files, ct) => Dispatcher.UIThread.InvokeAsync(() => SaveBeforeRunAsync(files, window)), MemoryLimitBytes = () => CircuitRF.Ui.Layout.Em.EmMemoryLimitPreference.CeilingBytes,
+                AskMemory = verdict => ConfirmEmMemory(verdict, window), AskRun = q => ConfirmRun(q.Heading, q.Text, manifest.Name, window), AskUnsaved = window is null ? null : (files, ct) => Dispatcher.UIThread.InvokeAsync(() => SaveBeforeRunAsync(files, window)), MemoryLimitBytes = () => CircuitRF.Ui.Layout.Em.EmMemoryLimitPreference.CeilingBytes,
                 WindowOpen = open => Dispatcher.UIThread.InvokeAsync(() => OpenForPluginAsync(open)),
             });
             return started.Ok ? PluginOutcome<IPluginPanelSession>.Of(started.Value!) : PluginOutcome<IPluginPanelSession>.Fail(started.Failure!);

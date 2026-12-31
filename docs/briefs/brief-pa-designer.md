@@ -169,6 +169,11 @@ benches, runs them from a button, and adds its slides to the report.
 **Not in it**: source-pull contours, harmonic load-pull, load-pull with a modulated signal, active or pulsed set-ups. The placed bench
 can be changed to run them.
 
+**R-pa-14. Two tuned versions of one design.** The Doherty Designer keeps a design tuned on equations and the same design tuned on 3D EM side
+by side, each complete in a folder of its own (`<name>` and `<name>_3D`), with a **Version** choice on the page. A single path has the same: its tuned
+values (chip parts, wire loops, lines, gate voltage) belong to a version, everything else is shared. The load-pull benches (R-pa-13) are
+placed for the version in hand. Nothing here is new for a Doherty; it is carried over, not rebuilt.
+
 ## Order and gates
 
 Each part leaves the plugin working. A gate is checked once and its numbers are written in this brief's Findings.

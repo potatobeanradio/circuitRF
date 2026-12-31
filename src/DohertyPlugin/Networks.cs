@@ -194,7 +194,6 @@ internal static class Networks
         FitWires(inp, mainMm, peakMm);
         if (inp.BbMainMode == "by package") inp.BbMain = video;
         if (inp.BbPeakMode == "by package") inp.BbPeak = video;
-        Temperatures.Settle(inp, h);
     }
 
     /// <summary>What <see cref="FitWires"/> took away, or null.</summary>
@@ -210,7 +209,9 @@ internal static class Networks
                 double width = PackagedPlacement.DiesWidth(mm, inp.DieMmPerMm, dies);
                 string[] arrays = ArrOf(inp.Arrangement) == Arrangement.SeriesWires || !inp.Shunts(path) ? [$"{path} series"] : [$"{path} series", $"{path} shunt"];
                 var at = arrays.Select(a => inp.Wires.FindIndex(w => w.Array == a)).Where(i => i >= 0).ToList();
-                int fit = at.Count == 0 ? 0 : PackagedPlacement.WiresThatFit(width, dies, at.Max(i => inp.Wires[i].Mil) * 25.4e-6), all = at.Sum(i => inp.Wires[i].Count);
+                int fit = at.Count == 0 ? 0 : PackagedPlacement.WiresThatFit(width, dies, at.Max(i => inp.Wires[i].Mil) * 25.4e-6);
+                if (at.Count > 0 && inp.Filled.Contains(arrays[0])) inp.Wires[at[0]] = inp.Wires[at[0]] with { Count = Math.Max(1, fit - at.Skip(1).Sum(i => Math.Min(inp.Wires[i].Count, fit / 2))) };
+                int all = at.Sum(i => inp.Wires[i].Count);
                 if (all > fit)
                 {
                     // the shunt wires are the few, and hot: the series array gives up its wires first
@@ -235,6 +236,7 @@ internal static class Networks
                     less.Add($"{path} 2f0 {inp.Gate2f0[h2].Count} of {wires.Count}");
                 }
                 if (h2 >= 0) gates -= inp.Gate2f0[h2].Count;
+                if (g >= 0 && inp.Filled.Contains(path + " gate")) inp.InParts[g] = inp.InParts[g] with { Count = Math.Max(1, gates) };
                 if (g < 0 || inp.InParts[g].Count <= gates) continue;
                 var row = inp.InParts[g];
                 inp.InParts[g] = row with { Count = gates };
@@ -312,10 +314,27 @@ internal static class Networks
     /// <summary>The package's flange, and the dies on it, main then peaking; null for a package with no flange, or no room for the dies.</summary>
     internal static ((double X, double Y, double Thick, double K, string Metal) Flange, PartRect Main, PartRect Peaking)? OnFlange(Inputs inp, Heavy h)
     {
-        if (_pkg is not { Flange: { } f, Inside: { } inside } || Parts(ArrOf(inp.Arrangement), inside, inp, h.First.MainMm, Architecture.AlphaOf(inp.Architecture) * h.First.MainMm) is not { } parts) return null;
+        return _pkg is { Flange: { } f } && DiesIn(inp, h) is var (m, k) ? (f, m, k) : null;
+    }
+
+    /// <summary>A leadless package's pad as the board has it, in the plan's frame: its size without the tabs at its sides, the plated holes drawn under it, how thick the board is; and the
+    /// dies on it, main then peaking. Null for another package.</summary>
+    internal static (double X, double Y, int Holes, double Board, PartRect Main, PartRect Peaking)? OnPad(Inputs inp, Heavy h)
+    {
+        if (!Leadless || _pkg is not { Laminate: null, Inside: { } inside } || DiesIn(inp, h) is not var (m, k)) return null;
+        var ring = (inside["attachShape"] as JsonArray ?? []).OfType<JsonArray>().Select(q => (X: (double)q[0]!, Y: (double)q[1]!)).ToList();
+        if (ring.Count < 3) return null;
+        double far = ring.Max(q => Math.Abs(q.X)), side = ring.Where(q => Math.Abs(q.X) > far - 1e-6).Max(q => Math.Abs(q.Y));
+        // and the pad pin's own via, in the middle
+        return (2 * far, 2 * side, PadVias.At([.. ring.Select(q => PackageRoles.Out(q.X, q.Y))], PadVias.Pad).Count + 1, inp.PcbTechnology is null ? 0.508e-3 : CircuitRF.Doherty.Plugin.Laminate.Slab(inp.PcbTechnology).H, m, k);
+    }
+
+    private static (PartRect Main, PartRect Peaking)? DiesIn(Inputs inp, Heavy h)
+    {
+        if (_pkg?.Inside is not { } inside || Parts(ArrOf(inp.Arrangement), inside, inp, h.First.MainMm, Architecture.AlphaOf(inp.Architecture) * h.First.MainMm) is not { } parts) return null;
         PartRect? Die(string name) => parts.OfType<JsonObject>().FirstOrDefault(o => (string?)o["name"] == name) is { } o
             ? new PartRect(name, (double)o["x"]!, (double)o["y"]!, (double)o["width"]!, (double)o["height"]!) : null;
-        return (Die("main die"), Die("peaking die") ?? Die("peak die")) is ({ } m, { } k) ? (f, m, k) : null;
+        return (Die("main die"), Die("peaking die") ?? Die("peak die")) is ({ } m, { } k) ? (m, k) : null;
     }
 
     /// <summary>The inside of a leadless package as the parts are planned: its leads by role, a quarter turn round (<see cref="PackageRoles"/>).</summary>
@@ -599,7 +618,7 @@ internal static class Networks
         var (runs, gates, late) = (new List<Strip>(), new List<Strip>(), new List<double>());
         var loads = new List<Complex>();
         GateDamper[] dampers = [.. new[] { "main", "peaking" }.Select(d => inp.GateDamping.FirstOrDefault(r => r.Device == d) is { Device: not null } r
-            ? new GateDamper(r.FeedDeg / 90, r.FeedR > 0 ? r.FeedR : inp.GateFeedR, r.L > 0 && r.C > 0 ? r.R : 0, r.L, r.C) : new GateDamper(1, inp.GateFeedR, 0, 0, 0))];
+            ? new GateDamper(r.FeedDeg / 90, r.FeedR > 0 ? r.FeedR : inp.GateFeedR, r.R, 0, 0).At(split.Centre, DohertyBoard.DamperLines(LineOf(inp)), r.L, r.C) : new GateDamper(1, inp.GateFeedR, 0, 0, 0))];
         foreach (var d in packaged.Devices.OfType<Level1Device>())
         {
             var z = new Complex(Math.Max(d.Input.SourceR, 1e-3), 0);
@@ -807,7 +826,9 @@ internal static class Networks
         var notes = new List<string>();
         if (d.Main.Bias.RfCapWarning(d.Centre, spec.Low, spec.High) is { } w) notes.Add(w);
         var res = new Phase4(spec, d, g, source, worst, pk, avg, bb, sl, currents, Spacing(inp), notes, room, lead);
-        return WithPhysical(res, state) is { } phys ? res with { PhysicalAvg = WorstAverage(inp, phys) } : res;
+        res = WithPhysical(res, state) is { } phys ? res with { PhysicalAvg = WorstAverage(inp, phys) } : res;
+        Temperatures.Settle(inp, h, res, state);
+        return res;
     }
 
     private static (string Key, DriveLaw Law)? _typedLaw;
@@ -1102,6 +1123,15 @@ internal static class Networks
     // ── R-doh10-8: the wires made physical (§8.3) ─────────────────────────────────
 
     private const int LeastWires = 3;
+
+    /// <summary>Gives an array another number of wires, in the table it is a row of: gate rows, those of a 2nd harmonic capacitor and drain rows have one each, and a row number of one means another array in the next.</summary>
+    internal static void SetCount(Inputs inp, string array, int count)
+    {
+        string path = array[..array.IndexOf(' ')];
+        if (array.EndsWith(" 2f0", StringComparison.Ordinal)) { int i = inp.Gate2f0.FindIndex(r => r.Device == path); inp.Gate2f0[i] = inp.Gate2f0[i] with { Count = count }; }
+        else if (OnGate(array)) { int i = inp.InParts.FindIndex(r => r.Device == path); inp.InParts[i] = inp.InParts[i] with { Count = count }; }
+        else { int i = inp.Wires.FindIndex(r => r.Array == array); inp.Wires[i] = inp.Wires[i] with { Count = count }; }
+    }
     private const double Loop = 0.3e-3, PadIn = 0.14e-3, PadMargin = 0.1e-3;   // assumed, said on screen
     private static readonly string[] PhysArrays = ["main series", "main shunt", "peaking series", "peaking shunt"];
 
@@ -1346,8 +1376,9 @@ internal static class Networks
             if (second) room /= 2; else if (gate) room -= inp.Trap(path)?.Count ?? 0;
             if (!gate) room -= inp.Wires.FirstOrDefault(r => r.Array == $"{path} series").Count;
             // cool first: enough wires at the length they have, then the inductance by their span
-            int cool = gate || gatesOnly ? LeastWires : Math.Min(room, CoolWires(inp, p4, id, names[k], inp.Wires[at].Mil, lengths[k], hk[k]));
-            if (had < cool) { if (make) inp.Wires[at] = inp.Wires[at] with { Count = cool }; return true; }
+            // a gate row's wires carry little: one of two stays at two
+            int cool = gate ? Math.Min(had, LeastWires) : gatesOnly ? LeastWires : Math.Min(room, CoolWires(inp, p4, id, names[k], inp.Wires[at].Mil, lengths[k], hk[k]));
+            if (had < cool) { if (make) SetCount(inp, names[k], cool); return true; }
             if (Math.Abs(sol.L[k] / target[k] - 1) <= 0.03 || hk[k] > LoopMin && hk[k] < High(k)) return false;
             if (!gate && !gatesOnly && sol.L[k] < target[k])
             {
@@ -1359,12 +1390,8 @@ internal static class Networks
             int want = sol.L[k] < target[k] ? Math.Max(cool, Math.Min(had - 1, (int)(had * sol.L[k] / target[k]))) : Math.Min(room, Math.Max(had + 1, (int)Math.Ceiling(had * sol.L[k] / target[k])));
             if (want < LeastWires || want == had || want > had != sol.L[k] > target[k]) return false;
             if (!make) return true;
-            if (second)
-            {
-                inp.Gate2f0[at] = inp.Gate2f0[at] with { Count = want };
-                if (inp.InPkg != "none" && inp.InParts.FindIndex(r => r.Device == path) is var fed && inp.InParts[fed].Count > pad - want) inp.InParts[fed] = inp.InParts[fed] with { Count = pad - want };
-            }
-            else if (gate) inp.InParts[at] = inp.InParts[at] with { Count = want }; else inp.Wires[at] = inp.Wires[at] with { Count = want };
+            SetCount(inp, names[k], want);
+            if (second && inp.InPkg != "none" && inp.InParts.FindIndex(r => r.Device == path) is var fed && inp.InParts[fed].Count > pad - want) inp.InParts[fed] = inp.InParts[fed] with { Count = pad - want };
             return true;
         }
         // The blocking capacitors further from the dies, for a longer shunt wire, as far as the input side leaves room.

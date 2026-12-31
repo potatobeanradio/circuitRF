@@ -70,6 +70,26 @@ public sealed class ModuleTests
     {
         Assert.Empty(DohertyModule.Cells(Spec()).SelectMany(c => c.Notes ?? []));
         Assert.NotEmpty(DohertyModule.Cells(Spec(new Dictionary<string, double> { ["Ll"] = 1.5e-3 })).SelectMany(c => c.Notes ?? []));
+        // each has room alone; together the combiner line would lie on the output capacitor's ground
+        Assert.Contains(DohertyModule.Cells(Spec(new Dictionary<string, double> { ["Ll"] = 4.0555e-3, ["Lo"] = 4.5e-3 })).SelectMany(c => c.Notes ?? []), n => n.Contains("do not fit together", StringComparison.Ordinal));
+    }
+
+    /// <summary>Each leg of the bent combiner line ends on its bend, at a length no fraction of a micron divides evenly.</summary>
+    [Fact]
+    public void ABentLinesLegs_EndOnTheirBends()
+    {
+        var module = DohertyModule.Cells(Spec(new Dictionary<string, double> { ["Ll"] = 4.0555e-3 })).Single(c => c.Name == DohertyModule.Product("M"));
+        double Read(string v) => double.Parse(v.Replace("mm", ""), System.Globalization.CultureInfo.InvariantCulture);
+        var at = System.Text.Json.Nodes.JsonNode.Parse(module.Derive!)!["place"]!.AsArray().Select(p => ((string)p!).Split('=', ',')).Where(p => p[0].StartsWith("TLM", StringComparison.Ordinal))
+            .ToDictionary(p => p[0], p => (X: Read(p[1]), Y: Read(p[2]), Turn: Read(p[3]) * Math.PI / 180));
+        var legs = System.Text.RegularExpressions.Regex.Matches(module.Cnl, @"MLIN:(TLM)(\d) .* L=(\S+) mm").Where(m => at.ContainsKey($"TLMB{m.Groups[2].Value}")).ToArray();
+        Assert.True(legs.Length >= 3);
+        foreach (var m in legs)
+        {
+            var (leg, bend, l) = (at["TLM" + m.Groups[2].Value], at["TLMB" + m.Groups[2].Value], Read(m.Groups[3].Value));
+            Assert.Equal(bend.X, leg.X + l * Math.Cos(leg.Turn), 6);
+            Assert.Equal(bend.Y, leg.Y + l * Math.Sin(leg.Turn), 6);
+        }
     }
 
     /// <summary>A ground plane is one shape with its openings cut out of it, not strips laid edge to edge.</summary>

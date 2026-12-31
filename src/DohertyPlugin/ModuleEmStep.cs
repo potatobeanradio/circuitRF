@@ -49,7 +49,7 @@ internal static partial class EmStep
     internal static JsonObject DrawnModule(IReadOnlyList<PlacedCell> cells, string name)
     {
         string own = DohertyModule.EmCell(name);
-        return new() { [own] = CircuitStep.DesignOf(string.Concat(cells.Where(c => c.Name.StartsWith(own, StringComparison.Ordinal)).Select(c => c.Cnl + c.Derive + string.Concat(c.Files.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => f.Value))))) };
+        return new() { [own] = CircuitStep.DesignOf(string.Concat(cells.Where(c => c.Name.StartsWith(own, StringComparison.Ordinal)).Select(c => DieTemperatures.Without(c.Cnl) + c.Derive + string.Concat(c.Files.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => f.Value))))) };
     }
 
     private static string OnModule(Inputs inp, IReadOnlyList<PlacedCell> cells, string cnl, (string File, IReadOnlyList<string> Ports) solved)
@@ -106,6 +106,7 @@ internal static partial class EmStep
         double[] fs = [lo, (lo + hi) / 2, hi];
         var pairs = new Dictionary<string, JsonArray> { ["runs"] = [], ["finals"] = [] };
         double from = Solves;
+        string whole = "";        // the line-up on the best solve, the last of its runs
         foreach (var (which, cell) in new[] { ("runs", bench), ("finals", alone) })
             foreach (string what in on)
             {
@@ -115,6 +116,7 @@ internal static partial class EmStep
                 try { if (what != "circuit") cnl = OnModule(inp, cells, cnl, (what == "quick" ? quick! : best)["module"]); }
                 catch (ArgumentException e) { messages.Add(Designer.Msg("error", e.Message)); return new JsonObject { ["em3d"] = em }; }
                 if (Simulated(inp, p4, id, cnl, $"doherty-em-{which}-{what}", fs, mid, to, messages) is not { } one) return new JsonObject { ["em3d"] = em };
+                if (which == "runs") whole = cnl;
                 if (what == "quick") { em["quick"] ??= new JsonObject(); em["quick"]![which] = one; } else pairs[which].Add(one);
                 from = to;
             }
@@ -122,6 +124,7 @@ internal static partial class EmStep
         em["final"] = IsFinal(inp, now);
         em["design"] = CircuitStep.DesignOf(cells.First(c => c.Name == bench).Cnl);
         ShieldStep.Mark(inp, em);
+        ShieldStep.Steady(inp, id, whole, (lo + hi) / 2, em, messages);
         em["f"] = Flat(fs);
         em["bench"] = Flat([.. place.Frequencies]);
         em["average"] = inp.AveragePower;

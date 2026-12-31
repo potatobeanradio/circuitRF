@@ -180,7 +180,7 @@ internal static partial class ReviewStep
         if (Bench(inp, h, p4, InputStep.Compute(inp, p4, state), id, state) is not { } bench) { messages.Add(Designer.Msg("error", "Simulate needs a package and a designed input.")); return null; }
         double lo = p4.Spec.Low, hi = p4.Spec.High, f0 = (lo + hi) / 2;
         double[] fs = [lo, f0, hi];
-        var made = new JsonObject { ["design"] = CircuitStep.DesignOf(bench.Cnl), ["f"] = Numbers(fs), ["dieC"] = Loadlines.DieC(bench.Cnl) };
+        var made = new JsonObject { ["design"] = CircuitStep.DesignOf(bench.Cnl), ["f"] = Numbers(fs), ["dieC"] = Loadlines.DieC(bench.Cnl), ["dies"] = Loadlines.DiesSaid(bench.Cnl) };
 
         var (all, why) = States(inp, id, bench.Cnl, fs, 0.01, 0.6, messages, partial: true);
         if (all is null)
@@ -259,7 +259,7 @@ internal static partial class ReviewStep
         double[] fs = Doubles(made["f"]);
         JsonObject[] states = [.. made["states"]!.AsArray().Select(s => s!.AsObject())];
         double full = (double)states[1]["dbm"]!;
-        ro["reviewInfo"] = same ? $"At {Designer.Fq(fs[1])}, dies at {F((double)made["dieC"]!, "0")} °C; full power is {F(full, "0.0")} dBm." : "The design has changed. Simulate again.";
+        ro["reviewInfo"] = same ? $"At {Designer.Fq(fs[1])}, dies at {(string?)made["dies"] ?? $"{F((double)made["dieC"]!, "0")} °C"}; full power is {F(full, "0.0")} dBm." : "The design has changed. Simulate again.";
 
         var rows = new JsonArray();
         void Row(string what, string value, string? grade, string goal) => rows.Add(new JsonArray(what, same && grade is not null ? Designer.Judged(value, grade) : value, goal));

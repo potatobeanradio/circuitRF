@@ -43,8 +43,23 @@ internal static class TuneStep
     private const double PeakCompressionDb = 6;
 
     public static string Key(Inputs inp, Phase4 p4, JsonNode? state) =>
-        string.Join("|", InputStep.TuneKey(inp, p4, state), Path.GetFileName(inp.Model), F(inp.GateRMm, "R") + (inp.GateRPeakMm > 0 ? "/" + F(inp.GateRPeakMm, "R") : ""), F(inp.MainVgs, "R"), F(inp.PeakVgs, "R"), F(inp.DieTempC, "R"), F(inp.TuneRatio, "R"))
-            + (inp.PadTempC == PackagedPlacement.PadTempC ? "" : "|" + F(inp.PadTempC, "R"));   // absent from the key of a design saved before it could be set
+        string.Join("|", InputStep.TuneKey(inp, p4, state), Path.GetFileName(inp.Model), F(inp.GateRMm, "R") + (inp.GateRPeakMm > 0 ? "/" + F(inp.GateRPeakMm, "R") : ""), F(inp.MainVgs, "R"), F(inp.PeakVgs, "R"), Warm(inp), F(inp.TuneRatio, "R"))
+            + (inp.OwnHeat || inp.PadTempC == PackagedPlacement.PadTempC ? "" : "|" + F(inp.PadTempC, "R"));   // absent from the key of a design saved before it could be set
+
+    /// <summary>What a key says of the dies' temperatures: as typed, and in own heat where the heat sink is, since a die's own moves a little with every change.</summary>
+    private static string Warm(Inputs inp) => inp.OwnHeat ? "own" + F(inp.SinkC, "R") : inp.DieC[1] == inp.DieC[0] ? F(inp.DieC[0], "R") : F(inp.DieC[0], "R") + "/" + F(inp.DieC[1], "R");
+
+    /// <summary>A key without the dies' and the wire feet's temperatures: a design keeps its tuning when they change.</summary>
+    private static string? Cold(string? key)
+    {
+        if (key?.Split('|') is not { } p || Array.FindLastIndex(p, v => v.EndsWith(".cmodel", StringComparison.OrdinalIgnoreCase)) is not (>= 0 and var m) || p.Length < m + 6) return key;
+        p[m + 4] = "";
+        return string.Join('|', p[..(m + 6)]);
+    }
+
+    /// <summary>The input was tuned with the dies at other temperatures, and is kept.</summary>
+    public static bool FromOtherHeat(Inputs inp, Phase4 p4, JsonNode? state) => (string?)state?["tuned"]?["key"] is { } was && Key(inp, p4, state) is var now && Holds(was, now) && Warmth(was) != Warmth(now);
+    private static string Warmth(string key) => key.Split('|') is var p && Array.FindLastIndex(p, v => v.EndsWith(".cmodel", StringComparison.OrdinalIgnoreCase)) is >= 0 and var m && p.Length >= m + 6 ? p[m + 4] : "";
 
     /// <summary>Whether a design is still the one that was tuned. The peaking gate's voltage is a knob on the bench, so another one keeps the input and the
     /// board; <paramref name="gate"/> is then the voltage they were tuned at.</summary>
@@ -60,13 +75,14 @@ internal static class TuneStep
     }
 
     /// <summary>The peaking gate's voltage at the last tuning, where the design now has another; else null.</summary>
-    public static string? TunedGate(Inputs inp, Phase4 p4, JsonNode? state) => Kept((string?)state?["tuned"]?["key"], Key(inp, p4, state), out string? gate) ? gate : null;
+    public static string? TunedGate(Inputs inp, Phase4 p4, JsonNode? state) => Kept(Cold((string?)state?["tuned"]?["key"]), Cold(Key(inp, p4, state))!, out string? gate) ? gate : null;
 
     /// <summary>The input was tuned with other wires, input parts or gate resistance, and is kept.</summary>
-    public static bool FromOther(Inputs inp, Phase4 p4, JsonNode? state) => (string?)state?["tuned"]?["key"] is { } was && Key(inp, p4, state) is var now && !Kept(was, now, out _) && Holds(was, now);
+    public static bool FromOther(Inputs inp, Phase4 p4, JsonNode? state) => (string?)state?["tuned"]?["key"] is { } was && Key(inp, p4, state) is var now && !Kept(Cold(was), Cold(now)!, out _) && Holds(was, now);
 
     internal static bool Holds(string? was, string now)
     {
+        (was, now) = (Cold(was), Cold(now)!);
         if (Kept(was, now, out _)) return true;
         int k = Array.FindLastIndex(now.Split('|'), v => v.EndsWith(".cmodel", StringComparison.OrdinalIgnoreCase));
         return k >= 0 && InputStep.Near(was, now, k + 1, k + 3);     // the gate R, the peaking gate's voltage
@@ -217,6 +233,7 @@ internal static class TuneStep
         if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Tuning runs inside circuitRF.")); return null; }
         var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
         void Keep(JsonObject? more) { if (more is not null) foreach (var (key, v) in more) merged[key] = v?.DeepClone(); }
+        ModelStep.Bias(inp, h, id, set, messages);
 
         // a resonator with no capacitor typed starts from the usual one, which is then the design's
         for (int i = 0; i < inp.Gate2f0.Count; i++)

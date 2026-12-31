@@ -150,8 +150,10 @@ internal static class BoardStep
     private static double Farads(double c) => Math.Round(c * 1e15) / 1e15;
 
     /// <param name="onEm">Rematch on 3D: from the board as it is, on the solved package.</param>
-    public static JsonObject? Act(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonArray messages, bool onEm = false, JsonObject? set = null)
+    /// <param name="tune">Tune parts: from the board as it is, on the models, its capacitors, the package's, the wires and the peaking gate's voltage as well as its lines.</param>
+    public static JsonObject? Act(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonArray messages, bool onEm = false, JsonObject? set = null, bool tune = false)
     {
+        bool from = onEm || tune;
         void Error(string s) => messages.Add(Designer.Msg("error", s));
         if (Designer.Host is null || Designer.Staging is null) { Error("Designing the board runs inside circuitRF."); return null; }
         if (Networks.PackagedPlan(inp, h, id) is not { } plan) { Error("The board needs a package."); return null; }
@@ -161,17 +163,18 @@ internal static class BoardStep
         var bare = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
         bare.Remove("board");
         // said now, not after a trim that cannot put it right
-        if (Networks.Start(inp, p4, spec, onEm ? state : null) is { } cutFirst && Refusal(cutFirst, inp) is { } no) { Error(no); return null; }
+        if (Networks.Start(inp, p4, spec, from ? state : null) is { } cutFirst && Refusal(cutFirst, inp) is { } no) { Error(no); return null; }
         var s = Networks.Packaged(inp, p4, bare, plan, spec);
-        if (onEm) s = s with { Board = Networks.Start(inp, p4, spec, state) };
+        if (from) s = s with { Board = Networks.Start(inp, p4, spec, state) };
         if (s.Board is not { } start || spec.PackagedSplitter is not { } split)
         {
             Error("The board needs a PCB technology, a designed input and a Wilkinson splitter.");
             return null;
         }
+
         // Design board goes on from its last trim of this very board; a rematch from the board as it was cut, though other wires or values have moved its start since
         var held = Held(start, split, state);
-        bool on = held is { Moved: false } || onEm && held is not null;
+        bool on = held is { Moved: false } || from && held is not null;
         if (on && held is { } kept0) (start, held) = (kept0.Start, kept0 with { X = OnGates(inp, s.InputMatch, kept0.X, state) });
         (Func<string, double[], string> Package, Func<string, double[], string> All, (string Name, double L)[] Loops, Func<Func<IReadOnlyList<PlacedCell>, string, double[], string>?> Lines)? solved = null;
         if (onEm)
@@ -179,6 +182,11 @@ internal static class BoardStep
             if (!on || spec.Models is null) { Error("Press Design board first."); return null; }
             if (EmStep.ByHand(inp, state) is { } hand) { Error(hand); return null; }
             if ((solved = EmStep.Trial(inp, id, state, PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, spec)), start.Centre, messages)) is null) { Error(ShieldStep.On(inp) ? "Rematch without the shield: turn Shield off, Place and Run 3D EM, then turn it on to check the result under it." : "Run 3D EM first, on the design as it is."); return null; }
+        }
+        if (tune)
+        {
+            if (!on || spec.Models is null) { Error(spec.Models is null ? "Tune parts needs a Device model." : "Press Design board first."); return null; }
+            if ((solved = EmStep.OnModels(inp, id, PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, spec)), start.Centre, messages)) is null) { if (messages.Count == 0) Error("The package's wires could not be read from this design."); return null; }
         }
         double lo = p4.Spec.Low, hi = p4.Spec.High;
         const int Points = 3;
@@ -235,7 +243,7 @@ internal static class BoardStep
         if (on) at = [.. held!.Value.X.Concat(Enumerable.Repeat(1.0, Wired)).Take(Wired)];
         // unless what is drawn from them has changed since: a trim that far off is no place to go on from
         double left = Math.Max(2.5, 1.1 * Reached(state));
-        if (on && !onEm && (Got(at) is not { } kept || Enumerable.Range(2, 4).Any(port => Enumerable.Range(0, Points).Any(i => Off(kept, port, i) > left))))
+        if (on && !from && (Got(at) is not { } kept || Enumerable.Range(2, 4).Any(port => Enumerable.Range(0, Points).Any(i => Off(kept, port, i) > left))))
         {
             (on, at) = (false, [.. Enumerable.Repeat(1.0, Wired)]);
             messages.Add(Designer.Msg("info", "The last trim no longer fits this board: started again."));
@@ -271,6 +279,7 @@ internal static class BoardStep
         double needed = inp.AveragePower * Math.Pow(10, inp.Distribution.PaprDb / 10);     // the signal's own peak, W
         // what the transistor makes of it: from here the lines go where the model gives the peak power and the efficiency, not where the ideal network does
         var (before, after) = (Array.Empty<OnModel>(), Array.Empty<OnModel>());
+        (double Mu, double At, string Class)? least1 = null;
         if (spec.Models is not null)
         {
             double[] low = [0.6, 0.6, 0.6, 0.4, 0.5, 0.7, 0.5, 0.6, 0.5, 0.4], high = [start.Main.Count == 0 ? 1.4 : Wide(start.Main[^1]), 1.4, Wide(start.Peaking[0]), 1.6, onlyPeaking, 1.4, 1.5, 1.4, 2, 1.8];
@@ -302,9 +311,9 @@ internal static class BoardStep
             }
             double[] all = [.. at, .. known.Select(_ => 1.0)];
             if (Polish(inp, id, v => With(s, start, v), v => [2 * DohertyBoard.NodeWall(With(start, v)), .. start.Caps.Count == 0 ? [] : DohertyBoard.Walls(With(start, v), Networks.GateRise(start))], all, low, high, needed, [lo, (lo + hi) / 2, hi],
-                state?["tuned"] is not null && !TuneStep.Stale(inp, p4, state) ? 1.05 : 1.5, messages, solved, onEm ? Made : Snapped, state?["board"]?["design"]) is not { } polished) return null;
+                state?["tuned"] is not null && !TuneStep.Stale(inp, p4, state) ? 1.05 : 1.5, messages, solved, from ? Made : Snapped, state?["board"]?["design"], tune ? Kept(inp, state!) : null) is not { } polished) return null;
             at = all[..Wired];
-            if (onEm)
+            if (from)
             {
                 var (drawn, tuned) = (With(s, start, held!.Value.X), With(s, start, at));
                 double[] Of(PackagedSpec q) => [.. new[] { q.Board!.GateBlock.Main, q.Board.GateBlock.Peaking, q.Board.OutBlock }.Select(c => c > 0 ? c : DohertyBoard.Short(q.Board)), .. q.InputMatch.Select(m => m?.CGate ?? 0)];
@@ -319,7 +328,7 @@ internal static class BoardStep
                 }
                 at[Bias] = 1;       // the parameter has it now
             }
-            (before, after) = polished;
+            (before, after, least1) = polished;
         }
 
         // the worst mismatch over the band between what the design and the board show each lead
@@ -353,17 +362,21 @@ internal static class BoardStep
             ["match"] = Designer.Table(["Seen at the", "VSWR as drawn", "trimmed"], ["", "", ""], rows), ["cut"] = Designer.Table(["Board line", "Wide mm", "Long mm"], ["", "", ""], [.. cut]),
         };
         if (after.Length > 0)
-            bare["board"]!["model"] = new JsonObject { ["eta"] = Math.Round(after.Min(m => m.Eff), 2), ["tone"] = Math.Round(after.Min(m => m.Tone), 2), ["peakDbm"] = Math.Round(Dbm(after.Min(m => m.Peak)), 2), ["from"] = onEm ? "3D EM, Rematch" : null };
+            bare["board"]!["model"] = new JsonObject { ["eta"] = Math.Round(after.Min(m => m.Eff), 2), ["tone"] = Math.Round(after.Min(m => m.Tone), 2), ["peakDbm"] = Math.Round(Dbm(after.Min(m => m.Peak)), 2), ["from"] = onEm ? "3D EM, Rematch" : null, ["mu"] = least1 is { } l1 ? Math.Round(l1.Mu, 4) : null };
         // what the design gave on its line models, for a rematch to come back to
         if (after.Length > 0) bare["board"]!["design"] = onEm ? state!["board"]!["design"]?.DeepClone() ?? (state["board"]!["model"] is JsonObject { } m0 && m0["from"] is null ? new JsonObject { ["eta"] = m0["eta"]?.DeepClone() } : null) : new JsonObject { ["eta"] = Math.Round(after.Min(m => m.Eff), 2), ["gain"] = Math.Round(after.Min(m => m.Gain), 2), ["atPeak"] = Math.Round(after.Min(m => m.AtPeak), 1) };
         double worst = Enumerable.Range(2, 4).Max(p => Apart(last, p));
         if (onEm) messages.Add(Designer.Msg("info", $"Rematched on the solved package: gain {F(before.Min(m => m.Gain), "0.0")} → {F(after.Min(m => m.Gain), "0.0")} dB, worst in band. Place, then Run 3D EM to check it."));
+        else if (tune) messages.Add(Designer.Msg("info", $"Parts tuned: worst in band η {F(before.Min(m => m.Eff), "0.0")} → {F(after.Min(m => m.Eff), "0.0")} %, peak {F(Dbm(before.Min(m => m.Peak)), "0.0")} → {F(Dbm(after.Min(m => m.Peak)), "0.0")} dBm, gain {F(before.Min(m => m.Gain), "0.0")} → {F(after.Min(m => m.Gain), "0.0")} dB. Place writes them."));
         else messages.Add(Designer.Msg(worst > 1.5 ? "warning" : "info", $"Board trimmed in {runs} runs: worst VSWR {F(worst, "0.00")} against the design, {F(Enumerable.Range(2, 4).Max(p => Apart(first, p)), "0.00")} before. Place writes it."));
         if (PackagedPlacement.Cells(With(s, start, at)).FirstOrDefault(c => c.Size is not null) is { Size: { } size } placed)
         {
             messages.Add(Designer.Msg("info", $"Board: input side {F(size.Input * 1e3, "0.0")} mm (longest {F(b.MostInput * 1e3, "0.0")}), output side {F(size.Output * 1e3, "0.0")} mm ({F(b.MostOutput * 1e3, "0.0")}), {F(size.Width * 1e3, "0.0")} mm wide."));
             foreach (string n in placed.Notes) messages.Add(Designer.Msg("warning", n));
         }
+        if (least1 is { } mu)
+            messages.Add(Designer.Msg(mu.Mu < 1 ? "error" : "info", mu.Mu >= 1 ? $"Unconditionally stable on the board, class AB and C: μ {F(mu.Mu, "0.000")} at least."
+                : $"Not unconditionally stable on the board: μ {F(mu.Mu, "0.00")} at {F(mu.At / 1e9, "0.00")} GHz with the peaking gate in class {mu.Class}." + (tune ? " More Added gate R or a lower Gate wire loop steadies it." : onEm ? "" : " Press Tune parts.")));
         if (after.Length > 0)
         {
             double short_ = Dbm(needed) - Dbm(after.Min(m => m.Peak));
@@ -384,10 +397,16 @@ internal static class BoardStep
         public double AtPeak { get; init; }
     }
 
+    /// <summary>What a search in hand has found, and for which design: Stop drops its answer, and the next press takes this.</summary>
+    private static (string For, double[] Now, OnModel[] Best)? _best;
+    /// <summary>Whether a search on this design was stopped and has something to give.</summary>
+    public static bool Stopped(Inputs inp, JsonNode? state) => _best is { } b && state is not null && b.For == Kept(inp, state);
+    private static string Kept(Inputs inp, JsonNode state) => inp.HeavyKey() + state["board"]?.ToJsonString() + state["emLoops"]?.ToJsonString();
+
     /// <summary>The combiner's lines and the input's lag moved for the worst of the band on the transistor model: the peak power first, then the efficiency with
     /// the signal. The drive runs up to <paramref name="most"/> of the source's: a tuned one is deep in compression at 1 already. Each round simulates all its trial boards in one run, side by side. Null when stopped or failed, with its message.</summary>
-    private static (OnModel[] Before, OnModel[] After)? Polish(Inputs inp, JsonNode? id, Func<double[], PackagedSpec> board, Func<double[], double[]> walls, double[] at, double[] low, double[] high, double peak,
-        double[] fs, double most, JsonArray messages, (Func<string, double[], string> Package, Func<string, double[], string> All, (string Name, double L)[] Loops, Func<Func<IReadOnlyList<PlacedCell>, string, double[], string>?> Lines)? solved, Func<double[], double[]?> snapped, JsonNode? design)
+    private static (OnModel[] Before, OnModel[] After, (double Mu, double At, string Class)? Least)? Polish(Inputs inp, JsonNode? id, Func<double[], PackagedSpec> board, Func<double[], double[]> walls, double[] at, double[] low, double[] high, double peak,
+        double[] fs, double most, JsonArray messages, (Func<string, double[], string> Package, Func<string, double[], string> All, (string Name, double L)[] Loops, Func<Func<IReadOnlyList<PlacedCell>, string, double[], string>?> Lines)? solved, Func<double[], double[]?> snapped, JsonNode? design, string? wide)
     {
         // a solved package shows the gates something else too, so a rematch moves the input as well
         var has = board(at);
@@ -398,13 +417,14 @@ internal static class BoardStep
         Func<string, double[], string> plain = (cnl, _) => cnl, on = solved is { } sol ? (cnl, x) => sol.Package(Gate(cnl, x[Bias]), x[Wired..]) : plain;
         Func<IReadOnlyList<PlacedCell>, string, double[], string>? lines = null;      // the half boards as solved, their lines moved as the models say
         // how far it is from unconditionally stable, class AB and class C, over what a solve can be trusted to; 0 where it is
-        double? Unsteady(double[] x)
+        double? Unsteady(double[] x) => Least(x) is { } u ? Math.Max(0, 1.01 - u.Mu) : null;
+        (double Mu, double At, string Class)? Least(double[] x)
         {
             var cells = PackagedPlacement.Cells(board(x)).ToList();
             if (cells.FirstOrDefault(c => c.Name.EndsWith("_board_driveup", StringComparison.Ordinal)) is not { } bench) return null;
             string text = lines is null ? on(bench.Cnl, x) : lines(cells, Gate(bench.Cnl, x[Bias]), x[Wired..]);
             return ReportStep.Whole(inp, id, text, fs[fs.Length / 2], messages, inp.PeakVgs * x[Bias]) is not { } runs ? null
-                : runs.Max(r => r.Run.F.Zip(r.Run.Both).Where(q => q.First > 0.2 * fs[0]).Max(q => Math.Max(0, 1.01 - Math.Min(q.Second.Load, q.Second.Source))));
+                : runs.SelectMany((r, k) => r.Run.F.Zip(r.Run.Both).Where(q => q.First > (solved is null || wide is not null ? 0.09 : 0.2) * fs[0]).Select(q => (Math.Min(q.Second.Load, q.Second.Source), q.First, k == 0 ? "AB" : "C"))).MinBy(q => q.Item1);
         }
         OnModel[][]? Run(IReadOnlyList<double[]> boards, bool fine = false)
         {
@@ -492,7 +512,14 @@ internal static class BoardStep
         Designer.Say("The board on the model", 0.75);
         // on 3D, the parts and the wires are searched on every solve as it is: another chip value changes no geometry. The lines come after, where that is not enough
         Func<string, double[], string> partly = on, whole = solved is { } every3 ? (cnl, x) => every3.All(Gate(cnl, x[Bias]), x[Wired..]) : on;
-        if (solved is not null)
+        if (wide is not null)
+        {
+            // no design to come back to: more than such an amplifier gives, so that there is always something to gain
+            on = whole;
+            gains = [.. fs.Select(_ => inp.GainGoal)];
+            aims = [.. fs.Select(f => new OnModel(f, 69, 0, 1, 0))];
+        }
+        else if (solved is not null)
         {
             on = plain;
             if (Run([now]) is not { } circuit) return null;
@@ -504,12 +531,18 @@ internal static class BoardStep
         if (Run([now]) is not { } first) return null;
         var (best, miss) = (first[0], Miss(first[0], now));
         const double Step = 0.03;
-        int Rounds = solved is null ? 4 : 20;
+        int Rounds = solved is null ? 4 : wide is not null ? 8 : 20;
         // the wires alone first: they have no corners to run into, where a board at the edge of a layout holds back whatever moves with it
         int[] every = moved, loops = [.. moved.Where(k => k >= Wired)], values = solved is null ? [] : [.. Enumerable.Range(Out, 4).Where(_ => has.Board!.Caps.Count > 0), .. parts, .. loops];
         // a small product's gates are far from the devices the input was matched on, so its input goes where the model wants it as well
         int[] input = solved is null && Networks.Leadless ? [.. Enumerable.Range(0, Out + In)] : [];
-        foreach (var set in solved is not null ? new[] { loops, values, every } : [every, input])
+        if (wide is not null && _best is { } had && had.For == wide)
+        {
+            (now, best) = (had.Now, had.Best);
+            messages.Add(Designer.Msg("info", "The best before Stop. Press again to search on from it."));
+        }
+        else had = default;
+        foreach (var set in had.For is not null ? Array.Empty<int[]>() : wide is not null ? [values, every] : solved is not null ? [loops, values, every] : [every, input])
         {
             if (set.Length == 0) continue;
             double[] back = now;
@@ -554,13 +587,14 @@ internal static class BoardStep
                 double gain = Cost(miss) - Cost(got);
                 if (gain <= 0) { damping *= 40; if (damping > 1e3) break; continue; }
                 (now, best, miss, damping) = (trials[pick], tried[pick], got, dampings[pick]);
+                if (wide is not null && set == values) _best = (wide, now, best);
                 if (gain < 0.01) break;
             }
             if (solved is not null) messages.Add(Designer.Msg("info", $"{(set == loops ? "Wires" : set == values ? "Parts and wires" : "Lines")}: η {F(Moved(stood).Min(m => m.Eff), "0.0")} → {F(Moved(best).Min(m => m.Eff), "0.0")} %, peak {F(Dbm(Moved(stood).Min(m => m.Peak)), "0.0")} → {F(Dbm(Moved(best).Min(m => m.Peak)), "0.0")} dBm."));
             // step by step nobody looks at the stability
             if (solved is not null && set == values && back != now && !(Unsteady(now) <= Math.Max(1e-3, Unsteady(back) ?? 0))) (now, best) = (back, stood);
             // other lines are a new solve on a guess: they have to promise something
-            if (solved is not null && set == every && (Unsteady(now) is not 0.0 || Cost(Miss(best, now)) > 0.85 * Cost(Miss(Told(stood), back)))) (now, on, lines, off) = (back, whole, null, [.. off.Select(_ => (0.0, 0.0, 0.0, 0.0, 0.0))]);
+            if (solved is not null && set == every && (Unsteady(now) is not 0.0 || Cost(Miss(best, now)) > (wide is null ? 0.85 : 1) * Cost(Miss(Told(stood), back)))) (now, on, lines, off) = (back, whole, null, [.. off.Select(_ => (0.0, 0.0, 0.0, 0.0, 0.0))]);
         }
         // the parts and the wires on every solve as it is, a generation at a time
         (double[] Now, OnModel[] Best)? Wide()
@@ -590,15 +624,17 @@ internal static class BoardStep
                 int pick = ahead.MinBy(i => cost[i]);
                 idle = cost[pick] < 0.98 * least ? 0 : idle + 1;
                 if (cost[pick] < least) (least, top) = (cost[pick], (trials[pick], got[pick]));
+                if (wide is not null) _best = (wide, top.Now, top.Best);
             }
             return top;
         }
         if (snapped(now) is not { } real) return null;
+        if (wide is not null) _best = null;
         now = real;
         now.CopyTo(at, 0);
         // the trials' coarse drives miss the efficiency's peak near the average power: what is told is simulated once more in fine ones
         Designer.Say("The board on the model, before and after", 0.97);
-        return Run([at0, now], true) is { } told ? (Moved(told[0]), Moved(told[1])) : null;
+        return Run([at0, now], true) is { } told ? (Moved(told[0]), Moved(told[1]), Least(now)) : null;
     }
 
     /// <summary>A bench with its peaking gate's voltage by <paramref name="by"/> of what it is.</summary>
@@ -653,11 +689,15 @@ internal static class BoardStep
         if (Networks.Board(inp, p4, spec) is not { } b || spec.PackagedSplitter is not { } s || Held(b, s, state) is not { Moved: false }) return;
         string From = (string?)m["from"] ?? "Circuit, Design board";
         double eta = (double)m["eta"]!, tone = (double)m["tone"]!, peak = (double)m["peakDbm"]!, need = Dbm(inp.AveragePower) + inp.Distribution.PaprDb;
+        // a rematch's figures are a forecast on moved solves: once the design it made is solved itself, that is what counts
+        if (EmStep.Retuned(state) && (string?)steps["em3d"] == "done" && EmStep.WorstOf(state?["em3d"], 1, inp) is [var solvedPeak, var solvedEta, var solvedTone, _] && double.IsFinite(solvedEta) && double.IsFinite(solvedTone))
+            (peak, eta, tone, From) = (solvedPeak, solvedEta, solvedTone, EmStep.On3dEm);
         if (ro["score"]?["rows"] is JsonArray rows)
         {
             rows[0] = new JsonArray("Peak power", Designer.Judged($"{F(peak, "0.0")} dBm", Designer.Grade(Math.Round(need - peak, 1), 0.5, 1.5)), $"{F(need, "0.0")} dBm", From);
             rows[1] = new JsonArray("η, one tone at average power", Designer.Judged($"{F(tone, "0")} %", Designer.Grade(Math.Round(inp.Floor - tone, 1), 3, 8)), $"{F(inp.Floor, "0")} %", From);
             rows[2] = new JsonArray("Average η, with the signal", $"{F(eta, "0")} %", "—", From);
+            if (m["mu"] is { } mu) rows.Add(new JsonArray("Stability on the board, μ", Designer.Judged(F((double)mu, "0.000"), Designer.Grade(Math.Round(1 - (double)mu, 4), 0, 0)), "1", (string?)m["from"] ?? "Circuit, Design board"));
             steps["score"] = Designer.Worst(rows);
         }
         if (ro["effLedger"]?["rows"] is JsonArray led)

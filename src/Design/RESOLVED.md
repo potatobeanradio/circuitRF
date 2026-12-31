@@ -1,5 +1,10 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## An EMerge run stopped with "Tetrahedra detected with unassigned materials" (2026-12-30)
+
+- Gmsh left two flat tetrahedra on the same four nodes, at a bond wire's foot. EMerge finds a tetrahedron by its nodes, so it gave one of the two to the air box and the other to nothing, and stopped at the first solve.
+- Meshing again with moved points gave the same mesh, element for element. The pair is a pocket of no volume: the tetrahedra round it already meet face to face. The driver now takes the pair out (`sound_mesh`), only where every face is then shared by two tetrahedra or by none.
+
 ## A density rule missed the far edge, reported one place many times, and said "needs 0mm" (2026-12-29)
 
 - Windows step by half a side from one corner, so up to half a window along the far edges was never measured. The last window is now flush with the edge (`DrcEngine.DensityWindows`).

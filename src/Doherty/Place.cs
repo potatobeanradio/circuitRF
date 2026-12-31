@@ -45,6 +45,9 @@ public sealed record PlaceSpec
     /// <summary>The die temperature the packaged benches hold the models at, °C: a modulated signal is far quicker than the die, which stays at
     /// what the average power makes it.</summary>
     public double DieTempC { get; init; } = 100;
+    /// <summary>Each die's own, where they differ; null for <see cref="DieTempC"/> in all.</summary>
+    public DieTemperatures? DieTemps { get; init; }
+    internal string Warm(string cnl) => DieTemps is { } t && Models is not null ? t.Put(cnl) : cnl;
     /// <summary>The available input power at full drive, W, where the amplifier's input is not the one the devices' own sources give it (a line-up); 0 takes theirs.</summary>
     public double DrivePower { get; init; }
 }
@@ -64,7 +67,10 @@ public sealed record DpdBench(double PoutDbm, int Iterations = 1, string Model =
     /// <summary>The model's size. DVR's is its amplitude zones: a Doherty's gain bends sharply where the peaking amplifier turns on, which straight
     /// pieces follow and one polynomial does not.</summary>
     public int Order => Model == "DVR" ? 10 : 9;
-    public int Memory => Model == "Memoryless" ? 1 : 4;
+    public int Memory => Model == "Memoryless" ? 1 : 4 * Finer;
+    /// <summary>How many times the carrier's own rate it runs at. A line-up with its driver bends in two stages one after the other, and its regrowth is wider
+    /// than six times the carrier: what lies beyond folds back as a floor (3 dB of ACPR on a module), so it runs at twelve.</summary>
+    public int Finer { get; init; } = 1;
 }
 
 /// <summary>What the optimizer bench aims for: at least <see cref="PeakW"/> at full drive and <see cref="Efficiency"/>
@@ -591,7 +597,7 @@ public static class Placement
                     // with the drain block (10 µH, 1 mΩ) is a 10 ms loop that the drain does not see, which made it 50 ms
                     var d = s.Dpd!;
                     b.AppendLine($"analysis ENV1 type=env Stop={N(d.Carrier.RecordS)} Step=auto Accuracy=standard MaxHarm=3 MaxMixOrder=7 Segments=auto Warmup=1e-5 Start=0 Tol=1e-6");
-                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout PoutTol=0.1 Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} K={d.Order} M={d.Memory}{(d.Learning == "ILA" ? "" : " Learning=" + d.Learning)} Cfr={N(d.CfrDb)} Rate={N(d.Carrier.RateHz)}");
+                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout PoutTol=0.1 Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} K={d.Order} M={d.Memory}{(d.Learning == "ILA" ? "" : " Learning=" + d.Learning)} Cfr={N(d.CfrDb)} Rate={N(d.Carrier.RateHz * d.Finer)}");
                     return new PlacedCell(bn, "bench", b.ToString(), v) { Arrange = sheet };
                 }
             case "opt":

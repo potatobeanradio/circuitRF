@@ -8,7 +8,7 @@ namespace CircuitRF.Doherty.Plugin;
 
 /// <summary>A composed model file as the tool reads it (§7.3): its base periphery and its network's size rules. Only the
 /// numbers the scaling needs; circuitRF itself reads the model when a bench runs.</summary>
-internal sealed record ModelInfo(string Path, string Name, int BaseFingers, double UnitWidthUm, Dictionary<string, string> Rules, Dictionary<string, double> Values, string Sha)
+internal sealed record ModelInfo(string Path, string Name, int BaseFingers, double UnitWidthUm, Dictionary<string, string> Rules, Dictionary<string, double> Values, string Sha, double MostC)
 {
     public static ModelInfo Read(string path)
     {
@@ -27,7 +27,8 @@ internal sealed record ModelInfo(string Path, string Name, int BaseFingers, doub
             foreach (System.Text.RegularExpressions.Match t in System.Text.RegularExpressions.Regex.Matches(line, @"(\w+)=([-+0-9.eE]+)"))
                 if (double.TryParse(t.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) values[t.Groups[1].Value] = v;
         using var f = File.OpenRead(path);
-        return new ModelInfo(path, System.IO.Path.GetFileName(path), n, w, rules, values, Convert.ToHexString(SHA256.HashData(f))[..16]);
+        return new ModelInfo(path, System.IO.Path.GetFileName(path), n, w, rules, values, Convert.ToHexString(SHA256.HashData(f))[..16],
+            (string?)m["Temperature"]?["Mode"] == "Range" && (double?)m["Temperature"]!["Tmax"] is { } most ? most : double.PositiveInfinity);
     }
 
     private static double Width(string text)

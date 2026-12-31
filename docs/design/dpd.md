@@ -123,8 +123,9 @@ circuit yet. Phase 2 = the card, runner, CLI verb, `examples/DPD` and the before
   Refusals are coded diagnostics (`dpd.*`, `DpdDiagnostics`).
 - **Result.** Group `<name>`: PSD, PSD_ref, ACLR, EVM_pct, Pin_dBm, Pavg_dBm, Gt_dB, DE_pct, NMSE_dB, PAPR_dB, AMAM, AMPM, CCDF,
   NMSE_iter, ACPR1_iter, Pout_iter, Coeffs, with a `state` axis (no DPD, DPD) where it applies.
-- **Before the first long run.** The CW sweep says what the amplifier can give: `Drive=Pout` with peaks above it is refused (`dpd.drive.peaks-above-saturation`), naming the
-  Cfr that fits. Then the 8 highest peaks of the signal are run alone, ±0.2 µs each after 0.5 µs of warm-up, with the DPD the sweep predicts; one that does not converge is a
+- **Before the first long run.** The CW sweep says what the amplifier can give: `Drive=Pout` with peaks above it holds them there. Up to 0.1 dB short runs and
+  says so (`dpd.drive.peaks-held`, cube `__DpdPeakShort_dB`); more asks through `RunControl.Confirm`, *Run Anyway* or *Cancel*, and with nobody to ask is refused
+  (`dpd.drive.peaks-above-saturation`), naming the Cfr that fits and `--force`. One function, `DpdPeaks.Short`. Then the 8 highest peaks of the signal are run alone, ±0.2 µs each after 0.5 µs of warm-up, with the DPD the sweep predicts; one that does not converge is a
   refusal (`dpd.trial.not-converged`). A lattice and a record under 0.1 ms have no trial.
 - **`PeakLimit`.** The most input power the DPD may play, `auto` = 1 dB over the input at which the sweep reaches the signal's peak output, or dBm, or `off`. Samples held at it
   are counted in a note.

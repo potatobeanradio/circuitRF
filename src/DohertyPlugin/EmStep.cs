@@ -39,7 +39,7 @@ internal static partial class EmStep
         var o = new JsonObject();
         foreach (string part in EmBlocks.Blocks(name, true).Concat(EmBlocks.Blocks(name, false)).Append(EmBlocks.Blocks(name, false, true)[1]).Select(b => b.Cell))
             if (cells.FirstOrDefault(c => c.Name == part) is { } c)
-                o[part] = CircuitStep.DesignOf(Value().Replace(EmBlocks.Own(c.Cnl, part), "") + ShieldStep.Keyless(c.Derive));
+                o[part] = CircuitStep.DesignOf(Value().Replace(DieTemperatures.Without(EmBlocks.Own(c.Cnl, part)), "") + ShieldStep.Keyless(c.Derive));
         return o;
     }
 
@@ -66,7 +66,7 @@ internal static partial class EmStep
     {
         var text = new StringBuilder();
         foreach (string f in Drawings(folder, block, product))
-            text.Append(Path.GetFileName(f)).Append(Geometry(f));
+            text.Append(Versions.Plainly(Path.GetFileName(f))).Append(Geometry(f));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16] + Deeper(folder, block, product);
     }
 
@@ -121,11 +121,12 @@ internal static partial class EmStep
         var had = em["blocks"] as JsonObject ?? new JsonObject();
         em["blocks"] = had;
         const double Solves = 0.8;
+        bool kept = KeepShapes(folder, product, blocks, state, em);
         if (!Ready(id, folder, product, blocks, messages)) return null;
         foreach (var b in blocks.Where(b => b.Part is "whole" or "package"))
             if (EmBlocks.Missing(bench.Cnl, product, b.Part == "whole" ? name + "_board" : null, PortsOf(Path.Combine(folder, ViewOf(b)))) is { Count: > 0 } gone)
                 return No($"{b.Title}: the 3D view has no port {string.Join(", ", gone)}. Put {(gone.Count > 1 ? "them" : "it")} back, or Place again.");
-        if (!SolveAll(inp, id, folder, product, blocks, em, final, Solves, messages, set)) return had.Count > 0 ? new JsonObject { ["em3d"] = em } : null;
+        if (!SolveAll(inp, id, folder, product, blocks, em, final, Solves, messages, set)) return had.Count > 0 || kept ? new JsonObject { ["em3d"] = em } : null;
 
         // what is compared is the placed bench, and the solves in its place of lines and wires
         var (stands, missing) = PlacedBench.Read(id, state, bench.Name, bench.Cnl);
@@ -154,6 +155,7 @@ internal static partial class EmStep
         em["final"] = IsFinal(inp, now);
         em["how"] = inp.EmHow;
         ShieldStep.Mark(inp, em);
+        ShieldStep.Steady(inp, id, on[^1].Item2, (lo + hi) / 2, em, messages);
         em["design"] = CircuitStep.DesignOf(bench.Cnl);
         em["f"] = Flat(fs);
         em["bench"] = Flat([.. CircuitStep.Spec(inp, p4, InputStep.Compute(inp, p4, state)).Frequencies]);
@@ -213,7 +215,7 @@ internal static partial class EmStep
             }
             if ((string?)reply["touchstone"] is not { } made)
             {
-                if (Divided(b, reply, messages, set)) return false;
+                if (Divided(inp, b, reply, messages, set)) return false;
                 messages.Add(Designer.Msg("error", $"{b.Title}: {(string?)reply["error"] ?? "no result"}"));
                 if (HasWires(b) && inp.EmBond == "As drawn") messages.Add(Designer.Msg("info", "If the wires are too much to mesh, set Wire bonds to Ribbon per array, then Place."));
                 return false;      // what was solved before it stays solved
@@ -228,17 +230,17 @@ internal static partial class EmStep
     private static string? Otherwise(EmBlock b) => b.Part == "whole" ? "Use Split" : null;
 
     /// <summary>Whether a run was not made because it is too large: "Use Split" sets that, and where nobody could be asked, how to is said.</summary>
-    private static bool Divided(EmBlock b, JsonObject reply, JsonArray messages, JsonObject? set)
+    private static bool Divided(Inputs inp, EmBlock b, JsonObject reply, JsonArray messages, JsonObject? set)
     {
         if ((string?)reply["reason"] != "memory" || Otherwise(b) is null) return false;
         if ((bool?)reply["otherwise"] == true && set is not null)
         {
             set["emHow"] = "Split";
-            messages.Add(Designer.Msg("info", "Solve is Split now: package, input board, output board. Place, then Run 3D EM."));
+            messages.Add(Designer.Msg("info", $"Solve is Split now: package, {(ShieldStep.On(inp) ? "boards" : "input board, output board")}. Place, then Run 3D EM."));
             return true;
         }
         messages.Add(Designer.Msg("error", $"{b.Title}: {(string?)reply["error"]}"));
-        messages.Add(Designer.Msg("info", "Solve ▸ Split takes less memory: three smaller solves (headless: --set emHow=Split, then --place)."));
+        messages.Add(Designer.Msg("info", $"Solve ▸ Split takes less memory: {(ShieldStep.On(inp) ? "two" : "three")} smaller solves (headless: --set emHow=Split, then --place)."));
         return true;
     }
 
@@ -273,9 +275,9 @@ internal static partial class EmStep
             string model = name + "_whole_lines", metal = name + "_metal";
             files["whole"] = one = Truest(inp, state, one, IsFinal(inp, state!), messages);
             if (EmBlocks.Metal(bench.Cnl, product, metal) is not { } own || EmBlocks.ModelledWhole(bench.Cnl, product, board, one.Ports, plan, model) is not { } drawn
-                || Beside(inp, id, one, drawn, model, messages) is not { } held) return null;
+                || Beside(inp, id, one, EmBlocks.Uses(bench.Cnl, drawn) + drawn, model, messages) is not { } held) return null;
             // no port of the solve stands at a lead, so a loop is what the package's models have there
-            var (turns, rows) = inp.EmWires ? Pairs(inp, id, own.Cell + $"{metal}:M", own.Ports, at, messages) : ([], []);
+            var (turns, rows) = inp.EmWires ? Pairs(inp, id, EmBlocks.Uses(bench.Cnl, own.Cell) + own.Cell + $"{metal}:M", own.Ports, at, messages) : ([], []);
             string As(string cnl, double[] by)
             {
                 string on = EmBlocks.On(cnl, product, board, files, plates, plan, sheets, new Dictionary<string, (string, string, string)> { ["whole"] = (model, EmBlocks.ModelledWhole(cnl, product, board, one.Ports, plan, model)!, held) });
@@ -313,6 +315,16 @@ internal static partial class EmStep
         }
         PlacedCell? Side(IReadOnlyList<PlacedCell> of, string part) => of.FirstOrDefault(c => c.Name == name + (part == "input" ? "_emin" : "_emout"));
         string Modelled(string part) => $"{name}_{part}_lines";
+    }
+
+    /// <summary>What Tune parts simulates on: the board's bench as it is, on its models, with the package's wire loops made longer or shorter as a rematch has them (<see cref="Trial"/>).</summary>
+    public static (Func<string, double[], string> Package, Func<string, double[], string> All, (string Name, double L)[] Loops, Func<Func<IReadOnlyList<PlacedCell>, string, double[], string>?> Lines)? OnModels(Inputs inp, JsonNode? id, IReadOnlyList<PlacedCell> cells, double at, JsonArray messages)
+    {
+        string name = CircuitStep.Name(inp), product = name + "_pkg", metal = name + "_metal";
+        if (cells.FirstOrDefault(c => c.Name == name + "_board_driveup") is not { } bench || EmBlocks.Apart(bench.Cnl, product, metal) is not { } own) return null;
+        var (turns, rows) = Pairs(inp, id, EmBlocks.Uses(bench.Cnl, own.Cell) + own.Cell + $"{metal}:M", own.Ports, at, messages);
+        string By(string cnl, double[] by) => turns.Count == 0 ? cnl : EmBlocks.Resized(EmBlocks.Apart(cnl, product, metal)!.Value.Bench, own.Ports, turns, by);
+        return (By, By, [.. rows.Zip(turns.SelectMany(p => p.Chip is null ? [p.Series] : new[] { p.Series, p.Shunt }))], () => (_, cnl, by) => By(cnl, by));
     }
 
     /// <summary>The file of what a half board's solve has beside its line models, <paramref name="model"/>, at two hundred frequencies up to the solve's top; null when a simulation fails.</summary>
@@ -423,7 +435,7 @@ internal static partial class EmStep
         {
             bool drawn = folder is not null && File.Exists(Path.Combine(folder, ViewOf(b))) && AsPlaced(cells!, name, state, b);
             placed |= drawn;
-            string by = !drawn ? "" : Unsaved(open, StandsOn(folder!, b, name + "_pkg")).Length > 0 ? ", edits not saved" : Edited(folder!, b, name + "_pkg").Length > 0 ? ", edited" : "";
+            string by = !drawn ? "" : Unsaved(open, StandsOn(folder!, b, name + "_pkg")).Length > 0 ? ", edits not saved" : OnlyMesh(folder!, b, name + "_pkg", state) ? ", mesh set by hand" : Edited(folder!, b, name + "_pkg").Length > 0 ? ", edited" : "";
             string[] Row(string title, JsonNode? of, Func<string> key) => of is not JsonObject one || Path.Combine(Designer.Workspace!, (string)one["file"]!) is var file && !File.Exists(file) ? [title, "", "", "", "", drawn ? "not solved" + by : "place first"]
                 : [title, HasWires(b) ? EmSolves.WiresUsed(file) : "", (string?)one["tets"] ?? "", (string?)one["wall"] ?? "", (string?)one["peak"] ?? "", !drawn || !Is(one, key()) || !Own(one, file) ? "changed, solve again" : "solved" + by];
             string[] quick = Row(b.Title, had?[b.Part], () => Key(folder!, b, name + "_pkg"));

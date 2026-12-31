@@ -60,6 +60,20 @@ public class DpdCwDriveTests
         Assert.Equal(33.0, 10 * Math.Log10(pout) + 30, 0.05);
     }
 
+    /// <summary>Up to 0.1 dB short a DPD runs and says so; more is asked, and refused with nobody to ask (dpd --force answers yes).</summary>
+    [Theory]
+    [InlineData(-0.5, null, true, 0)] [InlineData(0.02, null, true, 0)] [InlineData(0.09, null, true, 0)]
+    [InlineData(0.3, null, false, 0)] [InlineData(0.3, false, false, 1)] [InlineData(0.3, true, true, 1)]
+    public void PeakPowerShort_RunsWhenSlight_AsksWhenNot(double over, bool? answer, bool runs, int questions)
+    {
+        int asked = 0; var said = new System.Collections.Generic.List<string>();
+        var control = new RunControl { Confirm = answer is { } yes ? q => { asked++; Assert.Contains("0.3 dB short at 3600 MHz", q.Heading); return yes; } : null };
+        double Run() => DpdPeaks.Short("DPD1", 3.6e9, 40.8, 8.2, 49.0 - over, control.Child(), said.Add);
+        if (runs) { Assert.Equal(Math.Max(over, 0), Run(), 9); Assert.Equal(over > 0 ? 1 : 0, said.Count); }
+        else Assert.Contains("--force", Assert.Throws<DpdRefusalException>(() => Run()).Message);
+        Assert.Equal(questions, asked);
+    }
+
     [Theory]
     [InlineData(null, 64)] [InlineData("auto", 64)] [InlineData("32", 32)] [InlineData("16", 16)] [InlineData("128", 128)]
     public void RfPoints_AutoIs64(string? value, int points)

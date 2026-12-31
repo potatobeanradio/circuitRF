@@ -60,7 +60,7 @@ internal static class Dpd
         var names = new List<string>();
         var sets = new List<(string Name, string Expr)>();
         var keys = new List<KeyValuePair<string, string>>();
-        bool all = false;
+        bool all = false, force = false;
         for (int i = 0; i < args.Length; i++)
         {
             string a = args[i];
@@ -70,6 +70,7 @@ internal static class Dpd
                 case "-a" or "--analysis" when hasValue: names.Add(args[++i]); break;
                 case "-o" or "--output" or "--export" when hasValue: output = args[++i]; break;
                 case "--all": all = true; break;
+                case "--force": force = true; break;
                 case "--key" when hasValue:
                 {
                     string kv = args[++i];
@@ -96,7 +97,7 @@ internal static class Dpd
         if (input is null)
         {
             int code = JsonRun.Fail(CliDiagnostics.InputRequired(Verb, ".cnl or .csch"));
-            Console.Error.WriteLine("Usage: circuitrf dpd <file.cnl|.csch> [-a name]... [--set var=expr]... [--key Key=value]... [--all] [-o out.{mat,npy,txt}]");
+            Console.Error.WriteLine("Usage: circuitrf dpd <file.cnl|.csch> [-a name]... [--set var=expr]... [--key Key=value]... [--all] [--force] [-o out.{mat,npy,txt}]");
             return code;
         }
         JsonRun.InputPath = input;
@@ -138,6 +139,8 @@ internal static class Dpd
 
         var said = new HashSet<string>();
         var request = new CircuitEvaluationRequest { Sets = sets, Analyses = names, Control = RunHost.Control ?? Watched(said), Measurements = true };
+        // --force answers what the run asks, as `em --force` does; a plugin's host answers for itself
+        request.Control!.Confirm = force ? _ => true : RunHost.AskRun;
         var plan = CircuitEvaluation.Plan(circuit, request);
         foreach (string line in plan.Lines) Console.Error.WriteLine($"[circuitRF] {line}");
         var result = CircuitEvaluation.Execute(plan, request.Control, request.Measurements, [], null);
@@ -154,7 +157,7 @@ internal static class Dpd
             var cubes = grouped.CubesIn(group).ToDictionary(kv => kv.Key, kv => kv.Value);
             Console.WriteLine();
             Console.WriteLine($"{group}:");
-            foreach (string c in new[] { "Pin_dBm", "Pavg_dBm", "Gt_dB", "DE_pct", "ACLR", "EVM_pct", "NMSE_dB", "PAPR_dB", "ACPR1_iter", "DpdCoeffs", "DpdPcomp_dBm" })
+            foreach (string c in new[] { "Pin_dBm", "Pavg_dBm", "Gt_dB", "DE_pct", "ACLR", "EVM_pct", "NMSE_dB", "PAPR_dB", "ACPR1_iter", "DpdCoeffs", "DpdPcomp_dBm", "DpdPeakShort_dB" })
                 if (cubes.TryGetValue(c, out var cube)) CliEntry.PrintCube($"  {c}", cube, 24, false);
             if (cubes.TryGetValue("Sweep", out var sweep)) CliEntry.PrintCube("  Sweep", sweep, 2000, false);
             if (group == DataSet.MeasurementsGroup)

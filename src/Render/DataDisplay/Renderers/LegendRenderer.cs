@@ -29,11 +29,11 @@ namespace CircuitRF.Render.DataDisplay
     public static class LegendRenderer
     {
         /// <summary>The traces a legend lists — every one that names an axis: not a contour, and not a
-        /// curve its plot's host derived (<see cref="Trace.ExcludeFromAxisLabels"/>).</summary>
+        /// curve its plot's host derived (<see cref="Trace.ExcludeFromAxisLabels"/>), and not one that is to have no entry (<see cref="Trace.NoLegend"/>).</summary>
         public static IEnumerable<Trace> Listed(Plot plot)
         {
             foreach (var t in plot.Traces)
-                if (!t.IsContourTrace && !t.ExcludeFromAxisLabels) yield return t;
+                if (!t.IsContourTrace && !t.ExcludeFromAxisLabels && !t.NoLegend) yield return t;
         }
 
         /// <summary>Whether <paramref name="plot"/> draws a legend INSIDE ITS OWN CANVAS: it asks for one docked there
@@ -68,7 +68,7 @@ namespace CircuitRF.Render.DataDisplay
             if (plot.Legend != LegendPlacement.Below || !Draws(plot)) return 0;
             var m = Metrics.For(plot, lw);
             var (x0, x1) = PlotRenderer.PlotRegionX(plot, (width, width));
-            var (_, rows) = Grid(m, x1 - x0, Listings(plot).Count);
+            var (_, rows) = Grid(m, x1 - x0, Listings(plot).Count, plot);
             return rows * m.RowH + m.Pad;
         }
 
@@ -248,7 +248,7 @@ namespace CircuitRF.Render.DataDisplay
                 // reaching out under the Y-axis labels made it read as belonging to the whole frame.
                 var (x0, x1) = PlotRenderer.PlotRegionX(plot, canvasSize);
                 float band = (float)BelowBandPx(plot, canvasSize);
-                var (cols, _) = Grid(m, x1 - x0, entries.Count);
+                var (cols, _) = Grid(m, x1 - x0, entries.Count, plot);
                 float cellW  = (float)(x1 - x0) / cols;
                 for (int i = 0; i < entries.Count; i++)
                 {
@@ -362,11 +362,16 @@ namespace CircuitRF.Render.DataDisplay
         }
 
         /// <summary>Columns and rows of the BELOW grid across a plotting region <paramref name="width"/> wide: as many
-        /// equal cells as leave each room for a sample and about fifteen characters.</summary>
-        private static (int Cols, int Rows) Grid(Metrics m, double width, int n)
+        /// equal cells as leave each room for a sample and about fifteen characters, or for the longest label where two such cells still fit.
+        /// The labels are the plot's own, without a host's alias, so the band and the entries in it count alike.</summary>
+        private static (int Cols, int Rows) Grid(Metrics m, double width, int n, Plot plot)
         {
             if (n <= 0) return (1, 0);
             double cell = m.SampleW + m.Gap + m.FontPx * 8.0;
+            using var font     = new SKFont(SkiaFonts.PlexRegular, (float)m.FontPx);
+            using var fallback = new SKFont(SkiaFonts.DejaVuRegular, font.Size);
+            double longest = Entries(plot, false, null).Select(e => (double)RendererText.MeasureTextWithFallback(e.Label, font, fallback)).DefaultIfEmpty(0).Max();
+            cell = Math.Max(cell, Math.Min(m.SampleW + 2.5 * m.Gap + longest, width / 2));
             int    cols = (int)Math.Clamp(Math.Floor(width / cell), 1, n);
             return (cols, (n + cols - 1) / cols);
         }

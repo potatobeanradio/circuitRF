@@ -994,7 +994,9 @@ run: <strong>auto</strong> (64), <strong>32</strong> or <strong>16</strong>. A d
 Doherty, needs 64. Fewer points run faster and use less memory, but can leave an error that no predistorter corrects.
 The envelope analysis run on its own is not affected.</p>
 <p><strong>Rate</strong> is the DPD sample rate: <strong>auto</strong> is the smallest 1.92 MHz × 2<sup>k</sup> rate of at least 12 times the signal
-bandwidth (245.76 MHz for a 20 MHz carrier). <strong>Node A</strong> applies the DPD at a node inside the circuit, such as a
+bandwidth (245.76 MHz for a 20 MHz carrier). An amplifier with a driver can distort over a wider band than a low
+rate covers. What lies outside cannot be corrected and folds back into the band as a flat floor. The run then says
+<em>what is left is flat over the DPD's band</em>, and a higher Rate helps where more taps, terms or iterations do not. <strong>Node A</strong> applies the DPD at a node inside the circuit, such as a
 final stage's gate, instead of at the source.</p>
 <h2 id="sweeps">Sweeps</h2>
 <p><strong>Model sweep = models</strong> fits every model in <strong>Families</strong> × <strong>K list</strong> × <strong>M list</strong> to the DPD run, without extra

@@ -64,6 +64,9 @@ public static partial class SchematicLayoutPlanner
         /// <summary><see cref="PlacementOverlaps.Overlap.Abuts"/>, for a line of <see cref="ReportKind.Overlap"/>.</summary>
         public bool Abuts { get; init; }
 
+        /// <summary>A line of <see cref="ReportKind.Overlap"/> whose copper shares area with another net's: a short, not an edge that touches.</summary>
+        public bool Short { get; init; }
+
         // Value equality over the ids too: the plan-equivalence gate compares two runs' lines.
         public bool Equals(ReportLine? other) =>
             other is not null && InstanceName == other.InstanceName && Text == other.Text && Severity == other.Severity

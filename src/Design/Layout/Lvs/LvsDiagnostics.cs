@@ -784,6 +784,16 @@ public static class LvsDiagnostics
             ("layer", $"{layer.Layer}/{layer.Datatype}"), ("where", where),
             ("widthDbu", widthDbu), ("x", x), ("y", y));
 
+    /// <summary>A line's, bend's, tee's or spiral's metal lies on copper of a net none of its pins on that metal is on
+    /// (<see cref="PartCopper"/>). The comparison reads such a part at its pins alone, so nothing else in it says so.</summary>
+    public static Diagnostic PartCopperShort(string path, string other, LayerKey layer, string layerName, string where, long x, long y,
+                                             IEnumerable<int> own, IEnumerable<int> theirs)
+        => Diagnostic.Create(
+            "lvs.part.copper-short", DiagnosticSeverity.Error,
+            "{path} lies on the copper of {other} on {layerName} at {where}. The artwork joins them there, and no pin does.",
+            ("path", path), ("other", other), ("layerName", layerName), ("layer", $"{layer.Layer}/{layer.Datatype}"), ("where", where), ("x", x), ("y", y),
+            ("own", string.Join(",", own)), ("theirs", string.Join(",", theirs)));
+
     /// <summary>
     /// R-lvs9-3d and R-lvs9-6b. A cell that could have been compared on its own account was read
     /// flat instead, and WHY.

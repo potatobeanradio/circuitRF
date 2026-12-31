@@ -52,7 +52,7 @@ public static class PlacementOverlaps
                     ? $"{A} {(Crosses ? "overlaps" : "touches")} {B} (nets {NetsA}, {NetsB})."
                     : $"{A} {(Crosses ? "overlaps" : "touches")} {B} (nets {NetsA}, {NetsB}): the schematic's lengths " +
                       $"make these {(Crosses ? "cross" : "meet")}.",
-            ReportSeverity.Warning) { Kind = ReportKind.Overlap, Ids = BIsDrawn ? [A] : [A, B], Abuts = Abuts };
+            ReportSeverity.Warning) { Kind = ReportKind.Overlap, Ids = BIsDrawn ? [A] : [A, B], Abuts = Abuts, Short = Crosses && !Abuts };
     }
 
     private sealed class Piece

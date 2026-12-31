@@ -105,7 +105,7 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
 /// </summary>
 public static class PlacedDerivation
 {
-    public static IReadOnlyList<string> Run(string cellDir, string schematicPath, PlacedDerive d, List<string> written)
+    public static IReadOnlyList<string> Run(string cellDir, string schematicPath, PlacedDerive d, List<string> written, List<string>? shorts = null)
     {
         var notes = new List<string>();
         // the artwork staged with the cell: the parts are put on it
@@ -138,8 +138,8 @@ public static class PlacedDerivation
         }
         if (made.Refusal is { } why) { notes.Add($"Update Layout from Schematic: {why}"); return notes; }
         written.Add(made.LayoutPath);
-        notes.AddRange(made.Lines.Where(l => l.Severity == SchematicLayoutPlanner.ReportSeverity.Warning)
-                                 .Select(l => l.InstanceName is { Length: > 0 } who ? $"{who}: {l.Text}" : l.Text));
+        foreach (var l in made.Lines.Where(l => l.Severity == SchematicLayoutPlanner.ReportSeverity.Warning))
+            (l.Short && shorts is not null ? shorts : notes).Add(l.InstanceName is { Length: > 0 } who ? $"{who}: {l.Text}" : l.Text);
 
         if (d.Ports3d is not null && d.WiresIn is { } fed)
         {

@@ -37,6 +37,14 @@ public sealed class PluginVerbs : IPluginVerbs
         finally { RunHost.AskMemory = before; }
     }
 
+    public PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress, Func<PluginQuestion, bool> ask)
+    {
+        var before = RunHost.AskRun;
+        RunHost.AskRun = q => ask(new PluginQuestion(q.Heading, q.Text, "Run Anyway"));
+        try { return Run(argv, exportDataTo, ct, progress); }
+        finally { RunHost.AskRun = before; }
+    }
+
     private static PluginVerbRun RunQuietly(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress)
     {
         using var isolated = JsonRun.Isolate();

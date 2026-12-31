@@ -120,13 +120,18 @@ public static class SlideDeckDocument
         using var rule = Stroke(Rule, 0.7f);
         using var title = Font(SkiaFonts.PlexSemiBold, 22);
         using var say = Font(s.Large ? SkiaFonts.PlexSemiBold : SkiaFonts.PlexRegular, s.Large ? 18 : 12.5f);
+        // a sentence that would be cut is set smaller, on two lines
+        if (!s.Large && s.Takeaway is { } whole && Wrap(whole, say, W - 2 * Side).Count > 1) say.Size = 10;
         using var small = Font(SkiaFonts.PlexRegular, 8.5f);
         c.DrawRect(0, 0, W, H, white);
         c.DrawRect(0, 0, 7, H, accent);
         using var mark = Font(SkiaFonts.PlexSemiBold, 9);
         float marked = s.Mark is { Length: > 0 } m ? mark.MeasureText(m) : 0;
         if (marked > 0) c.DrawText(s.Mark!, W - Side, 38, SKTextAlign.Right, mark, muted);
-        c.DrawText(Clip(s.Title, title, W - 2 * Side - (marked > 0 ? marked + Gutter : 0)), Side, 38, SKTextAlign.Left, title, ink);
+        float titled = W - 2 * Side - (marked > 0 ? marked + Gutter : 0);
+        // a long one is set smaller before it is cut
+        if (title.MeasureText(s.Title) is var long1 && long1 > titled) title.Size = Math.Max(15, title.Size * titled / long1 - 0.05f);
+        c.DrawText(Clip(s.Title, title, titled), Side, 38, SKTextAlign.Left, title, ink);
         if (s.Takeaway is { } t) Paragraph(c, t, Side, 40, W - 2 * Side, say, Accent, maxY: Top - 4);
         c.DrawLine(Side, H - 24, W - Side, H - 24, rule);
         c.DrawText(deck.Title + (deck.Footer.Length > 0 ? "  ·  " + deck.Footer : ""), Side, H - 12, SKTextAlign.Left, small, muted);
@@ -153,7 +158,9 @@ public static class SlideDeckDocument
     private static void Column(SKCanvas c, IReadOnlyList<SlideItem> items, float x, float w, float level, Func<SlideItem, float, float, SlidePicture> picture)
     {
         // the pictures share what the text and tables leave
-        float left = End - Top - Between * Math.Max(0, items.Count - 1) - items.Sum(i => Fixed(null, i, x, 0, w));
+        float between = Between, left = End - Top - Between * Math.Max(0, items.Count - 1) - items.Sum(i => Fixed(null, i, x, 0, w));
+        // a full column of text and tables is set closer before it runs into the footer
+        if (left < 6 && items.Count > 1 && items.All(i => i.Picture is null)) between = Math.Max(3, Between + (left - 6) / (items.Count - 1));
         var above = items.TakeWhile(i => !i.Level).ToList();
         float drop = above.Count == items.Count || above.Any(i => i.Picture is not null) ? 0 : level - above.Sum(i => Fixed(null, i, x, 0, w) + Between);
         left -= drop;
@@ -170,7 +177,7 @@ public static class SlideDeckDocument
                 y += h;
             }
             if (i.Caption is { } note && i.Picture is not null) y += Caption(c, note, x, y, w);
-            y += Between;
+            y += between;
         }
     }
 
@@ -201,6 +208,7 @@ public static class SlideDeckDocument
         if (i.Heading is { } head)
         {
             using var f = Font(SkiaFonts.PlexSemiBold, 11.5f);
+            if (f.MeasureText(head) is var long1 && long1 > w) f.Size = Math.Max(9, f.Size * w / long1 - 0.05f);
             c?.DrawText(Clip(head, f, w), x, y + 11, SKTextAlign.Left, f, ink);
             y += 18;
         }
@@ -224,19 +232,21 @@ public static class SlideDeckDocument
             using var band = Fill(Band);
             int across = Math.Max(1, Math.Min(figures.Count, (int)((w + 8) / 128)));
             float cell = (w - 8 * (across - 1)) / across;
+            // a goal of two lines makes all of them higher
+            float high = 58 + 11 * (figures.Max(g => g.Goal?.Split('\n').Length ?? 1) - 1);
             for (int n = 0; n < figures.Count; n++)
             {
                 var g = figures[n];
-                float cx = x + n % across * (cell + 8), cy = y + n / across * 66;
+                float cx = x + n % across * (cell + 8), cy = y + n / across * (high + 8);
                 if (c is null) continue;
-                c.DrawRoundRect(new SKRect(cx, cy, cx + cell, cy + 58), 3, 3, band);
+                c.DrawRoundRect(new SKRect(cx, cy, cx + cell, cy + high), 3, 3, band);
                 using var tone = Fill(g.Met switch { true => PassInk, false when g.Near => NearInk, false => FailInk, _ => Ink });
-                c.DrawRect(cx, cy, 3, 58, tone);
+                c.DrawRect(cx, cy, 3, high, tone);
                 c.DrawText(Clip(g.Value, value, cell - 16), cx + 11, cy + 25, SKTextAlign.Left, value, tone);
                 c.DrawText(Clip(g.Label, label, cell - 16), cx + 11, cy + 39, SKTextAlign.Left, label, ink);
-                if (g.Goal is { } goal) c.DrawText(Clip(goal, label, cell - 16), cx + 11, cy + 51, SKTextAlign.Left, label, muted);
+                foreach (var (line, k) in (g.Goal?.Split('\n') ?? []).Select((v, k) => (v, k))) c.DrawText(Clip(line, label, cell - 16), cx + 11, cy + 51 + 11 * k, SKTextAlign.Left, label, muted);
             }
-            y += (figures.Count + across - 1) / across * 66;
+            y += (figures.Count + across - 1) / across * (high + 8);
         }
         if (i.Table is { } table) y += Table(c, table, x, y, w);
         if (i.Caption is { } note) y += i.Picture is null ? Caption(c, note, x, y, w) : c is null ? Caption(null, note, x, y, w) : 0;
@@ -248,12 +258,16 @@ public static class SlideDeckDocument
     {
         using var f = Font(SkiaFonts.PlexRegular, 9.5f);
         using var hf = Font(SkiaFonts.PlexSemiBold, 9);
-        return Enumerable.Range(0, t.Columns.Count).Sum(k => Math.Max(hf.MeasureText(t.Columns[k]), t.Rows.Select(r => k < r.Count ? f.MeasureText(r[k] ?? "") : 0).DefaultIfEmpty(0).Max()) + 10);
+        return Enumerable.Range(0, t.Columns.Count).Sum(k => Math.Max(Widest(t.Columns[k], hf), t.Rows.Select(r => k < r.Count ? f.MeasureText(r[k] ?? "") : 0).DefaultIfEmpty(0).Max()) + 10);
     }
 
+    private static float Widest(string head, SKFont f) => head.Split('\n').Max(v => f.MeasureText(v));
+
+    /// <summary>A column's head may have more than one line.</summary>
     internal static float Table(SKCanvas? c, SlideTable t, float x, float y, float w)
     {
-        const float Row = 16.5f, Pad = 5;
+        const float Row = 16.5f, Pad = 5, Line = 11;
+        float head = Row + Line * (t.Columns.Select(v => (v ?? "").Split('\n').Length).DefaultIfEmpty(1).Max() - 1);
         if (c is not null)
         {
             using var f = Font(SkiaFonts.PlexRegular, 9.5f);
@@ -265,7 +279,7 @@ public static class SlideDeckDocument
             // a column as wide as its widest cell, the rest shared out
             int n = Math.Max(t.Columns.Count, 1);
             string Cell(IReadOnlyList<string> r, int k) => k < r.Count ? r[k] ?? "" : "";
-            float[] want = [.. Enumerable.Range(0, n).Select(k => Math.Max(hf.MeasureText(Cell(t.Columns, k)), t.Rows.Select(r => f.MeasureText(Cell(r, k))).DefaultIfEmpty(0).Max()) + 2 * Pad)];
+            float[] want = [.. Enumerable.Range(0, n).Select(k => Math.Max(Widest(Cell(t.Columns, k), hf), t.Rows.Select(r => f.MeasureText(Cell(r, k))).DefaultIfEmpty(0).Max()) + 2 * Pad)];
             // too wide, the widest give way and the rest keep their room
             if (want.Sum() > w)
             {
@@ -275,20 +289,23 @@ public static class SlideDeckDocument
                 want = [.. want.Select(v => Math.Min(v, cap))];
             }
             float extra = Math.Max(0, (w - want.Sum()) / n);
-            c.DrawRect(x, y, w, Row, band);
+            c.DrawRect(x, y, w, head, band);
             float cx = x;
             for (int k = 0; k < n; k++)
             {
                 float cw = want[k] + extra;
-                bool number = k > 0 && t.Rows.Count > 0 && t.Rows.All(r => Cell(r, k).Length == 0 || char.IsAsciiDigit(Cell(r, k)[0]) || Cell(r, k)[0] is '-' or '−' or '+' or '<' or '>' or '–');
+                // a word among many numbers leaves them numbers
+                string[] cells = [.. t.Rows.Select(r => Cell(r, k)).Where(v => v.Length > 0)];
+                int words = cells.Count(v => !(char.IsAsciiDigit(v[0]) || v[0] is '-' or '−' or '+' or '<' or '>' or '–'));
+                bool number = k > 0 && t.Rows.Count > 0 && 3 * words <= cells.Length;
                 float tx = number ? cx + cw - Pad : cx + Pad;
                 var align = number ? SKTextAlign.Right : SKTextAlign.Left;
-                c.DrawText(Clip(Cell(t.Columns, k), hf, cw - Pad), tx, y + 11.5f, align, hf, muted);
-                for (int r = 0; r < t.Rows.Count; r++) c.DrawText(Clip(Cell(t.Rows[r], k), f, cw - Pad), tx, y + Row * (r + 1) + 11.5f, align, f, ink);
+                foreach (var (line, l) in Cell(t.Columns, k).Split('\n').Select((v, l) => (v, l))) c.DrawText(Clip(line, hf, cw - Pad), tx, y + 11.5f + Line * l, align, hf, muted);
+                for (int r = 0; r < t.Rows.Count; r++) c.DrawText(Clip(Cell(t.Rows[r], k), f, cw - Pad), tx, y + head + Row * r + 11.5f, align, f, ink);
                 cx += cw;
             }
-            for (int r = 1; r <= t.Rows.Count; r++) c.DrawLine(x, y + Row * (r + 1), x + w, y + Row * (r + 1), rule);
+            for (int r = 1; r <= t.Rows.Count; r++) c.DrawLine(x, y + head + Row * r, x + w, y + head + Row * r, rule);
         }
-        return Row * (t.Rows.Count + 1) + 4;
+        return head + Row * t.Rows.Count + 4;
     }
 }

@@ -458,6 +458,29 @@ public class PluginHostServicesTests
         }
     }
 
+    /// <summary>What a DPD run asks reaches the person; a yes comes back as <c>forced</c>, and <c>force</c> is that yes for the runs after it.</summary>
+    [Fact]
+    public void ARunsQuestion_IsAsked_AndForceAnswersIt()
+    {
+        string staging = PluginTestKit.NewScratch();
+        File.WriteAllText(Path.Combine(staging, "d.cnl"), "analysis ENV1 type=envelope\nanalysis DPD1 type=dpd Envelope=ENV1\n");
+        JsonObject Run(Func<PluginQuestion, bool>? ask, bool force = false) => new PluginHostServices(staging, null, new Asks()) { AskRun = ask }
+            .Answer(new JsonObject { ["call"] = "simulate", ["cnl"] = "d.cnl", ["analysis"] = "DPD1", ["force"] = force }, null, CancellationToken.None, fromButton: true);
+
+        Assert.Equal("refused", (string?)Run(null)["error"]);
+        Assert.Equal("refused", (string?)Run(_ => false)["error"]);
+        Assert.True((bool)Run(_ => true)["forced"]!);
+        Assert.True((bool)Run(_ => throw new InvalidOperationException("asked twice"), force: true)["forced"]!);
+    }
+
+    private sealed class Asks : IPluginVerbs
+    {
+        public PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress = null) => throw new InvalidOperationException();
+        public PluginVerbRun Run(IReadOnlyList<string> argv, string? exportDataTo, CancellationToken ct, Action<long, long>? progress, Func<PluginQuestion, bool> ask)
+            => ask(new("Peak power is 0.3 dB short at 3600 MHz", "", "Run Anyway")) ? new(0, new JsonObject())
+                : new(1, new JsonObject { ["diagnostics"] = new JsonArray(new JsonObject { ["severity"] = "error", ["message"] = "refused" }) });
+    }
+
     /// <summary>What a run is about to read, open with changes not yet saved, is asked about first; other files are not, and with nobody to ask the answer is no.</summary>
     [Fact]
     public void UnsavedFilesARunReads_AreAskedAbout()

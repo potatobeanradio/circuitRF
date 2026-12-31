@@ -307,6 +307,20 @@ public sealed class CopperPieces
     }
 
     /// <summary>
+    /// The middle of the area piece <paramref name="piece"/> shares with piece <paramref name="theirs"/> of <paramref name="other"/>, both in one
+    /// frame, or null where they share none thicker than <paramref name="hairline"/>: what a rounded edge leaves of two that only touch.
+    /// </summary>
+    internal (long X, long Y)? Shared(int piece, CopperPieces other, int theirs, long hairline)
+    {
+        Bbox a = _pieces[piece].Bounds, b = other._pieces[theirs].Bounds;
+        if (a.MinX > b.MaxX || b.MinX > a.MaxX || a.MinY > b.MaxY || b.MinY > a.MaxY) return null;
+        var common = Clipper.InflatePaths(Clipper.Intersect(_pieces[piece].Paths, other._pieces[theirs].Paths, FillRule.NonZero), -hairline / 2.0, JoinType.Miter, EndType.Polygon);
+        if (common.Count == 0) return null;
+        var box = Clipper.GetBounds(common[0]);
+        return ((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+    }
+
+    /// <summary>
     /// The <b>net index</b> of the piece covering (<paramref name="x"/>, <paramref name="y"/>) on
     /// <paramref name="layer"/>, or <c>-1</c> where no piece does — R-lvs3-5c.
     /// </summary>

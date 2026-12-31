@@ -35,7 +35,13 @@ internal static class Designer
     /// <summary>The stage the busy bar is in: its text, where it is, where it ends, and how many runs are left in it.</summary>
     private static (string Text, double At, double To, int Runs)? _stage;
     /// <summary>Says a stage that takes the bar from <paramref name="from"/> to <paramref name="to"/> over <paramref name="runs"/> runs of about one length.</summary>
-    internal static void Stage(string text, double from, double to, int runs = 1) { Say(text, from); _stage = (text, from, to, runs); }
+    internal static void Stage(string text, double from, double to, int runs = 1)
+    {
+        (from, to) = (Span.From + from * (Span.To - Span.From), Span.From + to * (Span.To - Span.From));
+        Say(text, from); _stage = (text, from, to, runs);
+    }
+    /// <summary>The part of the bar the stages fill: the whole of it, except where one press does its work twice.</summary>
+    internal static (double From, double To) Span = (0, 1);
     /// <summary>A <c>simulate</c> or <c>report</c> call with its share of the stage's part of the bar, which circuitRF moves over as the run goes.</summary>
     internal static JsonObject OnBar(JsonObject call)
     {
@@ -75,7 +81,8 @@ internal static class Designer
         var payload = new List<double>();
         var messages = new JsonArray();
         var set = new JsonObject();
-        if (FormFactor.Apply(msg, set, messages)) reply["state"] = msg["state"]!.DeepClone();   // a form factor newly picked fills in its settings first
+        bool swapped = Versions.Follow(msg, set);       // the version picked, before anything reads the request
+        if (FormFactor.Apply(msg, set, messages) || swapped) reply["state"] = msg["state"]!.DeepClone();   // a form factor newly picked fills in its settings first
         var inp = Inputs.Read(p);
         var enabled = new JsonObject();
 
@@ -95,6 +102,9 @@ internal static class Designer
         }
 
         var state = msg["state"];
+        enabled["version"] = Versions.Two(state);
+        if (Versions.Two(state)) enabled["keepEq"] = false;
+        Versions.Known(state, CircuitStep.Name(inp));
         var (laws, stamp, _) = ModelStep.FromState(state);
         string key = inp.HeavyKey() + stamp;
         if (_key != key || _heavy is null) { _heavy = Compute(inp, laws); _key = key; }
@@ -109,12 +119,14 @@ internal static class Designer
         Actions(action, inp, h, set, messages);
         var kept = action switch
         {
-            "extract" => ModelStep.Extract(inp, h, msg["id"], messages),
+            _ when Versions.Asks(action, state, messages) => Asked((JsonObject)state!["versions"]!),
+            "extract" => ModelStep.Extract(inp, h, msg["id"], set, messages),
             "useModel" => ModelStep.Use(inp, h, laws, set, messages),
             "readlp"  => ModelStep.ReadLoadPull(inp, msg["id"], messages),
             "optimize" or "compareArr" => Networks.Act(action, inp, h, msg["id"], state, set, messages),
             "physical" => Networks.Physical(inp, h, msg["id"], state, set, messages),
             "board" => BoardStep.Act(inp, h, msg["id"], state, messages),
+            "tuneParts" => BoardStep.Act(inp, h, msg["id"], state, messages, set: set, tune: true),
             "tune" => TuneStep.Act(inp, h, msg["id"], state, set, messages),
             "module" => ModuleStep.Act(inp, h, msg["id"], state, set, messages),
             "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
@@ -123,19 +135,27 @@ internal static class Designer
             "resonances" => ShieldStep.Act(inp, h, msg["id"], state, messages),
             "resonanceHeights" => ShieldStep.ActHeights(inp, h, msg["id"], state, messages),
             "runEm" or "finalEm" => EmStep.Act(inp, h, msg["id"], state, messages, action == "finalEm", set),
+            "dieHeat" => DieHeatStep.Act(inp, h, msg["id"], state, messages),
             "designInput" => DesignInput(inp, h, msg["id"], state, set, messages),
             "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" or "runDpd" or "runAverage" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
         };
-        if (action == "report") ReportStep.Act(inp, h, msg["id"], state, messages);
+        static JsonObject Asked(JsonObject versions) { var v = (JsonObject)versions.DeepClone(); v["asked"] = true; return new() { ["versions"] = v }; }
+        if (action == "report") ReportStep.Act(inp, h, msg["id"], state, messages, p);
         if (kept is not null)
         {
             // Each button replaces its own part of the state and keeps the rest.
             var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
             foreach (var (k, v) in kept) merged[k] = v?.DeepClone();
-            EmStep.Note(action, inp, h, msg["id"], state, merged);
-            // a design just simulated on 3D is reported and corrected on 3D
-            if (action is "runEm" or "finalEm" && merged["em3d"]?["runs"] is JsonArray) foreach (string on in new[] { "reportOn", "dpdOn" }) set[on] = EmStep.On3dEm;
+            // what was just tuned has a heat of its own
+            if (inp.OwnHeat && action is ("tune" or "board" or "tuneParts" or "module" or "rematch") && DieHeatStep.Act(inp, h, msg["id"], merged, messages, after: true) is { } warm) merged["dieHeat"] = warm["dieHeat"]!.DeepClone();
+            bool asked = Versions.Now(state) == Versions.Equations && state!["versions"]!["asked"] is null && action == "rematch";
+            if (!asked) EmStep.Note(action, inp, h, msg["id"], state, merged);
+            // a rematch leaves the design it started from as it is, and what it made is the other version
+            if (action == "rematch" && !asked && (Versions.Two(state) ? Versions.Now(state) == Versions.Equations : inp.KeepEquations)) Versions.Split(p, state, set, merged, messages);
+            else if (!asked) { Versions.Tuned(action, p, merged); (merged["versions"] as JsonObject)?.Remove("asked"); }
+            // a design just simulated on 3D is corrected on 3D, and reported on both
+            if (action is "runEm" or "finalEm" && merged["em3d"]?["runs"] is JsonArray) { set["dpdOn"] = EmStep.On3dEm; ReportStep.Default(inp, merged, set); }
             state = kept = merged;
             reply["state"] = kept.DeepClone();
             if (action == "extract")
@@ -151,6 +171,8 @@ internal static class Designer
         if (inp.RollOffFrom == "from architecture") set["rolloff"] = JsonValue.Create(Math.Round(h.Arch.RollOffDb, 2).ToString("0.00", CultureInfo.InvariantCulture) + " dB");
         if (h.Arch.Refusal is { } why) messages.Add(Msg("error", why));
 
+        if (Versions.Retune(p, state) is { } both) messages.Add(Msg("warning", both));
+
         Stage();
         var p4 = Networks.Compute(inp, h, state);
         enabled["optimize"] = p4.RoomProblem is null;
@@ -161,7 +183,19 @@ internal static class Designer
         Networks.Readouts(inp, p4, state, ro);
         ro["heatTable"] = Networks.Heat(inp, p4, msg["id"], worstHeat, state);
         if (Temperatures.Readout(inp, h) is { } joint) { ro["solderTable"] = joint.Table; if (joint.Problem is { } hot) messages.Add(Msg("warning", hot, "sinkTemp")); }
-        if (inp.DieFromSink) { enabled["dieTemp"] = false; set["dieTemp"] = inp.DieTempC; }
+        foreach (var (at, name) in new[] { "dieTemp", "dieTempPeak", "dieTempDriver" }.Index())
+        {
+            enabled[name] = !inp.OwnHeat && (at < 2 || inp.Lineup);
+            if (inp.DieAsMain[at] || inp.OwnHeat && (at < 2 || inp.Lineup)) set[name] = inp.DieC[at];
+        }
+        enabled["dieHeat"] = inp.OwnHeat;
+        enabled["padTo"] = Networks.Leadless && !ModuleStep.On(inp);
+        if (Temperatures.Line(inp, h, p4, state) is { } dies)
+        {
+            ro["dieInfo"] = dies.Said;
+            if (dies.Past is { } past) messages.Add(Msg("warning", past, "dieFrom"));      // no error: that would stop Place, and the buttons that cool it
+            if (dies.Warning is { } far) messages.Add(Msg("warning", far, "dieFrom"));
+        }
         ro["harmTable"] = Networks.Harmonics(p4);
         ro["lineTable"] = Networks.LineTable(inp, p4);
         BoardStep.Show(ro, state);
@@ -175,6 +209,7 @@ internal static class Designer
         ro["formInfo"] = FormFactor.About(p) + (Networks.RolesSaid() is { Length: > 0 } pads ? $"\n{pads}." : "");
         if (Networks.RoleProblem is { } padWhy) messages.Add(Msg("error", padWhy, "pads"));
         if (Networks.WiresLeftOut is { } fewer) messages.Add(Msg("warning", fewer));
+        if (BoardStep.Stopped(inp, state)) messages.Add(Msg("info", "Tune parts stopped. Press again to use the best so far."));
         ro["formTable"] = FormFactor.Table(p);
         ro["gate2Table"] = Table(["2nd harmonic", "C pF", "÷ 2f0", "Points", "Chosen"], ["", "", "", "", ""], [.. (state?["tried2f0"] as JsonArray ?? []).OfType<JsonArray>().Select(r => (string[])[.. r.Select(c => (string)c!)])]);
         ro["inPkgInfo"] = Networks.InputMatchInfo(inp, p4, state);
@@ -730,9 +765,11 @@ internal static class Designer
     /// <summary><c>commit</c> (Place in workspace, §9.1): the design's cells, staged, with the state recording them.</summary>
     public static JsonObject Commit(JsonObject msg)
     {
+        if (Versions.Two(msg["state"]) && (string?)msg["params"]?["version"] != Versions.Now(msg["state"])) throw new ArgumentException("The version is being changed: place it once it is shown.");
         FormFactor.Apply(msg, [], []);
         var inp = Inputs.Read(msg["params"] as JsonObject ?? new JsonObject());
         var state = msg["state"];
+        Versions.Known(state, CircuitStep.Name(inp));
         var (laws, stamp, _) = ModelStep.FromState(state);
         string key = inp.HeavyKey() + stamp;
         if (_key != key || _heavy is null) { _heavy = Compute(inp, laws); _key = key; }

@@ -148,6 +148,7 @@ public static class LvsFindingIds
         // nets
         "lvs.net.short",
         "lvs.net.open",
+        "lvs.part.copper-short",
         "lvs.net.label-disagrees",
         "lvs.net.contested-name",
         "lvs.net.floating-copper",

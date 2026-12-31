@@ -143,6 +143,6 @@ internal sealed partial record EmSolves(string Title, string Solver, string Tets
     public string[] Row() =>
     [
         Title, Solver, Thousands(Tets), Thousands(Unknowns), F(Ports, "0"), MeshAt is null ? "" : F(MeshAt, "0.#") + " GHz", Edge.Metal is null ? "" : F(1e3 * Edge.Metal, "0.00") + (Edge.Wires is null ? "" : $" / {F(1e3 * Edge.Wires, "0.00")}") + " mm",
-        Tets.Length == 0 ? "" : Coarser is null ? "1" : "2", Wires, Sweep is { } s ? $"{F(s.Low / 1e9, "0.##")}–{F(s.High / 1e9, "0.0#")} GHz" : "", Points.Length > 0 ? Points + " freq." : "", Wall, Peak, F(Sigma, "0.0000"), On,
+        Tets.Length == 0 ? "" : Coarser is null ? "1" : "2", Wires.Length == 0 && Title.EndsWith(" board", StringComparison.Ordinal) ? "none" : Wires, Sweep is { } s ? $"{F(s.Low / 1e9, "0.##")}–{F(s.High / 1e9, "0.0#")} GHz" : "", Points.Length > 0 ? Points + " freq." : "", Wall, Peak, F(Sigma, "0.0000"), On,
     ];
 }

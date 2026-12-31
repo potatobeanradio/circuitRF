@@ -190,4 +190,26 @@ public sealed class DcConductionTests
         Assert.True(DcConduction.LargestSingularValue(s) <= 1 + 1e-9);
         Assert.True(Math.Abs(s[2, 0]) > 1e-3, "the middle contact sees the ends");
     }
+
+    // ── 5. too large to factorise ────────────────────────────────────────────────────────────────
+
+    /// <summary>Metal past the port's contact is left out and the answer stays; metal beside the bar carries half its current, the two
+    /// bounds are apart, and the whole is solved.</summary>
+    [Fact]
+    public void TooLarge_MetalThatCarriesNothing_IsLeftOut_AndMetalThatDoes_IsNot()
+    {
+        double sigma = L / (30 * W * T);
+        DcConductionProblem Bar(int beside)
+        {
+            var m = Bands([0, 2], length: 3 * L, cellsX: 30, byX: (x, k) => k == 1 ? (x > 0.2 * L && x < 1.8 * L ? beside : 2) : x > 2.2 * L ? 1 : 0);
+            return Problem(m, [sigma, sigma, null, sigma], new DcPort(1, Nodes(m, 0, X(2 * L)), Nodes(m, 0, X(0)), Z0));
+        }
+        DcConductionResult Large(DcConductionProblem p) => DcConduction.SolveLarge(p, r => $"body {r}", above: 140, to: 0);
+        var past = Large(Bar(2));
+        Assert.Equal(DcConduction.Solve(Bar(2)).S![0, 0], past.S![0, 0], 9);
+        Assert.Contains(past.Notes, n => n.Contains("'body 1'", StringComparison.Ordinal));
+        var half = Large(Bar(3));
+        Assert.Equal(DcConduction.Solve(Bar(3)).S![0, 0], half.S![0, 0], 12);
+        Assert.DoesNotContain(half.Notes, n => n.Contains("not solved (", StringComparison.Ordinal));
+    }
 }

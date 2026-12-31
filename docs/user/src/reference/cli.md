@@ -564,7 +564,7 @@ Exit **0** when it ran, **1** refused or failed, **130** cancelled.
 
 ## `dpd` — digital predistortion {#dpd}
 
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf dpd &lt;design.cnl|.csch&gt; [-a name] [--set var=expr] [--key Key=value]... [-o out.{mat,npy,txt}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf dpd &lt;design.cnl|.csch&gt; [-a name] [--set var=expr] [--key Key=value]... [--force] [-o out.{mat,npy,txt}]</code></pre>
 
 Runs the design's `type=dpd` analysis, and the whole sweep when a `parametric_sweep` wraps it. `--key` replaces one
 setting of the analysis for this run (`--key Model=GMP`, `--key K=7`). A numeric setting may be an expression of the design's
@@ -574,6 +574,9 @@ With `Drive=pout` or `Drive=compression` the input power is found from a harmoni
 seconds. The run without DPD then checks the output power. If it is off by more than `PoutTol` (0.5 dB), the drive is corrected and that
 run is repeated once. The run prints the average gain; give it back as `KnownGain=` to skip the sweep next time. `DriveBy=signal` finds
 the drive from one full run with the signal instead.
+
+A signal that peaks above what the amplifier gives runs with its peaks held there when it is up to 0.1 dB short. Beyond that it is
+refused; `--force` runs it anyway. The run says how short, and `-o`'s file keeps it as `__DpdPeakShort_dB`.
 
 Exit **0** when it ran, **1** refused or failed, **130** cancelled.
 
@@ -3934,6 +3937,7 @@ from. A cube the file does not hold is refused, listing the ones it does.
 | `--title`, `--xlabel`, `--ylabel`, `--y2label` | Custom labels. Omitted, the plot labels itself. |
 | `--title-size <%>` | The title's size, 30 to 200; 100 is the ordinary size. |
 | `--trace …,opacity=0.4` | Fades a trace's line, above 0 and up to 1. |
+| `--trace …,legend=off` | Leaves the trace out of the legend. |
 | `--trace …,glyph=triangle,glyphsize=5,glyphcolor=red` | Draws a glyph at every point: `circle`, `square`, `diamond`, `triangle`, `plus` or `cross`. |
 | `--x lo:hi`, `--y lo:hi`, `--y2 lo:hi` | Axis windows. An axis you leave out autoscales. Refused on a Smith or Polar chart, whose window is the complex plane. |
 | `--axis <name>:<key>=<value>,…` | One axis of a rectangular plot: `x`, `x2`, `y`, `y2`, `y3` or `y4`. See [below](#plot-axes). Repeatable. |

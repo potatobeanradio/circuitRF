@@ -54,8 +54,13 @@ internal static partial class Loadlines
             .Select(l => Frequency().IsMatch(l) ? $"RFfreq = {N(f0)}"
                 : l.StartsWith("analysis HB1", StringComparison.Ordinal) ? string.Join('\n', [$"analysis HB1 type=hb Tone=RFfreq MaxHarm={harmonics} FFTOverSample=4 Tol=1e-6 DriveStepping=IfNecessary", .. sweeps]) : l)) + "\n";
 
-    /// <summary>The temperature the bench holds its dies at, °C.</summary>
-    public static double DieC(string cnl) => Temperature().Match(cnl) is { Success: true } m && double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double t) ? t : 100;
+    /// <summary>The temperature the bench holds a die at, °C: its own, or the one all have.</summary>
+    /// <param name="die"><c>main</c>, <c>peak</c> or <c>driver</c>.</param>
+    public static double DieC(string cnl, string die = "main") => Regex.Match(cnl, $@"(?m)^T{die}\s*=\s*(\S+)") is { Success: true } own && Number(own) is { } c ? c
+        : Temperature().Match(cnl) is { Success: true } m && Number(m) is { } t ? t : 100;
+    /// <summary>Main's and peaking's in words.</summary>
+    public static string DiesSaid(string cnl) => DieC(cnl) is var m && DieC(cnl, "peak") is var p && m == p ? $"{m:0} °C" : $"{m:0} °C (main) and {p:0} °C (peaking)";
+    private static double? Number(Match m) => double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double t) ? t : null;
 
     /// <summary>The highest drive with the peaking device off, and the one near full power.</summary>
     internal static (int Off, int Full) Drives(double[] pout, double[] peakingDc)
@@ -81,7 +86,6 @@ internal static partial class Loadlines
     public static State[] Of(string cnl, Npy npy, int bands, Func<JsonObject, JsonObject> ask)
     {
         var fets = Fet().Matches(cnl).GroupBy(m => m.Groups[1].Value).ToDictionary(g => g.Key, g => g.First());
-        double temp = DieC(cnl);
         double[] pout = npy.Reals("Pout_W").Values;
         string[] nets = npy.Rows("V");
         Complex[] Between(int point, string die, string net)
@@ -105,7 +109,7 @@ internal static partial class Loadlines
             var fet = fets[q.Die switch { "M" => "main", "P" => "peak", _ => "driver" }];
             var set = new JsonObject();
             // what the run itself sets by a variable is whether the dies heat themselves, and here they are at the bench's temperature
-            foreach (Match m in Setting().Matches(fet.Groups[3].Value)) if (m.Groups[1].Value != "SelfHeating") set[m.Groups[1].Value] = m.Groups[2].Value;
+            foreach (Match m in Setting().Matches(fet.Groups[3].Value)) if (m.Groups[1].Value is not ("SelfHeating" or "Temp")) set[m.Groups[1].Value] = m.Groups[2].Value;
             State? centre = null;
             // the combining tee's cell, wherever it is
             string? tee = npy.Rows("I").FirstOrDefault(l => l.EndsWith(".INODEM", StringComparison.Ordinal))?[..^"INODEM".Length];
@@ -116,7 +120,7 @@ internal static partial class Loadlines
                 var volts = Between(point, q.Die, "di");
                 double[] g = Wave(Between(point, q.Die, "gi")), v = Wave(volts);
                 double top = tops[q.Die];
-                var call = new JsonObject { ["call"] = "deviceCurrent", ["model"] = fet.Groups[2].Value, ["params"] = set.DeepClone(), ["tempC"] = temp, ["vgs"] = Numbers(g), ["vds"] = Numbers(v) };
+                var call = new JsonObject { ["call"] = "deviceCurrent", ["model"] = fet.Groups[2].Value, ["params"] = set.DeepClone(), ["tempC"] = DieC(cnl, q.Die switch { "M" => "main", "P" => "peak", _ => "driver" }), ["vgs"] = Numbers(g), ["vds"] = Numbers(v) };
                 bool drawn = f == bands / 2;
                 if (drawn) call["network"] = true;
                 if (drawn) call["grid"] = new JsonObject { ["vgs"] = Numbers([.. Enumerable.Range(0, 24).Select(k => top - k * Step)]), ["vds"] = Numbers(grid) };

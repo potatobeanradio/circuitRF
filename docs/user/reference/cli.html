@@ -914,7 +914,7 @@ already in dBm/Hz, so it takes <code>y=real</code>:</p>
     --trace 'cube=PSD["Iout",:],y=real,label=Iout' --trace 'cube=PSD["Iin",:],y=real,label=Iin'</code></pre>
 <p>Exit <strong>0</strong> when it ran, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
 <h2 id="dpd"><code>dpd</code> — digital predistortion</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf dpd &lt;design.cnl|.csch&gt; [-a name] [--set var=expr] [--key Key=value]... [-o out.{mat,npy,txt}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf dpd &lt;design.cnl|.csch&gt; [-a name] [--set var=expr] [--key Key=value]... [--force] [-o out.{mat,npy,txt}]</code></pre>
 <p>Runs the design's <code>type=dpd</code> analysis, and the whole sweep when a <code>parametric_sweep</code> wraps it. <code>--key</code> replaces one
 setting of the analysis for this run (<code>--key Model=GMP</code>, <code>--key K=7</code>). A numeric setting may be an expression of the design's
 variables, which is how a sweep changes it: write <code>K=order</code> and sweep <code>order</code>.</p>
@@ -922,6 +922,8 @@ variables, which is how a sweep changes it: write <code>K=order</code> and sweep
 seconds. The run without DPD then checks the output power. If it is off by more than <code>PoutTol</code> (0.5 dB), the drive is corrected and that
 run is repeated once. The run prints the average gain; give it back as <code>KnownGain=</code> to skip the sweep next time. <code>DriveBy=signal</code> finds
 the drive from one full run with the signal instead.</p>
+<p>A signal that peaks above what the amplifier gives runs with its peaks held there when it is up to 0.1 dB short. Beyond that it is
+refused; <code>--force</code> runs it anyway. The run says how short, and <code>-o</code>'s file keeps it as <code>__DpdPeakShort_dB</code>.</p>
 <p>Exit <strong>0</strong> when it ran, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
 <h2 id="fields"><code>fields</code> — far field, SAR and B1 from a schematic</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf fields &lt;bench.cnl|.csch&gt; [-a name]... [--set var=expr]... [-o out.{mat,npy,txt}]</code></pre>
@@ -4831,6 +4833,10 @@ from. A cube the file does not hold is refused, listing the ones it does.</p>
 <tr>
 <td><code>--trace …,opacity=0.4</code></td>
 <td>Fades a trace's line, above 0 and up to 1.</td>
+</tr>
+<tr>
+<td><code>--trace …,legend=off</code></td>
+<td>Leaves the trace out of the legend.</td>
 </tr>
 <tr>
 <td><code>--trace …,glyph=triangle,glyphsize=5,glyphcolor=red</code></td>

@@ -2,6 +2,19 @@
 
 ---
 
+## A line lying on another net's copper compared clean (2026-12-30)
+
+A placed bend lay over the grounded land of a capacitor. LVS reported 0 errors; the 3D solve of the same layout showed the short.
+
+- **Cause.** A line's, bend's, tee's or spiral's metal leaves the partition (`LayoutReadBodies`), since one piece of metal would short the part's own ends. The part is read at its pins, and nothing asked what
+  the metal between them lies on. The pads under it kept their nets, so nothing disagreed with the schematic. The documentation named the limit and said an open would be reported; none was.
+- **`PartCopper.Report`** asks after the nets are known: each piece of such a part's metal, against the partition's copper on its level and against every other such part's. Shared area thicker than the partition's
+  hairline, and no pin on that metal on the other's net, is `lvs.part.copper-short`. The nets are those of the pins on that piece, not of the part: a coupled line's strips are two pieces.
+- **A land laid on its own line part-way along is an open already**, since the schematic joins it at the line's end. `PartCopper.Meant` drops the finding where an open names both nets. Twenty
+  shipped example cells are of this kind, parts drawn before their generator changed its lengths; each had its opens before.
+- **Not reported**: a touch at an edge, copper that no terminal is on, a ground via on ground. A part that stands in a package is above the board and is not asked.
+- The check at placement (`PlacementOverlaps`) had found it, as a warning among others. A plugin's Place now reports such an overlap as an error and `plugin run --place` ends with 1; the cells are placed either way.
+
 ## Plain MMIC artwork could not pass LVS: the GaAs deck, copper bodies, and naming (AA-2, 2026-10-06)
 
 An agent's filter, drawn as plain shapes on the shipped GaAs technology, reported "0 devices" and an
