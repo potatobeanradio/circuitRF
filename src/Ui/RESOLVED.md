@@ -1,5 +1,10 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A build with `-o` outside the repo put its workers in the repo (2026-12-31)
+
+The commands that build the workers and kernels were given the project folder joined to `$(OutDir)`. With an absolute output folder that is a path inside `src/Ui`: 114 MB of copies there for each such build, and an
+application in the chosen folder without its workers. They take `$(TargetDir)` now, which is the full path either way. A new command that writes beside the assemblies takes it too.
+
 ## The trace card's measurement box is a list that can be typed in (2026-12-30)
 
 `SpecEdit` is an editable ComboBox over `TraceRowViewModel.SpecChoices`: the source's measurements and nothing else. A source without any has the plain

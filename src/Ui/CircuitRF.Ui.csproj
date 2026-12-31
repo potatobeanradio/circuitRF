@@ -504,7 +504,7 @@
   <Target Name="EnsureMacVmHost"
           AfterTargets="Build"
           Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(CrfSkipVmHost)' != 'true'">
-    <Exec Command="&quot;$(MSBuildProjectDirectory)/../../tools/macos-vmhost/ensure-built.sh&quot; --dest &quot;$(MSBuildProjectDirectory)/$(OutDir.TrimEnd('/'))&quot; $(_CrfHelperArchFlag) $(_CrfVmImageFlag)"
+    <Exec Command="&quot;$(MSBuildProjectDirectory)/../../tools/macos-vmhost/ensure-built.sh&quot; --dest &quot;$(TargetDir.TrimEnd('/'))&quot; $(_CrfHelperArchFlag) $(_CrfVmImageFlag)"
           ContinueOnError="WarnAndContinue"
           StandardOutputImportance="high" />
   </Target>
@@ -528,7 +528,7 @@
           AfterTargets="Build"
           Condition="'$(CrfSkipDeviceWorker)' != 'true'">
     <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
-          Command="&quot;$(MSBuildProjectDirectory)/../../tools/senior-worker/ensure-built.sh&quot; --dest &quot;$(MSBuildProjectDirectory)/$(OutDir.TrimEnd('/'))&quot;"
+          Command="&quot;$(MSBuildProjectDirectory)/../../tools/senior-worker/ensure-built.sh&quot; --dest &quot;$(TargetDir.TrimEnd('/'))&quot;"
           ContinueOnError="WarnAndContinue"
           StandardOutputImportance="high" />
     <!--
@@ -539,10 +539,10 @@
       has to be told the target OS as well. See the property group at the foot of this file.
     -->
     <Exec Condition="'$(OS)' != 'Windows_NT'"
-          Command="&quot;$(MSBuildProjectDirectory)/../../tools/osdi-worker/build.sh&quot; --dest &quot;$(MSBuildProjectDirectory)/$(OutDir.TrimEnd('/'))&quot; $(_CrfOsdiTargetFlags)"
+          Command="&quot;$(MSBuildProjectDirectory)/../../tools/osdi-worker/build.sh&quot; --dest &quot;$(TargetDir.TrimEnd('/'))&quot; $(_CrfOsdiTargetFlags)"
           ContinueOnError="true" StandardOutputImportance="low" />
     <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))"
-          Command="&quot;$(MSBuildProjectDirectory)\..\..\tools\senior-worker\ensure-built.cmd&quot; --dest &quot;$(MSBuildProjectDirectory)\$(OutDir.TrimEnd('\'))&quot;"
+          Command="&quot;$(MSBuildProjectDirectory)\..\..\tools\senior-worker\ensure-built.cmd&quot; --dest &quot;$(TargetDir.TrimEnd('\'))&quot;"
           ContinueOnError="WarnAndContinue"
           StandardOutputImportance="high" />
     <!--
@@ -553,7 +553,7 @@
       obtain, on every Windows build circuitRF has ever released.
     -->
     <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))"
-          Command="&quot;$(MSBuildProjectDirectory)\..\..\tools\osdi-worker\build.cmd&quot; --dest &quot;$(MSBuildProjectDirectory)\$(OutDir.TrimEnd('\'))&quot; $(_CrfOsdiTargetFlags)"
+          Command="&quot;$(MSBuildProjectDirectory)\..\..\tools\osdi-worker\build.cmd&quot; --dest &quot;$(TargetDir.TrimEnd('\'))&quot; $(_CrfOsdiTargetFlags)"
           ContinueOnError="true" StandardOutputImportance="low" />
   </Target>
 
@@ -577,11 +577,11 @@
           AfterTargets="Build"
           Condition="'$(CrfSkipGeometryWorker)' != 'true'">
     <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
-          Command="&quot;$(MSBuildProjectDirectory)/../../tools/geometry-worker/ensure-built.sh&quot; --dest &quot;$(MSBuildProjectDirectory)/$(OutDir.TrimEnd('/'))&quot; $(_CrfKernelRidFlag)"
+          Command="&quot;$(MSBuildProjectDirectory)/../../tools/geometry-worker/ensure-built.sh&quot; --dest &quot;$(TargetDir.TrimEnd('/'))&quot; $(_CrfKernelRidFlag)"
           ContinueOnError="WarnAndContinue"
           StandardOutputImportance="high" />
     <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))"
-          Command="&quot;$(MSBuildProjectDirectory)\..\..\tools\geometry-worker\ensure-built.cmd&quot; --dest &quot;$(MSBuildProjectDirectory)\$(OutDir.TrimEnd('\'))&quot; $(_CrfKernelRidFlag)"
+          Command="&quot;$(MSBuildProjectDirectory)\..\..\tools\geometry-worker\ensure-built.cmd&quot; --dest &quot;$(TargetDir.TrimEnd('\'))&quot; $(_CrfKernelRidFlag)"
           ContinueOnError="WarnAndContinue"
           StandardOutputImportance="high" />
   </Target>
@@ -603,11 +603,11 @@
           AfterTargets="Build"
           Condition="'$(CrfSkipGdstkWorker)' != 'true'">
     <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
-          Command="&quot;$(MSBuildProjectDirectory)/../../tools/gdstk-worker/ensure-built.sh&quot; --dest &quot;$(MSBuildProjectDirectory)/$(OutDir.TrimEnd('/'))&quot; $(_CrfKernelRidFlag)"
+          Command="&quot;$(MSBuildProjectDirectory)/../../tools/gdstk-worker/ensure-built.sh&quot; --dest &quot;$(TargetDir.TrimEnd('/'))&quot; $(_CrfKernelRidFlag)"
           ContinueOnError="WarnAndContinue"
           StandardOutputImportance="high" />
     <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))"
-          Command="&quot;$(MSBuildProjectDirectory)\..\..\tools\gdstk-worker\ensure-built.cmd&quot; --dest &quot;$(MSBuildProjectDirectory)\$(OutDir.TrimEnd('\'))&quot; $(_CrfKernelRidFlag)"
+          Command="&quot;$(MSBuildProjectDirectory)\..\..\tools\gdstk-worker\ensure-built.cmd&quot; --dest &quot;$(TargetDir.TrimEnd('\'))&quot; $(_CrfKernelRidFlag)"
           ContinueOnError="WarnAndContinue"
           StandardOutputImportance="high" />
   </Target>
