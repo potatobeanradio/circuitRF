@@ -1992,6 +1992,17 @@ public static class PlanarPorts
                 return false;
             }
 
+            // The nearest metal is the port's only where nothing else is under it: band and wall-via elements are no grid
+            // cells, and a port on them drove another conductor of its row, however far away, without a word.
+            if (bestRunD > 0 && OnBand(mesh, layerIndex, port.Location))
+            {
+                refusal = $"Port {port.Number} at ({SurfaceMesher.Eng(port.Location.X)}m, " +
+                          $"{SurfaceMesher.Eng(port.Location.Y)}m) stands on metal that is meshed around a via or along a " +
+                          "slanted edge, where there is no straight row of cells to drive. Set Boundary cells to Staircase, " +
+                          "or move the port away from the via.";
+                return false;
+            }
+
             int inner = fromLow ? outer + 1 : outer - 1;
             if (inner >= 0 && inner < nLong && CellAt(inner, seedT) >= 0 && CellAt(inner, seedT) == CellAt(outer, seedT))
             {
@@ -3406,6 +3417,74 @@ public static class PlanarPorts
                 for (int ix = cell.IX; ix < cell.IX1; ix++) at[iy * nx + ix] = c;
         }
         return at;
+    }
+
+    private static bool OnBand(PlanarMesh mesh, int layerIndex, EmPoint p)
+    {
+        foreach (var c in mesh.Cells)
+        {
+            if (c.LayerIndex != layerIndex || !c.IsBand) continue;
+            double tol = 1e-6 * (c.XMax - c.XMin + c.YMax - c.YMin);
+            if (p.X >= c.XMin - tol && p.X <= c.XMax + tol && p.Y >= c.YMin - tol && p.Y <= c.YMax + tol) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The grid positions of level <paramref name="layerIndex"/> the cuts of <paramref name="ports"/> stand on: the outermost two
+    /// cells of the metal run a port names, across its whole face (the two beside the cut, for an internal gap). Null when no
+    /// port cuts this level. A wall via's region may not take them: it has no grid cells, so the port on a small pad over a
+    /// ground via found none under its own point and drove the nearest metal of its row instead.
+    /// </summary>
+    internal static bool[]? FacePositions(IReadOnlyList<PlanarPort>? ports, int layerIndex, IReadOnlyList<double> gx,
+                                          IReadOnlyList<double> gy, int[] at)
+    {
+        if (ports is null) return null;
+        bool[]? face = null;
+        int nx = gx.Count - 1, ny = gy.Count - 1;
+        foreach (var port in ports)
+        {
+            if (port.Kind == PlanarPortKind.Internal) continue;
+            Mark(port, port.Location, port.LayerIndex);
+            if (port.NegativeLocation is { } neg) Mark(port, neg, port.NegativeLayerIndex);
+        }
+        return face;
+
+        void Mark(PlanarPort port, EmPoint loc, int? level)
+        {
+            if (level is { } l && l != layerIndex) return;
+            bool alongX = port.Direction == PlanarBasisDirection.X;
+            var (gLong, gTran) = alongX ? (gx, gy) : (gy, gx);
+            int nLong = gLong.Count - 1, nTran = gTran.Count - 1;
+            int Pos(int c, int t) => alongX ? t * nx + c : c * nx + t;
+            bool Metal(int c, int t) => c >= 0 && c < nLong && t >= 0 && t < nTran && at[Pos(c, t)] >= 0;
+            var (lCoord, tCoord) = alongX ? (loc.X, loc.Y) : (loc.Y, loc.X);
+            int seed = IndexOf(gTran, tCoord);
+            if (seed < 0) return;
+            int outer = -1, inner = -1;
+            double best = double.PositiveInfinity;
+            for (int c = 0; c < nLong; c++)
+            {
+                if (!Metal(c, seed)) continue;
+                int lo = c;
+                while (Metal(c + 1, seed)) c++;
+                double d = Math.Max(0, Math.Max(gLong[lo] - lCoord, lCoord - gLong[c + 1]));
+                if (d >= best) continue;
+                best = d;
+                if (port.Kind == PlanarPortKind.InternalDeltaGap)
+                {
+                    inner = Math.Clamp(IndexOf(gLong, lCoord), lo, c);
+                    outer = lCoord - gLong[inner] < gLong[inner + 1] - lCoord ? Math.Max(lo, inner - 1) : Math.Min(c, inner + 1);
+                }
+                else (outer, inner) = port.Side is PlanarPortSide.MinX or PlanarPortSide.MinY ? (lo, Math.Min(c, lo + 1)) : (c, Math.Max(lo, c - 1));
+            }
+            if (outer < 0) return;
+            face ??= new bool[nx * ny];
+            foreach (int step in new[] { -1, 1 })
+                for (int t = seed; Metal(outer, t); t += step)
+                    foreach (int c in new[] { outer, inner })
+                        if (Metal(c, t)) face[Pos(c, t)] = true;
+        }
     }
 
     private static int IndexOf(IReadOnlyList<double> grid, double v)

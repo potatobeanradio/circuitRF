@@ -166,6 +166,55 @@ public sealed class DieTests : IDisposable
         Assert.Contains(LayoutPersistence.LoadFromFile(Clay("Amplifier_die_out")).Shapes.OfType<RectShape>(), r => r.X1 == edge);
     }
 
+    /// <summary>EM of a placed die has every capacitor, film resistor and the transistor cut out of each side, on ports the mesh can drive, and a line redrawn by hand puts
+    /// that side's solve out of date and not the other's.</summary>
+    [Fact]
+    public void EachSideOfADie_IsSolvedWithoutItsParts_AndAgainOnlyWhereItChanged()
+    {
+        var p = Designed();
+        var state = Place(p, null);
+        var host = Designer.Host!;
+        List<string> refused = [];
+        var solved = new Dictionary<string, JsonNode>();
+        Designer.Host = (id, call) =>
+        {
+            if ((string?)call["call"] != "simulate" || ((string?)call["cnl"])?.EndsWith(".cem", StringComparison.Ordinal) != true) return host(id, call);
+            // the setup is judged, and answered without its solve
+            string cem = Path.Combine(_ws, (string)call["cnl"]!), name = Path.GetFileNameWithoutExtension(cem);
+            var dry = call.DeepClone().AsObject();
+            dry["dryRun"] = true;
+            if ((string?)host(id, dry)["error"] is { } no) refused.Add($"{name}: {no}");
+            solved[name] = JsonNode.Parse(File.ReadAllText(cem))!;
+            string file = Path.Combine(_ws, name + ".s1p");
+            File.WriteAllText(file, "! mesh unknowns: 10\n! Port[1] = Q1.1\n# GHz S RI R 50\n1 0 0\n");
+            return new JsonObject { ["touchstone"] = file };
+        };
+        JsonObject Say(string type, string? name = null) => Designer.Answer(new JsonObject { ["type"] = type, ["name"] = name, ["id"] = 3, ["params"] = p.DeepClone(), ["state"] = state.DeepClone() }).Item1;
+        string[] Status(JsonObject said) => [.. said["readouts"]!["dieEmSolves"]!["rows"]!.AsArray().Take(2).Select(r => (string)r![1]!)];
+
+        var ran = Say("action", "dieEm");
+        Assert.Empty(refused);
+        Assert.Equal(["Amplifier_die_em_in", "Amplifier_die_em_out"], solved.Keys.Order());
+        foreach (var (name, setup) in solved)
+        {
+            string[] parts = [.. PaDie.Blocks.Where(b => (b.Block is PaDie.OutputMatch or PaDie.DrainFeed) == name.EndsWith("out", StringComparison.Ordinal))
+                .SelectMany(b => LayoutPersistence.LoadFromFile(Clay("Amplifier_die_" + b.Tail)).Instances.Where(i => i.SchematicId is ['C' or 'R', ..]).Select(i => $"X_{b.Tail}/{i.SchematicId}"))];
+            Assert.NotEmpty(parts);
+            Assert.Equal(parts.Append("Q1").Order(StringComparer.Ordinal), setup["ComponentPorts"]!.AsArray().Select(c => (string)c!).Order(StringComparer.Ordinal));
+        }
+        // the page keeps every value of a die on solved metal, not only those a rematch moves
+        var spec = Spec(Inputs.Read(p));
+        Assert.Equal(DieStep.Used(spec), DieStep.Used(spec with { Solves = [new(DieEm.Input, "a", []), new(DieEm.Output, "b", [])] }));
+
+        state = ran["state"]!;
+        Assert.Equal(["solved", "solved"], Status(Say("update")));
+
+        var match = LayoutPersistence.LoadFromFile(Clay("Amplifier_die_out"));
+        match.Shapes.OfType<RectShape>().MaxBy(r => r.Y2 - r.Y1)!.X1 -= 3000;
+        LayoutPersistence.SaveToFile(Clay("Amplifier_die_out"), match);
+        Assert.Equal(["solved", "out of date: layout edited"], Status(Say("update")));
+    }
+
     /// <summary>A pad no line can be drawn to is refused by its name, with the sides it could be on.</summary>
     [Fact]
     public void APadOutOfReach_IsRefusedByName()

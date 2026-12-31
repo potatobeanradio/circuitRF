@@ -160,6 +160,7 @@ internal static class Designer
             "module" => ModuleStep.Act(inp, h, msg["id"], state, set, messages),
             "readFloor" => FloorStep.ReadBack(inp, h, msg["id"], state, set, messages),
             "floorOver" => FloorStep.Over(inp, state, messages),
+            "dieEm" or "dieEmWhole" or "dieRematch" => DieEmStep.Act(action, inp, h, msg["id"], state, set, messages),
             "die" => DieStep.Act(inp, h, msg["id"], state, set, messages),
             "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
             "pull" => LoadPullStep.Act(inp, h, msg["id"], state, messages),

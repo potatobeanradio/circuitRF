@@ -525,6 +525,20 @@ public static class EmRunService
         if (meshed.HasThickMetal && !report.CanSolve && report.Refusal is { } noThick)
             return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings, noThick, report);
 
+        // A port the mesh cannot drive is refused by the run after its first fill, so it is said here. A calibrated edge port may
+        // be given a feed by the run, which is not on this mesh: that one is a warning.
+        if (report.CanSolve && !conductionOnly && ports.Ports.Count > 0)
+        {
+            try { PlanarPorts.ResolveAll(report.Mesh, ports.Ports); }
+            catch (InvalidOperationException ex)
+            {
+                if (ports.Ports.Any(p => p.Kind == PlanarPortKind.Edge && !p.Uncalibrated))
+                    findings.Add(EmFinding.Warn(ex.Message));
+                else
+                    return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings, ex.Message, report);
+            }
+        }
+
         // The memory check a run makes before it fills anything, said here as a warning (a check
         // asks no one). The run's own mesh also carries any feed it grows, so it can be a little larger.
         // A run past the machine's own memory already carries the mesh's warning, which says it more exactly.

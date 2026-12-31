@@ -917,3 +917,17 @@ solve under 3 mm is 846,000 unknowns and about 16 GB, so that was not compared.
 - **An LVS error of the placed die is a warning on the page.** As an error it stopped the Place that would have mended it.
 - **Shortest lines first.** Routed in the nets' order, a pad on the wrong side took its way round the die and the pads it shut in were the ones refused.
 - **A pad read back from the layout is compared with where it was placed**, not with where the plan has it now: a pad follows its block, so it had always moved.
+
+## Planar EM of a die by section (2026-12-31)
+
+- **A section is taken from the placed layout, not from the design**, so what was changed by hand is in it. A line the design drew says its net; one drawn by hand has that of what it
+  touches. It is cut at the transistor only.
+- **Every capacitor and film resistor is a component port**, so a rematch moves them on the solved metal. `PaDie.Alone` and the drive-up bench take a solve in place of the blocks'
+  models (`DieSpec.Solves`), and the tuner is the same one. The list of values the page keeps has to be asked without the solves: with them it is only the capacitors, and a rematch
+  would drop every spiral and line back to its default.
+- **A solve is told as stale by what was written**: the section's layout, its setup and its blocks' layouts. Placed again with another capacitor it is still used, and the page says
+  *solved with other capacitors*, since the lines round it moved a little.
+- **Each solve leaves a record beside its setup.** An action that is stopped or fails loses its answer, and with it several minutes of field solve.
+- **Memory is asked before every solve, from the dry run's unknowns and the measured peak** (`DieEm.Peak`), not from the dry run's bytes, which are less than half of it. More than 0.6 of
+  the computer's memory is refused.
+- **The whole die is solved to the third harmonic.** Its mesh follows the highest frequency: 15,167 unknowns to the sixth, 10,425 to the third.

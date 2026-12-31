@@ -401,7 +401,7 @@ internal static class PlanarViaWalls
     /// </summary>
     public static PlanarWallLevel BuildLevel(int li, PlanarViaWallPlan plan, IReadOnlyList<int> walls, double[] gxM, double[] gyM,
                                              int[] cellAt, IReadOnlyList<PlanarCell> cells, double ox, double oy,
-                                             RunControl? control, bool[]? solidVia = null)
+                                             RunControl? control, bool[]? solidVia = null, bool[]? portFace = null)
     {
         int nx = gxM.Length - 1, ny = gyM.Length - 1;
         double[] gx = gxM.Select(v => (v - ox) * 1e6).ToArray(), gy = gyM.Select(v => (v - oy) * 1e6).ToArray();
@@ -418,7 +418,7 @@ internal static class PlanarViaWalls
         {
             control?.ThrowIfCancellationRequested();
             var ring = plan.Walls[w].Ring.Select(U).ToArray();
-            var s = Grow(ring, gx, gy, nx, ny, cellAt, cells, solidVia, out string? why);
+            var s = Grow(ring, gx, gy, nx, ny, cellAt, cells, solidVia, portFace, out string? why);
             if (why is not null) { failed.Add(w); Why(why); continue; }
             rings[w] = ring; region[w] = s;
             foreach (int p in s)
@@ -543,7 +543,7 @@ internal static class PlanarViaWalls
     /// <summary>The positions under a footprint, grown until it keeps its clearance from every face leading to a kept
     /// cell. <paramref name="ok"/> is false when it leaves the metal or meets a cut, merged or film cell.</summary>
     private static HashSet<int> Grow(BandPt[] ring, double[] gx, double[] gy, int nx, int ny, int[] cellAt,
-                                     IReadOnlyList<PlanarCell> cells, bool[]? solidVia, out string? why)
+                                     IReadOnlyList<PlanarCell> cells, bool[]? solidVia, bool[]? portFace, out string? why)
     {
         why = "it reaches past its grid";
         double minX = ring.Min(p => p.X), maxX = ring.Max(p => p.X), minY = ring.Min(p => p.Y), maxY = ring.Max(p => p.Y);
@@ -585,6 +585,7 @@ internal static class PlanarViaWalls
             {
                 if (cellAt[p] < 0) { why = "it leaves the metal"; return s; }
                 if (solidVia?[p] == true) { why = "it meets a solid via"; return s; }
+                if (portFace?[p] == true) { why = "a port's end face is beside it"; return s; }
                 var cell = cells[cellAt[p]];
                 if (cell.IsCut || cell.Film >= 0 || cell.Stack >= 0 || cell.IsBand) { why = "it meets a film, stacked or cut cell"; return s; }
                 int ix = p % nx, iy = p / nx;

@@ -1,6 +1,6 @@
 # PA Designer: amplifiers on a die
 
-**Status: parts A, B and C built 2026-12-31 (Findings 8 to 10). D to G not started.** Read
+**Status: parts A to D built 2026-12-31 (Findings 8 to 11). E to G not started.** Read
 [`brief-pa-designer.md`](brief-pa-designer.md), `docs/design/pa-designer.md`, `docs/design/doherty-designer.md` §7 and §8.5,
 `docs/user/src/reference/writing-plugins.md` (views, `derive`), and `src/PaDesign/RESOLVED.md`.
 
@@ -261,3 +261,22 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
     - **Lines are drawn straight.** At 3.5 GHz a distributed die is 11 mm long; a line is not folded yet.
     - One metal layer: a line does not cross another. A pad that would need it is refused by name, with the sides where it could be.
     - An edited block does not yet mark an EM result out of date, since there is none before part D.
+
+11. **Part D, built 2026-12-31.** The page is *Die EM* (`DieEmStep.cs`), the sections `src/PaDesign/DieEm.cs`. On the single path of Finding 10:
+
+    | | Unknowns | Memory | Time |
+    |---|---|---|---|
+    | Input side, 16 frequencies | 4,661 | under 3.6 GB | 3 min |
+    | Output side, 16 frequencies | 7,194 | 3.6 GB | 7 min |
+    | Whole die, 10 frequencies | 10,425 | 6.7 GB | 9 min |
+
+    - **Gate, loads**: sections against the whole die within a VSWR of 1.009 in the band, 1.016 at 2f0, and 1.44 at the drain at 3f0, where the load is nearly all reactive.
+    - **Gate, rematch**: 8.4 W and 18.4 % at average power on the EM, 8.8 W and 19.3 % on circuit models, worst in the band. The difference is the metal's: the output loses
+      0.33 dB instead of 0.15. Moving the capacitors does not recover it. The placed bench gives the page's numbers.
+    - **Two sections, not three.** The feeds are solved with the match on their side of the transistor, with the lines between them.
+    - **Quick against Final**, output side at 3.55 GHz: a VSWR of 1.014, and 0.30 dB of loss against 0.26.
+    - **Final needs more than 16 GB** on this die's output side: 13,382 unknowns, about 12 GB. The page refuses it there and says so. The solver's peak is four matrices, part of it not
+      collected in time; that is a job in the solver.
+    - The dry run now says when a port would be refused. It found three faults of the local grid and one of the ground vias, all at ports close together; they are in
+      `src/Engine/Mom/RESOLVED.md`.
+    - Not done: the gate voltage in the rematch. A single path's does not depend on the metal; a Doherty's peaking gate does, so it comes with part E.

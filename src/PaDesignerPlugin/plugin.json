@@ -224,6 +224,10 @@
         { "name": "size", "label": "Size µm", "kind": "real", "default": 100, "min": 20, "max": 500, "chars": 5 },
         { "name": "probe", "label": "Probe", "kind": "choice", "options": ["No", "Yes"], "default": "No" } ],
       "default": [], "tip": "Along: from the middle of the side, empty for beside its block. Probe: a ground pad on each side" },
+    { "name": "dieMesh", "for": { "amplifier": ["Single path"] }, "label": "Mesh", "kind": "choice", "options": ["Quick", "Final"], "default": "Quick", "tip": "Final resolves the current at the metal's edges: the numbers to report" },
+    { "name": "dieEmSolves", "for": { "amplifier": ["Single path"] }, "label": "EM of the die", "kind": "readout" },
+    { "name": "dieEmLoads", "for": { "amplifier": ["Single path"] }, "label": "What the transistor sees; whole die: its VSWR to the two sides", "kind": "readout" },
+    { "name": "dieEmHb", "for": { "amplifier": ["Single path"] }, "label": "Harmonic balance", "kind": "readout" },
     { "name": "floorLvs", "for": { "amplifier": ["Single path"] }, "label": "Placed layout", "kind": "readout" },
     { "name": "dieDrive", "for": { "amplifier": ["Single path"] }, "label": "Full drive dBm (0: the design's)", "kind": "real", "default": 0, "min": -10, "max": 60, "chars": 5, "tip": "The drive-up bench's available input power at full drive" },
     { "name": "dieFit", "for": { "amplifier": ["Single path"] }, "label": "Does it fit", "kind": "readout" },
@@ -1043,6 +1047,26 @@
                       ]
                     },
                     {"readout": "floorLvs"},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "dieEm",
+                  "for": {"amplifier": ["Single path"]},
+                  "title": "Die EM",
+                  "shows": "Floor plan",
+                  "column": [
+                    {"param": "dieMesh"},
+                    {
+                      "row": [
+                        {"button": "Run EM", "action": "dieEm", "tip": "Solves the placed metal on each side of the transistor, a few minutes. A side that did not change is not solved again"},
+                        {"button": "Rematch on EM", "action": "dieRematch", "tip": "Moves the capacitors on the solved metal. Nothing is solved again"},
+                        {"button": "Whole die", "action": "dieEmWhole", "tip": "The whole die in one solve, to check the two sides against"}
+                      ]
+                    },
+                    {"readout": "dieEmSolves", "as": "table"},
+                    {"readout": "dieEmLoads", "as": "table"},
+                    {"readout": "dieEmHb", "as": "table"},
                     {"messages": true}
                   ]
                 },

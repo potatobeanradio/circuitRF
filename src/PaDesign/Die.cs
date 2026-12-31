@@ -46,7 +46,11 @@ public sealed record DieSpec
     public double OutVolts { get; init; }
     public required IReadOnlyDictionary<string, double> Set { get; init; }
     public IReadOnlyList<DiePad> Pads { get; init; } = [];
+    /// <summary>The sections whose metal is taken from an EM solve (<see cref="DieEm"/>), in place of the parts' own models.</summary>
+    public IReadOnlyList<DieSolve> Solves { get; init; } = [];
     public bool On(string block) => !Off.Contains(block);
+    /// <summary>The solve a block's metal is in, or null.</summary>
+    public DieSolve? Solved(string block) => On(block) ? Solves.FirstOrDefault(e => e.Section.Blocks.Contains(block)) : null;
 }
 
 /// <summary>A single path on a die, in the process's own parts: spirals, MIM capacitors, thin-film resistors, lines and ground vias, and a
@@ -68,8 +72,10 @@ public static class PaDie
 
     public static string Name(string amp) => amp + "_die";
 
-    /// <summary>The names of the values a match is tuned with. A spiral moves by its opening, off the die by its inductance.</summary>
-    public static string[] Tuned(DieSpec s, bool output) => output
+    /// <summary>The names of the values a match is tuned with. A spiral moves by its opening, off the die by its inductance; solved metal stays, and its capacitors move.</summary>
+    public static string[] Tuned(DieSpec s, bool output) => s.Solved(output ? OutputMatch : InputMatch) is not null
+        ? output ? s.Output == DieMatch.Distributed ? ["Cbo", "Cby"] : ["Co", "Cbo"] : s.Input == DieMatch.Distributed ? ["Cbi", "Cgb"] : ["Ci", "Cbi"]
+        : output
         ? [!s.On(OutputMatch) ? "Hs" : s.Output == DieMatch.Lumped ? "Do" : "Lo", s.On(OutputMatch) && s.Output == DieMatch.Distributed ? "So" : "Co",
            !s.On(DrainFeed) ? "Hf" : s.Output == DieMatch.Lumped ? "Df" : "Lf"]
         : [!s.On(InputMatch) ? "Hi" : s.Input == DieMatch.Lumped ? "Di" : "Li", s.On(InputMatch) && s.Input == DieMatch.Distributed ? "Si" : "Ci"];
@@ -173,7 +179,7 @@ public static class PaDie
         return new(block, name, "TFR", V(("N", 1), ("W", w), ("L", Math.Max(1, Math.Round(squares * w * 1e7)) / 1e7)), nets);
     }
 
-    private static string Row(DieSpec s, DiePart q)
+    internal static string Row(DieSpec s, DiePart q)
     {
         bool drawn = q.Type is not ("L" or "C" or "R");
         return $"  {q.Type}:{q.Name} {q.Nets}{string.Concat(q.Values.Select(v => $" {v.Key}={(!drawn || v.Key == "N" ? N(v.Value) : N(Math.Round(v.Value * 1e6, 4)) + "um")}"))}{(q.Line ? $" SignalLayer=\"{s.Process.Metal}\"" : "")}\n";
@@ -250,24 +256,73 @@ public static class PaDie
         return [.. cells.Select(c => c with { Cnl = s.Place.Warm(c.Cnl) })];
     }
 
+    /// <summary>The die with its solved sections (<see cref="DieSpec.Solves"/>) in place of their parts' models, the same on its supplies' wires, and its
+    /// drive-up bench with <paramref name="harmonics"/> harmonics. Leaves first, the bench last.</summary>
+    public static IReadOnlyList<PlacedCell> OnEm(DieSpec s, int harmonics)
+    {
+        string own = Name(s.Place.Name), name = own + "_em", amp = own + "amp_em", f = N(s.Place.Problem.Centre);
+        var none = new Dictionary<string, string>();
+        DieSolve? Side(string net) => s.Solves.FirstOrDefault(e => Blocks.Any(b => e.Section.Blocks.Contains(b.Block) && (b.A == net || b.B == net)));
+        // a transistor's pin that is a pad too is two ports of the solve
+        string Pin(string n) => n is "D" or "G" && Side(n) is not null ? n + "p" : n;
+        string Instance(string b, string tail, string x, string y) => $"  {own}_{tail}:X_{tail} {x} {y}\n";
+        var left = Blocks.Where(b => s.Solved(b.Block) is null).ToDictionary(b => b.Block, b => Block(s, b.Block));
+        var (cell, row) = Device(s, own);
+        string inside = string.Concat(left.Where(b => s.On(b.Key)).Select(b => b.Value.Cnl)) + cell, outside = string.Concat(left.Where(b => !s.On(b.Key)).Select(b => b.Value.Cnl));
+        string body = string.Concat(s.Solves.Select(e => DieEm.Rows(s, e, n => n switch { "Q1.1" => "G", "Q1.2" => "D", _ => Pin(n) })))
+            + string.Concat(Blocks.Where(b => s.On(b.Block) && left.ContainsKey(b.Block)).Select(b => Instance(b.Block, b.Tail, b.A, b.B))) + row
+            + string.Concat(s.Pads.SelectMany((p, k) => Side(p.Net) is null ? PadParts(s, k) : []).Select(p => p.Line));
+        string die = $"define {name} ({string.Join(" ", Pins(s).Select(Pin))})\n  parameters F={f} Heat=1\n{body}end {name}\n";
+        static string Wired(string n) => n switch { "VDD" => "vd", "VG" => "vg", _ => n };
+        string on = $"define {amp} (RF OUT VDD VG)\n  parameters F={f} Heat=1\n  L:LVD VDD vd L={N(SupplyWire)}\n  L:LVG VG vg L={N(SupplyWire)}\n"
+            + $"  {name}:X1 {string.Join(" ", Pins(s).Select(Wired))} F=F Heat=Heat\n{string.Concat(Blocks.Where(b => !s.On(b.Block)).Select(b => Instance(b.Block, b.Tail, Wired(b.A), Wired(b.B))))}end {amp}\n";
+        string whole = inside + die + outside + on;
+        var bench = Placement.DriveUpAround(s.Place, amp, whole, name + "_driveup")!;
+        bench = bench with { Cnl = System.Text.RegularExpressions.Regex.Replace(bench.Cnl, @"\bMaxHarm=\d+", $"MaxHarm={harmonics}") };
+        return [.. new PlacedCell[] { new(name, "die", inside + die, none), new(amp, "amplifier", whole, none), bench }.Select(c => c with { Cnl = s.Place.Warm(c.Cnl) })];
+    }
+
     /// <summary>The output's or the input's blocks alone, <paramref name="sets"/> of them side by side, each on two ports of 50 Ω and its supply on its wire:
-    /// for the output the drain and the load, for the input the source and the gate.</summary>
-    public static string Alone(DieSpec s, bool output, IReadOnlyList<IReadOnlyDictionary<string, double>> sets, double low, double high, int points)
+    /// for the output the drain and the load, for the input the source and the gate. Blocks that are solved are taken from their solve.</summary>
+    /// <param name="sweeps">The frequencies, Hz: first, last and how many, of each part of the sweep.</param>
+    public static string Alone(DieSpec s, bool output, IReadOnlyList<IReadOnlyDictionary<string, double>> sets, params (double Low, double High, int Points)[] sweeps)
     {
         string[] mine = output ? [OutputMatch, DrainFeed] : [InputMatch, GateFeed];
+        string pin = output ? "D" : "G";
         StringBuilder cells = new(), rows = new();
         int pad = 0;
         for (int k = 0; k < sets.Count; k++)
         {
-            foreach (string block in mine) cells.Append(Block(s with { Set = sets[k] }, block, $"b{k}_{Blocks.First(b => b.Block == block).Tail}").Cnl);
-            rows.Append(output ? $"b{k}_out:XM{k} d{k} o{k}\nb{k}_dfeed:XF{k} d{k} v{k}\n" : $"b{k}_in:XM{k} o{k} d{k}\nb{k}_gfeed:XF{k} d{k} v{k}\n");
-            foreach (var p in s.Pads)
+            var one = s with { Set = sets[k] };
+            var solve = mine.Select(one.Solved).FirstOrDefault(e => e is not null);
+            // the pin's own pad is another port of the solve, for a feed that is off the die
+            string Node(string net) => net switch { "OUT" when output => $"o{k}", "RF" when !output => $"o{k}", "VDD" when output => $"v{k}", "VG" when !output => $"v{k}", "Q1.2" when output => $"d{k}", "Q1.1" when !output => $"d{k}",
+                "D" when output => $"q{k}", "G" when !output => $"q{k}", _ => $"z{k}_{net.Replace('.', '_')}" };
+            if (solve is not null)
+            {
+                rows.Append(DieEm.Rows(one, solve, Node, $"_{k}"));
+                // of a solve of the whole die, the other side as an amplifier has it
+                foreach (string net in solve.Ports.Where(q => Node(q).StartsWith('z') && !q.Contains('/')))
+                    rows.Append(net is "VDD" or "VG" ? $"L:LZ{k}{net} {Node(net)} 0 L={N(SupplyWire)}\n" : $"R:RZ{k}{net.Replace('.', '_')} {Node(net)} 0 R={(net == "Q1.1" ? 5 : net == "Q1.2" ? 20 : 50)}\n");
+            }
+            foreach (string block in mine.Where(b => one.Solved(b) is null))
+            {
+                var (_, a, _, tail) = Blocks.First(b => b.Block == block);
+                cells.Append(Block(one, block, $"b{k}_{tail}").Cnl);
+                string at = solve is not null && solve.Ports.Contains(pin) ? $"q{k}" : $"d{k}", far = block is OutputMatch or InputMatch ? $"o{k}" : $"v{k}";
+                rows.Append(a == pin ? $"b{k}_{tail}:X{tail}{k} {at} {far}\n" : $"b{k}_{tail}:X{tail}{k} {far} {at}\n");
+            }
+            foreach (var p in s.Pads.Where(_ => solve is null))
                 if ((p.Net switch { "OUT" when output => "o", "RF" when !output => "o", "D" when output => "d", "G" when !output => "d", "VDD" when output => "v", "VG" when !output => "v", _ => null }) is { } at)
                     rows.Append($"BONDPAD:B{k}{p.Net}{pad++} {at}{k} W={N(p.Size)} L={N(p.Size)} SignalLayer=\"{s.Process.Metal}\"\n");
             rows.Append($"L:LW{k} v{k} 0 L={N(SupplyWire)}\nPort:P{2 * k + 1} {(output ? 'd' : 'o')}{k} 0 Num={2 * k + 1} Z=50 Ohm\nPort:P{2 * k + 2} {(output ? 'o' : 'd')}{k} 0 Num={2 * k + 2} Z=50 Ohm\n");
         }
-        return $"{cells}{rows}analysis SP1 type=sparam start={N(low)} stop={N(high)} npts={points}\n";
+        return $"{cells}{rows}{Sweep(sweeps)}";
     }
+
+    /// <summary>One analysis over every part of a sweep: lines of one name are one analysis.</summary>
+    private static string Sweep(IReadOnlyList<(double Low, double High, int Points)> at) =>
+        string.Concat(at.Select(q => $"analysis SP1 type=sparam start={N(q.Low)} stop={N(q.High)} npts={q.Points}\n"));
 
     /// <summary>A two-port's chain matrix from its scattering parameters at 50 Ω.</summary>
     public static Abcd Chain(Complex s11, Complex s12, Complex s21, Complex s22)

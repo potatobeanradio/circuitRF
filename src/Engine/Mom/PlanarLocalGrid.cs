@@ -385,6 +385,8 @@ public static class PlanarLocalGrid
             public bool[] Keep { get; set; } = [];
             /// <summary>The lines along the port its rows end at (indexed by longitudinal gridline), or null: elementary.</summary>
             public bool[]? Rows { get; set; }
+            /// <summary>The gridline along the port nearest its reference plane.</summary>
+            public int At { get; init; }
             /// <summary>Whether the port is at the window's high end.</summary>
             public bool FromHigh { get; init; }
         }
@@ -413,6 +415,7 @@ public static class PlanarLocalGrid
             bool Row(int a, int b)
             {
                 if (g[b] - g[a] > width * (1 + 1e-9)) return false;
+                if (a < w.At + 2 && b > w.At - 2) return false;     // the port's own cells: its line can go on past it, so they are not always the window's last
                 var (x0, x1, y0, y1) = w.AlongX ? (a, b, c0, c1) : (c0, c1, a, b);
                 if (Sum(_forcedSum, x0, x1, y0, y1) > 0 || NeedSplit(x0, x1, y0, y1, w.AlongX)) return false;
                 for (int k = 0; k + 1 < slots.Count; k++)
@@ -447,6 +450,25 @@ public static class PlanarLocalGrid
         }
 
         /// <summary>
+        /// Whether another port's window reaches the cells <paramref name="w"/>'s port is cut through. A block in two windows of
+        /// different axes is elementary both ways, and one in part of a window has that window's lines too, so the cells on
+        /// the two sides of the cut would have different lines across it and no rooftop there would span a whole face.
+        /// </summary>
+        private bool CutIsShared(PortWindow w)
+        {
+            int lo = Math.Max(w.At - 2, w.AlongX ? w.X0 : w.Y0), hi = Math.Min(w.At + 2, w.AlongX ? w.X1 : w.Y1);
+            foreach (var o in _windows)
+            {
+                if (ReferenceEquals(o, w)) continue;
+                if (!(w.AlongX ? Meets(o, lo, hi, w.Y0, w.Y1) : Meets(o, w.X0, w.X1, lo, hi))) continue;
+                if (o.AlongX != w.AlongX) return true;
+                var (o0, o1) = w.AlongX ? (o.X0, o.X1) : (o.Y0, o.Y1);
+                if (o0 > lo && o0 < hi || o1 > lo && o1 < hi) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// <b>R-pms6-1 — the window's transverse lines</b>: the base cuts across it, then, inside each base interval, the
         /// lines a 1-D bisection keeps while <see cref="NeedSplit"/> — asked of the WHOLE window's longitudinal extent —
         /// says the interval must be split. One answer for every column of the window, so the port's cells, its end run
@@ -458,6 +480,12 @@ public static class PlanarLocalGrid
             var g = w.AlongX ? _gy : _gx;
             var keep = new bool[g.Length];
             int lo = w.AlongX ? w.Y0 : w.X0, hi = w.AlongX ? w.Y1 : w.X1;
+            if (CutIsShared(w))
+            {
+                for (int k = lo + 1; k < hi; k++) keep[k] = true;
+                w.Keep = keep;
+                return;
+            }
             var cuts = new List<int> { lo };
             foreach (int c in baseCuts) if (c > lo && c < hi) { cuts.Add(c); keep[c] = true; }
             cuts.Add(hi);
@@ -477,6 +505,14 @@ public static class PlanarLocalGrid
             }
         }
 
+        private static int Nearest(double[] g, double at)
+        {
+            int k = Array.BinarySearch(g, at);
+            if (k >= 0) return k;
+            k = ~k;
+            return k == 0 ? 0 : k == g.Length ? k - 1 : at - g[k - 1] <= g[k] - at ? k - 1 : k;
+        }
+
         private void ForcePortWindow(PlanarProblem problem, PlanarPort port, EmPoint loc)
         {
             bool alongX = port.Side is PlanarPortSide.MinX or PlanarPortSide.MaxX;
@@ -486,6 +522,9 @@ public static class PlanarLocalGrid
             foreach (int li in levels)
             {
                 if (li < 0 || li >= problem.Layers.Count || Array.IndexOf(_members, li) < 0) continue;
+                // The metal the port stands on. A net's outline can go round another net's port, and a window on it there cuts the
+                // feed of a port of its own. Where the port is on none of them, each one round it as before.
+                var windows = new List<(PortWindow Window, bool On)>();
                 foreach (var poly in problem.Layers[li].Polygons)
                 {
                     var (bx0, by0, bx1, by1) = poly.Bounds();
@@ -499,6 +538,8 @@ public static class PlanarLocalGrid
                     double step = Math.Max(tol, 1e-3 * (alongX ? bx1 - bx0 : by1 - by0));
                     double at = (alongX ? loc.X : loc.Y) + inward * step;
                     var (c0, c1) = Chord(poly, at, transverseIsY: alongX, alongX ? loc.Y : loc.X);
+                    double beside = alongX ? loc.Y : loc.X;
+                    bool on = c1 > c0 && beside >= c0 - tol && beside <= c1 + tol;
                     if (!(c1 > c0)) (c0, c1) = alongX ? (by0, by1) : (bx0, bx1);
                     double reach = Math.Max(3 * h, c1 - c0);
                     double a = alongX ? loc.X : loc.Y;
@@ -507,9 +548,10 @@ public static class PlanarLocalGrid
                         : (c0, c1, a - reach, a + reach);
                     var (i0, i1) = Range(_gx, Math.Max(w0, bx0), Math.Min(w1, bx1));
                     var (j0, j1) = Range(_gy, Math.Max(v0, by0), Math.Min(v1, by1));
-                    if (i1 >= i0 && j1 >= j0) _windows.Add(new PortWindow(i0, i1 + 1, j0, j1 + 1, alongX)
-                        { FromHigh = port.Side is PlanarPortSide.MaxX or PlanarPortSide.MaxY });
+                    if (i1 >= i0 && j1 >= j0) windows.Add((new PortWindow(i0, i1 + 1, j0, j1 + 1, alongX)
+                        { FromHigh = port.Side is PlanarPortSide.MaxX or PlanarPortSide.MaxY, At = Nearest(alongX ? _gx : _gy, a) }, on));
                 }
+                _windows.AddRange(windows.Where(w => w.On || !windows.Any(o => o.On)).Select(w => w.Window));
             }
         }
 

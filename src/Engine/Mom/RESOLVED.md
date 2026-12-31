@@ -20465,3 +20465,39 @@ The spiral, light mesh: 1.0310 → 0.9742 at 40 GHz, series inductance 722.4 pH 
 - The far field and the power budget do not include the post's own radiation; the budget shows it in the remainder.
 
 Gate: `PortPostTests`.
+
+## A port on a small pad over a ground via drove other metal (2026-12-31)
+
+A ground via that qualifies as a wall takes the grid cells round it for its own elements (PCM-7). On a pad not much larger than its via those were
+the cells an edge port at the pad's end is cut from. The port search reads grid cells only and falls back on the nearest metal in the port's row, for
+a label drawn just off its end face, so the port moved to another conductor, 250 µm away in the case found. With the local grid that mostly met a
+refinement step and was refused with a sentence about the grid; where the cells happened to be whole it solved, and the result was of another circuit.
+The pads behind an MMIC's shunt capacitors, cut out as component ports, are exactly this shape.
+
+- `PlanarPorts.FacePositions` marks the two rows of cells each port's cut stands on, and a wall's region may not take them: that via is meshed solid, as one
+  under an internal port already is, and the mesher's note counts it.
+- A port whose own point is on band or wall elements is refused by name rather than sent to the nearest metal.
+
+Gate: `Pcm7ViaWallTests.AnEdgePort_OnAPadOverAGroundVia_DrivesThatPad`.
+
+## A port refused for another port's window on the local grid (2026-12-31)
+
+The local grid keeps a window round each port, whose cells carry one set of lines across the feed, so that the port's cut is of whole cell faces. A die
+with every capacitor cut out has twenty ports close together, and three of them were refused, each for a reason of its own.
+
+- **A window on metal the port is not on.** A window was made on every polygon whose bounding box held the port. A line that goes round another part has
+  that part's port in its box, and got a window on its nearest stretch, across the feed of a port of its own. Now it is the polygons whose metal has the port;
+  where none has, a label drawn off its metal, every one round it as before. Fewer windows also means fewer cells: 7,194 unknowns became 6,943 on one die's side.
+- **Two windows that do meet at a cut.** A block in two windows of different axes is made elementary both ways, one in a single window is not, so the
+  first cell at the port and the second had different lines. A window whose port is cut through cells another window reaches now keeps every line across it.
+- **A line that goes on past its port.** With the edge mesh the window's cells are grouped into rows, all but the port's own two, and those were counted from the
+  window's end. The window reaches past the port where its polygon does, so the two cells at the port could be one row, with nothing to drive.
+
+The pre-solve check resolves the ports on its mesh and says such a refusal before a run. Where a calibrated edge port may be given a feed by the run, which is
+not on that mesh, it is a warning.
+
+**Memory, open.** With thick metal a dense run's peak was about 65 bytes times the unknowns squared, four matrices, at 4,265, 7,194, 10,039 and 10,425 unknowns (1.2, 3.6,
+6.3 and 6.7 GB). The pre-solve estimate counts 17 to 30 bytes, so a die of 15,000 unknowns reads as 4 to 6 GB and would take 15. Part of it is memory not yet collected: 12,992
+unknowns, 11 GB by that rule, solved with the runtime's heap limited to 8.5 GB. Neither the estimate nor the run is changed here.
+
+Gate: `Pms4LocalGridTests.APortsCut_IsOfWholeCells_BesideAnotherPortsWindow`.

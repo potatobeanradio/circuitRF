@@ -233,6 +233,37 @@ public class Pms4LocalGridTests(ITestOutputHelper output)
         Assert.Equal(f.Ports.Count, PlanarPorts.ResolveAll(report.Mesh, f.Ports).Count);
     }
 
+    /// <summary>A port's cut is of whole cells where another port stands inside its line's outline, on metal of its own, where the window of a port on the same
+    /// line reaches the cut from the side, and where the line goes on past the port beside it.</summary>
+    [Theory]
+    [InlineData("inside its outline")]
+    [InlineData("on the same line")]
+    [InlineData("line goes on")]
+    public void APortsCut_IsOfWholeCells_BesideAnotherPortsWindow(string where)
+    {
+        bool sameLine = where == "on the same line", on = where == "line goes on";
+        static EmPoint P(double x, double y) => new(x * 1e-6, y * 1e-6);
+        static PlanarPolygon Of(params (double X, double Y)[] at) => new([.. at.Select(q => P(q.X, q.Y))]);
+        PlanarPolygon[] metal = on
+            ? [Of((-75, -7.5), (2.5, -7.5), (2.5, 7.5), (-17.5, 7.5), (-17.5, 100), (25, 100), (25, 115), (-32.5, 115), (-32.5, 7.5), (-75, 7.5))]
+            : sameLine
+            ? [Of((0, 118), (3, 118), (3, -45), (127, -45), (127, 118), (320, 118), (320, 128), (127, 128), (127, 249), (3, 249), (3, 128), (0, 128))]
+            : [Of((0, -20), (3, -20), (3, -300), (59, -300), (59, 900), (595, 900), (595, 933), (3, 933), (3, 20), (0, 20)), Of((546, 127), (596, 127), (596, 202), (546, 202))];
+        List<PlanarPort> ports = on
+            ? [new(1, P(2.5, 0), PlanarPortSide.MaxX, 50, LayerIndex: 0)]
+            : sameLine
+            ? [new(1, P(0, 123), PlanarPortSide.MinX, 50, LayerIndex: 0), new(2, P(83, 249), PlanarPortSide.MaxY, 50, LayerIndex: 0)]
+            : [new(1, P(0, 0), PlanarPortSide.MinX, 50, LayerIndex: 0), new(2, P(571, 127), PlanarPortSide.MinY, 50, LayerIndex: 0)];
+        // small parts elsewhere put gridlines across both lines, which the local grid leaves out there
+        double y0 = sameLine ? 118 : -20;
+        metal = [.. metal, .. Enumerable.Range(0, 3).SelectMany(k => new[]
+            { Of((-900, y0 + 1 + 3 * k), (-880, y0 + 1 + 3 * k), (-880, y0 + 2 + 3 * k), (-900, y0 + 2 + 3 * k)), Of((8 + 9 * k, -900), (11 + 9 * k, -900), (11 + 9 * k, -880), (8 + 9 * k, -880)) })];
+        var problem = new PlanarProblem([new PlanarConductorLayer("Metal1", metal, 4.1e7, 3e-6, 100e-6)], GroundedSlab.GaAsStarter, 11.4e9);
+        var mesh = Mesh((problem, ports), PlanarMeshSettings.Default with { LocalGrid = true, EdgeMesh = on, EdgeCells = 1, MinCellsAcrossConductor = 2 }).Mesh;
+        Assert.True(mesh.HasBlocks);
+        Assert.All(PlanarPorts.ResolveAll(mesh, ports), r => Assert.All(r.BasisIndices, b => Assert.False(mesh.Bases[b].IsSegment)));
+    }
+
     /// <summary>R-pms4-1 — the setting survives Auto, as every setting that changes what is meshed does.</summary>
     [Fact]
     public void TheSetting_SurvivesAuto()

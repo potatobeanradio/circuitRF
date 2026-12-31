@@ -371,6 +371,21 @@ public sealed class Pcm7ViaWallTests(ITestOutputHelper output)
         Assert.All(r.BasisIndices, b => Assert.True(mesh.Bases[b].AttachesToGround && !mesh.Bases[b].IsWall));
     }
 
+    /// <summary>A port at the end face of a small pad over a ground via drives that pad: the via stays solid, since a wall's
+    /// region has no grid cells for the port's cut. Before, the port took the nearest metal of its row, another conductor.</summary>
+    [Fact]
+    public void AnEdgePort_OnAPadOverAGroundVia_DrivesThatPad()
+    {
+        var p = new PlanarProblem(
+            [new PlanarConductorLayer("Metal1", [Rect(-25, 0, 25, 80), Rect(-43, -400, 43, -120)], 4.1e7, 3e-6, 100e-6)],
+            GroundedSlab.GaAsStarter, F,
+            Vias: [new PlanarVia(PlanarVia.GroundTerminal, 0, [Rect(-15, 10, 15, 70)], 4.1e7)]);
+        var port = new PlanarPort(1, P(0, 0), PlanarPortSide.MinY, 50.0, LayerIndex: 0);
+        var r = PlanarPorts.Resolve(SurfaceMesher.Mesh(p, Band with { MinCellsAcrossConductor = 3, LocalGrid = true }, PlanarEdgeReference.LocalConductorWidth, ports: [port]).Mesh, port);
+        Assert.Equal(0, r.OuterEdgeM, 9);
+        Assert.Equal(50e-6, r.WidthM, 9);
+    }
+
     /// <summary>A band basis is an in-plane current: the current-density map reports no via current on a band mesh with
     /// no via. Before, an Edge basis fell into the vertical arm and every band element read as a via foot.</summary>
     [Fact]

@@ -1426,7 +1426,8 @@ public static class SurfaceMesher
                     .Where(w => wallPlan.Walls[w].Upper == li || (!wallPlan.Walls[w].ToGround && wallPlan.Walls[w].Lower == li))
                     .ToList();
                 if (on.Count == 0) continue;
-                var wl = PlanarViaWalls.BuildLevel(li, wallPlan, on, gx, gy, cellAtPerLayer[li], cells, x0, y0, control, solidViaPos);
+                var wl = PlanarViaWalls.BuildLevel(li, wallPlan, on, gx, gy, cellAtPerLayer[li], cells, x0, y0, control, solidViaPos,
+                                                 PlanarPorts.FacePositions(ports, li, gx, gy, cellAtPerLayer[li]));
                 foreach (int f in wl.Failed) failedWalls.Add((wallPlan.Walls[f].ViaIndex, wallPlan.Walls[f].PolygonIndex));
                 foreach (var (why, cnt) in wl.Reasons) failedWhy[why] = failedWhy.GetValueOrDefault(why) + cnt;
                 wallLevels[li] = wl;

@@ -25,7 +25,7 @@ internal static class DieStep
         ("Ci", "Input capacitor", "pF", 1e-12), ("Si", "Input stub", "µm", 1e-6), ("Cbi", "Input blocking capacitor", "pF", 1e-12),
         ("Rg", "Gate resistor", "Ω", 1), ("Rb", "Gate supply resistor", "Ω", 1), ("Cgb", "Gate supply capacitor", "pF", 1e-12),
     ];
-    private static double One(string name) => Values.First(v => v.Name == name).One;
+    internal static double One(string name) => Values.First(v => v.Name == name).One;
 
     public static bool Can(Inputs inp) => inp.OnePath && inp.Form == FormFactor.Mmic;
     /// <summary>Whether the die has been designed, so that Place writes it.</summary>
@@ -116,7 +116,8 @@ internal static class DieStep
         foreach (string say in floor.Problems) notes.Add(Designer.Msg("warning", say));
         if (place.Models is null) notes.Add(Designer.Msg("warning", "The die has no layout: a level-1 device has none. Pick a model under Device Effects."));
         var (keep, after) = FloorStep.Placing(inp, floor, state);
-        return (PaDie.Cells(s, floor, FloorStep.Layers(inp, s), keep), after);
+        after["made"] = DieEmStep.Made(inp, p4, s);
+        return ([.. PaDie.Cells(s, floor, FloorStep.Layers(inp, s), keep), .. DieEmStep.Placed(inp, p4, s, state, notes)], after);
     }
 
     // ── does it fit ─────────────────────────────────────────────────────────────
@@ -189,6 +190,7 @@ internal static class DieStep
         ro["floorLvs"] = "";
         views["dieFloor"] = views["dieArrs"] = null;
         steps["floor"] = "notStarted";
+        DieEmStep.Show(inp, p4, null, state, ro, steps, enabled, messages);
         foreach (string name in FloorStep.Tags.SelectMany(q => (string[])[$"floor{q.Tag}X", $"floor{q.Tag}Y", $"floor{q.Tag}T"]).Concat(["dieArr", "padSet", "diePads"])) enabled[name] = Can(inp);
         foreach (string table in new[] { "dieArea", "dieValues", "dieResult" }) ro[table] = Designer.Table([""], [""], []);
         foreach (string name in new[] { "dieW", "dieH", "dieOut", "dieIn", "dieWhere", "dieParts", "dieDrive" }) enabled[name] = Can(inp);
@@ -214,13 +216,15 @@ internal static class DieStep
             if (!PaDie.GateFilm(s)) messages.Add(Designer.Msg("info", $"No gate resistor on the die: {F(s.Set["Rg"], "0.##")} Ω is too little for a film."));
             if (inp.Stages == "with driver") messages.Add(Designer.Msg("info", "The die has the final stage. The driver is not on it yet."));
             ro["dieFit"] = text;
+            DieEmStep.Show(inp, p4, s, state, ro, steps, enabled, messages);
             ro["dieValues"] = Designer.Table(["Part", "", "Value"], ["", "", ""], [.. Used(s).Select(n => Values.First(v => v.Name == n)).Select(v => (string[])[v.Name, v.What, $"{F(s.Set[v.Name] / v.One, "0.##")} {v.Unit}".Trim()]),
                 ["", "Feed and output width", $"{F(s.FeedW * 1e6, "0")}, {F(s.SeriesW * 1e6, "0")} µm"]]);
             if (state?["die"]?["rows"] is JsonArray rows)
             {
                 bool stale = (string?)state["die"]!["key"] != Key(inp, p4, s);
                 ro["dieResult"] = new JsonObject { ["columns"] = state["die"]!["head"]!.DeepClone(), ["units"] = new JsonArray([.. state["die"]!["head"]!.AsArray().Select(_ => (JsonNode)"")]), ["rows"] = rows.DeepClone() };
-                if (stale) { messages.Add(Designer.Msg("warning", "The design changed since Design die.")); if (On(inp)) steps["die"] = "attention"; }
+                if (stale && (string?)state["dieEm"]?["rematched"] == Key(inp, p4, s)) messages.Add(Designer.Msg("info", "The capacitors were rematched on EM since: see Die EM."));
+                else if (stale) { messages.Add(Designer.Msg("warning", "The design changed since Design die.")); if (On(inp)) steps["die"] = "attention"; }
             }
         }
         catch (ArgumentException e) { ro["dieFit"] = e.Message; messages.Add(Designer.Msg("error", e.Message, "dieTech")); steps["die"] = "attention"; }
@@ -229,8 +233,9 @@ internal static class DieStep
     private static string Kind(DieMatch how) => how switch { DieMatch.Lumped => "Matches: spirals and capacitors", DieMatch.Loaded => "Matches: lines loaded by capacitors", _ => "Matches: lines and stubs" };
 
     /// <summary>The values the die is made of as it is set, not those of the other kinds.</summary>
-    private static IEnumerable<string> Used(DieSpec s)
+    internal static IEnumerable<string> Used(DieSpec s)
     {
+        s = s with { Solves = [] };       // on solved metal only the capacitors move, and the lines are still what it is made of
         string[] output = PaDie.Tuned(s, true), input = PaDie.Tuned(s, false);
         string[] turns = [.. output.Contains("Do") ? new[] { "No" } : [], .. output.Contains("Df") ? new[] { "Nf" } : [], .. input.Contains("Di") ? new[] { "Ni" } : []];
         string[] all = [.. turns, .. output, .. input, "Cbo", "Cby", "Cbi", "Rg", "Rb", "Cgb"];
@@ -238,34 +243,34 @@ internal static class DieStep
     }
 
     /// <summary>What a result is of: every value of the die, the device and the band.</summary>
-    private static string Key(Inputs inp, Phase4 p4, DieSpec s) => string.Join("|",
+    internal static string Key(Inputs inp, Phase4 p4, DieSpec s) => string.Join("|",
         // the process by what it states: a design saved in a workspace names the workspace's copy of the technology it was made in
         [(string?)inp.DieTechnology?["id"] ?? "", F(s.Process.Density, "R"), F(s.Process.Volts ?? 0, "R"), F(s.Process.Current ?? 0, "R"), F(s.Set[PaDie.Sheet], "R"), Path.GetFileName(inp.Model), F(p4.Spec.Low, "R"), F(p4.Spec.High, "R"), F(((Level1Device)s.Place.Problem.Devices[0]).WidthMm, "R"), F(inp.First.Vdd, "R"), F(inp.First.Vgs, "R"),
          F(s.FeedW, "R"), F(s.SeriesW, "R"), string.Join(",", s.Off.Order()), .. Used(s).Select(n => F(s.Set[n], "0.###E0"))]);
 
     // ── the button ──────────────────────────────────────────────────────────────
 
-    private static Npy? Run(Inputs inp, JsonNode? id, string cnl, string stem, JsonArray messages, bool partial = false)
+    internal static Npy? Run(Inputs inp, JsonNode? id, string cnl, string stem, JsonArray messages, bool partial = false)
     {
         File.WriteAllText(Path.Combine(Designer.Staging!, stem + ".cnl"), cnl);
         var call = new JsonObject { ["call"] = "simulate", ["cnl"] = stem + ".cnl", ["technology"] = inp.DieTech };
         if (partial) call["partial"] = true;
         var reply = Designer.Host!(id, Designer.OnBar(call));
-        if ((string?)reply["result"] is not { } result) { messages.Add(Designer.Msg("error", $"Design die: {(string?)reply["error"] ?? "no result"}")); return null; }
+        if ((string?)reply["result"] is not { } result) { messages.Add(Designer.Msg("error", $"{(string?)reply["error"] ?? "No result"}")); return null; }
         return new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging!, result));
     }
 
     /// <summary>Several copies of a network at once: each one's chain matrix from the drain to the load, or from the source to the gate, at each frequency.</summary>
-    private static Abcd[][]? Networks(Inputs inp, JsonNode? id, DieSpec s, bool output, IReadOnlyList<IReadOnlyDictionary<string, double>> sets, double low, double high, int points, JsonArray messages)
+    internal static Abcd[][]? Networks(Inputs inp, JsonNode? id, DieSpec s, bool output, IReadOnlyList<IReadOnlyDictionary<string, double>> sets, double low, double high, int points, JsonArray messages)
     {
-        if (Run(inp, id, PaDie.Alone(s, output, sets, low, high, points), output ? "die-output" : "die-input", messages) is not { } npy) return null;
+        if (Run(inp, id, PaDie.Alone(s, output, sets, (low, high, points)), output ? "die-output" : "die-input", messages) is not { } npy) return null;
         var (_, m) = npy.SMatrix("S", 2 * sets.Count);
         return [.. sets.Select((_, k) => m.Select(x => PaDie.Chain(x[2 * k, 2 * k], x[2 * k, 2 * k + 1], x[2 * k + 1, 2 * k], x[2 * k + 1, 2 * k + 1])).ToArray())];
     }
 
     /// <summary>The network's values moved until it shows what is wanted at the band's edges and centre, by damped least squares; every trial and its
     /// neighbours are one simulation of circuitRF's own parts.</summary>
-    private static Dictionary<string, double>? Tune(Inputs inp, JsonNode? id, DieSpec s, bool output, double[] fs, Func<Abcd[], double[]> miss, JsonArray messages)
+    internal static Dictionary<string, double>? Tune(Inputs inp, JsonNode? id, DieSpec s, bool output, double[] fs, Func<Abcd[], double[]> miss, JsonArray messages)
     {
         const double Step = 0.03;
         string[] names = PaDie.Tuned(s, output);
@@ -326,7 +331,7 @@ internal static class DieStep
     }
 
     /// <summary>The die's drive-up at three frequencies with the transistor's own pins probed: each frequency's output, supply power, gain and gate impedance over drive.</summary>
-    private sealed record Drive(int Nf, int Nx, double[] Pout, double[] Eff, double[] Gain, Complex[] Gate, Complex[] Load)
+    internal sealed record Drive(int Nf, int Nx, double[] Pout, double[] Eff, double[] Gain, Complex[] Gate, Complex[] Load)
     {
         public int At(int f, double power) { int x = Enumerable.Range(0, Nx).FirstOrDefault(x => Pout[f * Nx + x] >= power, -1); return f * Nx + (x < 0 ? Array.IndexOf(Pout, Peak(f), f * Nx, Nx) - f * Nx : x); }
         public double Peak(int f) => Pout.Skip(f * Nx).Take(Nx).Max();
@@ -338,18 +343,74 @@ internal static class DieStep
         }
     }
 
-    private static Drive? DriveUp(Inputs inp, JsonNode? id, DieSpec s, double[] fs, int drives, JsonArray messages)
+    internal static Drive? DriveUp(Inputs inp, JsonNode? id, DieSpec s, double[] fs, int drives, JsonArray messages, int harmonics = 6)
     {
         var place = s.Place with { Frequencies = fs, Drives = Evaluator.Linspace(0.1, 1, drives) };
-        string cnl = PaDie.Cells(s with { Place = place })[^1].Cnl;
+        string cnl = (s.Solves.Count > 0 ? PaDie.OnEm(s with { Place = place }, harmonics) : PaDie.Cells(s with { Place = place }))[^1].Cnl;
         cnl = Regex.Replace(cnl, @"(?m)^  (\S+):Q1 G D", "  IProbe:IGP G gp\n  IProbe:IDP dp D\n  $1:Q1 gp dp");
         cnl = cnl.TrimEnd('\n') + "\nmeasure Zg = HB1.V(\"X1.X1.gp\",1)/HB1.I(\"X1.X1.IGP\",1)\nmeasure Zl = HB1.V(\"X1.X1.dp\",1)/HB1.I(\"X1.X1.IDP\",1)\n";
         if (Run(inp, id, cnl, "die-driveup", messages, partial: true) is not { } npy) return null;
-        if (!npy.Has("Pout_W")) { messages.Add(Designer.Msg("error", "Design die: harmonic balance did not converge anywhere.")); return null; }
+        if (!npy.Has("Pout_W")) { messages.Add(Designer.Msg("error", "Harmonic balance did not converge anywhere.")); return null; }
         double[] pout = [.. npy.Reals("Pout_W").Values.Select(v => double.IsFinite(v) ? v : 0)], eff = npy.Reals("Eff").Values;
         double pin = place.DrivePower > 0 ? place.DrivePower : ((Level1Device)place.Problem.Devices[0]).Input.AvailablePower;
         double[] gain = [.. pout.Select((v, i) => 10 * Math.Log10(v / (pin * Math.Pow(place.Drives[i % drives], 2))))];
         return new(fs.Length, drives, pout, eff, gain, npy.Complexes("Zg"), npy.Complexes("Zl"));
+    }
+
+    /// <summary>The output tuned to the load the design asks for, then the input to the gate's impedance on that output, twice, with the drive set so that the
+    /// bench reaches the peak. On solved metal it is the capacitors that move.</summary>
+    internal static DieSpec? Match(Inputs inp, JsonNode? id, DieSpec s, double[] fs, int harmonics, JsonArray messages)
+    {
+        var p = s.Place.Problem;
+        double peak = inp.PeakPower;
+        double[] Miss(Complex[] between, double[] loss) => [.. between.SelectMany(b => (double[])[b.Real, b.Imaginary]), .. loss.Select(l => 0.03 * l)];
+        static double Db(double through) => -10 * Math.Log10(Math.Max(through, 1e-6));
+
+        Designer.Say("Tuning the output on the process's parts", 0.05);
+        if (Tune(inp, id, s, true, fs, m =>
+            {
+                var at = m.Select(q => PaDie.Into(q, 50)).ToArray();
+                return Miss([.. at.Select((a, k) => PaDie.Between(a.Z, PaDie.Wanted(p, fs[k])))], [.. at.Select(a => Db(a.Through))]);
+            }, messages) is not { } tuned) return null;
+        s = s with { Set = tuned };
+
+        double drive = s.Place.DrivePower;
+        var place = s.Place;
+        Drive? ran = null;
+        for (int round = 0; round < 2; round++)
+        {
+            s = s with { Place = place with { DrivePower = drive } };
+            Designer.Say("Harmonic balance: the gate's impedance", 0.25 + 0.3 * round);
+            if ((ran = DriveUp(inp, id, s, fs, 13, messages, harmonics)) is null) return null;
+            // half the peak power is where the match matters most between the average and the peak
+            Complex[] gates = [.. fs.Select((_, f) => ran.Gate[ran.At(f, Math.Min(peak, ran.Peak(f)) / 2)])];
+            if (gates.Any(z => !double.IsFinite(z.Real) || z.Real <= 0)) { messages.Add(Designer.Msg("error", "The gate has no resistance to match. Raise Added gate R (Device Effects).")); return null; }
+            Designer.Say("Tuning the input", 0.4 + 0.3 * round);
+            if (Tune(inp, id, s, false, fs, m => Miss([.. m.Select((q, k) => PaDie.Between(PaDie.Into(q, gates[k]).Z, 50))], [.. m.Select((q, k) => Db(PaDie.Into(q, gates[k]).Through))]), messages) is not { } matched) return null;
+            s = s with { Set = matched };
+            // the bench's full drive a little past the peak, from the gain near it
+            int c = ran.At(1, Math.Min(peak, ran.Peak(1)));
+            double reached = drive * Math.Pow(Evaluator.Linspace(0.1, 1, 13)[c % 13], 2) * Math.Max(1, peak / ran.Pout[c]);
+            drive = Math.Clamp(2 * reached, drive / 4, 4 * drive);
+        }
+        return s with { Place = place with { DrivePower = drive } };
+    }
+
+    /// <summary>The values as the page keeps them, which are the ones a result is of.</summary>
+    internal static DieSpec Keep(DieSpec s, Inputs inp, JsonObject set)
+    {
+        double dbm = Math.Round(10 * Math.Log10(s.Place.DrivePower * 1000), 1);
+        s = s with { Place = s.Place with { DrivePower = 1e-3 * Math.Pow(10, dbm / 10) } };
+
+        // the values as the page keeps them are the ones the result is of
+        var rows = Used(s).Select(n => (Name: n, Value: double.Parse(F(s.Set[n] / One(n), "0.####"), CultureInfo.InvariantCulture))).ToList();
+        var kept = new Dictionary<string, double>(s.Set);
+        foreach (var (n, v) in rows) kept[n] = v * One(n);
+        set["dieParts"] = new JsonArray([.. rows.Select(r => (JsonNode)new JsonArray(r.Name, r.Value))]);
+        set["dieDrive"] = dbm;
+        inp.DieParts.Clear();
+        inp.DieParts.AddRange(rows); inp.DieDrive = dbm;
+        return s with { Set = kept };
     }
 
     /// <summary>Design die: the output tuned to the load the design asks for, then the input to the gate's impedance on that output, twice, and the drive
@@ -367,52 +428,16 @@ internal static class DieStep
         var p = place.Problem;
         double low = p4.Spec.Low, high = p4.Spec.High, peak = inp.PeakPower, average = inp.AveragePower;
         double[] fs = Evaluator.Linspace(low, high, 3);
-        double[] Miss(Complex[] between, double[] loss) => [.. between.SelectMany(b => (double[])[b.Real, b.Imaginary]), .. loss.Select(l => 0.03 * l)];
-        static double Db(double through) => -10 * Math.Log10(Math.Max(through, 1e-6));
-
-        Designer.Say("Tuning the output on the process's parts", 0.05);
-        if (Tune(inp, id, s, true, fs, m =>
-            {
-                var at = m.Select(q => PaDie.Into(q, 50)).ToArray();
-                return Miss([.. at.Select((a, k) => PaDie.Between(a.Z, PaDie.Wanted(p, fs[k])))], [.. at.Select(a => Db(a.Through))]);
-            }, messages) is not { } tuned) return null;
-        s = s with { Set = tuned };
-
-        double drive = 2 * peak / Math.Pow(10, 1.4);
-        Drive? ran = null;
-        for (int round = 0; round < 2; round++)
-        {
-            s = s with { Place = place with { DrivePower = drive } };
-            Designer.Say("Harmonic balance: the gate's impedance", 0.25 + 0.3 * round);
-            if ((ran = DriveUp(inp, id, s, fs, 13, messages)) is null) return null;
-            // half the peak power is where the match matters most between the average and the peak
-            Complex[] gates = [.. fs.Select((_, f) => ran.Gate[ran.At(f, Math.Min(peak, ran.Peak(f)) / 2)])];
-            if (gates.Any(z => !double.IsFinite(z.Real) || z.Real <= 0)) { messages.Add(Designer.Msg("error", "Design die: the gate has no resistance to match. Raise Added gate R (Device Effects).")); return null; }
-            Designer.Say("Tuning the input", 0.4 + 0.3 * round);
-            if (Tune(inp, id, s, false, fs, m => Miss([.. m.Select((q, k) => PaDie.Between(PaDie.Into(q, gates[k]).Z, 50))], [.. m.Select((q, k) => Db(PaDie.Into(q, gates[k]).Through))]), messages) is not { } matched) return null;
-            s = s with { Set = matched };
-            // the bench's full drive a little past the peak, from the gain near it
-            int c = ran.At(1, Math.Min(peak, ran.Peak(1)));
-            double reached = drive * Math.Pow(Evaluator.Linspace(0.1, 1, 13)[c % 13], 2) * Math.Max(1, peak / ran.Pout[c]);
-            drive = Math.Clamp(2 * reached, drive / 4, 4 * drive);
-        }
-        double dbm = Math.Round(10 * Math.Log10(drive * 1000), 1);
-        s = s with { Place = place with { DrivePower = 1e-3 * Math.Pow(10, dbm / 10) } };
-
-        // the values as the page keeps them are the ones the result is of
-        var rows = Used(s).Select(n => (Name: n, Value: double.Parse(F(s.Set[n] / One(n), "0.####"), CultureInfo.InvariantCulture))).ToList();
-        var kept = new Dictionary<string, double>(s.Set);
-        foreach (var (n, v) in rows) kept[n] = v * One(n);
-        s = s with { Set = kept };
-        set["dieParts"] = new JsonArray([.. rows.Select(r => (JsonNode)new JsonArray(r.Name, r.Value))]);
-        set["dieDrive"] = dbm;
-        inp.DieParts.AddRange(rows); inp.DieDrive = dbm;
+        if (Match(inp, id, s with { Place = place with { DrivePower = 2 * peak / Math.Pow(10, 1.4) } }, fs, 6, messages) is not { } matched) return null;
+        s = Keep(matched, inp, set);
+        var kept = s.Set;
 
         Designer.Say("Harmonic balance: the die over the band", 0.9);
-        if ((ran = DriveUp(inp, id, s, fs, 28, messages)) is null) return null;
+        if (DriveUp(inp, id, s, fs, 28, messages) is not { } ran) return null;
         if (Networks(inp, id, s, true, [kept], low, high, 3, messages) is not { } output) return null;
         var grid = Evaluator.Solve(PaDie.On(p, f => output[0][Math.Clamp((int)Math.Round((f - low) / (high - low) * 2), 0, 2)]), fs, Evaluator.Linspace(0.02, 1.2, 60));
         static double Vswr(Complex between) => (1 + between.Magnitude) / (1 - between.Magnitude);
+        static double Db(double through) => -10 * Math.Log10(Math.Max(through, 1e-6));
         var table = new JsonArray([.. fs.Select((f, k) =>
         {
             var (z, through) = PaDie.Into(output[0][k], 50);
