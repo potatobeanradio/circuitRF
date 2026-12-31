@@ -472,6 +472,16 @@ public sealed class SolverInstallTests : IDisposable
         Assert.Contains("SolverStatus.Of(", settings);
     }
 
+    /// <summary>A thermal run refused for want of Gmsh offers Install Gmsh… only where there is a recipe, so Windows on arm64 has one too.</summary>
+    [Fact]
+    public void Gmsh_OnWindowsArm64_IsTheX64Archive_RunEmulated()
+    {
+        SolverRecipe On(RecipeArchitecture a) => SolverRecipes.For(SolverTool.Gmsh, null, RecipePlatform.Windows, a, SolverRecipes.All)!;
+        var (arm, x64) = (On(RecipeArchitecture.Arm64), On(RecipeArchitecture.X64));
+        Assert.True(arm.Emulated);
+        Assert.Equal((x64.Sources[0].Url, x64.Program), (arm.Sources[0].Url, arm.Program));
+    }
+
     // ── 12. where to build Gmsh from, by hand or by the Linux arm64 recipe ──────────────────────
 
     /// <summary>The no-recipe sentence names the source archive of the newest tested version and a doc section that exists;

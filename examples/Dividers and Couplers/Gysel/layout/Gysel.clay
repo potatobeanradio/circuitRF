@@ -29,8 +29,8 @@
 	},
 	"GeneratedPlacements": {
 		"GPD1": {
-			"X": 12234396,
-			"Y": 20489278,
+			"X": 12265866,
+			"Y": 20797431,
 			"RotationDeg": 90,
 			"Mirror": true
 		},
@@ -42,29 +42,29 @@
 			"Text": "1"
 		},
 		"P2": {
-			"X": 552,
-			"Y": 19960438,
+			"X": 513,
+			"Y": 20260404,
 			"RotationDeg": 0,
 			"Mirror": false,
 			"Text": "2"
 		},
 		"P3": {
-			"X": 552,
-			"Y": -19844758,
+			"X": 513,
+			"Y": -20144724,
 			"RotationDeg": 0,
 			"Mirror": false,
 			"Text": "3"
 		},
 		"R1": {
-			"X": 20522072,
-			"Y": 18579056,
-			"RotationDeg": 90,
+			"X": 20584548,
+			"Y": 18742673,
+			"RotationDeg": 0,
 			"Mirror": false
 		},
 		"R2": {
-			"X": 20522072,
-			"Y": -18579056,
-			"RotationDeg": 90,
+			"X": 20584548,
+			"Y": -18626993,
+			"RotationDeg": 0,
 			"Mirror": false
 		},
 		"TL1": {
@@ -75,32 +75,32 @@
 			"ChainAnchor": true
 		},
 		"TL2": {
-			"X": 5000552,
-			"Y": 19960438,
+			"X": 5000513,
+			"Y": 20260404,
 			"RotationDeg": 180,
 			"Mirror": false
 		},
 		"TL3": {
-			"X": 5000552,
-			"Y": -19844758,
+			"X": 5000513,
+			"Y": -20144724,
 			"RotationDeg": 180,
 			"Mirror": false
 		},
 		"V1": {
-			"X": 21651872,
-			"Y": 18579056,
+			"X": 21259548,
+			"Y": 18742673,
 			"RotationDeg": 0,
 			"Mirror": false
 		},
 		"V2": {
-			"X": 21651872,
-			"Y": -18579056,
+			"X": 21259548,
+			"Y": -18626993,
 			"RotationDeg": 0,
 			"Mirror": false
 		}
 	},
 	"PCellSnapshots": {
-		"MGPD_d18eac5c0f7b": {
+		"MGPD_b5928b184283": {
 			"GeneratorId": "MGPD",
 			"Parameters": {
 				"Z0": 50,
@@ -177,8 +177,8 @@
 		},
 		{
 			"$type": "Label",
-			"X": 552,
-			"Y": 19960438,
+			"X": 513,
+			"Y": 20260404,
 			"Text": "2",
 			"Height": 528840,
 			"Rotation": "R0",
@@ -197,8 +197,8 @@
 		},
 		{
 			"$type": "Label",
-			"X": 552,
-			"Y": -19844758,
+			"X": 513,
+			"Y": -20144724,
 			"Text": "3",
 			"Height": 528840,
 			"Rotation": "R0",
@@ -218,10 +218,10 @@
 		{
 			"$type": "Poly",
 			"Xy": [
-				24496672, 29205442,
-				-2539448, 29205442,
-				-2539448, -29089762,
-				24496672, -29089762
+				24104348, 29528730,
+				-2539487, 29528730,
+				-2539487, -29413050,
+				24104348, -29413050
 			],
 			"Layer": {
 				"Layer": 2,
@@ -232,9 +232,9 @@
 	],
 	"Instances": [
 		{
-			"CellRef": "../../.generated-cells/MGPD_d18eac5c0f7b",
-			"X": 12234396,
-			"Y": 20489278,
+			"CellRef": "../../.generated-cells/MGPD_b5928b184283",
+			"X": 12265866,
+			"Y": 20797431,
 			"Rot": "R90",
 			"MirrorX": true,
 			"Mag": 1,
@@ -271,8 +271,8 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/MLIN_3079a10da41a",
-			"X": 5000552,
-			"Y": 19960438,
+			"X": 5000513,
+			"Y": 20260404,
 			"Rot": "R180",
 			"MirrorX": false,
 			"Mag": 1,
@@ -290,8 +290,8 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/MLIN_3079a10da41a",
-			"X": 5000552,
-			"Y": -19844758,
+			"X": 5000513,
+			"Y": -20144724,
 			"Rot": "R180",
 			"MirrorX": false,
 			"Mag": 1,
@@ -309,8 +309,8 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/smt-0402@N_23d6a1a986ad",
-			"X": 20521520,
-			"Y": 18579056,
+			"X": 20584548,
+			"Y": 18742673,
 			"Rot": "R0",
 			"MirrorX": false,
 			"Mag": 1,
@@ -322,14 +322,14 @@
 			"OrientationLink": {
 				"SchematicDeg": 270,
 				"SchematicMirror": false,
-				"LayoutDeg": 90,
+				"LayoutDeg": 0,
 				"LayoutMirror": false
 			}
 		},
 		{
 			"CellRef": "../../.generated-cells/VIAGND_d4e05b13643e",
-			"X": 21651872,
-			"Y": 18579056,
+			"X": 21259548,
+			"Y": 18742673,
 			"Rot": "R0",
 			"MirrorX": false,
 			"Mag": 1,
@@ -347,8 +347,8 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/smt-0402@N_23d6a1a986ad",
-			"X": 20521520,
-			"Y": -18579056,
+			"X": 20584548,
+			"Y": -18626993,
 			"Rot": "R0",
 			"MirrorX": false,
 			"Mag": 1,
@@ -360,14 +360,14 @@
 			"OrientationLink": {
 				"SchematicDeg": 270,
 				"SchematicMirror": false,
-				"LayoutDeg": 90,
+				"LayoutDeg": 0,
 				"LayoutMirror": false
 			}
 		},
 		{
 			"CellRef": "../../.generated-cells/VIAGND_d4e05b13643e",
-			"X": 21651872,
-			"Y": -18579056,
+			"X": 21259548,
+			"Y": -18626993,
 			"Rot": "R0",
 			"MirrorX": false,
 			"Mag": 1,

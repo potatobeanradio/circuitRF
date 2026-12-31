@@ -1,5 +1,11 @@
 # `src/Doherty` — findings
 
+## A design placed in a new folder read "3D EM result is out of date" (2026-12-30)
+
+A `.clay` keeps the generated cells of earlier placings in `PCellSnapshots`, and the key of a 3D solve hashed them; the same design in a new folder has
+none. `EmStep.Used` leaves out each one nothing else in the file names. A key is now `new|old`, and `Is` accepts either half, so results kept from
+before stay valid.
+
 ## A shield over the board (2026-12-30)
 
 - **A cover is drawn by the plugin as artwork and 3D objects, not by the solver's box**: ring and vias are copper of the board's layout, so Check and LVS see them; cover and walls are boxes of the 3D view with `ShieldHeight` in their expressions.

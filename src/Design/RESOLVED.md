@@ -1,5 +1,19 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Installing one solver asked Windows about the Linux subsystem (2026-12-30)
+
+After any solver install, and whenever Settings ▸ Solvers opens, every solver is looked for again. Palace's search starts `wsl.exe`, which on a
+Windows without WSL prints about installing it, so an EMerge install appeared to ask for WSL. `IWsl.HasDistribution` now reads the registry first and
+`wsl.exe` is not started when no distribution is registered. Palace's own row says, in one line, that only Palace needs it.
+
+Gmsh had no recipe for Windows on Arm, so neither Settings nor the message of a thermal run had an Install button there
+(`SolverInstaller.OfferFor` gives one only where a recipe exists). `gmsh-4.15.2-windows-arm64.json` is the x64 build, `emulated`.
+
+## A placed cell kept a parameter its block no longer declares (2026-12-30)
+
+`PlacedNetlist.WriteParameters` only added and updated. It now also removes what the previously placed netlist declared and the new one does not; a
+parameter in neither is the designer's and stays. The previous netlist has to be read before the old views are deleted, which happens before the write.
+
 ## An EMerge run stopped with "Tetrahedra detected with unassigned materials" (2026-12-30)
 
 - Gmsh left two flat tetrahedra on the same four nodes, at a bond wire's foot. EMerge finds a tetrahedron by its nodes, so it gave one of the two to the air box and the other to nothing, and stopped at the first solve.

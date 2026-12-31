@@ -1,5 +1,13 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## The trace card's measurement box is a list that can be typed in (2026-12-30)
+
+`SpecEdit` is an editable ComboBox over `TraceRowViewModel.SpecChoices`: the source's measurements and nothing else. A source without any has the plain
+text box. An
+editable ComboBox selects an item as soon as the typed text equals it, so a selection change is not a pick: a pick is a change made while the list was
+open, read when it closes. Typed text commits on Enter or on leaving the box. A pick goes through the group and quantity pickers, so the trace gets that
+quantity's own axis roles.
+
 ## A plugin's `open` can read an open document again, and leave the keyboard alone (2026-12-28)
 
 - **`open {path, reload: true}` goes through `ReloadDocumentsAt`**, the restore's own close-and-reopen, after `UnsavedFiles()` says the file has no unsaved

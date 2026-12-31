@@ -29,6 +29,43 @@
 			}
 		}
 	],
+	"LvsWaivers": [
+		{
+			"Key": "lvs.device.unmatched-schematic|CDS|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027CDS\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|CGD|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027CGD\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|CGS|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027CGS\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|CTB|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027CTB\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|LT|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027LT\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|M1|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027M1\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|RIN|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027RIN\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		}
+	],
 	"Shapes": [
 		{
 			"$type": "Rect",

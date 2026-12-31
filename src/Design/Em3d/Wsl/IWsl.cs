@@ -34,6 +34,13 @@ public interface IWsl
     /// enabled (and on every other operating system).</summary>
     bool Available { get; }
 
+    /// <summary>Whether this user has a Linux distribution, known without starting wsl.exe; null when it is not known.
+    /// Where there is none, wsl.exe is Windows' own offer to install the subsystem, and starting it shows that offer.</summary>
+    bool? HasDistribution => null;
+
+    /// <summary>Whether the subsystem itself is installed, as far as can be told without starting wsl.exe.</summary>
+    bool IsInstalled => Available;
+
     /// <summary>Runs wsl.exe with <paramref name="arguments"/> and waits for it.</summary>
     WslOutput Run(IReadOnlyList<string> arguments, TimeSpan timeout);
 
@@ -79,6 +86,25 @@ public sealed class WslExe : IWsl
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "wsl.exe");
 
     public bool Available => Possible && File.Exists(Exe);
+
+    public bool IsInstalled => Available && (Named is not null || File.Exists(Installed) || HasDistribution == true);
+
+    // Each distribution a user registers is a key here, named by a GUID; Windows itself lists them from it.
+    private const string Registered = @"Software\Microsoft\Windows\CurrentVersion\Lxss";
+
+    public bool? HasDistribution
+    {
+        get
+        {
+            if (Named is not null || !OperatingSystem.IsWindows()) return null;
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Registered);
+                return key?.GetSubKeyNames().Any(n => Guid.TryParse(n, out _)) == true;
+            }
+            catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
 
     public ProcessStartInfo StartInfo(IReadOnlyList<string> arguments)
     {

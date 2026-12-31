@@ -55,6 +55,11 @@ public static class WslDistributions
     public static WslSubsystem Read(IWsl wsl)
     {
         if (!wsl.Available) return new(WslCondition.FeatureMissing, [], FeatureMissingRefusal);
+        // A computer without a distribution is never asked: there wsl.exe is Windows' own prompt to install one, which came up
+        // while a user who wanted only EMerge had Settings ▸ Solvers open.
+        if (wsl.HasDistribution == false)
+            return wsl.IsInstalled ? new(WslCondition.NoDistribution, [], NoDistributionRefusal)
+                                   : new(WslCondition.FeatureMissing, [], FeatureMissingRefusal);
         var run = wsl.Run(["-l", "-v"], ListTimeout);
         if (run.Failure is { } failure)
             return new(WslCondition.Unrecognised, [], $"The Linux subsystem did not answer ({failure}).");

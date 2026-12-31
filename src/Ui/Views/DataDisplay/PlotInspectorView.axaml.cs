@@ -174,7 +174,7 @@ public partial class PlotInspectorView : UserControl
 
     // ---- Spec editor event handlers (#4) ------------------------------------
 
-    // The spec TextBox is OneWay-bound to SpecShorthand. A focused TextBox does NOT pick up a model
+    // The spec box is OneWay-bound to SpecShorthand. A focused box does NOT pick up a model
     // change made via the transform combo, so committing its (stale) text on LostFocus would overwrite
     // the combo's change. Track the value at focus time and commit ONLY if the user actually edited it;
     // otherwise re-sync the box to the current model (which the combo may have moved).
@@ -224,12 +224,13 @@ public partial class PlotInspectorView : UserControl
         }
     }
 
-    private void OnSpecEditGotFocus(object? sender, RoutedEventArgs e)
+    // The plain text box of a source without measurements.
+    private void OnSpecTextGotFocus(object? sender, RoutedEventArgs e)
     {
         if (sender is TextBox tb) _specPristine = tb.Text ?? "";
     }
 
-    private void OnSpecEditLostFocus(object? sender, RoutedEventArgs e)
+    private void OnSpecTextLostFocus(object? sender, RoutedEventArgs e)
     {
         if (sender is not TextBox tb || tb.DataContext is not TraceRowViewModel vm) return;
         if ((tb.Text ?? "") != _specPristine)
@@ -238,7 +239,7 @@ public partial class PlotInspectorView : UserControl
             tb.Text = vm.SpecShorthand;          // unedited → re-sync to model (the combo may have changed it)
     }
 
-    private void OnSpecEditKeyDown(object? sender, KeyEventArgs e)
+    private void OnSpecTextKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && sender is TextBox tb && tb.DataContext is TraceRowViewModel vm)
         {
@@ -246,6 +247,57 @@ public partial class PlotInspectorView : UserControl
             _specPristine = vm.SpecShorthand;    // committed — this is the new pristine baseline
             e.Handled = true;
         }
+    }
+
+    // The list of a source with measurements.
+    private void OnSpecEditGotFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is ComboBox box && !ReferenceEquals(_specFocused, box)) (_specFocused, _specPristine) = (box, box.Text ?? "");
+    }
+
+    private ComboBox? _specFocused;
+
+    private void OnSpecEditLostFocus(object? sender, RoutedEventArgs e)
+    {
+        // The list takes the focus while it is open, and gives it back.
+        if (sender is not ComboBox { IsDropDownOpen: false } box || box.DataContext is not TraceRowViewModel vm) return;
+        if (ReferenceEquals(_specFocused, box) && (box.Text ?? "") != _specPristine)
+            vm.CommitSpec(box.Text ?? "");       // user edited the text → commit it
+        _specFocused = null;
+        ShowSpec(box, vm);                       // unedited → re-sync to model (the combo may have changed it)
+    }
+
+    private void OnSpecEditKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && sender is ComboBox { IsDropDownOpen: false } box && box.DataContext is TraceRowViewModel vm)
+        {
+            vm.CommitSpec(box.Text ?? "");
+            ShowSpec(box, vm);                   // committed — this is the new pristine baseline
+            e.Handled = true;
+        }
+    }
+
+    private string _specAtOpen = "";
+
+    private void OnSpecEditOpened(object? sender, EventArgs e)
+    {
+        if (sender is ComboBox box) _specAtOpen = box.Text ?? "";
+    }
+
+    /// <summary>A measurement picked from the list. Typing a name selects it in the list too, so only a change made while the list
+    /// was open counts as a pick.</summary>
+    private void OnSpecEditClosed(object? sender, EventArgs e)
+    {
+        if (sender is not ComboBox { SelectedItem: string name } box || box.DataContext is not TraceRowViewModel vm) return;
+        if (name == _specAtOpen || box.Text != name) return;
+        vm.PickSpecChoice(name);
+        ShowSpec(box, vm);
+    }
+
+    private void ShowSpec(ComboBox box, TraceRowViewModel vm)
+    {
+        box.Text = vm.SpecShorthand;
+        _specPristine = vm.SpecShorthand;
     }
 
     // ---- Label box (DFR27-3): committed on Enter or focus loss, one undo step per commit ----

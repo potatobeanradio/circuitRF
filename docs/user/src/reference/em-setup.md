@@ -2423,7 +2423,7 @@ There are three ways to start an install, and they all do the same thing:
 | Program | macOS (Apple silicon) | Linux | Windows |
 |---|---|---|---|
 | Palace 0.20.0 | yes. It is built from source, which takes about an hour. | yes (arm64 and x64). It is built from source. | yes, inside the Linux subsystem (WSL 2), built from source there (see [Palace on Windows](em-setup.html#palace-windows)). |
-| Gmsh 4.15.2 | yes, from Gmsh's own archive, in under a minute | yes. x64 from Gmsh's own archive; arm64 is built from Gmsh's source against your distribution's OpenCASCADE, in about 3 minutes (Gmsh publishes no Linux arm64 build). | yes, from Gmsh's own archive |
+| Gmsh 4.15.2 | yes, from Gmsh's own archive, in under a minute | yes. x64 from Gmsh's own archive; arm64 is built from Gmsh's source against your distribution's OpenCASCADE, in about 3 minutes (Gmsh publishes no Linux arm64 build). | yes, from Gmsh's own archive, x64 and arm64 (Gmsh publishes no Windows arm64 build, so there it is the x64 one, which Windows runs under emulation) |
 | openEMS 0.37.0 | yes. It is built by openEMS's own script. | yes. It is built by openEMS's own script. | yes, from openEMS's own archive |
 
 **Updating Palace.** When circuitRF has tested a newer Palace than the one it installed for you, the row in

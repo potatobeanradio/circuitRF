@@ -45,34 +45,34 @@
 			"Text": "1"
 		},
 		"P2": {
-			"X": 1599964,
+			"X": 1587416,
 			"Y": 0,
 			"RotationDeg": 0,
 			"Mirror": false,
 			"Text": "2"
 		},
 		"P3": {
-			"X": 41037606,
+			"X": 41012510,
 			"Y": -3476458,
 			"RotationDeg": 180,
 			"Mirror": false,
 			"Text": "3"
 		},
 		"P4": {
-			"X": 39437642,
+			"X": 39425094,
 			"Y": 0,
 			"RotationDeg": 180,
 			"Mirror": false,
 			"Text": "4"
 		},
 		"R1": {
-			"X": 32406177,
+			"X": 32393629,
 			"Y": 0,
 			"RotationDeg": 270,
 			"Mirror": false
 		},
 		"R2": {
-			"X": 8631429,
+			"X": 8618881,
 			"Y": 0,
 			"RotationDeg": 270,
 			"Mirror": false
@@ -85,19 +85,19 @@
 			"ChainAnchor": true
 		},
 		"TL2": {
-			"X": 1599964,
+			"X": 1587416,
 			"Y": 0,
 			"RotationDeg": 0,
 			"Mirror": false
 		},
 		"TL3": {
-			"X": 36037606,
+			"X": 36012510,
 			"Y": -3476458,
 			"RotationDeg": 0,
 			"Mirror": false
 		},
 		"TL4": {
-			"X": 34437642,
+			"X": 34425094,
 			"Y": 0,
 			"RotationDeg": 0,
 			"Mirror": false
@@ -128,6 +128,18 @@
 			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
 		}
 	},
+	"DrcWaivers": [
+		{
+			"Key": "MinSpacing|Top Copper Min Spacing|1/0|9079872,2993965,30332562,3074649",
+			"Reason": "The coupled lines\u0027 gap, 2.82 mil, is what each section of the 3 dB tandem needs. It is below this board\u0027s 6 mil spacing rule, so it is built where that gap can be etched.",
+			"RuleName": "Top Copper Min Spacing"
+		},
+		{
+			"Key": "MinSpacing|Top Copper Min Spacing|1/0|10705044,-3074649,31957734,-2993965",
+			"Reason": "The coupled lines\u0027 gap, 2.82 mil, is what each section of the 3 dB tandem needs. It is below this board\u0027s 6 mil spacing rule, so it is built where that gap can be etched.",
+			"RuleName": "Top Copper Min Spacing"
+		}
+	],
 	"Shapes": [
 		{
 			"$type": "Label",
@@ -151,7 +163,7 @@
 		},
 		{
 			"$type": "Label",
-			"X": 1599964,
+			"X": 1587416,
 			"Y": 0,
 			"Text": "2",
 			"Height": 406293,
@@ -171,7 +183,7 @@
 		},
 		{
 			"$type": "Label",
-			"X": 41037606,
+			"X": 41012510,
 			"Y": -3476458,
 			"Text": "3",
 			"Height": 406293,
@@ -191,7 +203,7 @@
 		},
 		{
 			"$type": "Label",
-			"X": 39437642,
+			"X": 39425094,
 			"Y": 0,
 			"Text": "4",
 			"Height": 406293,
@@ -212,10 +224,10 @@
 		{
 			"$type": "Poly",
 			"Xy": [
-				43577606, 6422751,
+				43552510, 6422751,
 				-2540000, 6422751,
 				-2540000, -6422751,
-				43577606, -6422751
+				43552510, -6422751
 			],
 			"Layer": {
 				"Layer": 2,
@@ -265,7 +277,7 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/MLIN_8e7955e0c07a",
-			"X": 1599964,
+			"X": 1587416,
 			"Y": 0,
 			"Rot": "R0",
 			"MirrorX": false,
@@ -284,7 +296,7 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/MLIN_8e7955e0c07a",
-			"X": 34437642,
+			"X": 34425094,
 			"Y": 0,
 			"Rot": "R0",
 			"MirrorX": false,
@@ -303,7 +315,7 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/MLIN_8e7955e0c07a",
-			"X": 36037606,
+			"X": 36012510,
 			"Y": -3476458,
 			"Rot": "R0",
 			"MirrorX": false,
@@ -322,7 +334,7 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/smt-1206@L_455a62fbc0d5",
-			"X": 32406177,
+			"X": 32393629,
 			"Y": 0,
 			"Rot": "R270",
 			"MirrorX": false,
@@ -341,7 +353,7 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/smt-1206@L_455a62fbc0d5",
-			"X": 8631429,
+			"X": 8618881,
 			"Y": 0,
 			"Rot": "R270",
 			"MirrorX": false,
@@ -357,18 +369,6 @@
 				"LayoutDeg": 270,
 				"LayoutMirror": false
 			}
-		}
-	],
-	"DrcWaivers": [
-		{
-			"Key": "MinSpacing|Top Copper Min Spacing|1/0|9079872,2993965,30332562,3074649",
-			"Reason": "The coupled lines' gap, 2.82 mil, is what each section of the 3 dB tandem needs. It is below this board's 6 mil spacing rule, so it is built where that gap can be etched.",
-			"RuleName": "Top Copper Min Spacing"
-		},
-		{
-			"Key": "MinSpacing|Top Copper Min Spacing|1/0|10705044,-3074649,31957734,-2993965",
-			"Reason": "The coupled lines' gap, 2.82 mil, is what each section of the 3 dB tandem needs. It is below this board's 6 mil spacing rule, so it is built where that gap can be etched.",
-			"RuleName": "Top Copper Min Spacing"
 		}
 	]
 }

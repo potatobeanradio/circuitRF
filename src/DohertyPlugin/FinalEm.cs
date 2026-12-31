@@ -25,13 +25,13 @@ internal static partial class EmStep
     }
 
     /// <summary>The geometry of a block's final solve as one key: the placed drawings without what the quick solve makes of the wires, so another choice for the quick one leaves the final valid.</summary>
-    private static string FinalKey(string folder, EmBlock block, string product) => FinalKey(Drawings(folder, block, product).Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))) + Deeper(folder, block, product);
+    private static string FinalKey(string folder, EmBlock block, string product) => Both(then => FinalKey(Drawings(folder, block, product).Select(f => (Path.GetFileName(f), File.ReadAllBytes(f))), then) + Deeper(folder, block, product, then));
 
-    internal static string FinalKey(IEnumerable<(string Name, byte[] Text)> drawings)
+    internal static string FinalKey(IEnumerable<(string Name, byte[] Text)> drawings, bool then = false)
     {
         var text = new StringBuilder();
         foreach (var (name, bytes) in drawings)
-            text.Append(Versions.Plainly(name)).Append(Geometry(name, Path.GetExtension(name) == ".c3d" ? Encoding.UTF8.GetBytes(AsDrawn(Encoding.UTF8.GetString(bytes))) : bytes));
+            text.Append(Versions.Plainly(name)).Append(Geometry(name, Path.GetExtension(name) == ".c3d" ? Encoding.UTF8.GetBytes(AsDrawn(Encoding.UTF8.GetString(bytes))) : bytes, then));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
     }
 

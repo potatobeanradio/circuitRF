@@ -151,7 +151,7 @@
 			},
 			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
 		},
-		"MCLC_341d3ccd4cc9": {
+		"MCLC_5c0e85f9d0c4": {
 			"GeneratorId": "MCLC",
 			"Parameters": {
 				"Coupling": 10,
@@ -170,6 +170,13 @@
 			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
 		}
 	},
+	"DrcWaivers": [
+		{
+			"Key": "MinSpacing|Top Copper Min Spacing|1/0|8983211,-9977522,9020245,9977522",
+			"Reason": "The coupled lines\u0027 gap, 4.54 mil, is what the 10 dB coupling needs. It is below this board\u0027s 6 mil spacing rule, so it is built where that gap can be etched.",
+			"RuleName": "Top Copper Min Spacing"
+		}
+	],
 	"Shapes": [
 		{
 			"$type": "Label",
@@ -306,7 +313,7 @@
 			}
 		},
 		{
-			"CellRef": "../../.generated-cells/MCLC_341d3ccd4cc9",
+			"CellRef": "../../.generated-cells/MCLC_5c0e85f9d0c4",
 			"X": 8500000,
 			"Y": -9596279,
 			"Rot": "R90",
@@ -437,13 +444,6 @@
 				"LayoutDeg": 0,
 				"LayoutMirror": false
 			}
-		}
-	],
-	"DrcWaivers": [
-		{
-			"Key": "MinSpacing|Top Copper Min Spacing|1/0|8983211,-9977522,9020245,9977522",
-			"Reason": "The coupled lines' gap, 4.54 mil, is what the 10 dB coupling needs. It is below this board's 6 mil spacing rule, so it is built where that gap can be etched.",
-			"RuleName": "Top Copper Min Spacing"
 		}
 	]
 }

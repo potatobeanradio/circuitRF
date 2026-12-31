@@ -871,8 +871,8 @@ public sealed partial class SolverDiscovery
             sb.Append(" Palace does not run natively on Windows; circuitRF runs it inside the Linux subsystem (WSL 2), and " +
                       "looked for it in every WSL 2 distribution. circuitRF can build it there for you, from its own upstream: " +
                       $"Install {Name}… on this message or in Settings ▸ Solvers, or 'circuitrf solver install " +
-                      $"{Install.SolverHomes.ToolId(Tool)}'. openEMS runs natively on Windows, with nothing to build: set the " +
-                      "setup's Solver3D to OpenEms.");
+                      $"{Install.SolverHomes.ToolId(Tool)}'. EMerge and openEMS run natively on Windows, with nothing to build: " +
+                      "set the setup's Solver3D to Emerge or OpenEms.");
         else if (Install.SolverRecipes.For(Tool) is not null)
             sb.Append($" circuitRF can also install it for you, from its own upstream: Install {Name}… on this message or " +
                       $"in Settings ▸ Solvers, or 'circuitrf solver install {Install.SolverHomes.ToolId(Tool)}'.");
@@ -883,6 +883,13 @@ public sealed partial class SolverDiscovery
         return sb.ToString();
     }
 
+    /// <summary>Palace's row on a Windows computer without a Linux distribution. Everyone who opens the page reads it, so it says who
+    /// needs one; how to get one is what Install Palace… answers.</summary>
+    internal const string NoSubsystemRow = "Not installed. On Windows, Palace needs the Linux subsystem (WSL 2). EMerge, openEMS and Gmsh do not.";
+
+    private static bool IsNoSubsystem(string note)
+        => note == SubsystemNote + Wsl.WslDistributions.FeatureMissingRefusal || note == SubsystemNote + Wsl.WslDistributions.NoDistributionRefusal;
+
     /// <summary>
     /// The Settings row's status line (R-em3d6-4a): what was found, where, which version, tested or
     /// not, and how it was found — or, when nothing was, every candidate tried and why.
@@ -890,7 +897,8 @@ public sealed partial class SolverDiscovery
     public string DescribeForSettings(SolverInstallation? found, IReadOnlyList<string> rejected)
     {
         if (found is null)
-            return rejected.Count > 0 ? $"Not found. Tried: {string.Join("; ", rejected)}."
+            return Tool == SolverTool.Palace && rejected.Count > 0 && rejected.All(IsNoSubsystem) ? NoSubsystemRow
+                 : rejected.Count > 0 ? $"Not found. Tried: {string.Join("; ", rejected)}."
                  : InstalledOnly
                  ? $"Not found: circuitRF has not installed {Name} here, and neither Settings nor {EnvironmentVariable} names one. " +
                    $"circuitRF does not take a Python from PATH; name an environment with {Name} in it here to use your own."

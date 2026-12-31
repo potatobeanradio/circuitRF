@@ -259,6 +259,8 @@ public static class PluginPlacement
                 CellCreate.Create(request.ParentDir, name, CellViews.None);
             }
 
+            // read before the old netlist goes: what it declared is how a parameter the new one dropped is known
+            string? lastPlaced = exists && drawnCnl is not null && Path.Combine(cellDir, Homes[".cnl"], Path.GetFileName(drawnCnl)) is var old0 && File.Exists(old0) ? File.ReadAllText(old0) : null;
             if (exists)
                 foreach (string ext in cell.Files.Select(f => Path.GetExtension(f) ?? "").Where(Homes.ContainsKey).Concat(request.Layout is null ? [] : [".clay"])
                                                  // a netlist and its drawing are one view: whichever is staged, neither of the old pair stays
@@ -302,7 +304,7 @@ public static class PluginPlacement
                 {
                     written.Add(CellCreate.WriteSchematicView(cellDir, name, stem, drawing.Schematic!));
                     if (drawing.Symbol is { } sym && derivedSymbol is null && previousDerived is null) written.Add(CellCreate.WriteSymbolView(cellDir, name, sym));
-                    PlacedNetlist.WriteParameters(cellDir, drawing.Parameters);
+                    PlacedNetlist.WriteParameters(cellDir, drawing.Parameters, lastPlaced, stem);
                     // and the netlist is kept beside it, as a staged netlist always was
                 }
                 if (ext.Equals(".csch", StringComparison.OrdinalIgnoreCase))

@@ -18,12 +18,13 @@ namespace CircuitRF.Ui.Tests;
 /// </summary>
 public sealed class ExpressionTracePickerTests
 {
-    private static async Task<(PlotInspectorViewModel Insp, Trace Trace, string Path)> Open(string? expression)
+    private static async Task<(PlotInspectorViewModel Insp, Trace Trace, string Path)> Open(string? expression, bool measured = false)
     {
         var freq = new Axis("freq", [1e9, 2e9, 3e9], "Hz");
         var ds = new DataSet();
         ds.Add("V", new DataCube([freq], new Complex[] { new(1, 0), new(0.5, 0.5), new(0.1, -0.1) }));
         ds.Add("W", new DataCube([freq], new Complex[] { new(2, 0), new(0.4, 0.1), new(0.2, -0.3) }));
+        if (measured) ds.AddToGroup(DataSet.MeasurementsGroup, "Gamma", new DataCube([freq], new Complex[] { new(0.3, 0), new(0.4, 0.1), new(0.2, -0.3) }));
         string path = Path.Combine(Path.GetTempPath(), $"crf_exprpick_{System.Guid.NewGuid():N}.npy");
         DataSetExporter.Export(ds, path, ExportFormat.Npy);
         var lib = new DataSourceLibraryViewModel();
@@ -58,6 +59,27 @@ public sealed class ExpressionTracePickerTests
             Assert.Equal("Expression", row.GroupPlaceholder);
             Assert.Null(row.PickerPlaceholder);
             Assert.Equal("V[:] - W[:]", trace.Expression);   // nothing re-aimed it
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>The spec box lists the measurements and nothing else, and a pick is the same as one in the quantity pickers.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheSpecList_IsTheMeasurementsOnly(bool measured)
+    {
+        var (insp, trace, path) = await Open("V[:] - W[:]", measured);
+        try
+        {
+            var row = insp.Traces.Single();
+            Assert.Equal(measured ? ["Gamma"] : System.Array.Empty<string>(), row.SpecChoices);
+            Assert.Equal(measured, row.HasSpecChoices);
+            if (!measured) return;
+            row.PickSpecChoice("Gamma");
+            Assert.Equal("Gamma", trace.CubeName);
+            Assert.False(row.IsTypedExpression);
+            Assert.Equal("Gamma", row.SelectedSignal!.Label);
         }
         finally { File.Delete(path); }
     }

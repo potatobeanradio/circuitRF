@@ -10,6 +10,17 @@ its own folder.
 
 
 
+## LVS over the examples: 32 cells with errors to 1 (2026-12-30)
+
+`LVS/Attenuator broken` is broken on purpose and is the one left.
+
+- 21 cells (Dividers and Couplers, MMIC Wilkinson, RFIC Branch-Line, Planar Filters/End-Coupled, PCell Designer) had open joints: the generators' drawn
+  lengths changed on 2026-12-21 and the feed lines stayed where they were. Update Layout leaves an open joint open, so each was re-snapped:
+  `tools/UpdateLayoutHarness … open run resnap:<every part> save`. A generator change that moves a pin needs this again.
+- 10 cells have a schematic that is an electrical model of a drawn outline (the packaged Doherty's die, capacitor and decoupling cells, the MMIC
+  Component Ports transistor, the 3D through line, the Klopfenstein taper). Their unmatched parts carry an LVS waiver with the reason.
+- Four more layouts only name the regenerated artwork, so opening those workspaces no longer reports moved cells.
+
 ## Doherty Packaged: made by the plugin, and where it disagrees with itself (2026-12-18)
 
 The example is the Doherty Designer's Place output, made headless (`plugin run … --place`). Three things had to be dealt

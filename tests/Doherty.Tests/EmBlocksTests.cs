@@ -114,6 +114,22 @@ const string Clay = """{"Pins":[{"Name":"T","X":0,"Y":0,"Layer":{"Layer":1,"Data
         Assert.NotEqual(Key(",\"BondWires\":\"Row\""), Key(",\"BondWires\":\"Row\"", "2"));
     }
 
+    /// <summary>A layout placed again keeps the generated cells of before, which the same design placed in a new folder never had: one geometry, one key. A result
+    /// kept under a key of before that rule stays valid.</summary>
+    [Fact]
+    public void AGeneratedCellNothingUses_IsNotGeometry()
+    {
+        static string Layout(string kept, string at = "0") => $"{{\"PCellSnapshots\":{{{kept}}},\"Instances\":[{{\"CellRef\":\"../.generated-cells/MLIN_a\",\"X\":{at}}}]}}";
+        const string A = "\"MLIN_a\":{\"L\":1.50}", Old = "\"MLIN_b\":{\"L\":2}";
+        static string G(string text, bool then = false) => Plugin.EmStep.Geometry("P.clay", System.Text.Encoding.UTF8.GetBytes(text), then);
+        Assert.Equal(G(Layout(A)), G(Layout(Old + "," + A)));
+        Assert.NotEqual(G(Layout(A)), G(Layout(A, "1")));
+        Assert.NotEqual(G(Layout(A)), G(Layout("\"MLIN_a\":{\"L\":1.6}")));
+        static bool Is(string kept, string now) => Plugin.EmStep.Is(new System.Text.Json.Nodes.JsonObject { ["key"] = kept }, now);
+        Assert.True(Is("AA+BB", "CC+DD|AA+BB") && Is("AA", "CC+DD|AA+BB") && Is("CC+DD|XX+YY", "CC+DD|AA+BB"));
+        Assert.False(Is("AA+XX", "CC+DD|AA+BB") || Is("XX", "CC+DD|AA+BB"));
+    }
+
     /// <summary>A quick solve less what the last quick one had over its final is the final again, at 0 Hz too, where metal is a short.</summary>
     [Fact]
     public void ADifferenceHeld_MakesTheFinalOfTheQuick()

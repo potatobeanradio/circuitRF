@@ -36,14 +36,14 @@
 	},
 	"GeneratedPlacements": {
 		"CV2": {
-			"X": 19150258,
-			"Y": 1203840,
+			"X": 19354038,
+			"Y": 1212027,
 			"RotationDeg": 0,
 			"Mirror": false
 		},
 		"CV3": {
-			"X": 19150258,
-			"Y": -1203840,
+			"X": 19354038,
+			"Y": -1212027,
 			"RotationDeg": 0,
 			"Mirror": false
 		},
@@ -55,21 +55,21 @@
 			"Text": "1"
 		},
 		"P2": {
-			"X": 22650258,
-			"Y": 9703840,
+			"X": 22854038,
+			"Y": 9712027,
 			"RotationDeg": 270,
 			"Mirror": false,
 			"Text": "2"
 		},
 		"P3": {
-			"X": 22650258,
-			"Y": -9703840,
+			"X": 22854038,
+			"Y": -9712027,
 			"RotationDeg": 90,
 			"Mirror": false,
 			"Text": "3"
 		},
 		"R1": {
-			"X": 17818501,
+			"X": 17997759,
 			"Y": 0,
 			"RotationDeg": 270,
 			"Mirror": false
@@ -82,14 +82,14 @@
 			"ChainAnchor": true
 		},
 		"TL2": {
-			"X": 22650258,
-			"Y": 4703840,
+			"X": 22854038,
+			"Y": 4712027,
 			"RotationDeg": 90,
 			"Mirror": false
 		},
 		"TL3": {
-			"X": 22650258,
-			"Y": -4703840,
+			"X": 22854038,
+			"Y": -4712027,
 			"RotationDeg": 270,
 			"Mirror": false
 		},
@@ -109,7 +109,7 @@
 			},
 			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
 		},
-		"MWPD_9b7ae14f2dba": {
+		"MWPD_3e4a7cf2a7df": {
 			"GeneratorId": "MWPD",
 			"Parameters": {
 				"Z0": 50,
@@ -165,8 +165,8 @@
 		},
 		{
 			"$type": "Label",
-			"X": 22650258,
-			"Y": 9703840,
+			"X": 22854038,
+			"Y": 9712027,
 			"Text": "2",
 			"Height": 528840,
 			"Rotation": "R0",
@@ -185,8 +185,8 @@
 		},
 		{
 			"$type": "Label",
-			"X": 22650258,
-			"Y": -9703840,
+			"X": 22854038,
+			"Y": -9712027,
 			"Text": "3",
 			"Height": 528840,
 			"Rotation": "R0",
@@ -206,10 +206,10 @@
 		{
 			"$type": "Poly",
 			"Xy": [
-				25719098, 12243840,
-				-2540000, 12243840,
-				-2540000, -12243840,
-				25719098, -12243840
+				25922878, 12252027,
+				-2540000, 12252027,
+				-2540000, -12252027,
+				25922878, -12252027
 			],
 			"Layer": {
 				"Layer": 2,
@@ -239,7 +239,7 @@
 			}
 		},
 		{
-			"CellRef": "../../.generated-cells/MWPD_9b7ae14f2dba",
+			"CellRef": "../../.generated-cells/MWPD_3e4a7cf2a7df",
 			"X": 5000000,
 			"Y": 0,
 			"Rot": "R0",
@@ -259,7 +259,7 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/smt-0402@N_23d6a1a986ad",
-			"X": 17818501,
+			"X": 17997759,
 			"Y": 0,
 			"Rot": "R270",
 			"MirrorX": false,
@@ -278,8 +278,8 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/MCURVE_ab13df8e8b8a",
-			"X": 19150258,
-			"Y": 1203840,
+			"X": 19354038,
+			"Y": 1212027,
 			"Rot": "R0",
 			"MirrorX": false,
 			"Mag": 1,
@@ -297,8 +297,8 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/MLIN_3079a10da41a",
-			"X": 22650258,
-			"Y": 4703840,
+			"X": 22854038,
+			"Y": 4712027,
 			"Rot": "R90",
 			"MirrorX": false,
 			"Mag": 1,
@@ -316,8 +316,8 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/MCURVE_325ee3d10a39",
-			"X": 19150258,
-			"Y": -1203840,
+			"X": 19354038,
+			"Y": -1212027,
 			"Rot": "R0",
 			"MirrorX": false,
 			"Mag": 1,
@@ -335,8 +335,8 @@
 		},
 		{
 			"CellRef": "../../.generated-cells/MLIN_3079a10da41a",
-			"X": 22650258,
-			"Y": -4703840,
+			"X": 22854038,
+			"Y": -4712027,
 			"Rot": "R270",
 			"MirrorX": false,
 			"Mag": 1,

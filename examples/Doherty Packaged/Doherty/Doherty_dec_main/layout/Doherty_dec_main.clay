@@ -29,6 +29,23 @@
 			}
 		}
 	],
+	"LvsWaivers": [
+		{
+			"Key": "lvs.device.unmatched-schematic|C1|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027C1\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|RJ|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027RJ\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|RS|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027RS\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		}
+	],
 	"Shapes": [
 		{
 			"$type": "Rect",

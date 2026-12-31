@@ -35,10 +35,30 @@ internal static partial class EmStep
     [GeneratedRegex("\\s*\"(?:Start|End)Landing(?:Nm)?\":\\s*(?:\"[^\"]*\"|[0-9]+|null),")] private static partial Regex Landing();
 
     /// <summary>What a drawing adds to a key: its bytes, less what a wire array says it lands on. That is for the circuit's wire model; a solve sees the metal itself.</summary>
-    internal static string Geometry(string file) => Geometry(file, File.ReadAllBytes(file));
+    /// <param name="then">As keys were made before unused cells were left out of them.</param>
+    internal static string Geometry(string file, bool then = false) => Geometry(file, File.ReadAllBytes(file), then);
 
-    internal static string Geometry(string file, byte[] bytes)
-        => Versions.Renamed ? Hashed(file, Encoding.UTF8.GetBytes(Versions.Plainly(Encoding.UTF8.GetString(bytes)))) : Hashed(file, bytes);
+    internal static string Geometry(string file, byte[] bytes, bool then = false)
+    {
+        if (Versions.Renamed) bytes = Encoding.UTF8.GetBytes(Versions.Plainly(Encoding.UTF8.GetString(bytes)));
+        return Hashed(file, then || Path.GetExtension(file) != ".clay" ? bytes : Encoding.UTF8.GetBytes(Used(Encoding.UTF8.GetString(bytes))));
+    }
+
+    /// <summary>A layout less the generated cells it keeps from earlier placings, which nothing in it uses any more: the same design placed in a new folder has none.</summary>
+    internal static string Used(string layout)
+    {
+        JsonNode o;
+        try { o = JsonNode.Parse(layout)!; } catch (System.Text.Json.JsonException) { return layout; }
+        if (o["PCellSnapshots"] is not JsonObject kept) return o.ToJsonString();
+        o.AsObject().Remove("PCellSnapshots");
+        string rest = o.ToJsonString();
+        foreach (string name in kept.Select(k => k.Key).Where(k => !rest.Contains(k, StringComparison.Ordinal)).ToList()) kept.Remove(name);
+        o["PCellSnapshots"] = new JsonObject(kept.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => KeyValuePair.Create(k.Key, k.Value?.DeepClone())));
+        return o.ToJsonString();
+    }
+
+    /// <summary>A geometry's key, with the one it had before unused cells were left out behind it, so a result kept under that one stays valid.</summary>
+    private static string Both(Func<bool, string> key) => key(false) + "|" + key(true);
 
     private static string Hashed(string file, byte[] bytes)
         => Convert.ToHexString(SHA256.HashData(Path.GetExtension(file) == ".wBond" && Encoding.UTF8.GetString(bytes) is var text && Landing().IsMatch(text) ? Encoding.UTF8.GetBytes(Landing().Replace(text, "")) : bytes));
@@ -48,17 +68,18 @@ internal static partial class EmStep
         => [.. Drawings(folder, b, product).Concat(Under(Path.Combine(folder, ViewOf(b)))).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The cells further down than <see cref="Drawings"/> looks, as the second part of a key: a line changed inside the package is another geometry too.</summary>
-    private static string Deeper(string folder, EmBlock b, string product)
+    private static string Deeper(string folder, EmBlock b, string product, bool then)
     {
         var near = Drawings(folder, b, product).Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var text = new StringBuilder();
         foreach (string f in Under(Path.Combine(folder, ViewOf(b))).Where(f => !near.Contains(Path.GetFullPath(f))))
-            text.Append(Versions.Plainly(Path.GetFileName(f))).Append(Geometry(f));
+            text.Append(Versions.Plainly(Path.GetFileName(f))).Append(Geometry(f, then));
         return "+" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
     }
 
     /// <summary>Whether a result is of the geometry <paramref name="key"/>. One kept before keys had their second part goes by the first.</summary>
-    internal static bool Is(JsonObject one, string key) => (string?)one["key"] is { } was && (was == key || !was.Contains('+') && was == key.Split('+')[0]);
+    internal static bool Is(JsonObject one, string key)
+        => (string?)one["key"] is { } was && was.Split('|') is var had && key.Split('|').Any(k => had.Contains(k) || !was.Contains('+') && was == k.Split('+')[0]);
 
     /// <summary>The cells of a block changed by hand since Place, which writes a cell's netlist with its drawings: a drawing newer than the last netlist was changed after it.</summary>
     internal static string[] Edited(string folder, EmBlock b, string product) => [.. EditedFiles(folder, b, product).Select(CellOf).Distinct()];

@@ -259,7 +259,7 @@ public sealed class SolverDiscoveryTests : IDisposable
 
         Assert.Contains("does not run natively on Windows", windows);
         Assert.Contains("Linux subsystem", windows);
-        Assert.Contains("openEMS runs natively", windows);
+        Assert.Contains("EMerge and openEMS run natively", windows);
         Assert.DoesNotContain("openEMS", mac);
 
         // Only Palace carries it: openEMS IS the Windows answer.

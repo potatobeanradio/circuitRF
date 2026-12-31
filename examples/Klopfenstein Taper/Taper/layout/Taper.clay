@@ -4,6 +4,13 @@
   "DisplayUnit": "Mil",
   "SnapDbu": 25400,
   "AngleMode": "AnyAngle",
+  "LvsWaivers": [
+    {
+      "Key": "lvs.device.unmatched-schematic|TL1|-",
+      "Reason": "The taper is drawn as one outline for the EM run, not placed as MKLOPF.",
+      "FindingText": "The schematic\u0027s \u0027TL1\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+    }
+  ],
   "Shapes": [
     {
       "$type": "Poly",

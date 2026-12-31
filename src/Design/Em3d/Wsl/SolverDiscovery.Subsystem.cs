@@ -20,6 +20,8 @@ public sealed partial class SolverDiscovery
     /// <summary>circuitRF's own install root inside a distribution, under its home (brief-em3d-26 §3).</summary>
     public const string SubsystemSolverRoot = ".circuitrf/solvers";
 
+    private const string SubsystemNote = "the Linux subsystem: ";
+
     /// <summary>
     /// The subsystem half of <see cref="Find"/>. <paramref name="named"/> is the distribution the location
     /// setting names, or null for every WSL 2 distribution in the order <c>wsl -l</c> lists them.
@@ -32,7 +34,7 @@ public sealed partial class SolverDiscovery
         var state = WslDistributions.Read(wsl);
         if (!state.Ready)
         {
-            notes.Add("the Linux subsystem: " + state.Refusal);
+            notes.Add(SubsystemNote + state.Refusal);
             return null;
         }
 

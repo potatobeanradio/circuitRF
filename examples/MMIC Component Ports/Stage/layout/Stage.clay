@@ -131,6 +131,38 @@
 		"L1:2",
 		"X1:S"
 	],
+	"LvsWaivers": [
+		{
+			"Key": "lvs.device.unmatched-schematic|X1/Cds|-",
+			"Reason": "X1 is a transistor: its schematic is an electrical model, its layout the outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027X1/Cds\u0027 has no counterpart in the layout (2 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|X1/Cgd|-",
+			"Reason": "X1 is a transistor: its schematic is an electrical model, its layout the outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027X1/Cgd\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|X1/Cgs|-",
+			"Reason": "X1 is a transistor: its schematic is an electrical model, its layout the outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027X1/Cgs\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|X1/Gm|-",
+			"Reason": "X1 is a transistor: its schematic is an electrical model, its layout the outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027X1/Gm\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|X1/Rds|-",
+			"Reason": "X1 is a transistor: its schematic is an electrical model, its layout the outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027X1/Rds\u0027 has no counterpart in the layout (2 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|X1/Ri|-",
+			"Reason": "X1 is a transistor: its schematic is an electrical model, its layout the outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027X1/Ri\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		}
+	],
 	"Shapes": [
 		{
 			"$type": "Label",

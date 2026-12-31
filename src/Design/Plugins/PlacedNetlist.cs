@@ -171,12 +171,16 @@ public static class PlacedNetlist
         return symbol;
     }
 
-    /// <summary>Writes a block's declared parameters into its cell's <c>.ccell</c>.</summary>
-    public static void WriteParameters(string cellDir, IReadOnlyList<ParameterDeclaration> parameters)
+    /// <summary>Writes a block's declared parameters into its cell's <c>.ccell</c>, and takes out those the netlist it was placed from before
+    /// declared and this one does not. A parameter the designer added is in neither, and stays.</summary>
+    /// <param name="before">The text of the netlist the cell was last placed from, or null for a first placement.</param>
+    public static void WriteParameters(string cellDir, IReadOnlyList<ParameterDeclaration> parameters, string? before = null, string? block = null)
     {
-        if (parameters.Count == 0) return;
+        var gone = before is null || block is null ? [] : Declared(before, block).Except(parameters.Select(p => p.Name), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+        if (parameters.Count == 0 && gone.Count == 0) return;
         string path = Path.Combine(cellDir, CellFolder.CcellFileName);
         var cell = CellPersistence.LoadFromFile(path);
+        cell.Parameters.RemoveAll(q => gone.Contains(q.Name));
         foreach (var p in parameters)
         {
             cell.Parameters.RemoveAll(q => q.Name.Equals(p.Name, StringComparison.Ordinal));
@@ -184,4 +188,9 @@ public static class PlacedNetlist
         }
         CellPersistence.SaveToFile(path, cell);
     }
+
+    private static IEnumerable<string> Declared(string cnl, string block)
+        => System.Text.RegularExpressions.Regex.Match(cnl, $@"(?ms)^define {System.Text.RegularExpressions.Regex.Escape(block)}\b.*?^end {System.Text.RegularExpressions.Regex.Escape(block)}\b")
+            .Value.Split('\n').Where(l => l.TrimStart().StartsWith("parameters ", StringComparison.Ordinal))
+            .SelectMany(l => System.Text.RegularExpressions.Regex.Matches(l, @"(?<=\s)(\w+)=").Select(m => m.Groups[1].Value));
 }

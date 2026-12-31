@@ -1250,6 +1250,7 @@ public partial class TraceRowViewModel : ViewModelBase
                 if (s.Group == group) AvailableSignals.Add(s);
         OnPropertyChanged(nameof(IsViSelector));
         OnPropertyChanged(nameof(HasSignalChoices));
+        RefreshSpecChoices();
     }
 
     /// <summary>

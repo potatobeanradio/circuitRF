@@ -71,6 +71,28 @@ public class PluginPlacementTests
         Assert.Contains("\\u0022results/a b.s2p\\u0022", File.ReadAllText(Path.Combine(ws, "em", "schematic", "em.csch")));
     }
 
+    /// <summary>A parameter the plugin's block no longer declares leaves the cell when it is placed again; one the designer added stays.</summary>
+    [Fact]
+    public void PlacedAgain_AParameterTheBlockDropped_IsGone()
+    {
+        string ws = PluginTestKit.NewScratch(), staging = PluginTestKit.NewScratch(), cnl = Path.Combine(staging, "die.cnl"), ccell = Path.Combine(ws, "die", ".ccell");
+        File.WriteAllText(Path.Combine(ws, ".cws"), "{}");
+        var (manifest, _) = PluginManifestReader.ReadFile(Path.Combine(PluginTestKit.ExamplesRoot, "hello", "plugin.json"));
+        void Place(string parameters)
+        {
+            File.WriteAllText(cnl, $"define die (A B)\n  parameters {parameters}\n  R:R1 A B R=Rs\nend die\n");
+            var r = PluginPlacement.Place(new PluginPlacementRequest(ws, manifest!, new PluginPlacedCell("die", [cnl]), [], Replace: true));
+            Assert.True(r.Outcome == PluginPlacementOutcome.Placed, string.Join("\n", r.Refusals));
+        }
+        Place("Rs=5 Tdie=100");
+        var cell = CircuitRF.Design.Cells.CellPersistence.LoadFromFile(ccell);
+        Assert.Contains(cell.Parameters, p => p.Name == "Tdie");
+        cell.Parameters.Add(new() { Name = "Mine", DefaultExpression = "1" });
+        CircuitRF.Design.Cells.CellPersistence.SaveToFile(ccell, cell);
+        Place("Rs=5");
+        Assert.Equal(["Mine", "Rs"], CircuitRF.Design.Cells.CellPersistence.LoadFromFile(ccell).Parameters.Select(p => p.Name).Order());
+    }
+
     [Fact]
     public void AnInvalidStagedSchematicIsRefusedWithTheValidatorsSentenceAndWritesNothing()
     {

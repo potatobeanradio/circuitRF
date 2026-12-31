@@ -39,6 +39,38 @@
 			}
 		}
 	],
+	"LvsWaivers": [
+		{
+			"Key": "lvs.device.unmatched-schematic|Cds|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027Cds\u0027 has no counterpart in the layout (2 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|Cgd|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027Cgd\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|Cgs|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027Cgs\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|Gm|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027Gm\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|Rds|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027Rds\u0027 has no counterpart in the layout (2 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|Ri|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027Ri\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		}
+	],
 	"Shapes": [
 		{
 			"$type": "Rect",

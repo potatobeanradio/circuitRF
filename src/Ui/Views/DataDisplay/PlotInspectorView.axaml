@@ -1993,16 +1993,32 @@
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>
 
-                                            <!-- Spec editor (cube-bound) -->
-                                            <TextBox Grid.Column="1"
-                                                     IsVisible="{Binding IsCubeBoundTrace}"
-                                                     Text="{Binding SpecShorthand, Mode=OneWay}"
-                                                     FontSize="{StaticResource FontSize}"
-                                                     Padding="4,2"
-                                                     GotFocus="OnSpecEditGotFocus"
-                                                     LostFocus="OnSpecEditLostFocus"
-                                                     KeyDown="OnSpecEditKeyDown"
-                                                     ToolTip.Tip="Type a cube shorthand, e.g. dB20 V[0, 1, :] — or plot against another quantity with &quot;Y vs X&quot;, e.g. Gain vs Pout"/>
+                                            <!-- Spec editor (cube-bound). A source with measurements lists them, to pick or type; one without has
+                                                 a plain text box. -->
+                                            <Panel Grid.Column="1" IsVisible="{Binding IsCubeBoundTrace}">
+                                                <ComboBox x:Name="SpecEdit"
+                                                          IsVisible="{Binding HasSpecChoices}"
+                                                          IsEditable="True"
+                                                          ItemsSource="{Binding SpecChoices}"
+                                                          Text="{Binding SpecShorthand, Mode=OneWay}"
+                                                          FontSize="{StaticResource FontSize}"
+                                                          MinWidth="20"
+                                                          HorizontalAlignment="Stretch"
+                                                          GotFocus="OnSpecEditGotFocus"
+                                                          LostFocus="OnSpecEditLostFocus"
+                                                          KeyDown="OnSpecEditKeyDown"
+                                                          DropDownOpened="OnSpecEditOpened"
+                                                          DropDownClosed="OnSpecEditClosed"
+                                                          ToolTip.Tip="Pick a measurement, or type one and press Enter. A cube shorthand works too, e.g. dB20 V[0, 1, :], or &quot;Y vs X&quot;, e.g. Gain vs Pout"/>
+                                                <TextBox IsVisible="{Binding !HasSpecChoices}"
+                                                         Text="{Binding SpecShorthand, Mode=OneWay}"
+                                                         FontSize="{StaticResource FontSize}"
+                                                         Padding="4,2"
+                                                         GotFocus="OnSpecTextGotFocus"
+                                                         LostFocus="OnSpecTextLostFocus"
+                                                         KeyDown="OnSpecTextKeyDown"
+                                                         ToolTip.Tip="Type a cube shorthand, e.g. dB20 V[0, 1, :] — or plot against another quantity with &quot;Y vs X&quot;, e.g. Gain vs Pout"/>
+                                            </Panel>
                                         </Grid>
                                         <SelectableTextBlock IsVisible="{Binding HasSpecError}"
                                                              Text="{Binding SpecError}"

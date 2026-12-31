@@ -62,13 +62,13 @@ internal static partial class EmStep
     internal static bool Own(JsonObject block, string file) => File.Exists(file) && ((string?)block["stamp"] is not { } was || Stamp(file) == was);
 
     /// <summary>The files a block's 3D view is made of, as one key: a layout or a view edited by hand is another geometry.</summary>
-    private static string Key(string folder, EmBlock block, string product)
+    private static string Key(string folder, EmBlock block, string product) => Both(then =>
     {
         var text = new StringBuilder();
         foreach (string f in Drawings(folder, block, product))
-            text.Append(Versions.Plainly(Path.GetFileName(f))).Append(Geometry(f));
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16] + Deeper(folder, block, product);
-    }
+            text.Append(Versions.Plainly(Path.GetFileName(f))).Append(Geometry(f, then));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16] + Deeper(folder, block, product, then);
+    });
 
     private static string? Folder(JsonNode? state) => Designer.Workspace is { } root && state?["p12"] is JsonObject placed ? Path.Combine(root, (string?)placed["folder"] ?? "") : null;
 

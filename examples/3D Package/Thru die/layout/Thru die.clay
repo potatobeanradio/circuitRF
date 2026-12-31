@@ -29,6 +29,13 @@
 			}
 		}
 	],
+	"LvsWaivers": [
+		{
+			"Key": "lvs.device.unmatched-schematic|TL1|-",
+			"Reason": "An ideal line stands for the drawn trace.",
+			"FindingText": "The schematic\u0027s \u0027TL1\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		}
+	],
 	"Shapes": [
 		{
 			"$type": "Rect",

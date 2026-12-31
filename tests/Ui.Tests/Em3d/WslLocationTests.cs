@@ -348,6 +348,22 @@ public sealed class WslLocationTests : IDisposable
 
     // ── 7. preconditions ────────────────────────────────────────────────────────────────────────
 
+    /// <summary>Where the user has no distribution, wsl.exe is Windows' own prompt to install one: reading the subsystem does not start it,
+    /// and Palace's Settings row says that only Palace needs one.</summary>
+    [Fact]
+    public void WithoutADistribution_WslIsNeverStarted_AndTheRowSaysWhoNeedsIt()
+    {
+        foreach (bool installed in new[] { false, true })
+        {
+            var wsl = Fake("");
+            (wsl.HasDistribution, wsl.IsInstalled) = (false, installed);
+            var state = WslDistributions.Read(wsl);
+            Assert.Equal(installed ? WslCondition.NoDistribution : WslCondition.FeatureMissing, state.Condition);
+            Assert.Empty(wsl.Commands);
+            Assert.Equal(SolverDiscovery.NoSubsystemRow, SolverDiscovery.Create(SolverTool.Palace).DescribeForSettings(null, ["the Linux subsystem: " + state.Refusal]));
+        }
+    }
+
     [Fact]
     public void Gate7_EachPreconditionIsRefusedWithItsOwnStep_AndNothingIsAttempted()
     {
@@ -546,6 +562,8 @@ public sealed class WslLocationTests : IDisposable
 internal sealed class FakeWsl(string root) : IWsl
 {
     public bool Available { get; set; } = true;
+    public bool? HasDistribution { get; set; }
+    public bool IsInstalled { get; set; } = true;
     public byte[] Listing { get; set; } = [];
     public int ListingExit { get; set; }
     public long MemoryBytes { get; set; } = 16_000_000_000;
