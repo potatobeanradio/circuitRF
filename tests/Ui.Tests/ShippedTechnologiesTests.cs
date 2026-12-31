@@ -19,6 +19,8 @@ public sealed class ShippedTechnologiesTests
             new[]
             {
                 "mmic-GaAs_2LM_100um",
+                "mmic-GaN_2LM_100um",
+                "mmic-GaN_2LM_50um",
                 "module-4layer_laminate_0.3mm",
                 "module-5layer_laminate_0.4mm",
                 "pcb-10layer_FR-4_1.7mm_1oz",
@@ -42,6 +44,8 @@ public sealed class ShippedTechnologiesTests
     // problems — the actual gate a malformed shipped file must fail.
     [Theory]
     [InlineData("mmic-GaAs_2LM_100um")]
+    [InlineData("mmic-GaN_2LM_100um")]
+    [InlineData("mmic-GaN_2LM_50um")]
     [InlineData("rfic-Si_3LM_TFR_100um")]
     [InlineData("module-4layer_laminate_0.3mm")]
     [InlineData("module-5layer_laminate_0.4mm")]

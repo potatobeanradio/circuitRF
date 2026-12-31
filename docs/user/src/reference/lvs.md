@@ -381,6 +381,9 @@ its layers &mdash; or a flattened GDSII of one &mdash; can be compared against i
 | Microstrip line | Metal1 or Metal2 under a **Line Marker** (20/0) | the metal it meets at each end | W, L |
 | Spiral inductor | the metal under an **Inductor Marker** (21/0) | the metal it meets outside the marker | none |
 
+The two GaN technologies (`mmic-GaN_2LM_100um`, `mmic-GaN_2LM_50um`) carry the same deck and a transistor's: Active (40/0) crossed by
+Gate (42/0), with its finger count and finger width. Drawn as plain shapes, its two source vias are read as vias of their own.
+
 The formulas use two names the technology supplies without a `Constants` entry: `TfrSheetResistance` is
 the sheet resistance of the resistive film on Metal1 (50 &Omega;/square), and `MimCapDensity` is computed
 from the stackup's MIM dielectric (&epsilon;<sub>r</sub> 6.8, 0.2 &micro;m: about 300 pF/mm&sup2;)

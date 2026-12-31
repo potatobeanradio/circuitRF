@@ -57,7 +57,7 @@ exactly as before.
 | `Stated` | Values a document states that circuitRF can also derive: a capacitance density, a sheet resistance, a thickness | The derived value agrees within the tolerance |
 | `UncheckedRules` | Design rules no DRC rule kind expresses, kept as text with a reason | The reason is known; the layers exist |
 | `Devices` | The transistors and diodes: terminals, parameters with validated ranges, validated sizes, the model, the measurements behind it | Ranges are consistent; the model exists, loads and has the declared terminals; the kit offers the generator `Layout` names |
-| `PartLayouts` | circuitRF's own parts the process draws with its own cells: a part's generator id (`MIMCAP`, `TFR`, `VIAGND`, ...) and the generator that replaces it | Each key is a built-in part; the kit offers the generator |
+| `PartLayouts` | circuitRF's own parts the process draws with its own cells: a part's generator id (`MIMCAP`, `TFR`, `VIAGND`, ...) and the generator that replaces it. `"ComposedFET": "FET"` draws any placed `.cmodel` as the technology's first transistor with `Artwork` | Each key is a built-in part or `ComposedFET`; the kit offers the generator |
 
 **A path** names properties by their JSON names, separated by dots, and selects a list element by its
 `Name` in brackets - never by its position, so reordering a list does not move a source onto a different

@@ -201,6 +201,8 @@ public static class DeviceTypes
             ["OSPIRAL"]   = SymbolKind.OctSpiral,
             ["TFR"]       = SymbolKind.Tfr,
             ["AIRBRIDGE"] = SymbolKind.Airbridge,
+            // No generator of its own: a technology's PartLayouts names the one that draws it, which AsPart reads back.
+            ["ComposedFET"] = SymbolKind.ComposedFET,
         };
 
     /// <summary>The <see cref="SymbolKind"/> <paramref name="generatorId"/> produces, if any.</summary>
@@ -396,6 +398,7 @@ public static class DeviceTypes
             or SymbolKind.JfetN or SymbolKind.JfetP
             or SymbolKind.IgbtN or SymbolKind.IgbtP
             or SymbolKind.BjtNpn or SymbolKind.BjtPnp
+            or SymbolKind.ComposedFET
             => DeviceKind.Transistor,
 
         // The FIXTURE (R-lvs4-4c): sources, terminations, ports and the tuner family. Excluded

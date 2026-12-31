@@ -36330,3 +36330,20 @@ of the dielectrics is right. A level that carries resistive films is left out on
 - **A leadless package's 3D EM stood still for 20 minutes before its first frequency.** The DC conduction mesh did not know which cylinders are a layout's drilled vias, so all of them asked for curved second-order elements; eight tetrahedra came out inverted and the elastic
   repair of 216,000 nodes did not end. The same design a few micrometres different meshed in 15 s, so it looked like chance. `Em3dDcLowering` passes `ArtworkBarrels` on now, as the field solve does, and a mesh that is still curving after one minute is made again
   straight-sided. Test: `Em3dDcLoweringTests.ALayoutsBarrels_AreNotCurved`.
+
+## A GaN on SiC MMIC technology, and a transistor outline for a bare `.cmodel`
+
+- **`PartLayouts` was already the way in.** `"ComposedFET": "FET"` sends a placed model to the FET generator, which draws the technology's first device with `Artwork`. Missing round it: `check` said the key was no built-in part; a
+  blank N or W did not take the model's own size, so the planner takes both from the `.cmodel` (`ComposedFetSymbolProvider.ModelSize`); and LVS compared no size, because the elaborator flattens the model into its network. `SchematicRead`
+  reads N and W back from the model's core, for a technology that draws it.
+- **The process numbers are `Constants`** (`MimVoltageLimit`, `Metal1CurrentLimit`, `Metal2CurrentLimit`, `DrainCurrent`, `GatePitch`; no compound units, so A/m has none) **and the die edge is a rule** (`Metal To Die Edge`, a `MinEnclosure` of the metals by the `Die Edge` layer). That kind
+  judges only metal that meets the enclosing region: with no edge drawn it says nothing, and metal wholly outside the edge is not reported. `explain` on a `.ctech` lists the constants.
+- **The outline grounds its own source.** A VIAGND on the same source net is a short to LVS, because the net then has a name of its own beside ground. The source goes straight to ground in the schematic.
+- **The FET's drain strips, manifold, pad and source strap are as wide as their current asks for** where the technology states `DrainCurrent` and `Metal2CurrentLimit`; before, they were the bridge metal's
+  minimum at any size. What does not fit (a drain strip wider than its contact, a strap that would meet the drains) is drawn as wide as it can be and said. A technology that states neither draws as before, so the
+  generator's version stays.
+- **A round via drawn at a minimum width fails that rule** (its polygon is a hair narrower). The technology's via is a 30 x 60 um slot, which VIAGND and the FET both draw.
+- **A technology with `Sources` or `Devices`, alone in its folder, counts as a process kit**, so a workspace made on this one references a "kit" whose device has no model. The plugins' device picker leaves such an outline out.
+- **Not changed: OSPIRAL.** With a diagonal outer end (N = 2.5, its default) pin 1 lands 1 nm outside the metal, so a line joined there is an open to LVS, on every technology. With an axial end Update Layout can move the coil clear of its own feed line and leave a gap,
+  while its summary still counts the net as joined.
+- Tests: `GanMmicTechnologyTests`.

@@ -739,6 +739,13 @@ internal static class Explain
             walks.Add(new ResolutionStepJson("sources", full, null,
                 $"{values.Count - missing.Count} of {values.Count} process values have a source"));
         }
+        // The process's named numbers: what a formula and a designer read, stated or worked out from the stackup.
+        foreach (var c in own.Constants)
+            walks.Add(new ResolutionStepJson($"constant {c.Name}", full, $"{c.Expression} {c.Unit}".Trim(),
+                TechSourcePaths.SourceOf(own.Sources, $"Constants[{c.Name}]") ?? "stated in Constants"));
+        foreach (var (name, expression, unit) in CircuitRF.Design.Layout.PCells.MmicStackResolver.DeckConstants(own))
+            if (own.Constants.All(c => c.Name != name))
+                walks.Add(new ResolutionStepJson($"constant {name}", full, $"{expression} {unit}".Trim(), "from the stackup"));
         if (own.MaterialLibraries is not { Count: > 0 } refs)
         {
             walks.Add(new ResolutionStepJson("material libraries", full, null,

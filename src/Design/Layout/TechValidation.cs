@@ -510,7 +510,9 @@ public static class TechValidation
     {
         foreach (var (part, generator) in tech.PartLayouts ?? [])
         {
-            if (!CircuitRF.Design.Layout.PCells.PCellRegistry.IsBuiltIn(part))
+            // A transistor model has no generator of its own; the technology's is the only one it can be drawn with.
+            if (!CircuitRF.Design.Layout.PCells.PCellRegistry.IsBuiltIn(part)
+                && !string.Equals(part, Core.Devices.ComponentModelFactory.ComposedFetTypeName, StringComparison.Ordinal))
                 problems.Add(new(TechProblemArea.Stackup,
                     $"PartLayouts: \"{part}\" is not a built-in part's generator, so nothing is drawn with \"{generator}\". " +
                     "Use the part's id as the palette names it (MIMCAP, TFR, VIAGND, …).",

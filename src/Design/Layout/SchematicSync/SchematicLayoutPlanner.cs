@@ -1802,6 +1802,21 @@ public static partial class SchematicLayoutPlanner
 
         List<string>? paramNotes = null;
 
+        // A transistor model drawn with the technology's transistor (PartLayouts): a blank N or W is the model's own size, as
+        // it is to the simulator, and never the generator's default.
+        bool drawnTransistor = comp.Symbol == SymbolKind.ComposedFET && reference == FetPCell.GeneratorId;
+        if (drawnTransistor)
+        {
+            string? file = comp.Parameters.FirstOrDefault(p => p.Name == ComposedFetSymbolProvider.FileParameter)?.Expression;
+            if (ComposedFetSymbolProvider.ModelSize(file, schematicDir) is { } size)
+            {
+                resolved["N"] = PCellValue.Int(size.Fingers);
+                resolved["W"] = size.UnitWidth;
+            }
+            ledger.Lines.Add(new ReportLine(comp.InstanceName,
+                $"{comp.InstanceName} — drawn as a generic transistor outline", ReportSeverity.Info) { Ids = [comp.InstanceName] });
+        }
+
         // The generator hand-off (a kit part, or a library cell its generator draws): a row with no value is UNSTATED, not an
         // error. A placed cell carries each of its schematic's variables as an empty row the instance may fill, and refusing
         // one ("no value set") skipped the whole part. An unstated value takes the cell's own: its .ccell default, else its
@@ -1856,6 +1871,7 @@ public static partial class SchematicLayoutPlanner
         {
             var at = fromCell?.Contains(p.Name) == true ? cellScope : scope;
             if (NonPCellParamNames.Contains(p.Name)) continue;
+            if (drawnTransistor && string.IsNullOrWhiteSpace(p.Expression)) continue;
             // The model's, not the copper's. A cut-out that is solved is in the plane under the line, which the ground pour draws.
             if (LineFieldInjection.IsFieldParameter(comp.Symbol, p.Name))
             {

@@ -93,6 +93,19 @@ public static class ComposedFetSymbolProvider
         catch (Exception) { return false; }
     }
 
+    /// <summary>The model's own size — its base finger count and unit width in metres, which a blank <c>N</c> and <c>W</c>
+    /// mean — or null when the stored <c>File</c> cannot be read.</summary>
+    public static (int Fingers, double UnitWidth)? ModelSize(string? file, string? schematicDir)
+    {
+        if (ResolvePath(file, schematicDir) is not { } path || !File.Exists(path)) return null;
+        try
+        {
+            var size = ComposedModelCache.Load(path).Model.BasePeriphery;
+            return CmodelFile.UnitWidthMetres(size.UnitWidth) is { } w ? (size.Fingers, w) : null;
+        }
+        catch (Exception) { return null; }
+    }
+
     private static (Symbol Glyph, string? Missing) Choose(string symbolRef, string? schematicDir)
     {
         // The standard glyph carries the thermal pin t only for a model that has a thermal node, so a model that does not

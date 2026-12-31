@@ -166,29 +166,43 @@ public static class FetPCell
 
         // Drains: bridge metal from each drain post to the manifold right of the fingers' ends, then a post down onto the
         // drain pad (pin 2 at its right edge).
-        long xm0 = x1 + ext + f, xm1 = xm0 + bm;
+        // Where the process states its currents, the strips, the manifold and the pad are as wide as what they carry asks for:
+        // a contact serves two fingers, and each half of the manifold and of the source strap half the device.
+        long stripW = Math.Max(bm, CurrentWidth(technology, 2.0 * w)), halfW = Math.Max(bm, CurrentWidth(technology, n * w / 2.0));
+        long most = Math.Max(bm, m1);                             // a strip stays over its own contact
+        if (stripW > most)
+        {
+            notes.Add($"a drain strip needs {UmText(stripW)} µm for its current and has {UmText(most)}: use shorter fingers");
+            stripW = most;
+        }
+        long xm0 = x1 + ext + f, xm1 = xm0 + halfW;
         long dyLo = long.MaxValue, dyHi = long.MinValue;
         for (int k = 1; k <= n; k += 2)
         {
             long pyc = ContactY(k) + cw / 2;
-            R(bridge, drainPostX1 - ps - pe2, Y(pyc - bm / 2), xm1, Y(pyc - bm / 2 + bm));
-            dyLo = Math.Min(dyLo, pyc - bm / 2);
-            dyHi = Math.Max(dyHi, pyc - bm / 2 + bm);
+            R(bridge, drainPostX1 - ps - pe2, Y(pyc - stripW / 2), xm1, Y(pyc - stripW / 2 + stripW));
+            dyLo = Math.Min(dyLo, pyc - stripW / 2);
+            dyHi = Math.Max(dyHi, pyc - stripW / 2 + stripW);
         }
-        long padD = Math.Max(2 * f, ps + 2 * pe);
+        long padX = Math.Max(2 * f, ps + 2 * pe), padD = Math.Max(padX, CurrentWidth(technology, (double)n * w));
         long dpc = height / 2;                                    // the drain pad centred on y = 0
         dyLo = Math.Min(dyLo, dpc - padD / 2);
         dyHi = Math.Max(dyHi, dpc - padD / 2 + padD);
         R(bridge, xm0, Y(dyLo), xm1, Y(dyHi));
         long xdp0 = xm1 + f;                                      // the drain pad, clear of the manifold's own base metal
-        R(bridge, xm0, Y(dpc - padD / 2), xdp0 + padD, Y(dpc - padD / 2 + padD));
-        R(post, xdp0 + pe, Y(dpc - ps / 2), xdp0 + pe + ps, Y(dpc - ps / 2 + ps));
-        R(baseLayer, xdp0, Y(dpc - padD / 2), xdp0 + padD, Y(dpc - padD / 2 + padD));
-        long xEnd = xdp0 + padD;
+        R(bridge, xm0, Y(dpc - padD / 2), xdp0 + padX, Y(dpc - padD / 2 + padD));
+        long postD = Math.Max(ps, padD - 2 * pe);                 // the post is as wide as the pad lets it be
+        if (padD == padX) postD = ps;
+        R(post, xdp0 + pe, Y(dpc - postD / 2), xdp0 + pe + ps, Y(dpc - postD / 2 + postD));
+        R(baseLayer, xdp0, Y(dpc - padD / 2), xdp0 + padX, Y(dpc - padD / 2 + padD));
+        long xEnd = xdp0 + padX;
 
         // Sources: one bridge-metal strap over every source post, out past the island to a source pad above and below.
         // At least the bridge metal's width (brief-pk-7: the post's own enclosure alone was narrower than a process's rule).
-        long sx0 = sourcePostX0 + ps / 2 - bm / 2, sx1 = sx0 + bm;
+        // Wider for its current, it grows toward the drains and stops a spacing short of their strips.
+        long sx0 = sourcePostX0 + ps / 2 - bm / 2, sRoom = drainPostX1 - ps - pe2 - f - sx0;
+        long strapW = halfW <= bm ? bm : Math.Max(bm, Math.Min(halfW, sRoom)), sx1 = sx0 + strapW;
+        if (strapW < halfW) notes.Add($"the source strap needs {UmText(halfW)} µm for its current and has {UmText(strapW)}: use longer or fewer fingers");
         var via = SubstrateVia(technology, stack);
         bool withVia = ResolveSource(parameters, art, via, notes);
 
@@ -214,7 +228,8 @@ public static class FetPCell
         {
             R(baseLayer, spx0, Y(pb), spx1, Y(pt));
             long pyc = pt == lowTop ? lowTop - Math.Max(ps + 2 * pe, bm) / 2 : upBot + Math.Max(ps + 2 * pe, bm) / 2;
-            R(post, scx - ps / 2, Y(pyc - ps / 2), scx - ps / 2 + ps, Y(pyc - ps / 2 + ps));
+            long postS = strapW == bm ? ps : Math.Max(ps, strapW - 2 * pe);
+            R(post, scx - postS / 2, Y(pyc - ps / 2), scx - postS / 2 + postS, Y(pyc - ps / 2 + ps));
             if (withVia)
             {
                 long vcx = (spx0 + spx1) / 2, vcy = (pb + pt) / 2;
@@ -246,6 +261,16 @@ public static class FetPCell
             withVia = false;
         }
         return withVia;
+    }
+
+    /// <summary>The bridge metal's width for the current <paramref name="gate"/> of gate width (dbu) puts in it, from the process's
+    /// <c>DrainCurrent</c> (A per m of gate) and <c>Metal2CurrentLimit</c> (A per m of metal); 0 where it states neither.</summary>
+    private static long CurrentWidth(Technology? technology, double gate)
+    {
+        double? Of(string name) => technology?.Constants.FirstOrDefault(c => c.Name == name) is { } c
+            && double.TryParse(c.Expression, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) && v > 0 ? v : null;
+        return Of("DrainCurrent") is { } drain && Of("Metal2CurrentLimit") is { } limit
+            ? (long)Math.Ceiling(gate * drain / limit / MmicArt.DbuPerMicron) * MmicArt.DbuPerMicron : 0;
     }
 
     internal static long Um(double micrometres) => (long)Math.Round(micrometres * MmicArt.DbuPerMicron);

@@ -39,7 +39,7 @@ public static class PluginDevices
         var cells = cellDirs.Select(Rel);
         var kits = new List<string>();
         foreach (string kit in kitDirs)
-            foreach (var d in KitDevices(kit)) kits.Add(d.Name + KitSeparator + ProcessKits.ProcessKits.NameOf(kit));
+            foreach (var d in KitDevices(kit).Where(d => !IsOutlineOnly(kit, d))) kits.Add(d.Name + KitSeparator + ProcessKits.ProcessKits.NameOf(kit));
         return [.. models, .. cells, .. kits];
     }
 
@@ -158,6 +158,12 @@ public static class PluginDevices
         if (size.Count > 0) o["size"] = size;
         return o;
     }
+
+    /// <summary>A transistor with artwork and neither a model nor a part of its own: what the technology draws any
+    /// <c>.cmodel</c> with, not a device to design on.</summary>
+    private static bool IsOutlineOnly(string kitDir, ProcessDevice d)
+        => d is { Kind: "Fet", Layout.Length: > 0 } && string.IsNullOrEmpty(d.Model)
+        && !Directory.Exists(Path.Combine(kitDir, ProcessKits.ProcessKits.DevicesCategory, d.Name));
 
     private static IReadOnlyList<ProcessDevice> KitDevices(string kitDir)
     {

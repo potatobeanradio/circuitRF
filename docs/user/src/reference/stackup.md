@@ -59,6 +59,14 @@ is copied into the workspace's `tech/` folder, and from then on it is your own f
 | Module Laminate 4-Layer (0.3mm) | 4 | 0.296 mm | 1-2, 2-3, 3-4, and a bar via for each |
 | Module Laminate 5-Layer (0.4mm) | 5 | 0.424 mm | 1-2, 2-3, 3-4, 4-5, and a bar via for each |
 | MMIC GaAs (2 Layer Metal + MIM, 100um) | 4 | 0.112 mm | backside via, Metal1-Metal2 post, MIM via |
+| MMIC GaN on SiC (2 Layer Metal + MIM, 100um) | 4 | 0.113 mm | backside via, Metal1-Metal2 post, MIM via |
+| MMIC GaN on SiC (2 Layer Metal + MIM, 50um) | 4 | 0.063 mm | backside via, Metal1-Metal2 post, MIM via |
+
+The two GaN technologies differ only in the substrate's thickness. Every value in them is a generic one with its source beside it, not
+a real process's: check a design on your own process's values before relying on it. Their constants state the capacitor's
+voltage limit, the metals' current limit for each metre of width, the transistor's drain current for each metre of gate, and its gate pitch, and `explain <file>.ctech` lists
+them. A `.cmodel` placed as a ComposedFET is drawn as a generic multi-finger transistor with N fingers of width W, a source via at
+each end. Its drain and source metal is as wide as its current needs, and a note says so when the fingers are too long or too many for that. Its source goes to ground in the schematic, with no VIAGND of its own. Metal must stay 50 µm inside a rectangle drawn on `Die Edge`.
 
 The ten-layer board is a 2+6+2 build with ground planes on Inner 1 and Inner 8, so each outer signal
 layer sits 71 µm above or below its own plane. Its bottom side is open air rather than a ground plane,

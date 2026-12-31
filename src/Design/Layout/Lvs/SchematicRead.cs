@@ -250,7 +250,7 @@ public static class SchematicRead
                 nets.Attach(net, deviceIndex, terminals.Count - 1);
             }
 
-            var parameters = WithFilm(ParametersOf(inst, resolved), comp, technology);
+            var parameters = WithFilm(DrawnTransistorSize(inst, comp, technology, resolved, Path.GetDirectoryName(cschPath)) ?? ParametersOf(inst, resolved), comp, technology);
             devices.Add(new LvsDevice(
                 inst.InstanceName, comp?.InstanceName ?? inst.InstanceName, type, terminals,
                 parameters,
@@ -372,6 +372,22 @@ public static class SchematicRead
     private static IReadOnlyDictionary<string, object?> ParametersOf(
         Instance inst, IReadOnlyDictionary<string, Resolved> resolved)
         => resolved.TryGetValue(inst.InstanceName, out var r) ? r.Parameters : EmptyParameters;
+
+    /// <summary>A transistor model the technology draws (<c>PartLayouts</c>): its N and W, which are its core's once it is
+    /// flattened, the model's own where the part leaves one blank. Null for every other part.</summary>
+    private static IReadOnlyDictionary<string, object?>? DrawnTransistorSize(
+        Instance inst, EditableComponent? comp, Technology? technology, IReadOnlyDictionary<string, Resolved> resolved, string? schematicDir)
+    {
+        if (comp is not { Symbol: SymbolKind.ComposedFET }
+            || technology?.PartLayouts?.ContainsKey(Core.Devices.ComponentModelFactory.ComposedFetTypeName) != true
+            || !resolved.TryGetValue($"{inst.InstanceName}.{Core.Devices.Composed.ComposedNetworkTemplate.CoreInstanceName}", out var core)) return null;
+        var size = core.Parameters.Where(p => p.Key is "N" or "W").ToDictionary(StringComparer.Ordinal);
+        // The core states a W only where it is not the model's own.
+        if (!size.ContainsKey("W") && ComposedFetSymbolProvider.ModelSize(
+                comp.Parameters.FirstOrDefault(p => p.Name == ComposedFetSymbolProvider.FileParameter)?.Expression, schematicDir) is { } own)
+            size["W"] = own.UnitWidth;
+        return size;
+    }
 
     /// <summary>A TFR's film, by the layer name the layout side reads off the artwork. It left the parameters at elaboration,
     /// because it is text, and a part stating none asked for the first film.</summary>
