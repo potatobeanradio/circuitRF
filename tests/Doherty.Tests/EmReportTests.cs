@@ -259,6 +259,13 @@ public sealed class EmReportTests
         Assert.Equal(["DPD", "-48.7", "", "-", ""], Row(wide["rows"]![1]));
         // too narrow: a row they do not agree on is two
         Assert.Equal(["Peak, Equation-based", "48.2", "49.3"], Row(ReportBoth.Tables(on3, onEq, 60)!["rows"]![1]));
+        // the paths' stability is one figure, whichever of its two names each has it under
+        var path = Assert.Single(ReportBoth.Figures([ReportStep.PathFigure(true, 0.05, true)], [ReportStep.PathFigure(true, 3.6, true)]))!;
+        Assert.Contains("Equation-based: FAIL", (string?)path["goal"]);
+        // a curve that begins over 1 Ω is not under it throughout
+        Assert.Equal([null, 1, double.PositiveInfinity], new double[][] { [2, 0.5], [0.5, 2], [0.5, 0.6] }.Select(z => new ReportStep.Curve("", [1, 2], z).Below1));
+        // a slide may state its columns in whole numbers
+        Assert.Equal([1, 1.4], new JsonArray(1, 1.4).Select(ReportBoth.Share));
         Assert.Equal("y:range=-2:2,step=0.5", ReportBoth.Wider("y:range=-1:2,step=0.5", "y:range=-2:1.5,step=0.5"));
         Assert.Equal("3D EM-based Model: Peak 49.1 dBm. Equation-based Model: Peak 48.2 dBm. One tone.", ReportBoth.Sentences("Peak 49.1 dBm. One tone.", "Peak 48.2 dBm. One tone."));
     }

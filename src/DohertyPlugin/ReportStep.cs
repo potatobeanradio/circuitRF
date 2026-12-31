@@ -543,7 +543,9 @@ internal static class ReportStep
         {
             string tones = $"Equal, {F(Dbm(average), "0.0")} dBm average together, round {Mhz(f0)} MHz, {F(bb.Spacings[0] / 1e6, "0")} to {F(bb.Spacings[^1] / 1e6, "0")} MHz apart; voltage over current at the difference frequency.";
             string carrier = bb.Envelope is { } e ? $" The same ratio from the circuit envelope run of the DPD at {Mhz(e)} MHz." : "";
-            string Low(Curve c) => c.Below1 is { } b ? $"below 1 Ω to {Mhz(b)} MHz" : "below 1 Ω throughout";
+            string Low(Curve c) => c.Below1 switch { double.PositiveInfinity => "below 1 Ω throughout", { } b => $"below 1 Ω to {Mhz(b)} MHz", _ => c.Ohms.Zip(c.F).Where(z => double.IsFinite(z.First)).MaxBy(z => z.First) is var z ? $"at most {F(z.First, "0.0")} Ω, at {Mhz(z.Second)} MHz" : "" };
+            // a package's solve that has no point at or near DC leaves the curves under its first one to what the block does there
+            if (em && solves.Max(x => x.Sweep?.Low ?? 0) is > 10e6 and var from) open.Add($"The 3D EM solve starts at {Mhz(from)} MHz: results under that are not solved.");
             // the figure a designer looks for first, and nothing else
             string First(Curve main, Curve peaking) => $"{(main.First is { } m ? Mhz(m.F) : "none")} / {(peaking.First is { } p ? Mhz(p.F) : "none")} MHz";
             string Head(string name, Curve c) => c.First is { } p ? $"{name}: {F(p.Ohms, p.Ohms < 10 ? "0.0" : "0")} Ω at {Mhz(p.F)} MHz" : name;
@@ -1202,13 +1204,15 @@ internal static class ReportStep
 
     /// <summary>Its place among the results: met when no path needs input loss to be unconditionally stable, near when each needs less than
     /// <see cref="NearLoss"/> and the whole amplifier is unconditionally stable in both bias cases, and otherwise missed.</summary>
+    /// <summary>One figure under two names, by what there is to say of it.</summary>
+    internal const string PathLossLabel = "Path input loss to be stable", PathLabel = "Each path's stability";
     internal static JsonObject PathFigure(bool required, double? needs, bool? whole, double allowed = 0, string unsteady = "")
     {
         bool sure = unsteady.Length == 0, met = needs is { } n && PathMet(n, whole, allowed), near = !met && needs < NearLoss && whole == true, within = met && needs > 0;
         return new()
         {
             ["value"] = !required ? "Not required" : needs is null ? "Not checked" : within ? Loss(needs.Value) : met ? sure ? "PASS" : "Open" : near ? Loss(needs.Value) : "FAIL",
-            ["label"] = (near || within) && required ? "Path input loss to be stable" : "Each path's stability",
+            ["label"] = (near || within) && required ? PathLossLabel : PathLabel,
             ["goal"] = !required ? "see the stability slides" : needs is null ? "required; needs a model and a board" : !sure ? unsteady.StartsWith("Quick", StringComparison.Ordinal) ? "quick solve: not confirmed" : "ribbons: not confirmed" : within ? $"at most {F(allowed, "0.#")} dB" : met ? "required: μ, μ′ ≥ 1"
                 : near ? $"near: under {F(NearLoss, "0")} dB" : needs < NearLoss ? "full Doherty not stable" : double.IsFinite(needs.Value) ? $"needs {Loss(needs.Value)} input loss" : "no input loss is enough",
             // a miss on ribbons is a miss; meeting it on them is no proof
@@ -1268,7 +1272,8 @@ internal static class ReportStep
                 return null;
             }
         }
-        public double? Below1 => Array.FindIndex(Ohms, z => z > 1) is var i && i > 0 ? F[i - 1] : null;
+        /// <summary>How far the curve stays under 1 Ω from its first point on: infinity where it always does, null where it does not begin under it.</summary>
+        public double? Below1 => Array.FindIndex(Ohms, z => z > 1) switch { < 0 => double.PositiveInfinity, 0 => null, var i => F[i - 1] };
         public double Value(double f) => Ohms[Enumerable.Range(0, F.Length).MinBy(i => Math.Abs(F[i] - f))];
     }
 

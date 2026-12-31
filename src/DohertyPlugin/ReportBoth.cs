@@ -170,7 +170,7 @@ internal static class ReportBoth
 
         var pairs = Paired(a, b);
         if (pairs is null) return Apart();
-        double[] shares = em["columns"] is JsonArray { Count: > 0 } c ? [.. c.Select(v => (double)v!)] : [1];
+        double[] shares = em["columns"] is JsonArray { Count: > 0 } c ? [.. c.Select(Share)] : [1];
         double Width(int column) => (888 - 18 * (shares.Length - 1)) * shares[Math.Clamp(column, 0, shares.Length - 1)] / shares.Sum();
         // each reflection is drawn against the reference its own slide states
         bool oneChart = Chart(em) == Chart(eq), list = title is "Run it again" or "Models", wide = false;
@@ -306,12 +306,12 @@ internal static class ReportBoth
         [.. em.Where(eq.Contains), .. em.Where(v => !eq.Contains(v)).Select(v => Whose(names.Em, v)), .. eq.Where(v => !em.Contains(v)).Select(v => Whose(names.Eq, v))];
 
     /// <summary>The key figures on 3D EM against their goals, what the equations give under each.</summary>
-    private static JsonArray Figures(JsonArray em, JsonArray eq)
+    internal static JsonArray Figures(JsonArray em, JsonArray eq)
     {
         var all = new JsonArray();
         // DPD may have been run at the band's centre in one and over the band in the other: one figure still, which says at what
         const string Dpd = "ACLR with DPD";
-        static string? Label(JsonObject f) => (string?)f["label"];
+        static string? Label(JsonObject f) => (string?)f["label"] is var l && l == ReportStep.PathLossLabel ? ReportStep.PathLabel : l;
         static string Carrier(JsonObject f) => Regex.Match(Label(f) ?? "", @", NR \d+ MHz$").Value;
         var dpdEq = eq.OfType<JsonObject>().FirstOrDefault(f => Label(f)?.StartsWith(Dpd, StringComparison.Ordinal) == true);
         var dpdEm = em.OfType<JsonObject>().FirstOrDefault(f => Label(f)?.StartsWith(Dpd, StringComparison.Ordinal) == true && (dpdEq is null || Carrier(f) == Carrier(dpdEq)));
@@ -319,12 +319,12 @@ internal static class ReportBoth
         foreach (var f in em.OfType<JsonObject>())
         {
             var o = (JsonObject)f.DeepClone();
-            if (eq.OfType<JsonObject>().FirstOrDefault(g => (string?)g["label"] == (string?)f["label"]) is { } its && (string?)its["value"] != (string?)f["value"])
+            if (eq.OfType<JsonObject>().FirstOrDefault(g => Label(g) == Label(f)) is { } its && (string?)its["value"] != (string?)f["value"])
                 o["goal"] = $"{EmStep.EqBased}: {its["value"]}{((string?)f["goal"] is { } goal ? $"\n{goal}" : "")}";
             if (f == dpdEm) o["goal"] = $"{EmStep.EqBased}: {dpdEq!["value"]}{Label(dpdEq)![Dpd.Length..^Carrier(dpdEq).Length]}{((string?)f["goal"] is { } its1 ? $"\n{its1}" : "")}";
             all.Add(o);
         }
-        foreach (var g in eq.OfType<JsonObject>().Where(g => g != dpdEq && em.OfType<JsonObject>().All(f => (string?)f["label"] != (string?)g["label"])))
+        foreach (var g in eq.OfType<JsonObject>().Where(g => g != dpdEq && em.OfType<JsonObject>().All(f => Label(f) != Label(g))))
         {
             var o = (JsonObject)g.DeepClone();
             o["goal"] = $"{EmStep.EqBased} only{((string?)g["goal"] is { } goal ? $"\n{goal}" : "")}";
@@ -451,6 +451,9 @@ internal static class ReportBoth
         }
         return (traces, options);
     }
+
+    /// <summary>A column's share of the slide; a slide may state it as a whole number, which a cast to double refuses.</summary>
+    internal static double Share(JsonNode? v) => double.Parse(v!.ToJsonString(), CultureInfo.InvariantCulture);
 
     /// <summary>The range that holds both, where the two are ranges.</summary>
     internal static string Wider(string a, string b)
