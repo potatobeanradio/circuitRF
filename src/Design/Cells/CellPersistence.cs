@@ -411,6 +411,11 @@ public sealed class CcellFile
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CcellDerivedFrom? DerivedFrom { get; set; }
 
+    /// <summary>What the layout held when a plugin's Place last made it (<c>derive.keep</c>): what differs from it was changed by hand, and the next
+    /// Place leaves that as it is. <c>WhenWritingNull</c>, as <see cref="DerivedFrom"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CcellPlacedLayout? PlacedLayout { get; set; }
+
     /// <summary>
     /// Which layout pin is which schematic port (<c>brief-lvs-1-terminal-map.md</c> R-lvs1-1). Null —
     /// the state every cell written before this field existed is in — means the cell does not say, and
@@ -559,6 +564,15 @@ public sealed class CcellDerivedParameter
     public string Name       { get; set; } = "";
     public string Expression { get; set; } = "";
     public string Unit       { get; set; } = "";
+}
+
+/// <summary>What a placed layout held: each part's place and pin's, by name, and a digest of what was drawn under each tag and of each shape with none.</summary>
+public sealed class CcellPlacedLayout
+{
+    public Dictionary<string, string> Parts { get; set; } = [];
+    public Dictionary<string, string> Pins { get; set; } = [];
+    public Dictionary<string, string> Tagged { get; set; } = [];
+    public List<string> Shapes { get; set; } = [];
 }
 
 /// <summary>

@@ -1,6 +1,6 @@
 # PA Designer: amplifiers on a die
 
-**Status: parts A and B built 2026-12-31 (Findings 8 and 9). C to G not started.** Read
+**Status: parts A, B and C built 2026-12-31 (Findings 8 to 10). D to G not started.** Read
 [`brief-pa-designer.md`](brief-pa-designer.md), `docs/design/pa-designer.md`, `docs/design/doherty-designer.md` §7 and §8.5,
 `docs/user/src/reference/writing-plugins.md` (views, `derive`), and `src/PaDesign/RESOLVED.md`.
 
@@ -242,3 +242,22 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
      Part C places the parts and draws those nodes itself; until then LVS of `_in` and `_out` reports one open each.
    - The report has no form for a die (it needs a package); the review page carries the fit line. Both come with R-mm-10 and R-mm-11.
    - *Module* is still in the list of steps: a step can be shown by amplifier type, not by form factor.
+
+10. **Part C, built 2026-12-31.** The page is *Floor plan* (`FloorStep.cs`), the plan `src/PaDesign/Floor.cs`. The single path of Finding 9 on a composed FET, placed: LVS and the design
+    rules are clean straight, folded, mirrored, with lines as matches, with a block off the die, and with typed pads including a ground pad and an unused one. With one block moved and one
+    line redrawn in the layout, a capacitor changed and the design placed again, both edits are there; LVS then names the open and the short the moved block made, and after *Read from
+    layout* and Place it is clean again. The die needs 2.55 x 2.25 mm straight, 2.58 x 2.40 folded, 2.55 x 2.45 mirrored.
+
+    What is different from the brief, and what the next parts need:
+    - **The fit line is the floor plan's**, with its lines, pads and probe pitch. The column packing of part B is gone; it read 2.18 x 1.94 mm. Where a die does not fit, the other arrangements are
+      tried first and shown with their size.
+    - **Placing again merges, it does not update.** Kept whole, an edited block lost its joints as soon as a capacitor changed size. What the designer changed stays, shape by shape in a
+      block and net by net on the die, and the rest is new.
+    - **The lines between blocks and to the pads are not in the circuit.** The schematic joins the blocks with nothing, the pads are in it. The drain's line to its feed is part of the
+      match, so part D has to solve the die's own metal as a section too.
+    - **No die layout without a model**: a level-1 device has no layout. The blocks get theirs, and Place says why the die has none.
+    - **A gate resistor of few ohms is left out.** 0.5 ohm in the film is 1 mm wide and 10 um long, fed at its middle by a 10 um line, and no such resistor. Under 200 um of width the
+      page says that there is none.
+    - **Lines are drawn straight.** At 3.5 GHz a distributed die is 11 mm long; a line is not folded yet.
+    - One metal layer: a line does not cross another. A pad that would need it is refused by name, with the sides where it could be.
+    - An edited block does not yet mark an EM result out of date, since there is none before part D.

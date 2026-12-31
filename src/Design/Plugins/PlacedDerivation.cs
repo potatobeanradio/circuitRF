@@ -32,12 +32,17 @@ namespace CircuitRF.Design.Plugins;
 /// <param name="PadPorts"><c>ports3d: "pads"</c>: a board that holds a cell with a package in it has a port on each bond pad of the parts in that package.</param>
 /// <param name="Artwork"><c>artwork: true</c>: the <c>.clay</c> staged with the cell stays under the parts of a cell with <c>at</c> too, e.g. vias under a package's pad.</param>
 /// <param name="Unfed"><c>ports3d: "none"</c>: the view is there to be looked at and has no port and no setup, for a cell whose solve is another cell.</param>
+/// <param name="Keep">Placed over a cell whose layout was changed by hand since it was placed, what was changed stays: with <c>changes</c> the parts and pins
+/// that were moved and the metal that was drawn, with <c>drawn</c> the metal alone, with <c>nothing</c>
+/// none of it. Everything else is as the plugin places it now.</param>
 /// <param name="Ports3d">What feeds that view where the board lines end (<see cref="PackageView3d"/>), or null for a port sheet under each line.</param>
 public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place, string? WiresIn, bool View3d, Em3dPortKind? Ports3d = null,
     IReadOnlyDictionary<string, double>? Turn = null, bool InLayout = false,
     IReadOnlyDictionary<string, (decimal XMm, decimal YMm)>? At = null, JsonObject? Em = null, bool PadPorts = false, bool Artwork = false, bool Unfed = false,
-    IReadOnlyList<C3dObject>? Objects3d = null, IReadOnlyList<C3dVariable>? Variables3d = null)
+    IReadOnlyList<C3dObject>? Objects3d = null, IReadOnlyList<C3dVariable>? Variables3d = null, string? Keep = null)
 {
+    public const string KeepChanges = "changes", KeepDrawn = "drawn", KeepNothing = "nothing";
+
     /// <summary><c>{place: ["U1=-4.445mm,-1.302mm,0", …], wiresIn: "PKG1", view3d: true}</c>. Null when absent; a
     /// malformed entry is a <paramref name="problem"/>.</summary>
     public static PlacedDerive? Parse(JsonNode? node, out string? problem)
@@ -80,6 +85,8 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
         }
         string? frame = o["frame"] is JsonValue f && f.TryGetValue<string>(out var fn) ? fn : null;
         if (o["frame"] is not null && frame is not "layout") { problem = "derive.frame is \"layout\", or absent for the package's."; return null; }
+        string? keep = o["keep"] is JsonValue kp && kp.TryGetValue<string>(out var kn) ? kn : null;
+        if (o["keep"] is not null && keep is not (KeepChanges or KeepDrawn or KeepNothing)) { problem = "derive.keep is \"changes\", \"drawn\" or \"nothing\"."; return null; }
         if (o["em"] is not null and not JsonObject) { problem = "derive.em is an object of a .cem setup's fields, e.g. {\"BondWires\": \"Ribbon\"}."; return null; }
         List<C3dObject>? objects = null;
         List<C3dVariable>? variables = null;
@@ -93,7 +100,7 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
             problem = $"derive.objects3d and derive.variables3d are lists of a 3D view's Objects and Variables: {e.Message}";
             return null;
         }
-        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null, stands, o["em"]?.DeepClone() as JsonObject, pads, o["artwork"] is JsonValue art && art.TryGetValue(out bool drawn) && drawn, unfed, objects, variables);
+        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null, stands, o["em"]?.DeepClone() as JsonObject, pads, o["artwork"] is JsonValue art && art.TryGetValue(out bool drawn) && drawn, unfed, objects, variables, keep);
     }
 }
 
@@ -185,6 +192,82 @@ public static class PlacedDerivation
         return notes;
     }
 
+    /// <summary>A placed cell whose layout was changed since: brought up to its new schematic as Update Layout from Schematic does it, everything else left as it is.</summary>
+    public static IReadOnlyList<string> Update(string schematicPath, List<string> written, List<string>? shorts = null)
+    {
+        var made = LayoutFromSchematic.Run(schematicPath, connectParts: false, emSetup: false);
+        if (made.Refusal is { } why) return [$"Update Layout from Schematic: {why}"];
+        written.Add(made.LayoutPath);
+        foreach (var l in made.Lines.Where(l => l.Short)) shorts?.Add(l.InstanceName is { Length: > 0 } who ? $"{who}: {l.Text}" : l.Text);
+        return ["The layout was changed since it was placed: updated, not written new."];
+    }
+
+    /// <summary>What a layout holds, for the next Place to tell what was changed in it.</summary>
+    public static CcellPlacedLayout Digest(LayoutView layout) => new()
+    {
+        Parts = layout.Instances.Where(i => i.SchematicId is { Length: > 0 }).DistinctBy(i => i.SchematicId).ToDictionary(i => i.SchematicId!, Stands),
+        Pins = layout.Pins.DistinctBy(p => p.Name).ToDictionary(p => p.Name, Stands),
+        Tagged = layout.Shapes.Where(s => Tag(s) is not null).GroupBy(s => Tag(s)!).ToDictionary(g => g.Key, g => Short(string.Join(" ", g.Select(Drawn).Order(StringComparer.Ordinal)))),
+        Shapes = [.. layout.Shapes.Where(s => Tag(s) is null).Select(Drawn)],
+    };
+
+    /// <summary>A shape's <see cref="LayoutShape.Generated"/> that begins with this was drawn by a plugin; the shapes of one tag stand for one another when the cell is placed again.</summary>
+    public const string PlacedTag = "placed:";
+    private static string? Tag(LayoutShape s) => s.Generated is { } g && g.StartsWith(PlacedTag, StringComparison.Ordinal) ? g : null;
+
+    private static string Stands(LayoutInstance i) => string.Create(CultureInfo.InvariantCulture, $"{i.X} {i.Y} {i.RotationDegrees:0.###} {i.MirrorX}");
+    private static string Stands(LayoutPin p) => string.Create(CultureInfo.InvariantCulture, $"{p.X} {p.Y} {p.WidthDbu} {p.OutwardDeg:0.###} {p.Layer}");
+    private static string Short(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
+    private static string Drawn(LayoutShape s)
+    {
+        var one = new LayoutView();
+        one.Shapes.Add(s);
+        return Short(LayoutPersistence.Serialize(one));
+    }
+
+    /// <summary>What was changed by hand in a cell's earlier layout, put into the one just placed. False where nothing was.</summary>
+    /// <param name="was">The earlier layout, as it was changed.</param>
+    /// <param name="placed">What it held when it was placed.</param>
+    /// <param name="now">The layout just placed.</param>
+    /// <param name="moved">Whether parts and pins that were moved stay where they were put.</param>
+    public static bool Merge(LayoutView was, CcellPlacedLayout placed, LayoutView now, bool moved)
+    {
+        bool any = false;
+        if (moved)
+        {
+            foreach (var i in was.Instances.Where(i => i.SchematicId is { Length: > 0 } id && placed.Parts.TryGetValue(id, out var at) && at != Stands(i)))
+                if (now.Instances.FirstOrDefault(n => n.SchematicId == i.SchematicId) is { } same)
+                {
+                    (same.X, same.Y, same.RotationDegrees, same.MirrorX) = (i.X, i.Y, i.RotationDegrees, i.MirrorX);
+                    if (same.OrientationLink is { } link) same.OrientationLink = link with { LayoutDeg = same.RotationDegrees, LayoutMirror = same.MirrorX };
+                    any = true;
+                }
+            foreach (var p in was.Pins.Where(p => placed.Pins.GetValueOrDefault(p.Name) != Stands(p)))
+            {
+                now.Pins.RemoveAll(n => n.Name == p.Name);
+                now.Pins.Add(p);
+                any = true;
+            }
+        }
+        foreach (var i in was.Instances.Where(i => i.SchematicId is not { Length: > 0 }))
+        {
+            now.Instances.Add(i);
+            foreach (var (cell, of) in was.PCellSnapshots) now.PCellSnapshots.TryAdd(cell, of);
+            any = true;
+        }
+        // with any shape of a tag changed, all of that tag is as it was left
+        var held = Digest(was);
+        foreach (string tag in placed.Tagged.Keys.Where(n => placed.Tagged[n] != held.Tagged.GetValueOrDefault(n)))
+        {
+            now.Shapes.RemoveAll(s => Tag(s) == tag);
+            now.Shapes.AddRange(was.Shapes.Where(s => Tag(s) == tag));
+            any = true;
+        }
+        var known = placed.Shapes.ToHashSet();
+        foreach (var s in was.Shapes.Where(s => Tag(s) is null && !known.Contains(Drawn(s)))) { now.Shapes.Add(s); any = true; }
+        return any;
+    }
+
     /// <summary>A view's setup with the plugin's fields in it, read back as a setup so a field no setup has is refused here and not at the run.</summary>
     private static JsonElement Joined(JsonElement setup, JsonObject with)
     {
@@ -205,7 +288,7 @@ public static class PlacedDerivation
         if (missing.Count == parts.Count) return missing;
         // a new layout with these parts alone, not one the others were deleted from
         var fresh = new LayoutView { TechRef = layout.TechRef, DbuPerMicron = layout.DbuPerMicron, DisplayUnit = layout.DisplayUnit, SnapDbu = layout.SnapDbu, AngleMode = layout.AngleMode };
-        if (artwork is not null) fresh.Shapes.AddRange(artwork.Shapes);
+        if (artwork is not null) { fresh.Shapes.AddRange(artwork.Shapes); fresh.Pins.AddRange(artwork.Pins); }
         foreach (var (cell, of) in layout.PCellSnapshots) fresh.PCellSnapshots[cell] = of;
         fresh.Instances.AddRange(layout.Instances.Where(i => i.SchematicId is { } id && parts.Contains(id)));
         foreach (var inst in fresh.Instances)

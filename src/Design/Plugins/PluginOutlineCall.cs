@@ -35,7 +35,8 @@ public sealed partial class PluginHostServices
             {
                 ["part"] = id, ["x1"] = box.MinX * m, ["y1"] = box.MinY * m, ["x2"] = box.MaxX * m, ["y2"] = box.MaxY * m,
                 ["pins"] = new JsonArray([.. drawn.Pins.Select(p => (JsonNode)new JsonObject
-                    { ["name"] = p.Name, ["x"] = p.X * m, ["y"] = p.Y * m, ["width"] = p.WidthDbu * m, ["direction"] = p.OutwardDirectionDeg })]),
+                    { ["name"] = p.Name, ["x"] = p.X * m, ["y"] = p.Y * m, ["width"] = p.WidthDbu * m, ["direction"] = p.OutwardDirectionDeg,
+                      ["layer"] = tech.Layers.FirstOrDefault(l => l.Key == p.Layer)?.Name })]),
                 ["notes"] = new JsonArray([.. (drawn.Diagnostics ?? []).Select(n => (JsonNode)JsonValue.Create(n)!)]),
             });
         }

@@ -45,6 +45,7 @@ public sealed record DieSpec
     /// <summary>The most a capacitor of the output holds, V: the supply and the swing at its node.</summary>
     public double OutVolts { get; init; }
     public required IReadOnlyDictionary<string, double> Set { get; init; }
+    public IReadOnlyList<DiePad> Pads { get; init; } = [];
     public bool On(string block) => !Off.Contains(block);
 }
 
@@ -150,7 +151,8 @@ public static class PaDie
                 .. Cap(s, block, "Cs", Of("Cbo"), "m", "OUT", s.OutVolts)],
             InputMatch => [.. Cap(s, block, "Cs", Of("Cbi"), "RF", "m", 0),
                 .. Across(s, block, s.Input, 2 * wi, "Si", "Ci", 0),
-                Series(s, block, s.Input, s.Input == DieMatch.Lumped ? wi : 2 * wi, ("Ni", "Di", "Li", "Hi"), "m r"), Film(s, block, "Rg", Of("Rg"), "r G")],
+                Series(s, block, s.Input, s.Input == DieMatch.Lumped ? wi : 2 * wi, ("Ni", "Di", "Li", "Hi"), GateFilm(s) ? "m r" : "m G"),
+                .. GateFilm(s) ? new[] { Film(s, block, "Rg", Of("Rg"), "r G") } : []],
             GateFeed => [Film(s, block, "Rb", Of("Rb"), "G VG"), .. Grounded(s, block, "Cby", Of("Cgb"), "VG", 0)],
             _ => throw new ArgumentException($"A die has no block '{block}'."),
         };
@@ -158,6 +160,10 @@ public static class PaDie
 
     /// <summary>Ohms of one square of the film.</summary>
     public const string Sheet = "Rs";
+    /// <summary>The widest film resistor: one fed at its middle is no resistor far from there.</summary>
+    private const double WidestFilm = 200e-6;
+    /// <summary>Whether the gate resistor can be a film; one of too few ohms is left out.</summary>
+    public static bool GateFilm(DieSpec s) => !s.On(InputMatch) || 10e-6 / (s.Set["Rg"] / s.Set[Sheet]) <= WidestFilm;
     private static DiePart Film(DieSpec s, string block, string name, double ohm, string nets)
     {
         if (!s.On(block)) return new(block, name, "R", V(("R", ohm)), nets);
@@ -195,8 +201,25 @@ public static class PaDie
     public static IReadOnlyList<string> Pins(DieSpec s) =>
         [.. Blocks.Where(b => s.On(b.Block)).Select(b => b.A is "G" or "D" ? b.B : b.A), .. Blocks.Where(b => !s.On(b.Block)).Select(b => b.A is "G" or "D" ? b.A : b.B).Distinct()];
 
+    /// <summary>What pad <paramref name="k"/> is made of: itself, and for a probe a ground pad on each side of it (<c>Row</c> −1 and 1) on a via; a ground pad has a via too.</summary>
+    public static IReadOnlyList<(string Name, string Net, int Row, bool Via, string Line)> PadParts(DieSpec s, int k)
+    {
+        var p = s.Pads[k];
+        int same = s.Pads.Take(k).Count(q => q.Net == p.Net);
+        string name = "P" + p.Net + (same > 0 ? $"_{same + 1}" : ""), size = N(Math.Round(p.Size * 1e6, 4)) + "um";
+        (string, string, int, bool, string) Pad(string n, string net, int row) => (n, net, row, false, $"  BONDPAD:{n} {net} W={size} L={size} SignalLayer=\"{s.Process.Metal}\"\n");
+        (string, string, int, bool, string) Via(string n, string net, int row) => (n, net, row, true, $"  VIAGND:{n} {net} 0\n");
+        if (p.Net == DiePad.Ground) return [Pad(name, name.ToLowerInvariant(), 0), Via("V" + name, name.ToLowerInvariant(), 0)];
+        if (p.Net == DiePad.Unused) return [Pad(name, name.ToLowerInvariant(), 0)];
+        if (!p.Probe) return [Pad(name, p.Net, 0)];
+        string g = name.ToLowerInvariant();
+        return [Pad(name, p.Net, 0), Pad(name + "a", g + "a", -1), Via("V" + name + "a", g + "a", -1), Pad(name + "b", g + "b", 1), Via("V" + name + "b", g + "b", 1)];
+    }
+
     /// <summary>The die's blocks, the die, the die on its supplies' wires with what is off it, and its drive-up bench.</summary>
-    public static IReadOnlyList<PlacedCell> Cells(DieSpec s)
+    /// <param name="floor">Where everything stands, for the blocks' layouts and the die's; null for the schematics alone.</param>
+    /// <param name="keep">What of the die's own layout is kept when it was changed since it was placed (<c>derive.keep</c>).</param>
+    public static IReadOnlyList<PlacedCell> Cells(DieSpec s, DieFloor? floor = null, FloorLayers? layers = null, string keep = "changes")
     {
         string name = Name(s.Place.Name), amp = name + "amp", f = N(s.Place.Problem.Centre);
         var none = new Dictionary<string, string>();
@@ -205,7 +228,7 @@ public static class PaDie
         var (cell, row) = Device(s, name);
         string pins = string.Join(" ", Pins(s));
         string inside = string.Concat(blocks.Where(b => s.On(b.Key)).Select(b => b.Value.Cnl)) + cell, outside = string.Concat(blocks.Where(b => !s.On(b.Key)).Select(b => b.Value.Cnl));
-        string die = $"define {name} ({pins})\n  parameters F={f} Heat=1\n{Of(true, n => n)}{row}end {name}\n";
+        string die = $"define {name} ({pins})\n  parameters F={f} Heat=1\n{Of(true, n => n)}{row}{string.Concat(s.Pads.SelectMany((_, k) => PadParts(s, k)).Select(p => p.Line))}end {name}\n";
         static string Wired(string n) => n switch { "VDD" => "vd", "VG" => "vg", _ => n };
         string on = $"define {amp} (RF OUT VDD VG)\n  parameters F={f} Heat=1\n  L:LVD VDD vd L={N(SupplyWire)}\n  L:LVG VG vg L={N(SupplyWire)}\n"
             + $"  {name}:X1 {string.Join(" ", Pins(s).Select(Wired))} F=F Heat=Heat\n{Of(false, Wired)}end {amp}\n";
@@ -213,7 +236,17 @@ public static class PaDie
         var bench = Placement.DriveUpAround(s.Place, amp, whole, name + "_driveup")!;
         List<PlacedCell> cells = [.. blocks.Select(b => s.On(b.Key) ? b.Value : b.Value with { Role = "block" })];
         if (cell.Length > 0) cells.Add(new(name + "_dev", "block", cell, none));
-        cells.AddRange([new(name, "die", inside + die, none), new(amp, "amplifier", whole, none), bench]);
+        var whole1 = new PlacedCell(name, "die", inside + die, none);
+        if (floor is not null && layers is not null)
+        {
+            cells = [.. cells.Select(c => floor.Laid.Values.FirstOrDefault(l => blocks[l.Block].Name == c.Name) is { } l && s.On(l.Block)
+                ? DieFloor.Drawn(c, layers, l.Place.Select(q => (q.Part, q.At)), l.Joins.Select((j, k) => ($"{j.Net}.{l.Joins.Take(k).Count(o => o.Net == j.Net)}", j.Box)), [l.A, l.B], null, keep == "nothing" ? keep : "changes") : c)];
+            // a level-1 device has no layout, and a die without its transistor is none
+            if (s.Place.Models is not null)
+                whole1 = DieFloor.Drawn(whole1, layers, floor.Blocks.Select(b => (b.Key == Transistor ? "Q1" : "X_" + Blocks.First(q => q.Block == b.Key).Tail, b.Value.At)).Concat(floor.Pads.Select(p => (p.Name, p.At))),
+                    floor.Routes, floor.Pins, floor.Die, keep);
+        }
+        cells.AddRange([whole1, new(amp, "amplifier", whole, none), bench]);
         return [.. cells.Select(c => c with { Cnl = s.Place.Warm(c.Cnl) })];
     }
 
@@ -223,10 +256,14 @@ public static class PaDie
     {
         string[] mine = output ? [OutputMatch, DrainFeed] : [InputMatch, GateFeed];
         StringBuilder cells = new(), rows = new();
+        int pad = 0;
         for (int k = 0; k < sets.Count; k++)
         {
             foreach (string block in mine) cells.Append(Block(s with { Set = sets[k] }, block, $"b{k}_{Blocks.First(b => b.Block == block).Tail}").Cnl);
             rows.Append(output ? $"b{k}_out:XM{k} d{k} o{k}\nb{k}_dfeed:XF{k} d{k} v{k}\n" : $"b{k}_in:XM{k} o{k} d{k}\nb{k}_gfeed:XF{k} d{k} v{k}\n");
+            foreach (var p in s.Pads)
+                if ((p.Net switch { "OUT" when output => "o", "RF" when !output => "o", "D" when output => "d", "G" when !output => "d", "VDD" when output => "v", "VG" when !output => "v", _ => null }) is { } at)
+                    rows.Append($"BONDPAD:B{k}{p.Net}{pad++} {at}{k} W={N(p.Size)} L={N(p.Size)} SignalLayer=\"{s.Process.Metal}\"\n");
             rows.Append($"L:LW{k} v{k} 0 L={N(SupplyWire)}\nPort:P{2 * k + 1} {(output ? 'd' : 'o')}{k} 0 Num={2 * k + 1} Z=50 Ohm\nPort:P{2 * k + 2} {(output ? 'o' : 'd')}{k} 0 Num={2 * k + 2} Z=50 Ohm\n");
         }
         return $"{cells}{rows}analysis SP1 type=sparam start={N(low)} stop={N(high)} npts={points}\n";
@@ -262,46 +299,4 @@ public static class PaDie
     /// <summary>The problem on the die's own output network, a chain matrix at each solved frequency.</summary>
     public static PaProblem On(PaProblem p, Func<double, Abcd> output) =>
         p with { Network = new StarNetwork([[Element.Custom("the die's output network", output)]], [], new Termination(50), p.Centre) };
-}
-
-/// <summary>A part's drawn size, m.</summary>
-public readonly record struct DieBox(string Block, string Name, double W, double H);
-
-/// <summary>The die the blocks need: each block's parts set in columns no higher than the tallest thing on the die, the blocks side by side
-/// from input to output, with room between parts and a pad's depth and the edge's distance round all.</summary>
-public sealed record DieFit(double W, double H, IReadOnlyList<(string Block, double W, double H, double Area)> Blocks)
-{
-    public const double Between = 30e-6, Pad = 100e-6;
-
-    public static DieFit Of(IReadOnlyList<DieBox> parts, double edge, double width, double height)
-    {
-        double round = 2 * (edge + Pad + Between);
-        double tallest = parts.Max(p => p.H), least = Math.Sqrt(parts.Sum(p => (p.W + Between) * (p.H + Between)));
-        DieFit? best = null;
-        // every height from the tallest part up: the one that fits the die, else the smallest area
-        foreach (double h in Enumerable.Range(0, 25).Select(i => Math.Max(tallest, least * (0.5 + i / 16.0))).Distinct())
-        {
-            var blocks = parts.GroupBy(p => p.Block).Select(g => Pack(g.Key, [.. g], h)).ToList();
-            var fit = new DieFit(blocks.Sum(b => b.W) + Between * (blocks.Count - 1) + round, blocks.Max(b => b.H) + round, blocks);
-            bool Fits(DieFit f) => (width <= 0 || f.W <= width) && (height <= 0 || f.H <= height);
-            if (best is null || Fits(fit) && !Fits(best) || Fits(fit) == Fits(best) && Over(fit) < Over(best)) best = fit;
-        }
-        return best!;
-        // with a die typed, how far past it; without one, the area, a long thin die counted as more
-        double Over(DieFit f) => width > 0 && height > 0 ? Math.Max(f.W / width, f.H / height) : f.W * f.H * Math.Max(f.W / f.H, f.H / f.W);
-    }
-
-    private static (string Block, double W, double H, double Area) Pack(string block, IReadOnlyList<DieBox> parts, double most)
-    {
-        double w = 0, h = 0, col = 0, at = 0;
-        foreach (var p in parts.OrderByDescending(p => p.W))
-        {
-            if (at > 0 && at + p.H > most) { w += col + Between; col = at = 0; }
-            col = Math.Max(col, p.W);
-            h = Math.Max(h, at + p.H);
-            at += p.H + Between;
-        }
-        w += col;
-        return (block, w, h, w * h);
-    }
 }

@@ -63,7 +63,7 @@ internal static class CircuitStep
         var placed = new JsonObject { ["type"] = "placed", ["id"] = id?.DeepClone() };
         IReadOnlyList<PlacedCell> cells;
         var notes = new JsonArray();
-        JsonObject? drawn = null;
+        JsonObject? drawn = null, floor = null;
         try
         {
             var spec = Spec(inp, p4, q);
@@ -72,7 +72,9 @@ internal static class CircuitStep
             var planned = !ModuleStep.On(inp) && inp.Package.Trim().Length > 0 ? Networks.PackagedPlan(inp, h, id) : null;
             if (DieStep.On(inp))
             {
-                cells = [.. cells, .. DieStep.Cells(inp, p4, spec)];
+                var (made, at) = DieStep.Cells(inp, p4, spec, id, state, notes);
+                cells = [.. cells, .. made];
+                floor = at;
                 notes.Add(Designer.Msg("info", $"The die is {PaDie.Name(Name(inp))}, on its supplies in {PaDie.Name(Name(inp))}amp."));
             }
             if (ModuleStep.On(inp))
@@ -142,6 +144,7 @@ internal static class CircuitStep
         placed["messages"] = notes;
         var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
         merged["p12"] = new JsonObject { ["name"] = Name(inp), ["folder"] = Name(inp), ["written"] = Written(Blocks(cells)), ["conflicts"] = new JsonArray(), ["drawn"] = drawn };
+        if (floor is not null) merged["floor"] = floor;
         if (ShieldStep.On(inp)) merged["p12"]!["shield"] = inp.ShieldHeight;
         placed["state"] = merged;
         return placed;

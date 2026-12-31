@@ -481,11 +481,18 @@ public sealed class PluginPanelController : IAsyncDisposable
             });
             (string Name, string Text)? renamed;
             lock (_gate) (renamed, _afterCommit) = (_afterCommit, null);
+            // what the plugin shows is of the state before it placed: it is asked again, and what placing said stays beside its answer
+            if (changed) lock (_gate) _placedLines = lines;
             if (renamed is { } r) _post(() => SetValueLive(r.Name, r.Text, echo: true));
+            else if (changed) Send(Request.Update);
         });
     }
 
     private (string Name, string Text)? _afterCommit;
+
+    /// <summary>What the last placement said, for the answer that follows it.</summary>
+    private IReadOnlyList<PluginMessage> _placedLines = [];
+    private IReadOnlyList<PluginMessage> TakePlacedLines() { lock (_gate) { var said = _placedLines; _placedLines = []; return said; } }
 
     /// <summary>A parameter the placement changed (another name for its cells): shown and sent once the placement's own state is kept.</summary>
     public void SetAfterCommit(string name, string text) { lock (_gate) _afterCommit = (name, text); }
@@ -638,6 +645,7 @@ public sealed class PluginPanelController : IAsyncDisposable
         var drawn = reply.Views.Where(v => v.Value is not null).ToDictionary(v => v.Key, v => v.Value!.DeepClone(), StringComparer.Ordinal);
 
         bool applied = false, changedDocument = false;
+        var said = TakePlacedLines();
         Change(s =>
         {
             applied = true;
@@ -664,7 +672,7 @@ public sealed class PluginPanelController : IAsyncDisposable
             }
             return s with
             {
-                Reply = reply, Readouts = readouts, Views = views, ViewBodies = bodies, Messages = reply.Messages, Enabled = enabled,
+                Reply = reply, Readouts = readouts, Views = views, ViewBodies = bodies, Messages = [.. reply.Messages, .. said], Enabled = enabled,
                 // A plugin may answer and then exit: the answer is shown, and so is the exit.
                 Host = session.Fatal is { } gone ? Stopped(gone) : null,
                 InFlight = false, Busy = false, Progress = null,

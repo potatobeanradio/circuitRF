@@ -166,6 +166,9 @@ internal static class PortPlacement
                 ByHand("its signal terminal is on the ground net");
                 continue;
             }
+            // A cell Pin the layout already has a pin for, drawn by hand (no label of this command's names it), is the
+            // author's: it is left as it is, with no label added.
+            if (IsCellPin(port) && !labelOf.ContainsKey(id) && target.Pins.Any(p => p.Name == PinName(port))) continue;
             var ends = pinsOn.GetValueOrDefault(signal) ?? [];
             // A cell Pin on a junction — a bias line's end with its capacitors on it — is where the one LINE on the net ends:
             // the pin names a net, and the line's end is the place on it a parent's copper continues from.
@@ -196,9 +199,6 @@ internal static class PortPlacement
             }
             var record = target.GeneratedPlacements.GetValueOrDefault(id);
 
-            // A cell Pin the layout already has a pin for, drawn by hand (no label of this command's names it), is the
-            // author's: it is left as it is, with no label added.
-            if (IsCellPin(port) && !labelOf.ContainsKey(id) && target.Pins.Any(p => p.Name == PinName(port))) continue;
             // A cell Pin whose port a label drawn by hand already numbers, or stands where the pin goes, takes that label:
             // a second would number the port twice, which the EM extractor refuses.
             if (IsCellPin(port) && !labelOf.ContainsKey(id) && int.TryParse(num, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)

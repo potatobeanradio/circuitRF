@@ -908,3 +908,12 @@ solve under 3 mm is 846,000 unknowns and about 16 GB, so that was not compared.
 - **A die past the model's temperature law is a warning, not an error**: an error stops Place and the buttons that would cool the die.
 - **A setting an old file lacks takes the manifest's default**, so that is *Typed*, with 0 for the peaking and driver dies: as the main. The form factor sets *Own heat* in a new design.
 - The heat is kept, not the temperature, so another heat sink, solder or coin needs no simulation.
+
+## The floor plan of a die (2026-12-31)
+
+- **Everything is laid out on the outlines and pins the part generators report** (`outline`), not on sizes worked out here, so a joint is where the metal is.
+- **A net name on drawn metal breaks the rule check.** A part's own metal carries no net, so a named line touching it counts as another net at 0 um. The metal has a `Generated` tag instead
+  (`placed:`), which the editor clears on a shape that is reshaped or copied.
+- **An LVS error of the placed die is a warning on the page.** As an error it stopped the Place that would have mended it.
+- **Shortest lines first.** Routed in the nets' order, a pad on the wrong side took its way round the die and the pads it shut in were the ones refused.
+- **A pad read back from the layout is compared with where it was placed**, not with where the plan has it now: a pad follows its block, so it had always moved.

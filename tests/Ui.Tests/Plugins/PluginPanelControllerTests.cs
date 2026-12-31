@@ -61,6 +61,8 @@ public class PluginPanelControllerTests
             return Answer(n, ct);
         }
         public Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, CancellationToken ct = default) => throw new NotSupportedException();
+        public JsonNode? Placed;
+        public bool TakePlacedState(out JsonNode? state) { state = Placed; Placed = null; return state is not null; }
         public Task<bool> SettledAsync(TimeSpan within) => Task.FromResult(AnswersCancel);
         public Task ByeAsync() { SaidBye = true; return Task.CompletedTask; }
         public ValueTask DisposeAsync() => new(ByeAsync());
@@ -235,5 +237,22 @@ public class PluginPanelControllerTests
 
         Assert.Equal(1, session.Count);
         Assert.Equal("r", c.State.Readouts["out"].Text);
+    }
+
+    /// <summary>A placement that changed the plugin's state is followed by one more question, so what it shows is of the state it has now; what placing said is beside that answer, once.</summary>
+    [Fact]
+    public async Task AfterAPlacementThatChangedItsState_ThePluginIsAskedAgain()
+    {
+        var session = new FakeSession();
+        var c = Controller(() => session, new PluginPanelOptions
+        {
+            Commit = (_, _, _) => { session.Placed = new JsonObject { ["placed"] = 1 }; return Task.FromResult<IReadOnlyList<PluginMessage>>([new PluginMessage("info", "placed here")]); },
+        });
+        c.Open();
+        await Until(() => session.Count == 1 && !c.State.InFlight, "the first answer");
+        c.Commit();
+        await Until(() => session.Count == 2 && !c.State.InFlight, "the answer after placing");
+        Assert.Single(c.State.Messages, m => m.Text == "placed here");
+        await c.CloseAsync();
     }
 }

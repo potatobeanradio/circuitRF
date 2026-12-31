@@ -15,7 +15,7 @@ public sealed class FormFactorTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("crf-form-").FullName;
     public void Dispose() { try { Directory.Delete(_root, true); } catch { /* best effort */ } }
 
-    private static JsonObject Manifest()
+    internal static JsonObject Manifest()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "PaDesignerPlugin", "plugin.json"))) dir = dir.Parent;

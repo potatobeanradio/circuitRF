@@ -244,6 +244,9 @@ public static class PluginPlacement
 
         // 4. Write.
         var written = new List<string>();
+        bool kept = false;
+        LayoutView? was = null;
+        CcellPlacedLayout? held = null;
         try
         {
             string? techRef = null;
@@ -261,10 +264,18 @@ public static class PluginPlacement
                 CellCreate.Create(request.ParentDir, name, CellViews.None);
             }
 
+            // what was changed by hand in the layout since it was placed is put into the new one
+            if (exists && cell.Derive?.Keep is PlacedDerive.KeepChanges or PlacedDerive.KeepDrawn && File.Exists(PlacedClay(cellDir, name)))
+            {
+                was = LayoutPersistence.LoadFromFile(PlacedClay(cellDir, name));
+                held = File.Exists(Path.Combine(cellDir, CellFolder.CcellFileName)) ? CellPersistence.LoadFromFile(Path.Combine(cellDir, CellFolder.CcellFileName)).PlacedLayout : null;
+                kept = held is null;        // nobody recorded it: it was made by hand, all of it
+            }
+
             // read before the old netlist goes: what it declared is how a parameter the new one dropped is known
             string? lastPlaced = exists && drawnCnl is not null && Path.Combine(cellDir, Homes[".cnl"], Path.GetFileName(drawnCnl)) is var old0 && File.Exists(old0) ? File.ReadAllText(old0) : null;
             if (exists)
-                foreach (string ext in cell.Files.Select(f => Path.GetExtension(f) ?? "").Where(Homes.ContainsKey).Concat(request.Layout is null ? [] : [".clay"])
+                foreach (string ext in cell.Files.Select(f => Path.GetExtension(f) ?? "").Where(Homes.ContainsKey).Where(e => !kept || !e.Equals(".clay", StringComparison.OrdinalIgnoreCase)).Concat(request.Layout is null ? [] : [".clay"])
                                                  // a netlist and its drawing are one view: whichever is staged, neither of the old pair stays
                                                  .Concat(drawing is not null ? [".csch"] : [])
                                                  .Concat(cell.Files.Any(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) ? [".cnl"] : [])
@@ -293,6 +304,7 @@ public static class PluginPlacement
             {
                 string ext = Path.GetExtension(staged) ?? "";
                 string stem = Path.GetFileNameWithoutExtension(staged);
+                if (kept && ext.Equals(".clay", StringComparison.OrdinalIgnoreCase)) continue;
                 if (ext.Equals(Display, StringComparison.OrdinalIgnoreCase))
                 {
                     string shown = Path.Combine(request.ParentDir, name + Display);
@@ -363,7 +375,19 @@ public static class PluginPlacement
             string? schematic = written.FirstOrDefault(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase));
             if (schematic is null) notes = ["Nothing was made from the schematic: " + (undrawn ?? "the cell has none.")];
             else
-                try { notes = PlacedDerivation.Run(cellDir, schematic, derive, written, shorts); }
+                try
+                {
+                    if (kept) notes = PlacedDerivation.Update(schematic, written, shorts);
+                    else
+                    {
+                        notes = PlacedDerivation.Run(cellDir, schematic, derive, written, shorts);
+                        if (derive.Keep is not null && Remember(cellDir, name) is { } made && was is not null && held is not null && PlacedDerivation.Merge(was, held, made, derive.Keep == PlacedDerive.KeepChanges))
+                        {
+                            LayoutPersistence.SaveToFile(PlacedClay(cellDir, name), made);
+                            notes = [.. notes, "What was changed in the layout stays."];
+                        }
+                    }
+                }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException
                                               or ArgumentException or InvalidOperationException)
                 { notes = [$"Making {name}'s layout stopped part way: {e.Message}"]; }
@@ -371,6 +395,19 @@ public static class PluginPlacement
         return new PluginPlacementResult(PluginPlacementOutcome.Placed, name, cellDir, written, point, []) { Notes = notes, Shorts = shorts };
 
         PluginPlacementResult Refused(IReadOnlyList<string> why) => new(PluginPlacementOutcome.Refused, name, null, [], null, why);
+    }
+
+    private static string PlacedClay(string cellDir, string name) => Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.Layout), name + ".clay");
+
+    /// <summary>Records what the layout just placed holds, and returns it.</summary>
+    private static LayoutView? Remember(string cellDir, string name)
+    {
+        string clay = PlacedClay(cellDir, name), path = Path.Combine(cellDir, CellFolder.CcellFileName);
+        if (!File.Exists(clay) || !File.Exists(path)) return null;
+        var (layout, ccell) = (LayoutPersistence.LoadFromFile(clay), CellPersistence.LoadFromFile(path));
+        ccell.PlacedLayout = PlacedDerivation.Digest(layout);
+        CellPersistence.SaveToFile(path, ccell);
+        return layout;
     }
 
     /// <summary>The restore point taken before a plugin's change is written (<c>null</c> when the workspace keeps no history), or why one could not be

@@ -709,7 +709,7 @@ of figures about them. `plugin run --export <file | folder/>` sends `commit` alo
 placed. In code it is `PluginHeadlessRequest.ExportTo`, and the answer is `PluginHeadlessRun.Exported` and `.Placed.Report`.
 
 **`placed` may carry `state`** (DOH-12), as a reply does: what the plugin wrote, so it can update the cells later
-(the `cell` call). The panel takes it into the document; `plugin run --place` writes it to the document.
+(the `cell` call). The panel takes it into the document and sends one `update`, so the page shows the state after placing; `plugin run --place` writes it to the document.
 
 **A cell may carry `derive`** (DOH-12b): `{place: ["U1=x,y,rot", …], wiresIn: "<package instance>", view3d: true}`. After
 the cell is written, circuitRF derives the rest from its schematic with the functions its own commands use: the layout by
@@ -730,6 +730,9 @@ cover over a board, whose height is a variable its walls are expressions of. A n
 **`turn`: `{"<instance>": degrees}`** turns a part from how the schematic draws it, counter-clockwise, and what is connected to it is laid out from there.
 **`frame`: `"layout"`** says `place` and the wires are in the layout's own frame, for parts on a board or laminate with no package between; a `.clay` staged with the
 cell is then the artwork they are put on.
+**`keep`: `"changes"`, `"drawn"` or `"nothing"`** is for a cell placed again over a layout edited by hand. Place records in the `.ccell` (`PlacedLayout`) where each part and
+pin stood and a digest of what was drawn, by `Generated` tag; the next Place writes the layout new and puts back what differs from that record (`PlacedDerivation.Merge`). A layout with
+no record was made by hand, and is updated from the schematic and not written new.
 **`artwork`: `true`** keeps a staged `.clay` under the parts of a cell with a package and `at` too: vias under an exposed pad, copper of the board's own.
 
 **A cell may carry `arrange`** (`apiVersion` 5): `{"rows": [["IN", "X1"], …], "pins": {"left": […], "right": […], "top": […], "bottom": […]}, "labels": ["VDD"]}`.

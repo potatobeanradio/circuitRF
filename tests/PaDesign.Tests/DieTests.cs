@@ -7,6 +7,7 @@ using CircuitRF.Design.Layout.SchematicSync;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Design.Schematic;
 using CircuitRF.Design.Workspace;
+using CircuitRF.PaDesign;
 using CircuitRF.PaDesign.Plugin;
 
 namespace CircuitRF.PaDesign.Tests;
@@ -24,13 +25,13 @@ public sealed class DieTests : IDisposable
         WorkspaceCreate.Create(_root, "ws", Tech);
         (_ws, _staging) = (Path.Combine(_root, "ws"), Directory.CreateDirectory(Path.Combine(_root, "staging")).FullName);
         var host = new PluginHostServices(_staging, _ws, PluginVerbs.Instance);
-        Designer.Staging = _staging;
+        (Designer.Staging, Designer.Workspace) = (_staging, _ws);
         Designer.Host = (_, call) => host.Answer(call, null, CancellationToken.None, fromButton: true);
     }
 
     public void Dispose()
     {
-        (Designer.Host, Designer.Staging) = (null, null);
+        (Designer.Host, Designer.Staging, Designer.Workspace) = (null, null, null);
         try { Directory.Delete(_root, true); } catch { /* best effort */ }
     }
 
@@ -56,7 +57,7 @@ public sealed class DieTests : IDisposable
         var inp = Inputs.Read(p);
         Assert.Equal(Tech, inp.DieTech);
         var spec = Spec(inp);
-        var taken = DieStep.Drawn(inp, spec, null).Boxes.ToDictionary(b => (b.Block, b.Name));
+        var taken = DieStep.Drawn(inp, spec, null).Parts.Where(b => b.Block != DieStep.Via).ToDictionary(b => (b.Block, b.Name));
         int seen = 0;
         foreach (var (block, a, z, tail) in PaDie.Blocks)
         {
@@ -84,6 +85,7 @@ public sealed class DieTests : IDisposable
     public void ADesignedDie_GivesTheEvaluatorsNumbers_AndFits()
     {
         var p = Params();
+        p["dieArr"] = FloorSpec.Folded;         // its long drain feed beside the transistor and not above it
         var (reply, _) = Designer.Answer(new JsonObject { ["type"] = "action", ["name"] = "die", ["id"] = 1, ["params"] = p });
         var rows = reply["state"]!["die"]!["rows"]!.AsArray().Select(r => r!.AsArray().Select(c => ((string)c!).Split(" / ").Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray()).ToList();
         Assert.Equal(3, rows.Count);
@@ -93,7 +95,85 @@ public sealed class DieTests : IDisposable
             Assert.InRange(r[3][0] - r[3][1], -1, 1);                           // average efficiency, points
             Assert.InRange(r[6][0], 1, 1.15);                                   // the load, VSWR
         }
-        Assert.DoesNotContain("does not fit", (string)reply["readouts"]!["dieFit"]!);
+        Assert.True(!((string)reply["readouts"]!["dieFit"]!).Contains("does not fit"), (string)reply["readouts"]!["dieFit"]!);
         Assert.NotEmpty(reply["set"]!["dieParts"]!.AsArray());
+    }
+
+    // the die as Design die leaves it, on a model a layout can be drawn of
+    private JsonObject Designed(params (string Name, JsonNode Value)[] more)
+    {
+        const string Model = "radar_gan_8x250.cmodel";
+        string repo = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(repo, "VERSION"))) repo = Path.GetDirectoryName(repo)!;
+        File.Copy(Path.Combine(repo, "examples", "Class AB Packaged", Model), Path.Combine(_ws, Model), true);
+        var p = Params();
+        p["model"] = Path.Combine(_ws, Model);
+        Designer.Answer(new JsonObject { ["type"] = "update", ["id"] = 1, ["params"] = p });     // the form factor picks the process
+        p["dieParts"] = new JsonArray([.. new[] { ("No", 2.5), ("Do", 50), ("Co", 0.61), ("Cbo", 9), ("Nf", 4.5), ("Df", 105), ("Cby", 15), ("Ni", 2.5), ("Di", 73), ("Ci", 2.1), ("Cbi", 9), ("Rg", 0.5), ("Rb", 50), ("Cgb", 9) }
+            .Select(v => (JsonNode)new JsonObject { ["part"] = v.Item1, ["value"] = v.Item2 })]);
+        foreach (var (name, value) in more) p[name] = value.DeepClone();
+        return p;
+    }
+
+    /// <summary>Place, for the die and its blocks; the state after it.</summary>
+    private JsonNode Place(JsonObject p, JsonNode? state)
+    {
+        var said = Designer.Commit(new JsonObject { ["type"] = "commit", ["id"] = 2, ["params"] = p.DeepClone(), ["state"] = state?.DeepClone() });
+        var manifest = PluginManifestReader.Read(FormFactorTests.Manifest().ToJsonString()).Manifest!;
+        foreach (var c in said["cells"]!.AsArray().Where(c => c!["derive"]?["keep"] is not null))
+        {
+            var r = PluginPlacement.Place(new PluginPlacementRequest(_ws, manifest, new PluginPlacedCell((string)c!["name"]!, [.. c["files"]!.AsArray().Select(f => Path.Combine(_staging, (string)f!))])
+                { Derive = PlacedDerive.Parse(c["derive"], out _), Technology = (string?)c["technology"] }, [], Replace: true) { Folder = "Amplifier" });
+            Assert.Equal(PluginPlacementOutcome.Placed, r.Outcome);
+        }
+        return said["state"]!;
+    }
+    private string Clay(string cell) => Path.Combine(_ws, "Amplifier", cell, "layout", cell + ".clay");
+    private int LvsErrors() => (int)Designer.Host!(null, new JsonObject { ["call"] = "lvs", ["path"] = Path.Combine(_ws, "Amplifier", "Amplifier_die") })["errors"]!;
+
+    /// <summary>A placed die is its blocks, its transistor and its pads, joined as its schematic has them. A block moved and a line redrawn by hand are there after a value changed and the
+    /// design is placed again, and with the block's place read back the die is whole again round it.</summary>
+    [Fact]
+    public void APlacedDie_IsJoinedAsItsSchematic_AndKeepsWhatWasChangedInIt()
+    {
+        var p = Designed();
+        var state = Place(p, null);
+        var die = LayoutPersistence.LoadFromFile(Clay("Amplifier_die"));
+        Assert.Equal(["Q1", "X_dfeed", "X_gfeed", "X_in", "X_out"], die.Instances.Select(i => i.SchematicId!).Where(n => n[0] is 'Q' or 'X').Order(StringComparer.Ordinal));
+        Assert.Equal(8, die.Instances.Count(i => i.SchematicId!.StartsWith('P')));       // four pads, and two for the probe beside each RF one
+        Assert.Equal(["OUT", "RF", "VDD", "VG"], die.Pins.Select(q => q.Name).Order());
+        Assert.Equal(0, LvsErrors());
+
+        var moved = die.Instances.Single(i => i.SchematicId == "X_out");
+        (moved.X, moved.Y) = (moved.X + 150_000, moved.Y - 60_000);
+        LayoutPersistence.SaveToFile(Clay("Amplifier_die"), die);
+        var match = LayoutPersistence.LoadFromFile(Clay("Amplifier_die_out"));
+        var line = match.Shapes.OfType<RectShape>().MaxBy(r => r.Y2 - r.Y1)!;
+        long edge = line.X1 -= 3000;
+        LayoutPersistence.SaveToFile(Clay("Amplifier_die_out"), match);
+
+        p["dieParts"]!.AsArray().First(r => (string)r!["part"]! == "Co")!["value"] = 0.9;
+        state = Place(p, state);
+        var again = LayoutPersistence.LoadFromFile(Clay("Amplifier_die")).Instances.Single(i => i.SchematicId == "X_out");
+        Assert.Equal((moved.X, moved.Y), (again.X, again.Y));
+        Assert.Contains(LayoutPersistence.LoadFromFile(Clay("Amplifier_die_out")).Shapes.OfType<RectShape>(), r => r.X1 == edge);
+
+        var (read, _) = Designer.Answer(new JsonObject { ["type"] = "action", ["name"] = "readFloor", ["id"] = 3, ["params"] = p.DeepClone(), ["state"] = state.DeepClone() });
+        Assert.Equal(("150 um", "-60 um"), ((string)read["set"]!["floorOutX"]!, (string)read["set"]!["floorOutY"]!));
+        (p["floorOutX"], p["floorOutY"]) = (150e-6, -60e-6);
+        Place(p, read["state"]);
+        Assert.Equal(0, LvsErrors());
+        Assert.Contains(LayoutPersistence.LoadFromFile(Clay("Amplifier_die_out")).Shapes.OfType<RectShape>(), r => r.X1 == edge);
+    }
+
+    /// <summary>A pad no line can be drawn to is refused by its name, with the sides it could be on.</summary>
+    [Fact]
+    public void APadOutOfReach_IsRefusedByName()
+    {
+        static JsonNode Pad(string what, string side) => new JsonObject { ["function"] = what, ["side"] = side, ["along"] = "", ["size"] = 100, ["probe"] = "No" };
+        var p = Designed(("padSet", FloorStep.Typed), ("diePads", new JsonArray(Pad("RF in", "right"), Pad("RF out", "right"), Pad("Drain supply", "top"), Pad("Gate supply", "bottom"))));
+        var (reply, _) = Designer.Answer(new JsonObject { ["type"] = "update", ["id"] = 1, ["params"] = p.DeepClone() });
+        string said = string.Join("\n", reply["messages"]!.AsArray().Where(m => (string)m!["severity"]! == "error").Select(m => (string)m!["text"]!));
+        Assert.Contains("No way to the pad RF on the right. It can be on the left", said);
     }
 }

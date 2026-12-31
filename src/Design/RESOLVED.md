@@ -1,5 +1,13 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A plugin's cell placed again kept nothing of an edited layout (2026-12-31)
+
+Place wrote every layout new. With `derive.keep` it records what it placed in the `.ccell` and merges what was changed since (`PlacedDerivation.Merge`). Updating the old layout from the
+new schematic instead was tried first: parts keep their places when one changes size, so untouched joints opened.
+
+A staged `.clay` lost its pins (`PlacedDerivation.Only` copied its shapes alone), and `PortPlacement` reported a cell Pin at a junction as one to place by hand though the layout had that pin
+drawn. A pin that is drawn is now looked for first.
+
 ## Installing one solver asked Windows about the Linux subsystem (2026-12-30)
 
 After any solver install, and whenever Settings ▸ Solvers opens, every solver is looked for again. Palace's search starts `wsl.exe`, which on a

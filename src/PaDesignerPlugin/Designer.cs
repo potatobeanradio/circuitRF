@@ -158,6 +158,8 @@ internal static class Designer
             "tuneParts" => BoardStep.Act(inp, h, msg["id"], state, messages, set: set, tune: true),
             "tune" => TuneStep.Act(inp, h, msg["id"], state, set, messages),
             "module" => ModuleStep.Act(inp, h, msg["id"], state, set, messages),
+            "readFloor" => FloorStep.ReadBack(inp, h, msg["id"], state, set, messages),
+            "floorOver" => FloorStep.Over(inp, state, messages),
             "die" => DieStep.Act(inp, h, msg["id"], state, set, messages),
             "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
             "pull" => LoadPullStep.Act(inp, h, msg["id"], state, messages),
@@ -294,7 +296,7 @@ internal static class Designer
         CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
         if (!inp.OnePath) PinoutStep.Show(inp, h, set, enabled, pickers, ro, (JsonObject)reply["steps"]!, views, messages);
         LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
-        if (inp.OnePath) DieStep.Show(inp, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, enabled, messages);
+        if (inp.OnePath) DieStep.Show(inp, p4, p11, msg["id"], state, ro, set, (JsonObject)reply["steps"]!, views, payload, enabled, messages);
         ReviewStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
         if (DieStep.Can(inp)) ro["reviewInfo"] = $"{((string)ro["dieFit"]!).Split('\n')[0]}\n{(string?)ro["reviewInfo"]}";      // the area is part of what is reviewed
         LoadPullStep.Show(inp, h, p4, msg["id"], state, ro, (JsonObject)reply["steps"]!, enabled, views, payload);

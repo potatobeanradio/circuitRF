@@ -202,6 +202,29 @@
         { "name": "value", "label": "Value", "kind": "real", "min": 0, "max": 100000, "chars": 8, "default": 1 }
       ],
       "default": [] },
+    { "name": "dieArr", "for": { "amplifier": ["Single path"] }, "label": "Arrangement", "kind": "choice", "options": ["Straight", "Folded", "Mirrored"], "default": "Straight", "tip": "Folded: the output beside the transistor. Mirrored: the drain supply at the bottom" },
+    { "name": "floorInX", "for": { "amplifier": ["Single path"] }, "label": "Input match →", "kind": "quantity", "unit": "metre", "default": "0 um", "min": "-20 mm", "max": "20 mm", "chars": 7, "tip": "Moved from its place in the arrangement" },
+    { "name": "floorInY", "for": { "amplifier": ["Single path"] }, "label": "↑", "kind": "quantity", "unit": "metre", "default": "0 um", "min": "-20 mm", "max": "20 mm", "chars": 7, "tip": "Moved from its place in the arrangement" },
+    { "name": "floorInT", "for": { "amplifier": ["Single path"] }, "label": "Turn", "kind": "choice", "options": ["0°", "90°", "180°", "270°"], "default": "0°" },
+    { "name": "floorGfX", "for": { "amplifier": ["Single path"] }, "label": "Gate feed →", "kind": "quantity", "unit": "metre", "default": "0 um", "min": "-20 mm", "max": "20 mm", "chars": 7, "tip": "Moved from its place in the arrangement" },
+    { "name": "floorGfY", "for": { "amplifier": ["Single path"] }, "label": "↑", "kind": "quantity", "unit": "metre", "default": "0 um", "min": "-20 mm", "max": "20 mm", "chars": 7, "tip": "Moved from its place in the arrangement" },
+    { "name": "floorGfT", "for": { "amplifier": ["Single path"] }, "label": "Turn", "kind": "choice", "options": ["0°", "90°", "180°", "270°"], "default": "0°" },
+    { "name": "floorOutX", "for": { "amplifier": ["Single path"] }, "label": "Output match →", "kind": "quantity", "unit": "metre", "default": "0 um", "min": "-20 mm", "max": "20 mm", "chars": 7, "tip": "Moved from its place in the arrangement" },
+    { "name": "floorOutY", "for": { "amplifier": ["Single path"] }, "label": "↑", "kind": "quantity", "unit": "metre", "default": "0 um", "min": "-20 mm", "max": "20 mm", "chars": 7, "tip": "Moved from its place in the arrangement" },
+    { "name": "floorOutT", "for": { "amplifier": ["Single path"] }, "label": "Turn", "kind": "choice", "options": ["0°", "90°", "180°", "270°"], "default": "0°" },
+    { "name": "floorDfX", "for": { "amplifier": ["Single path"] }, "label": "Drain feed →", "kind": "quantity", "unit": "metre", "default": "0 um", "min": "-20 mm", "max": "20 mm", "chars": 7, "tip": "Moved from its place in the arrangement" },
+    { "name": "floorDfY", "for": { "amplifier": ["Single path"] }, "label": "↑", "kind": "quantity", "unit": "metre", "default": "0 um", "min": "-20 mm", "max": "20 mm", "chars": 7, "tip": "Moved from its place in the arrangement" },
+    { "name": "floorDfT", "for": { "amplifier": ["Single path"] }, "label": "Turn", "kind": "choice", "options": ["0°", "90°", "180°", "270°"], "default": "0°" },
+    { "name": "padSet", "for": { "amplifier": ["Single path"] }, "label": "Bond pads", "kind": "choice", "options": ["As the arrangement", "Supplies top and bottom", "Mirrored", "Typed"], "default": "As the arrangement" },
+    { "name": "diePads", "for": { "amplifier": ["Single path"] }, "label": "Pads", "kind": "table", "minRows": 0, "maxRows": 32,
+      "columns": [
+        { "name": "function", "label": "Function", "kind": "choice", "options": ["RF in", "RF out", "Drain supply", "Gate supply", "Gate", "Drain", "Ground", "Not connected"], "default": "Ground" },
+        { "name": "side", "label": "Side", "kind": "choice", "options": ["left", "right", "top", "bottom"], "default": "bottom" },
+        { "name": "along", "label": "Along µm", "kind": "string", "chars": 7, "default": "" },
+        { "name": "size", "label": "Size µm", "kind": "real", "default": 100, "min": 20, "max": 500, "chars": 5 },
+        { "name": "probe", "label": "Probe", "kind": "choice", "options": ["No", "Yes"], "default": "No" } ],
+      "default": [], "tip": "Along: from the middle of the side, empty for beside its block. Probe: a ground pad on each side" },
+    { "name": "floorLvs", "for": { "amplifier": ["Single path"] }, "label": "Placed layout", "kind": "readout" },
     { "name": "dieDrive", "for": { "amplifier": ["Single path"] }, "label": "Full drive dBm (0: the design's)", "kind": "real", "default": 0, "min": -10, "max": 60, "chars": 5, "tip": "The drive-up bench's available input power at full drive" },
     { "name": "dieFit", "for": { "amplifier": ["Single path"] }, "label": "Does it fit", "kind": "readout" },
     { "name": "dieArea", "for": { "amplifier": ["Single path"] }, "label": "Blocks", "kind": "readout" },
@@ -1002,6 +1025,28 @@
                   ]
                 },
                 {
+                  "id": "floor",
+                  "for": {"amplifier": ["Single path"]},
+                  "title": "Floor plan",
+                  "shows": "Floor plan",
+                  "column": [
+                    {"row": [{"param": "dieArr"}, {"param": "padSet"}]},
+                    {"row": [{"param": "floorInX"}, {"param": "floorInY"}, {"param": "floorInT"}], "labels": "above"},
+                    {"row": [{"param": "floorOutX"}, {"param": "floorOutY"}, {"param": "floorOutT"}], "labels": "above"},
+                    {"row": [{"param": "floorDfX"}, {"param": "floorDfY"}, {"param": "floorDfT"}], "labels": "above"},
+                    {"row": [{"param": "floorGfX"}, {"param": "floorGfY"}, {"param": "floorGfT"}], "labels": "above"},
+                    {"param": "diePads"},
+                    {
+                      "row": [
+                        {"button": "Read from layout", "action": "readFloor", "tip": "Takes the blocks and pads moved in the placed die into the design"},
+                        {"button": "Start the layout over", "action": "floorOver", "tip": "The next Place writes the die's layouts new"}
+                      ]
+                    },
+                    {"readout": "floorLvs"},
+                    {"messages": true}
+                  ]
+                },
+                {
                   "id": "module",
                   "title": "Module",
                   "column": [
@@ -1163,6 +1208,7 @@
                     {"title": "Resonance", "view": "resonance", "kind": "image"}
                   ]
                 },
+                {"title": "Floor plan", "for": {"amplifier": ["Single path"]}, "icon": "diePlanner", "split": "vertical", "sizes": [1, 3], "children": [{"view": "dieArrs", "kind": "image"}, {"view": "dieFloor", "kind": "layout"}]},
                 {"title": "Pinout", "for": {"amplifier": ["Doherty"]}, "icon": "pinout", "view": "pinoutPicture", "kind": "image"},
                 {
                   "title": "Load-pull",

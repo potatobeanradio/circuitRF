@@ -99,27 +99,40 @@ internal static class DieStep
             ["Rg"] = rg, ["Rb"] = 50, ["Cgb"] = 1 / (w0 * 5), [PaDie.Sheet] = (double)inp.DieTechnology!["constants"]!["TfrSheetResistance"]!,
         };
         foreach (var (part, value) in inp.DieParts) set[part] = value * One(part);
-        return (new DieSpec
+        var s = new DieSpec
         {
             Place = inp.DieDrive > 0 ? place with { DrivePower = 1e-3 * Math.Pow(10, inp.DieDrive / 10) } : place, Process = process, Output = How(inp.DieOut), Input = How(inp.DieIn), Off = inp.DieOff,
             FeedW = wf, SeriesW = ws, OutVolts = vdd + Math.Sqrt(2 * inp.PeakPower * 50), Set = set,
-        }, auto.Why);
+        };
+        return (s with { Pads = FloorStep.Pads(inp, PaDie.Pins(s)) }, auto.Why);
     }
 
-    /// <summary>The die's cells, for Place and for every bench that is run on it.</summary>
-    public static IReadOnlyList<PlacedCell> Cells(Inputs inp, Phase4 p4, PlaceSpec place) => PaDie.Cells(Spec(inp, p4, place).Spec);
+    /// <summary>The die's cells for Place, with their layouts, and what the design's state holds of them after it.</summary>
+    public static (IReadOnlyList<PlacedCell> Cells, JsonObject? Floor) Cells(Inputs inp, Phase4 p4, PlaceSpec place, JsonNode? id, JsonNode? state, JsonArray notes)
+    {
+        var s = Spec(inp, p4, place).Spec;
+        if (Designer.Host is null) return (PaDie.Cells(s), null);
+        var floor = FloorStep.Of(inp, s, id);
+        foreach (string say in floor.Problems) notes.Add(Designer.Msg("warning", say));
+        if (place.Models is null) notes.Add(Designer.Msg("warning", "The die has no layout: a level-1 device has none. Pick a model under Device Effects."));
+        var (keep, after) = FloorStep.Placing(inp, floor, state);
+        return (PaDie.Cells(s, floor, FloorStep.Layers(inp, s), keep), after);
+    }
 
     // ── does it fit ─────────────────────────────────────────────────────────────
 
-    private static readonly Dictionary<string, (IReadOnlyList<DieBox> Boxes, IReadOnlyList<string> Notes)> Outlines = [];
+    private static readonly Dictionary<string, (IReadOnlyList<FloorPart> Parts, IReadOnlyList<string> Notes)> Outlines = [];
+    /// <summary>The block a ground via of the pads is drawn under.</summary>
+    internal const string Via = "pads";
 
-    /// <summary>Each part's drawn size, from circuitRF's own generators; the transistor's with them.</summary>
-    internal static (IReadOnlyList<DieBox> Boxes, IReadOnlyList<string> Notes) Drawn(Inputs inp, DieSpec s, JsonNode? id)
+    /// <summary>Each part's drawn box and pins, from circuitRF's own generators; the transistor's and a ground via's with them.</summary>
+    internal static (IReadOnlyList<FloorPart> Parts, IReadOnlyList<string> Notes) Drawn(Inputs inp, DieSpec s, JsonNode? id)
     {
         var parts = PaDie.Blocks.Where(b => s.On(b.Block)).SelectMany(b => PaDie.Parts(s, b.Block)).ToList();
         double mm = ((Level1Device)s.Place.Problem.Devices[0]).WidthMm, unit = ModelStep.UnitWidth(inp) is { } um ? um * 1e-6 : 75e-6;
         int fingers = s.Place.Models?[0].Fingers ?? Math.Max(2, 2 * (int)Math.Round(mm * 1e-3 / unit / 2));
         parts.Add(new(PaDie.Transistor, "Q1", "ComposedFET", new Dictionary<string, double> { ["N"] = fingers, ["W"] = unit }, ""));
+        parts.Add(new(Via, "V", "VIAGND", new Dictionary<string, double>(), ""));
         var call = new JsonObject
         {
             ["call"] = "outline", ["technology"] = inp.DieTech, ["parts"] = new JsonArray([.. parts.Select(q =>
@@ -135,38 +148,48 @@ internal static class DieStep
         if (reply["parts"] is not JsonArray drawn) throw new ArgumentException((string?)reply["error"] ?? "No outlines.");
         double D(JsonNode? o, string k) => (double)o![k]!;
         if (Outlines.Count > 200) Outlines.Clear();
-        return Outlines[key] = ([.. parts.Select((q, k) => new DieBox(q.Block, q.Name, D(drawn[k], "x2") - D(drawn[k], "x1"), D(drawn[k], "y2") - D(drawn[k], "y1")))],
+        return Outlines[key] = ([.. parts.Select((q, k) => new FloorPart(q.Block, q.Name, new(D(drawn[k], "x1"), D(drawn[k], "y1"), D(drawn[k], "x2"), D(drawn[k], "y2")),
+                [.. (drawn[k]!["pins"] as JsonArray ?? []).Select(n => new FloorPin((string)n!["name"]!, D(n, "x"), D(n, "y"), D(n, "width"), Pose.Facing(D(n, "direction"))))]))],
             [.. parts.SelectMany((q, k) => (drawn[k]!["notes"] as JsonArray ?? []).Select(n => $"{q.Block}, {q.Name}: {n}"))]);
     }
 
     private static string Size(double w, double h) => $"{F(w * 1e3, "0.00")} × {F(h * 1e3, "0.00")} mm";
 
-    /// <summary>The area the die needs, one line and a table of its blocks; and what would help where it does not fit, with what each costs.</summary>
-    internal static (DieFit Fit, bool Fits, string Line, IReadOnlyList<string> Help, IReadOnlyList<string> Notes) Fit(Inputs inp, DieSpec s, JsonNode? id)
+    /// <summary>The area the die needs as it is arranged, in one line; and what would help where it does not fit, with what each costs.</summary>
+    internal static (DieFloor Floor, bool Fits, string Line, IReadOnlyList<string> Help) Fit(Inputs inp, DieSpec s, JsonNode? id)
     {
-        var (boxes, notes) = Drawn(inp, s, id);
-        DieFit Of(DieSpec d) => DieFit.Of(d == s ? boxes : Drawn(inp, d, id).Boxes, s.Process.Edge, inp.DieW, inp.DieH);
-        bool In(DieFit f) => (inp.DieW <= 0 || f.W <= inp.DieW + 1e-9) && (inp.DieH <= 0 || f.H <= inp.DieH + 1e-9);
-        var fit = Of(s);
-        bool fits = In(fit);
-        string line = $"Needs {Size(fit.W, fit.H)}{(inp.DieW > 0 && inp.DieH > 0 ? $", die is {Size(inp.DieW, inp.DieH)}{(fits ? "" : ": does not fit")}" : "")}. Largest: {fit.Blocks.MaxBy(b => b.Area).Block}.";
+        bool In(DieFloor f) => (inp.DieW <= 0 || f.NeedW <= inp.DieW + 1e-9) && (inp.DieH <= 0 || f.NeedH <= inp.DieH + 1e-9);
+        var floor = FloorStep.Of(inp, s, id);
+        bool fits = In(floor);
+        string line = $"Needs {Size(floor.NeedW, floor.NeedH)}{(inp.DieW > 0 && inp.DieH > 0 ? $", die is {Size(inp.DieW, inp.DieH)}{(fits ? "" : ": does not fit")}" : "")}. Largest: {floor.Blocks.MaxBy(b => b.Value.Box.W * b.Value.Box.H).Key}.";
         var help = new List<string>();
         if (!fits)
         {
-            void Try(string what, DieSpec d, string cost) { var f = Of(d); help.Add($"{what}: {Size(f.W, f.H)}{(In(f) ? ", fits" : "")}. {cost}"); }
-            if (s.On(PaDie.DrainFeed)) Try("Drain feed off the die", s with { Off = [.. s.Off, PaDie.DrainFeed] }, "Its wire is then part of the match.");
-            if (s.On(PaDie.OutputMatch)) Try("Output match and drain feed off the die", s with { Off = [.. s.Off, PaDie.OutputMatch, PaDie.DrainFeed] }, "The drain's wires carry the RF, at the load's low impedance.");
-            Try("A capacitor of twice the density", s with { Process = s.Process with { Density = 2 * s.Process.Density } }, "Half the voltage it may hold.");
+            void Try(string what, DieSpec d, string cost, string? how = null)
+            {
+                d = d with { Pads = FloorStep.Pads(inp, PaDie.Pins(d)) };
+                DieFloor f;
+                try { f = FloorStep.Of(inp, d, id, how); } catch (ArgumentException) { return; }
+                help.Add($"{what}: {Size(f.NeedW, f.NeedH)}{(In(f) ? ", fits" : "")}.{cost}");
+            }
+            foreach (string how in FloorSpec.Arrangements.Where(a => a != inp.FloorHow)) Try(how, s, "", how);
+            if (s.On(PaDie.DrainFeed)) Try("Drain feed off the die", s with { Off = [.. s.Off, PaDie.DrainFeed] }, " Its wire is then part of the match.");
+            if (s.On(PaDie.OutputMatch)) Try("Output match and drain feed off the die", s with { Off = [.. s.Off, PaDie.OutputMatch, PaDie.DrainFeed] }, " The drain's wires carry the RF, at the load's low impedance.");
+            Try("A capacitor of twice the density", s with { Process = s.Process with { Density = 2 * s.Process.Density } }, " Half the voltage it may hold.");
             if (s.FeedW > 2.5 * s.Process.Least && s.Output == DieMatch.Lumped && inp.TempAt == "CW peak") help.Add("Heat check at average power (Target): narrower inductors. No continuous wave at the peak.");
         }
-        return (fit, fits, line, help, notes);
+        return (floor, fits, line, help);
     }
 
     // ── the page ────────────────────────────────────────────────────────────────
 
-    public static void Show(Inputs inp, Phase4 p4, Phase4In q, JsonNode? id, JsonNode? state, JsonObject ro, JsonObject steps, JsonObject enabled, JsonArray messages)
+    public static void Show(Inputs inp, Phase4 p4, Phase4In q, JsonNode? id, JsonNode? state, JsonObject ro, JsonObject set, JsonObject steps, JsonObject views, List<double> payload, JsonObject enabled, JsonArray messages)
     {
         ro["dieFit"] = "";
+        ro["floorLvs"] = "";
+        views["dieFloor"] = views["dieArrs"] = null;
+        steps["floor"] = "notStarted";
+        foreach (string name in FloorStep.Tags.SelectMany(q => (string[])[$"floor{q.Tag}X", $"floor{q.Tag}Y", $"floor{q.Tag}T"]).Concat(["dieArr", "padSet", "diePads"])) enabled[name] = Can(inp);
         foreach (string table in new[] { "dieArea", "dieValues", "dieResult" }) ro[table] = Designer.Table([""], [""], []);
         foreach (string name in new[] { "dieW", "dieH", "dieOut", "dieIn", "dieWhere", "dieParts", "dieDrive" }) enabled[name] = Can(inp);
         steps["die"] = "notStarted";
@@ -177,16 +200,18 @@ internal static class DieStep
             string text = Kind(s.Output) + (inp.DieOut == Automatic ? $" ({why})" : "");
             if (Designer.Host is not null)
             {
-                var (fit, fits, line, help, notes) = Fit(inp, s, id);
+                foreach (string note in Drawn(inp, s, id).Notes) messages.Add(Designer.Msg("warning", note));
+                var (floor, fits, line, help) = Fit(inp, s, id);
                 text = string.Join("\n", [line, .. help, text]);
                 if (!fits) messages.Add(Designer.Msg("warning", line, "dieW"));
-                foreach (string note in notes) messages.Add(Designer.Msg("warning", note));
                 ro["dieArea"] = Designer.Table(["Block", "Width mm", "Height mm", "Area mm²"], ["", "", "", ""],
-                    [.. fit.Blocks.Select(b => (string[])[b.Block, F(b.W * 1e3, "0.00"), F(b.H * 1e3, "0.00"), F(b.Area * 1e6, "0.00")])]);
+                    [.. floor.Blocks.Select(b => (string[])[b.Key, F(b.Value.Box.W * 1e3, "0.00"), F(b.Value.Box.H * 1e3, "0.00"), F(b.Value.Box.W * b.Value.Box.H * 1e6, "0.00")])]);
+                FloorStep.Show(inp, s, floor, id, state, ro, set, steps, views, payload, enabled, messages);
                 steps["die"] = !fits ? "attention" : On(inp) ? "done" : "notStarted";
             }
             if (s.Process.Missing.Count > 0) messages.Add(Designer.Msg("info", $"The Die technology does not state {string.Join(", ", s.Process.Missing)}."));
             if (PaDie.InTwo(s.Process, s.OutVolts)) messages.Add(Designer.Msg("info", $"Output capacitors are two in series: {F(s.OutVolts, "0")} V, and one holds {F(s.Process.Volts!.Value, "0")}."));
+            if (!PaDie.GateFilm(s)) messages.Add(Designer.Msg("info", $"No gate resistor on the die: {F(s.Set["Rg"], "0.##")} Ω is too little for a film."));
             if (inp.Stages == "with driver") messages.Add(Designer.Msg("info", "The die has the final stage. The driver is not on it yet."));
             ro["dieFit"] = text;
             ro["dieValues"] = Designer.Table(["Part", "", "Value"], ["", "", ""], [.. Used(s).Select(n => Values.First(v => v.Name == n)).Select(v => (string[])[v.Name, v.What, $"{F(s.Set[v.Name] / v.One, "0.##")} {v.Unit}".Trim()]),
