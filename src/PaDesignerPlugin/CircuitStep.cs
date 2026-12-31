@@ -70,6 +70,11 @@ internal static class CircuitStep
             cells = Placement.Cells(spec);
             // packaged (§8.10): the dies, capacitors, package and wires as one product cell, placed by circuitRF in the package's frame
             var planned = !ModuleStep.On(inp) && inp.Package.Trim().Length > 0 ? Networks.PackagedPlan(inp, h, id) : null;
+            if (DieStep.On(inp))
+            {
+                cells = [.. cells, .. DieStep.Cells(inp, p4, spec)];
+                notes.Add(Designer.Msg("info", $"The die is {PaDie.Name(Name(inp))}, on its supplies in {PaDie.Name(Name(inp))}amp."));
+            }
             if (ModuleStep.On(inp))
             {
                 var made = EmStep.ModuleCells(inp, p4, spec, staging);

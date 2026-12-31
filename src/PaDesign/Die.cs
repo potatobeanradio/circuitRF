@@ -1,0 +1,307 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+
+namespace CircuitRF.PaDesign;
+
+/// <summary>What a die is designed on, from its technology. A number the technology does not state is null and named in
+/// <see cref="Missing"/>.</summary>
+public sealed record DieProcess
+{
+    public required string Ref { get; init; }
+    /// <summary>The capacitor's density, F/m², and the most it may hold, V.</summary>
+    public required double Density { get; init; }
+    public double? Volts { get; init; }
+    /// <summary>The lines' metal, by its stackup name, and the most current each metre of its width carries, A/m.</summary>
+    public required string Metal { get; init; }
+    public double? Current { get; init; }
+    /// <summary>The least width and spacing of that metal, and its distance from the die's edge, m.</summary>
+    public double Least { get; init; } = 5e-6;
+    public double Edge { get; init; } = 50e-6;
+    public IReadOnlyList<string> Missing { get; init; } = [];
+}
+
+/// <summary>What the series part of a match is made of: a spiral, a line with a capacitor, or a line with an open stub.</summary>
+public enum DieMatch { Lumped, Loaded, Distributed }
+
+/// <summary>Where a block of the amplifier is.</summary>
+public enum DiePlace { Die, Package, Board }
+
+/// <summary>One part of a die, as circuitRF names it, with its values in base SI.</summary>
+public sealed record DiePart(string Block, string Name, string Type, IReadOnlyDictionary<string, double> Values, string Nets, bool Line = false);
+
+/// <summary>One path on a die: the process, the kind of each match, the widths the currents ask for, and every value by name.</summary>
+public sealed record DieSpec
+{
+    public required PlaceSpec Place { get; init; }
+    public required DieProcess Process { get; init; }
+    public DieMatch Output { get; init; }
+    public DieMatch Input { get; init; }
+    /// <summary>The blocks that are not on the die (<see cref="PaDie.Blocks"/>): of ideal parts until the die is mounted.</summary>
+    public IReadOnlyCollection<string> Off { get; init; } = [];
+    /// <summary>The width of the drain feed and of the series part at the output, m.</summary>
+    public double FeedW { get; init; } = 20e-6;
+    public double SeriesW { get; init; } = 20e-6;
+    /// <summary>The most a capacitor of the output holds, V: the supply and the swing at its node.</summary>
+    public double OutVolts { get; init; }
+    public required IReadOnlyDictionary<string, double> Set { get; init; }
+    public bool On(string block) => !Off.Contains(block);
+}
+
+/// <summary>A single path on a die, in the process's own parts: spirals, MIM capacitors, thin-film resistors, lines and ground vias, and a
+/// transistor that grounds its own source.</summary>
+public static class PaDie
+{
+    public const string InputMatch = "input match", GateFeed = "gate feed", OutputMatch = "output match", DrainFeed = "drain feed", Transistor = "transistor";
+    /// <summary>The blocks a path is made of, from its input to its output, with their two nets and the end of their cells' names.</summary>
+    public static readonly IReadOnlyList<(string Block, string A, string B, string Tail)> Blocks =
+        [(InputMatch, "RF", "G", "in"), (GateFeed, "G", "VG", "gfeed"), (OutputMatch, "D", "OUT", "out"), (DrainFeed, "D", "VDD", "dfeed")];
+
+    /// <summary>The inductance of a supply's wire to the die, H (assumed until the die is mounted).</summary>
+    public const double SupplyWire = 1e-9;
+    /// <summary>The spacing of a spiral's turns, and the least opening in its middle, m.</summary>
+    public const double Spacing = 10e-6, LeastOpening = 50e-6;
+
+    private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+    private static Dictionary<string, double> V(params (string, double)[] v) => v.ToDictionary(q => q.Item1, q => q.Item2);
+
+    public static string Name(string amp) => amp + "_die";
+
+    /// <summary>The names of the values a match is tuned with. A spiral moves by its opening, off the die by its inductance.</summary>
+    public static string[] Tuned(DieSpec s, bool output) => output
+        ? [!s.On(OutputMatch) ? "Hs" : s.Output == DieMatch.Lumped ? "Do" : "Lo", s.On(OutputMatch) && s.Output == DieMatch.Distributed ? "So" : "Co",
+           !s.On(DrainFeed) ? "Hf" : s.Output == DieMatch.Lumped ? "Df" : "Lf"]
+        : [!s.On(InputMatch) ? "Hi" : s.Input == DieMatch.Lumped ? "Di" : "Li", s.On(InputMatch) && s.Input == DieMatch.Distributed ? "Si" : "Ci"];
+
+    /// <summary>The least width for a current, m, whole micrometres; twice the metal's least where the process states no limit.</summary>
+    public static double Width(DieProcess p, double dc, double rfPeak) =>
+        Math.Max(2 * p.Least, p.Current is { } a ? Math.Ceiling(1e6 * Math.Sqrt(dc * dc + rfPeak * rfPeak / 2) / a) * 1e-6 : 0);
+
+    /// <summary>Whether a capacitor is drawn as two in series: the process states what one holds, and it is less than this.</summary>
+    public static bool InTwo(DieProcess p, double volts) => p.Volts is { } most && volts > most;
+
+    /// <summary>A square spiral's inductance, H, and the frequency its wire is a quarter wave long at, Hz: where to start from, the drawn part's
+    /// own model has the last word.</summary>
+    public static (double L, double Resonance, double Outer) Spiral(double turns, double opening, double w, double er)
+    {
+        double outer = opening + 2 * turns * (w + Spacing) - 2 * Spacing, mean = (outer + opening) / 2, fill = (outer - opening) / (outer + opening);
+        return (2.34 * 4e-7 * Math.PI * turns * turns * mean / (1 + 2.75 * fill), 299792458 / (4 * 4 * turns * mean * Math.Sqrt((er + 1) / 2)), outer);
+    }
+
+    /// <summary>The smallest spiral of an inductance: its turns and its opening, m.</summary>
+    public static (double Turns, double Opening) SpiralFor(double l, double w, double er)
+    {
+        (double Turns, double Opening, double Outer) best = (1.5, LeastOpening, double.PositiveInfinity);
+        foreach (double turns in (double[])[1.5, 2.5, 3.5, 4.5, 5.5])
+        {
+            double low = LeastOpening, high = 1e-3;
+            if (Spiral(turns, low, w, er).L > l || Spiral(turns, high, w, er).L < l) continue;
+            for (int i = 0; i < 40; i++) { double mid = (low + high) / 2; if (Spiral(turns, mid, w, er).L < l) low = mid; else high = mid; }
+            double outer = Spiral(turns, low, w, er).Outer;
+            if (outer < best.Outer) best = (turns, low, outer);
+        }
+        return (best.Turns, best.Opening);
+    }
+
+    /// <summary>A capacitor of <paramref name="c"/> farads as the square plates it is drawn as.</summary>
+    private static IEnumerable<DiePart> Cap(DieSpec s, string block, string name, double c, string a, string b, double volts)
+    {
+        if (!s.On(block)) return [new(block, name, "C", V(("C", c)), $"{a} {b}")];
+        bool two = InTwo(s.Process, volts);
+        double side = Math.Max(10e-6, Math.Round(Math.Sqrt((two ? 2 : 1) * c / s.Process.Density) * 1e7) / 1e7);
+        var v = V(("W", side), ("L", side));
+        if (!two) return [new(block, name, "MIMCAP", v, $"{a} {b}")];
+        return [new(block, name + "a", "MIMCAP", v, $"{a} {name}m"), new(block, name + "b", "MIMCAP", v, $"{name}m {b}")];
+    }
+
+    /// <summary>A capacitor to a ground via of its own.</summary>
+    private static IEnumerable<DiePart> Grounded(DieSpec s, string block, string name, double c, string a, double volts)
+    {
+        if (!s.On(block)) return Cap(s, block, name, c, a, "0", volts);
+        return [.. Cap(s, block, name, c, a, name + "g", volts), new(block, "G" + name, "VIAGND", V(), $"{name}g 0")];
+    }
+
+    /// <summary>A match's series part: a spiral or a line on the die, an inductor off it.</summary>
+    private static DiePart Series(DieSpec s, string block, DieMatch how, double w, (string Turns, string Opening, string Length, string Henry) names, string nets)
+    {
+        double Of(string n) => Math.Round(s.Set[n] * 1e7) / 1e7;
+        return !s.On(block) ? new(block, "Lx", "L", V(("L", s.Set[names.Henry])), nets)
+            : how == DieMatch.Lumped ? new(block, "Lx", "SPIRAL", V(("N", s.Set[names.Turns]), ("W", w), ("S", Spacing), ("Din", Of(names.Opening))), nets)
+            : new(block, "Tx", "MLIN", V(("W", w), ("L", Of(names.Length))), nets, true);
+    }
+
+    /// <summary>What a match has across it: an open stub in a distributed one, else a capacitor.</summary>
+    private static IEnumerable<DiePart> Across(DieSpec s, string block, DieMatch how, double w, string stub, string c, double volts)
+    {
+        if (!s.On(block) || how != DieMatch.Distributed) return Grounded(s, block, "Cp", s.Set[c], "m", volts);
+        return [new(block, "Ts", "MLIN", V(("W", w), ("L", Math.Round(s.Set[stub] * 1e7) / 1e7)), "m open", true)];
+    }
+
+    /// <summary>The parts of a block, between its two nets.</summary>
+    public static IReadOnlyList<DiePart> Parts(DieSpec s, string block)
+    {
+        double Of(string n) => s.Set[n];
+        double wi = Math.Max(2 * s.Process.Least, 10e-6);
+        return block switch
+        {
+            DrainFeed => [Series(s, block, s.Output, s.FeedW, ("Nf", "Df", "Lf", "Hf"), "D VDD"), .. Grounded(s, block, "Cby", Of("Cby"), "VDD", s.Place.Problem.Devices[0].Vdd)],
+            OutputMatch => [Series(s, block, s.Output, s.SeriesW, ("No", "Do", "Lo", "Hs"), "D m"),
+                .. Across(s, block, s.Output, s.SeriesW, "So", "Co", s.OutVolts),
+                .. Cap(s, block, "Cs", Of("Cbo"), "m", "OUT", s.OutVolts)],
+            InputMatch => [.. Cap(s, block, "Cs", Of("Cbi"), "RF", "m", 0),
+                .. Across(s, block, s.Input, 2 * wi, "Si", "Ci", 0),
+                Series(s, block, s.Input, s.Input == DieMatch.Lumped ? wi : 2 * wi, ("Ni", "Di", "Li", "Hi"), "m r"), Film(s, block, "Rg", Of("Rg"), "r G")],
+            GateFeed => [Film(s, block, "Rb", Of("Rb"), "G VG"), .. Grounded(s, block, "Cby", Of("Cgb"), "VG", 0)],
+            _ => throw new ArgumentException($"A die has no block '{block}'."),
+        };
+    }
+
+    /// <summary>Ohms of one square of the film.</summary>
+    public const string Sheet = "Rs";
+    private static DiePart Film(DieSpec s, string block, string name, double ohm, string nets)
+    {
+        if (!s.On(block)) return new(block, name, "R", V(("R", ohm)), nets);
+        // as wide as it is long asks for less than a square
+        double squares = ohm / s.Set[Sheet];
+        double w = squares >= 1 ? 10e-6 : 1e-6 * Math.Ceiling(10 / squares);
+        return new(block, name, "TFR", V(("N", 1), ("W", w), ("L", Math.Max(1, Math.Round(squares * w * 1e7)) / 1e7)), nets);
+    }
+
+    private static string Row(DieSpec s, DiePart q)
+    {
+        bool drawn = q.Type is not ("L" or "C" or "R");
+        return $"  {q.Type}:{q.Name} {q.Nets}{string.Concat(q.Values.Select(v => $" {v.Key}={(!drawn || v.Key == "N" ? N(v.Value) : N(Math.Round(v.Value * 1e6, 4)) + "um")}"))}{(q.Line ? $" SignalLayer=\"{s.Process.Metal}\"" : "")}\n";
+    }
+
+    /// <summary>One block as a cell.</summary>
+    public static PlacedCell Block(DieSpec s, string block, string? name = null)
+    {
+        var (_, a, z, tail) = Blocks.First(b => b.Block == block);
+        name ??= $"{Name(s.Place.Name)}_{tail}";
+        return new(name, "die", $"define {name} ({a} {z})\n{string.Concat(Parts(s, block).Select(q => Row(s, q)))}end {name}\n", new Dictionary<string, string>());
+    }
+
+    /// <summary>The transistor on the die: the model, its source on the ground vias it draws itself; without a model the level-1 device.</summary>
+    private static (string Cell, string Row) Device(DieSpec s, string name)
+    {
+        var p = s.Place;
+        if (p.Models is { } m) return ("", $"  ComposedFET:Q1 G D 0 tj File=\"{m[0].File}\" N={m[0].Fingers} SelfHeating=Heat\n");
+        var d = (Level1Device)p.Problem.Devices[0];
+        var (b, v) = Placement.Device(name + "_dev", "G D", d, 1, p.Soft, p.Problem.Centre, false);
+        return (Placement.End(b, name + "_dev", "block", v).Cnl, $"  {name}_dev:Q1 G D F=F\n");
+    }
+
+    /// <summary>The nets that leave the die: each block's own end, and the transistor's pin where a block of it is off the die.</summary>
+    public static IReadOnlyList<string> Pins(DieSpec s) =>
+        [.. Blocks.Where(b => s.On(b.Block)).Select(b => b.A is "G" or "D" ? b.B : b.A), .. Blocks.Where(b => !s.On(b.Block)).Select(b => b.A is "G" or "D" ? b.A : b.B).Distinct()];
+
+    /// <summary>The die's blocks, the die, the die on its supplies' wires with what is off it, and its drive-up bench.</summary>
+    public static IReadOnlyList<PlacedCell> Cells(DieSpec s)
+    {
+        string name = Name(s.Place.Name), amp = name + "amp", f = N(s.Place.Problem.Centre);
+        var none = new Dictionary<string, string>();
+        var blocks = Blocks.ToDictionary(b => b.Block, b => Block(s, b.Block));
+        string Of(bool on, Func<string, string> net) => string.Concat(Blocks.Where(b => s.On(b.Block) == on).Select(b => $"  {blocks[b.Block].Name}:X_{b.Tail} {net(b.A)} {net(b.B)}\n"));
+        var (cell, row) = Device(s, name);
+        string pins = string.Join(" ", Pins(s));
+        string inside = string.Concat(blocks.Where(b => s.On(b.Key)).Select(b => b.Value.Cnl)) + cell, outside = string.Concat(blocks.Where(b => !s.On(b.Key)).Select(b => b.Value.Cnl));
+        string die = $"define {name} ({pins})\n  parameters F={f} Heat=1\n{Of(true, n => n)}{row}end {name}\n";
+        static string Wired(string n) => n switch { "VDD" => "vd", "VG" => "vg", _ => n };
+        string on = $"define {amp} (RF OUT VDD VG)\n  parameters F={f} Heat=1\n  L:LVD VDD vd L={N(SupplyWire)}\n  L:LVG VG vg L={N(SupplyWire)}\n"
+            + $"  {name}:X1 {string.Join(" ", Pins(s).Select(Wired))} F=F Heat=Heat\n{Of(false, Wired)}end {amp}\n";
+        string whole = inside + die + outside + on;
+        var bench = Placement.DriveUpAround(s.Place, amp, whole, name + "_driveup")!;
+        List<PlacedCell> cells = [.. blocks.Select(b => s.On(b.Key) ? b.Value : b.Value with { Role = "block" })];
+        if (cell.Length > 0) cells.Add(new(name + "_dev", "block", cell, none));
+        cells.AddRange([new(name, "die", inside + die, none), new(amp, "amplifier", whole, none), bench]);
+        return [.. cells.Select(c => c with { Cnl = s.Place.Warm(c.Cnl) })];
+    }
+
+    /// <summary>The output's or the input's blocks alone, <paramref name="sets"/> of them side by side, each on two ports of 50 Ω and its supply on its wire:
+    /// for the output the drain and the load, for the input the source and the gate.</summary>
+    public static string Alone(DieSpec s, bool output, IReadOnlyList<IReadOnlyDictionary<string, double>> sets, double low, double high, int points)
+    {
+        string[] mine = output ? [OutputMatch, DrainFeed] : [InputMatch, GateFeed];
+        StringBuilder cells = new(), rows = new();
+        for (int k = 0; k < sets.Count; k++)
+        {
+            foreach (string block in mine) cells.Append(Block(s with { Set = sets[k] }, block, $"b{k}_{Blocks.First(b => b.Block == block).Tail}").Cnl);
+            rows.Append(output ? $"b{k}_out:XM{k} d{k} o{k}\nb{k}_dfeed:XF{k} d{k} v{k}\n" : $"b{k}_in:XM{k} o{k} d{k}\nb{k}_gfeed:XF{k} d{k} v{k}\n");
+            rows.Append($"L:LW{k} v{k} 0 L={N(SupplyWire)}\nPort:P{2 * k + 1} {(output ? 'd' : 'o')}{k} 0 Num={2 * k + 1} Z=50 Ohm\nPort:P{2 * k + 2} {(output ? 'o' : 'd')}{k} 0 Num={2 * k + 2} Z=50 Ohm\n");
+        }
+        return $"{cells}{rows}analysis SP1 type=sparam start={N(low)} stop={N(high)} npts={points}\n";
+    }
+
+    /// <summary>A two-port's chain matrix from its scattering parameters at 50 Ω.</summary>
+    public static Abcd Chain(Complex s11, Complex s12, Complex s21, Complex s22)
+    {
+        var d = 2 * s21;
+        return new(((1 + s11) * (1 - s22) + s12 * s21) / d, 50 * ((1 + s11) * (1 + s22) - s12 * s21) / d,
+                   ((1 - s11) * (1 - s22) - s12 * s21) / d / 50, ((1 - s11) * (1 + s22) + s12 * s21) / d);
+    }
+
+    /// <summary>What a two-port shows its first port with <paramref name="z"/> at its second, and the share of the power into it that arrives there.</summary>
+    public static (Complex Z, double Through) Into(Abcd m, Complex z)
+    {
+        Complex v = m.A * z + m.B, i = m.C * z + m.D;
+        return (v / i, z.Real / (v * Complex.Conjugate(i)).Real);
+    }
+
+    /// <summary>The load the output network must show the drain pin at <paramref name="f"/>, Ω: what the design asks of the generator at the
+    /// centre, with the device's own capacitance taken off at each frequency.</summary>
+    public static Complex Wanted(PaProblem p, double f)
+    {
+        double c = ((Level1Device)p.Devices[0]).Cds;
+        var y = 1 / p.Network.At(p.Centre).Z[0, 0] + new Complex(0, 2 * Math.PI * p.Centre * c);
+        return 1 / (y - new Complex(0, 2 * Math.PI * f * c));
+    }
+
+    /// <summary>How far a load is from the one wanted, as the reflection between them (zero where they are equal): its VSWR is (1+|s|)/(1−|s|).</summary>
+    public static Complex Between(Complex z, Complex wanted) => (z - wanted) / (z + Complex.Conjugate(wanted));
+
+    /// <summary>The problem on the die's own output network, a chain matrix at each solved frequency.</summary>
+    public static PaProblem On(PaProblem p, Func<double, Abcd> output) =>
+        p with { Network = new StarNetwork([[Element.Custom("the die's output network", output)]], [], new Termination(50), p.Centre) };
+}
+
+/// <summary>A part's drawn size, m.</summary>
+public readonly record struct DieBox(string Block, string Name, double W, double H);
+
+/// <summary>The die the blocks need: each block's parts set in columns no higher than the tallest thing on the die, the blocks side by side
+/// from input to output, with room between parts and a pad's depth and the edge's distance round all.</summary>
+public sealed record DieFit(double W, double H, IReadOnlyList<(string Block, double W, double H, double Area)> Blocks)
+{
+    public const double Between = 30e-6, Pad = 100e-6;
+
+    public static DieFit Of(IReadOnlyList<DieBox> parts, double edge, double width, double height)
+    {
+        double round = 2 * (edge + Pad + Between);
+        double tallest = parts.Max(p => p.H), least = Math.Sqrt(parts.Sum(p => (p.W + Between) * (p.H + Between)));
+        DieFit? best = null;
+        // every height from the tallest part up: the one that fits the die, else the smallest area
+        foreach (double h in Enumerable.Range(0, 25).Select(i => Math.Max(tallest, least * (0.5 + i / 16.0))).Distinct())
+        {
+            var blocks = parts.GroupBy(p => p.Block).Select(g => Pack(g.Key, [.. g], h)).ToList();
+            var fit = new DieFit(blocks.Sum(b => b.W) + Between * (blocks.Count - 1) + round, blocks.Max(b => b.H) + round, blocks);
+            bool Fits(DieFit f) => (width <= 0 || f.W <= width) && (height <= 0 || f.H <= height);
+            if (best is null || Fits(fit) && !Fits(best) || Fits(fit) == Fits(best) && Over(fit) < Over(best)) best = fit;
+        }
+        return best!;
+        // with a die typed, how far past it; without one, the area, a long thin die counted as more
+        double Over(DieFit f) => width > 0 && height > 0 ? Math.Max(f.W / width, f.H / height) : f.W * f.H * Math.Max(f.W / f.H, f.H / f.W);
+    }
+
+    private static (string Block, double W, double H, double Area) Pack(string block, IReadOnlyList<DieBox> parts, double most)
+    {
+        double w = 0, h = 0, col = 0, at = 0;
+        foreach (var p in parts.OrderByDescending(p => p.W))
+        {
+            if (at > 0 && at + p.H > most) { w += col + Between; col = at = 0; }
+            col = Math.Max(col, p.W);
+            h = Math.Max(h, at + p.H);
+            at += p.H + Between;
+        }
+        w += col;
+        return (block, w, h, w * h);
+    }
+}

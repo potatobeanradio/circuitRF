@@ -168,7 +168,7 @@ public sealed class CLineModel : ComponentModel, IDcShortedTerminals, ICoupledPa
     {
         Complex sh = Complex.Sinh(gl), ch = Complex.Cosh(gl);
         if (sh.Magnitude < SinhFloor)
-            sh = (sh.Magnitude > 0.0 ? sh / sh.Magnitude : Complex.ImaginaryOne) * SinhFloor;
+            sh = (sh.Magnitude > 0.0 ? sh / sh.Magnitude : Complex.One) * SinhFloor;   // DC: a real short, as TLineModel stamps it
         return (ch / (z * sh), -Complex.One / (z * sh));
     }
 }

@@ -63,6 +63,7 @@ internal static class FormFactor
     [
         new("power", "Average power", 100.0, one ? [30.0, 4.0, 3.0, 1.5] : [80.0, 10.0, 8.0, 5.0]),
         new("process", "Process", "48 V GaN", [null, null, null, "28 V GaN"]),
+        new("dieTech", "Die technology", "", [null, null, null, "mmic-GaN_2LM_100um"]),
         new("package", "Package", "none", [one ? "CER-780S-2" : "TO-248-4-2", one ? "DFN-7x6.5-6" : "DFN-7x10-10", "LGA-10x6-26", null]),
         new("stages", "Stages", "final only", [null, null, "with driver", "with driver"]),
         new("inPkg", "Input match in package", "none", ["T match", null, null, null]),
@@ -122,6 +123,9 @@ internal static class FormFactor
 
     private static bool Same(JsonNode? a, JsonNode? b)
     {
+        // a technology that is picked is delivered as what it holds, and compared by the name it was picked as
+        static string? Ref(JsonNode? n) => n is JsonObject o && o["ref"] is JsonValue r && r.TryGetValue(out string? s) ? s : null;
+        if ((Ref(a) ?? Ref(b)) is not null) return (Ref(a) ?? (string?)a ?? "") == (Ref(b) ?? (string?)b ?? "");
         if (Num(a) is { } x && Num(b) is { } y) return Math.Abs(x - y) <= 1e-9 * Math.Max(1, Math.Abs(x));
         if (a is JsonArray p && b is JsonArray q) return p.Count == q.Count && p.Zip(q).All(z => Same(z.First, z.Second));
         if (a is JsonObject o && b is JsonObject r) return r.All(kv => Same(o[kv.Key], kv.Value));
@@ -220,6 +224,7 @@ internal static class FormFactor
             "inRes" => Num(v) is > 0 and var hz ? $"{N(hz / 1e9)} GHz" : v is JsonValue t && t.TryGetValue(out string? above) ? above : "Tune picks",
             "gateLoop" => $"{N(1e3 * (Num(v) ?? 0))} mm",
             "power" => $"{N(Num(v) ?? 0)} W",
+            "dieTech" => (string?)((v as JsonObject)?["id"] ?? v) is { Length: > 0 } id ? id : "plain die",
             "pathStable" => v is JsonValue b && b.TryGetValue(out bool on) && on ? "yes" : "no",
             _ => Num(v) is { } d ? N(d) : (string?)v ?? "",
         };
@@ -234,7 +239,7 @@ internal static class FormFactor
         0 => "Flange package, matched in the package and on the PCB. Place: dies, capacitors and wires in the package.",
         1 => "Leadless plastic package, matched on the PCB. Place: dies wired to the pads.",
         2 => "Dies on a laminate, matched on it. The Module page designs it all in chip parts and laminate lines and Place draws it.",
-        3 => "All on one die. Place: schematics only; draw the artwork from them.",
+        3 => "All on one die. The Die page designs it in the process's own parts and says whether it fits.",
         _ => "Pick one to fill in the settings that usually go with it. Yours are never overwritten.",
     };
 

@@ -1,6 +1,6 @@
 # PA Designer: amplifiers on a die
 
-**Status: part A built 2026-12-31 (Findings 8). B to G not started.** Read
+**Status: parts A and B built 2026-12-31 (Findings 8 and 9). C to G not started.** Read
 [`brief-pa-designer.md`](brief-pa-designer.md), `docs/design/pa-designer.md`, `docs/design/doherty-designer.md` §7 and §8.5,
 `docs/user/src/reference/writing-plugins.md` (views, `derive`), and `src/PaDesign/RESOLVED.md`.
 
@@ -210,3 +210,35 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
    - `MLIN` takes the top metal unless told: lines on the die name their metal.
    - Finding 2 goes for opens as well. *Joined N of N* is not proof; LVS is.
    - The octagonal spiral (OSPIRAL) does not join its line on any technology: at its default 2.5 turns its pin is 1 nm off the metal. Mend it before R-mm-4 may choose it; the square one is sound.
+
+9. **Part B, built 2026-12-31.** The page is `DieStep.cs`, the die `src/PaDesign/Die.cs`. A single path, n78 (3.3 to 3.8 GHz), 1.5 W average and 9 W peak at 28 V,
+   on 100 µm SiC, level 1 transistor. *Design die* takes about 7 s:
+
+   | | Harmonic balance | Evaluator, same output network |
+   |---|---|---|
+   | Peak, 3.3 / 3.55 / 3.8 GHz | 9.4 / 9.8 / 10.1 W | 9.8 / 10.1 / 10.2 W |
+   | Efficiency near the peak | 57.2 / 57.7 / 58.3 % | 62.2 / 62.1 / 61.8 % |
+   | Efficiency at the average | 23.9 / 23.5 / 23.0 % | 24.0 / 23.5 / 23.1 % |
+
+   The load is within a VSWR of 1.06 of the one asked for, the output network loses 0.14 to 0.15 dB, and the die needs 2.18 × 1.94 mm. The placed schematic, run by itself, gives
+   the same numbers. The gap near the peak is mostly the feed spiral's dc resistance, which the evaluator does not have: with the spiral bypassed at dc the peak rises by 0.7 W and
+   the efficiency there by 2 points. The harmonics are not it: shorting them at the drain changes nothing. A feed as wide as its current allows is therefore not wide enough
+   for the best efficiency, and part D's tuning should weigh its dc loss.
+
+   The other two kinds, harmonic balance against the evaluator at 3.55 GHz: *distributed* 10.2 / 9.9 W, 60.8 / 60.9 % near the peak, 0.24 dB, 23 mm long; *loaded line*
+   10.5 / 10.1 W, 61.9 / 61.9 %, 0.17 dB, 16 mm long. Neither suits a die at this frequency. Their figures leave out the dc loss of the lines: circuitRF's line models are a
+   short at dc.
+
+   - **An engine fault came up and is mended**: in harmonic balance a device fed from an ideal supply through a line alone got no supply (`src/Core/RESOLVED.md`).
+
+   What is different from the brief, and what the next parts need:
+   - **Automatic asks the output spiral, not the largest.** The drain feed is there to resonate the transistor's capacitance and its own capacitance only adds to that;
+     asked about the feed, the rule refused spirals at 3.5 GHz and chose lines that need 11.4 mm.
+   - **Four blocks**, each a cell of its own: input match, gate feed, output match, drain feed. A block off the die is an ideal inductor or capacitor for now; its package or
+     board parts come with part F. The table takes *Package* and *Board* and treats them alike.
+   - **The driver is not on the die.** The page says so when the design has one.
+   - **The fit line packs the blocks in columns** and has no room for routing, pads or probe pitch. Part C's floor plan replaces that estimate.
+   - **The blocks' own layouts are not joined yet.** Update Layout from Schematic leaves the three-way node of both matches open, and puts no pin on a supply that meets two parts.
+     Part C places the parts and draws those nodes itself; until then LVS of `_in` and `_out` reports one open each.
+   - The report has no form for a die (it needs a package); the review page carries the fit line. Both come with R-mm-10 and R-mm-11.
+   - *Module* is still in the list of steps: a step can be shown by amplifier type, not by form factor.

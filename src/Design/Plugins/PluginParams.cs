@@ -454,9 +454,22 @@ public static class PluginParams
             ["layers"]       = new JsonArray([.. tech.Layers.Select(l => (JsonNode)new JsonObject
                                    { ["name"] = l.Name, ["layer"] = l.Key.Layer, ["datatype"] = l.Key.Datatype, ["purpose"] = l.Purpose })]),
             ["stackup"]      = Stackup(tech),
+            ["constants"]    = Constants(tech),
+            ["rules"]        = new JsonArray([.. tech.DrcRules.Where(r => r.ValueDbu > 0).Select(r => (JsonNode)new JsonObject
+                                   { ["name"] = r.Name, ["kind"] = r.Kind.ToString(), ["value"] = r.ValueDbu * 1e-6 / LayoutUnits.DefaultDbuPerMicron })]),
             ["outline"]      = new JsonArray([.. Layout.Em3d.Em3dGenerator.BoardOutlineLayers(tech) is { } edge
                                    ? tech.Layers.Where(l => edge.Contains(l.Key)).Select(l => (JsonNode)JsonValue.Create(l.Name)!) : []]),
         }, null);
+    }
+
+    /// <summary>The technology's named numbers, in the unit each is written in, with the two its stackup gives.</summary>
+    private static JsonObject Constants(Technology tech)
+    {
+        var o = new JsonObject();
+        foreach (var (name, expression) in Layout.PCells.MmicStackResolver.DeckConstants(tech).Select(c => (c.Name, c.Expression))
+                     .Concat(tech.Constants.Select(c => (c.Name, c.Expression))))
+            if (EvaluateQuantity(expression, "", null).Item1 is { } v) o[name] = v;
+        return o;
     }
 
     private static (JsonNode?, string?) Substrate(string t, PluginParamContext ctx)

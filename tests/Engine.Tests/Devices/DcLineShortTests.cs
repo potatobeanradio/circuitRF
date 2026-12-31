@@ -1,5 +1,9 @@
+using System.Numerics;
+using CircuitRF.Core.Design;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Netlist;
+using CircuitRF.Engine.HarmonicBalance;
+using RfCore.Data;
 using Xunit;
 
 namespace CircuitRF.Engine.Tests.Devices;
@@ -48,5 +52,28 @@ public sealed class DcLineShortTests
         var r = LinearDcEngine.Run(nl);
         Assert.NotNull(r.Solution);
         Assert.Equal(1.0, V(nl, r.Solution.NodeVoltages, "b"), 12);
+    }
+
+    /// <summary>Harmonic balance's DC equations are real too: a drain fed from an ideal supply through lines alone is at the supply, and draws its current.</summary>
+    [Theory]
+    [InlineData("TLIN:T1 a d Z=70 Ohm E=60 deg F=3.5 GHz")]
+    [InlineData("TLIN:T1 a d Z=70 Ohm E=60 deg F=3.5 GHz\nTLIN:T2 a d Z=50 Ohm E=30 deg F=3.5 GHz")]
+    [InlineData("MLIN:T1 a d W=0.2 mm L=5 mm H=0.2 mm T=35 um Er=4.4 TanD=0.02 Sigma=5.8e7")]
+    [InlineData("CLIN:T1 a d c e Ze=60 Ohm Zo=40 Ohm E=90 deg F=1 GHz\nR:Rc c 0 R=50\nR:Re e 0 R=50")]
+    public void ADrainFedThroughALineAlone_IsAtItsSupply_InHarmonicBalance(string line)
+    {
+        var (lib, tb) = new CnlReader().Read($"""
+            Vdc:VD a 0 Vdc=28 V
+            {line}
+            SDD:M1 g 0 d 0 I[1,0]=_v1/1e6 I[2,0]=0.9*_v1*tanh(_v2/0.5)
+            V_1Tone:SRC g 0 Freq=3.5 GHz V=0.05 Vdc=0.1
+            C:CB d o C=9 pF
+            R:RL o 0 R=30 Ohm
+            analysis HB1 type=hb Tone=3.5 ToneUnit=GHz MaxHarm=3
+            """);
+        var nl = new Elaborator(lib).Elaborate(tb);
+        var hb = HbEngine.Resolve(tb.Analyses.OfType<HarmonicBalanceAnalysis>().Single(), nl.ResolvedGlobals);
+        var v = ((DataSet)new HbEngine(nl, tb).Run(hb))["V"];
+        Assert.Equal(28.0, ((Complex)v[Array.IndexOf(v.Axes[0].Labels!, "d"), 0]).Real, 3);
     }
 }

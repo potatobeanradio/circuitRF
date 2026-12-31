@@ -49,7 +49,7 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
     public const string EnvelopeRefused = "Envelope runs are started from a button.";
     public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "deviceCurrent", "read", "package", "cell", "unsaved", "schematic", "lvs", "help", "requirements", "report"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "deviceCurrent", "read", "package", "cell", "unsaved", "schematic", "lvs", "outline", "help", "requirements", "report"];
 
     public const string RequirementsRefused = "A plugin's packages are checked and upgraded from a button.";
 
@@ -111,6 +111,7 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
                 "unsaved"   => Unsaved(call, fromButton, ct),
                 "schematic" => Schematic(call, ct),
                 "lvs"       => Lvs(call, ct),
+                "outline"   => Outline(call),
                 "solvers"   => Solvers(),
                 "picture"   => Picture(call, ct),
                 "help"      => Help(call, fromButton || ownWindow),
@@ -652,7 +653,7 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
     }
 
     private static PluginParam Synthetic(PluginParamKind kind)
-        => new(kind.ToString().ToLowerInvariant(), kind, null, null, [], null, null, null, []);
+        => new(kind.ToString().ToLowerInvariant(), kind, null, null, [], null, null, null, []) { Anywhere = kind == PluginParamKind.Technology };   // one of circuitRF's own by its id, as a picker offers it
 
     /// <summary>A verb's diagnostics as a plugin's messages.</summary>
     private static JsonArray Diagnostics(JsonObject? document)

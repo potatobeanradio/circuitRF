@@ -5,6 +5,13 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## A drain fed through a line alone had no supply in harmonic balance (2026-12-31)
+
+- A line's stamp at 0 Hz is its resonance clamp. It was imaginary, and harmonic balance's DC equations keep the real part, so an ideal supply, a line and a drain gave 0 V with no message, or a run that never
+  converged. Any resistance in the way hid it, an ideal choke's 1 µΩ included. The clamp is real at γl = 0 now (`TLineModel.ClampedSinh`, `CLineModel`).
+- **Not by `DcLineShorts`, as the two DC engines do it**: exact shorts make two lines in parallel a loop with no solution, and the trace temperature reads a line's DC current back through the same clamp
+  (`UniformLinePinCurrent`), which has to be the one that was stamped.
+
 ## A model's equations in a narrower dual number (2026-12-29)
 
 - **`Dual` carries sixteen gradient lanes whatever the equation needs**, and a transistor model's equations have two to four variables. Clearing and copying 144 bytes an operation was most of a harmonic-balance or

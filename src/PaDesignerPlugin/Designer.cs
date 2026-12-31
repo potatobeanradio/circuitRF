@@ -109,6 +109,9 @@ internal static class Designer
         if (OfType(msg)) reply["state"] = msg["state"]!.DeepClone();
         bool swapped = Versions.Follow(msg, set);       // the version picked, before anything reads the request
         if (FormFactor.Apply(msg, set, messages) || swapped) reply["state"] = msg["state"]!.DeepClone();   // a form factor newly picked fills in its settings first
+        // a technology the form factor just filled in is a name until the next request brings what it holds
+        if (p["dieTech"] is JsonValue named && named.TryGetValue(out string? tech) && tech.Length > 0 && Host?.Invoke(msg["id"], new JsonObject { ["call"] = "resolve", ["what"] = "technology", ["name"] = tech })["resolved"] is JsonObject found)
+            p["dieTech"] = found.DeepClone();
         var inp = Inputs.Read(p);
         var enabled = new JsonObject();
 
@@ -155,6 +158,7 @@ internal static class Designer
             "tuneParts" => BoardStep.Act(inp, h, msg["id"], state, messages, set: set, tune: true),
             "tune" => TuneStep.Act(inp, h, msg["id"], state, set, messages),
             "module" => ModuleStep.Act(inp, h, msg["id"], state, set, messages),
+            "die" => DieStep.Act(inp, h, msg["id"], state, set, messages),
             "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
             "pull" => LoadPullStep.Act(inp, h, msg["id"], state, messages),
             "rematch" when ModuleStep.On(inp) => ModuleStep.Rematch(inp, h, msg["id"], state, set, messages),
@@ -290,7 +294,9 @@ internal static class Designer
         CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
         if (!inp.OnePath) PinoutStep.Show(inp, h, set, enabled, pickers, ro, (JsonObject)reply["steps"]!, views, messages);
         LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
+        if (inp.OnePath) DieStep.Show(inp, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, enabled, messages);
         ReviewStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
+        if (DieStep.Can(inp)) ro["reviewInfo"] = $"{((string)ro["dieFit"]!).Split('\n')[0]}\n{(string?)ro["reviewInfo"]}";      // the area is part of what is reviewed
         LoadPullStep.Show(inp, h, p4, msg["id"], state, ro, (JsonObject)reply["steps"]!, enabled, views, payload);
         EmStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload, enabled);
         // what there is nothing to draw for yet is said to be empty, so its tab is greyed

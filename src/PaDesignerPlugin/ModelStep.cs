@@ -41,6 +41,9 @@ internal static class ModelStep
         })];
     }
 
+    /// <summary>The picked model's unit gate width, µm; null when none is picked.</summary>
+    public static double? UnitWidth(Inputs inp) => Info(inp, out _)?.UnitWidthUm;
+
     /// <summary>The picked model as Place writes it in each die, a path each; null when none is picked.</summary>
     public static IReadOnlyList<PlacedModel>? Placed(Inputs inp, params double[] mm)
     {

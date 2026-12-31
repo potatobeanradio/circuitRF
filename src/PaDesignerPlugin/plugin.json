@@ -186,6 +186,27 @@
     { "name": "drvMm", "label": "Driver mm (0: budget)", "kind": "real", "default": 0, "min": 0, "max": 100, "chars": 5, "tip": "0 takes the driver budget" },
     { "name": "drvLoad",  "label": "Load, max η → max P", "kind": "real", "control": "slider", "min": 0, "max": 1, "step": 0.01, "default": 0.3 },
     { "name": "drvVgs", "label": "Driver Vgs (0: the final's)", "kind": "real", "default": 0, "min": -20, "max": 5, "chars": 6 },
+    { "name": "dieW", "for": { "amplifier": ["Single path"] }, "label": "Width", "kind": "quantity", "unit": "metre", "default": "0 mm", "min": "0 mm", "max": "20 mm", "chars": 8, "tip": "The die's size, 0 for as small as it can be" },
+    { "name": "dieH", "for": { "amplifier": ["Single path"] }, "label": "Height", "kind": "quantity", "unit": "metre", "default": "0 mm", "min": "0 mm", "max": "20 mm", "chars": 8 },
+    { "name": "dieOut", "for": { "amplifier": ["Single path"] }, "label": "Output match", "kind": "choice", "options": ["Automatic", "Lumped", "Loaded line", "Distributed"], "default": "Automatic", "tip": "Spirals and capacitors, lines with capacitors, or lines and stubs" },
+    { "name": "dieIn", "for": { "amplifier": ["Single path"] }, "label": "Input match", "kind": "choice", "options": ["Automatic", "Lumped", "Loaded line", "Distributed"], "default": "Automatic" },
+    { "name": "dieWhere", "for": { "amplifier": ["Single path"] }, "label": "Where each block is", "kind": "table", "minRows": 0, "maxRows": 4,
+      "columns": [
+        { "name": "block", "label": "Block", "kind": "choice", "options": ["input match", "gate feed", "output match", "drain feed"], "default": "drain feed" },
+        { "name": "where", "label": "Where", "kind": "choice", "options": ["Die", "Package", "Board"], "default": "Die" }
+      ],
+      "default": [["input match", "Die"], ["gate feed", "Die"], ["output match", "Die"], ["drain feed", "Die"]] },
+    { "name": "dieParts", "for": { "amplifier": ["Single path"] }, "label": "Die parts (µm, pF, nH, Ω)", "kind": "table", "minRows": 0, "maxRows": 24,
+      "columns": [
+        { "name": "part", "label": "Part", "kind": "choice", "options": ["No", "Do", "Lo", "Hs", "Co", "So", "Cbo", "Nf", "Df", "Lf", "Hf", "Cby", "Ni", "Di", "Li", "Hi", "Ci", "Si", "Cbi", "Rg", "Rb", "Cgb"], "default": "Co" },
+        { "name": "value", "label": "Value", "kind": "real", "min": 0, "max": 100000, "chars": 8, "default": 1 }
+      ],
+      "default": [] },
+    { "name": "dieDrive", "for": { "amplifier": ["Single path"] }, "label": "Full drive dBm (0: the design's)", "kind": "real", "default": 0, "min": -10, "max": 60, "chars": 5, "tip": "The drive-up bench's available input power at full drive" },
+    { "name": "dieFit", "for": { "amplifier": ["Single path"] }, "label": "Does it fit", "kind": "readout" },
+    { "name": "dieArea", "for": { "amplifier": ["Single path"] }, "label": "Blocks", "kind": "readout" },
+    { "name": "dieValues", "for": { "amplifier": ["Single path"] }, "label": "Parts", "kind": "readout" },
+    { "name": "dieResult", "for": { "amplifier": ["Single path"] }, "label": "Harmonic balance / evaluator", "kind": "readout" },
     { "name": "moduleDrive", "label": "Full drive dBm", "kind": "real", "default": 27, "min": -10, "max": 50, "chars": 5, "tip": "The line-up's available input power at full drive" },
     { "name": "moduleLow", "label": "Wires as low as possible (ALAP)", "kind": "bool", "default": false, "tip": "Every loop at the lowest that can be bonded, whatever Hg and Hd say" },
     { "name": "moduleParts", "for": { "amplifier": ["Doherty"] }, "label": "Module parts (pF, nH, Ω, mm)", "kind": "table", "minRows": 0, "maxRows": 40,
@@ -960,6 +981,23 @@
                     {"readout": "theory", "as": "table"},
                     {"readout": "gateHarm", "as": "table"},
                     {"param": "twoDrives"},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "die",
+                  "for": {"amplifier": ["Single path"]},
+                  "title": "Die",
+                  "column": [
+                    {"button": "Design die", "action": "die", "tip": "Tunes the matches in the process's own parts, about ten seconds"},
+                    {"row": [{"param": "dieW"}, {"param": "dieH"}, {"param": "dieOut"}, {"param": "dieIn"}]},
+                    {"readout": "dieFit", "as": "text"},
+                    {"readout": "dieArea", "as": "table"},
+                    {"readout": "dieResult", "as": "table"},
+                    {"param": "dieWhere"},
+                    {"param": "dieDrive"},
+                    {"param": "dieParts"},
+                    {"readout": "dieValues", "as": "table"},
                     {"messages": true}
                   ]
                 },

@@ -234,10 +234,11 @@ public sealed class TLineModel : ComponentModel, IDcShortedTerminals, IUniformLi
         Complex sinhGl = Complex.Sinh(gammaLength);
         if (sinhGl.Magnitude < SinhFloor)
         {
-            // Preserve direction (the lossless θ=kπ case is purely imaginary); an exact zero
-            // (γl = 0, i.e. a zero-length line) has no defined direction — default to +j, matching
-            // the lossless model's θ→0⁺ convention.
-            var dir = sinhGl.Magnitude > 0.0 ? sinhGl / sinhGl.Magnitude : Complex.ImaginaryOne;
+            // Preserve direction (the lossless θ=kπ case is purely imaginary). An exact zero is DC or a
+            // line of no length: a short, and stamped as a real one. An imaginary admittance is no
+            // connection at all to harmonic balance's DC equations, which are real: a drain fed from an
+            // ideal supply through a line alone sat at 0 V.
+            var dir = sinhGl.Magnitude > 0.0 ? sinhGl / sinhGl.Magnitude : Complex.One;
             sinhGl = dir * SinhFloor;
         }
         return sinhGl;

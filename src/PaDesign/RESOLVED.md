@@ -1,5 +1,15 @@
 # `src/PaDesign` — findings
 
+## A single path on one die (2026-12-31)
+
+- **What a value starts from is a formula; what it ends at is circuitRF's model of the part.** `PaDie.Alone` puts a network and its neighbours side by side on S-parameter ports, so one short run gives a step of
+  damped least squares. Turns are picked once (a spiral's inductance jumps with them) and the opening is what is tuned.
+- **The input is matched to the gate's impedance in harmonic balance**, at half the peak power, on the output just tuned, twice: the small-signal impedance is another one.
+- **A result is told as stale by what the process states, not by the technology's name.** Saving a design in a workspace copies the technology there and its `ref` becomes that file, so a key with the name in it called
+  every saved design changed.
+- **A technology that the form factor fills in is a name for one request.** `Designer` resolves it before the inputs are read; compared as JSON with what the picker delivers later, it also looked like the user's own choice (`FormFactor.Same`).
+- **The transistor's outline is not free**: a level 1 device is drawn with the model's unit width where one is picked and 75 µm fingers where none is, and the generator's notes on its strips are shown.
+
 ## A design placed in a new folder read "3D EM result is out of date" (2026-12-30)
 
 A `.clay` keeps the generated cells of earlier placings in `PCellSnapshots`, and the key of a 3D solve hashed them; the same design in a new folder has
