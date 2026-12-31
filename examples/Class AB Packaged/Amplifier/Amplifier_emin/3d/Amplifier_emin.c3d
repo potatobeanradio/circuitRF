@@ -1,0 +1,170 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Mm",
+	"SnapDbu": 10000,
+	"TechRef": "../../../tech/pcb-2layer_RO4350B_20mil_1oz.ctech",
+	"Objects": [],
+	"Instances": [
+		{
+			"Name": "U1",
+			"CellRef": "..",
+			"View": "Layout"
+		}
+	],
+	"Ports": [
+		{
+			"Number": 1,
+			"Name": "P1",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": -25065000,
+			"Rect": {
+				"Min": [-560000, 35000],
+				"Size": [1120000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 1,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": -25065000,
+					"Min": [-560000, 35000],
+					"Size": [1120000, 508000]
+				}
+			}
+		},
+		{
+			"Number": 2,
+			"Name": "P2",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": -25065000,
+			"Rect": {
+				"Min": [3800000, 35000],
+				"Size": [1600000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 2,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": -25065000,
+					"Min": [3800000, 35000],
+					"Size": [1600000, 508000]
+				}
+			}
+		},
+		{
+			"Number": 3,
+			"Name": "P3",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 7740000,
+			"Rect": {
+				"Min": [-6430000, 35000],
+				"Size": [12860000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 3,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 7740000,
+					"Min": [-6430000, 35000],
+					"Size": [12860000, 508000]
+				}
+			}
+		}
+	],
+	"Look": {
+		"ShowEdges": true,
+		"ShowGrid": true,
+		"ShowOverlays": true,
+		"ShowPorts": true,
+		"ShowBoundaries": true,
+		"ShowImages": true,
+		"ShowProbes": true
+	},
+	"Setups": [
+		{
+			"FormatVersion": 1,
+			"Name": "Driven",
+			"Frequency": {
+				"StartExpr": "0",
+				"StopExpr": "10.89",
+				"StepExpr": "0.055",
+				"Mode": "StepSize",
+				"Kind": "Linear",
+				"StartUnit": "GHz",
+				"StopUnit": "GHz",
+				"StepUnit": "GHz"
+			},
+			"Port1Z0Real": 50,
+			"Port1Z0Imag": 0,
+			"Port2Z0Real": 50,
+			"Port2Z0Imag": 0,
+			"Mesh": {
+				"MinCellsAcrossWidth": 6,
+				"EdgeCells": 3,
+				"EdgeFractionOfWidth": 0.03,
+				"EdgeGrowthRatio": 1.7,
+				"TruncationHeights": 20,
+				"TruncationTailCells": 12
+			},
+			"DispersionCorrection": true,
+			"MeshFrequencyGHz": 3,
+			"Solver3D": "Emerge",
+			"AirBox": {
+				"XMin": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				},
+				"XMax": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				},
+				"YMin": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				},
+				"YMax": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				},
+				"ZMax": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				}
+			},
+			"Palace": {
+				"Quality": "Draft",
+				"EdgeRefinement": 0.156,
+				"SaveFieldsGHz": []
+			},
+			"OpenEms": {
+				"SaveFieldsGHz": []
+			},
+			"EMerge": {
+				"Quality": "Draft",
+				"EdgeRefinement": 0.078,
+				"SaveFieldsGHz": [],
+				"MeshExtrapolation": 1.6
+			},
+			"ComponentPorts": [
+				"CGF",
+				"RSF",
+				"LSF",
+				"CDF",
+				"CMF",
+				"CNF",
+				"RGF",
+				"CVF",
+				"CWF"
+			]
+		}
+	]
+}

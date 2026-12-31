@@ -1,0 +1,878 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Mm",
+	"SnapDbu": 10000,
+	"AngleMode": "AnyAngle",
+	"TechRef": "../../../tech/pcb-2layer_RO4350B_20mil_1oz.ctech",
+	"SchematicPCellSnapshots": {
+		"TJINF": {
+			"W": 0.01286,
+			"L": 0.00774
+		},
+		"CGF": {},
+		"TLDF1": {
+			"W": 0.0011200000000000001,
+			"L": 0.00135
+		},
+		"RSF": {},
+		"TLDF2": {
+			"W": 0.0011200000000000001,
+			"L": 0.0021000000000000003
+		},
+		"TLDF3": {
+			"W": 0.0008,
+			"L": 0.0025
+		},
+		"TLDF4": {
+			"W": 0.0008,
+			"L": 0.0025
+		},
+		"LSF": {},
+		"CDF": {},
+		"TLRF": {
+			"W": 0.0011200000000000001,
+			"L": 0.0014
+		},
+		"CMF": {},
+		"VCMF": {},
+		"TSF": {
+			"W": 0.0011200000000000001,
+			"L": 0.0068390000000000005
+		},
+		"CNF": {},
+		"VCNF": {},
+		"TLBF1": {
+			"W": 0.00047,
+			"L": 0.003765
+		},
+		"TLBFB1": {
+			"W": 0.00047,
+			"Angle": 90,
+			"M": 0.5
+		},
+		"TLBF2": {
+			"W": 0.00047,
+			"L": 0.017145
+		},
+		"RGF": {},
+		"TLVF1": {
+			"W": 0.0016,
+			"L": 0.0015
+		},
+		"TLVF2": {
+			"W": 0.0016,
+			"L": 0.0025
+		},
+		"TLVF3": {
+			"W": 0.0016,
+			"L": 0.002
+		},
+		"CVF": {},
+		"VCVF": {},
+		"CWF": {},
+		"VCWF": {},
+		"TLI": {
+			"W": 0.0011200000000000001,
+			"L": 0.010026
+		}
+	},
+	"GeneratedPlacements": {
+		"PIN1": {
+			"X": -25065000,
+			"Y": 0,
+			"RotationDeg": 0,
+			"Mirror": false,
+			"Text": "1"
+		},
+		"PIN2": {
+			"X": -25065000,
+			"Y": 4600000,
+			"RotationDeg": 0,
+			"Mirror": false,
+			"Text": "2"
+		},
+		"PIN3": {
+			"X": 7740000,
+			"Y": 0,
+			"RotationDeg": 180,
+			"Mirror": false,
+			"Text": "3"
+		}
+	},
+	"PCellSnapshots": {
+		"MLIN_4f577166af3e": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.01286,
+				"L": 0.00774
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"smt-0805@N_1018ef63b389": {
+			"GeneratorId": "smt:0805@N",
+			"Parameters": {},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_3c454418d02f": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0011200000000000001,
+				"L": 0.00135
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"smt-0603@N_6943200e2520": {
+			"GeneratorId": "smt:0603@N",
+			"Parameters": {},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_b3eb7c40a265": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0011200000000000001,
+				"L": 0.0021000000000000003
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_b087fc113372": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0008,
+				"L": 0.0025
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_0e43c39ca699": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0011200000000000001,
+				"L": 0.0014
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"VIAGND_5e8fd7c8570d": {
+			"GeneratorId": "VIAGND",
+			"Parameters": {},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_b4b037912103": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0011200000000000001,
+				"L": 0.0068390000000000005
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_ac424d1f6e0e": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.00047,
+				"L": 0.003765
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MMITER_8a7549bf0a6b": {
+			"GeneratorId": "MMITER",
+			"Parameters": {
+				"W": 0.00047,
+				"Angle": 90,
+				"M": 0.5
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_bf2b9101ebc1": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.00047,
+				"L": 0.017145
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_50877b18b398": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0016,
+				"L": 0.0015
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_f60337a9a3e6": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0016,
+				"L": 0.0025
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_2518a8467547": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0016,
+				"L": 0.002
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"smt-1210@N_056cce55f1f6": {
+			"GeneratorId": "smt:1210@N",
+			"Parameters": {},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_4b955ded29a3": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0011200000000000001,
+				"L": 0.010026
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		}
+	},
+	"Pins": [
+		{
+			"Name": "RF",
+			"X": -25065000,
+			"Y": 0,
+			"WidthDbu": 1120000,
+			"OutwardDeg": 180,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "VGF",
+			"X": -25065000,
+			"Y": 4600000,
+			"WidthDbu": 1600000,
+			"OutwardDeg": 180,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "JIN_F",
+			"X": 7740000,
+			"Y": 0,
+			"WidthDbu": 12860000,
+			"OutwardDeg": 0,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"Shapes": [
+		{
+			"$type": "Rect",
+			"X1": -25100000,
+			"Y1": -28500000,
+			"X2": 7740000,
+			"Y2": 28500000,
+			"Layer": {
+				"Layer": 8,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -6800000,
+			"Y1": -50000,
+			"X2": -6300000,
+			"Y2": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": -25065000,
+			"Y": 0,
+			"Text": "1",
+			"Height": 560000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN1",
+			"PortDirection": "R0",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": -25065000,
+			"Y": 4600000,
+			"Text": "2",
+			"Height": 800000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN2",
+			"PortDirection": "R0",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 7740000,
+			"Y": 0,
+			"Text": "3",
+			"Height": 6430000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN3",
+			"PortDirection": "R180",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Poly",
+			"Xy": [
+				7740000, 28250000,
+				-25100000, 28250000,
+				-25100000, -28250000,
+				7740000, -28250000
+			],
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			},
+			"Generated": "ground-pour"
+		}
+	],
+	"Instances": [
+		{
+			"CellRef": "../../../.generated-cells/MLIN_4f577166af3e",
+			"X": 0,
+			"Y": 0,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TJINF",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/smt-0805@N_1018ef63b389",
+			"X": -950000,
+			"Y": 0,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "CGF",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_3c454418d02f",
+			"X": -1900000,
+			"Y": 0,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLDF1",
+			"OrientationLink": {
+				"SchematicDeg": 180,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/smt-0603@N_6943200e2520",
+			"X": -3975000,
+			"Y": 0,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "RSF",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_b3eb7c40a265",
+			"X": -4700000,
+			"Y": 0,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLDF2",
+			"OrientationLink": {
+				"SchematicDeg": 180,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_b087fc113372",
+			"X": -2850000,
+			"Y": 0,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLDF3",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_b087fc113372",
+			"X": -6300000,
+			"Y": 0,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLDF4",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/smt-0603@N_6943200e2520",
+			"X": -3850000,
+			"Y": -2100000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "LSF",
+			"OrientationLink": {
+				"SchematicDeg": 180,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/smt-0603@N_6943200e2520",
+			"X": -5300000,
+			"Y": -2100000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "CDF",
+			"OrientationLink": {
+				"SchematicDeg": 180,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_0e43c39ca699",
+			"X": -6800000,
+			"Y": 0,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLRF",
+			"OrientationLink": {
+				"SchematicDeg": 180,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/smt-0603@N_6943200e2520",
+			"X": -8200000,
+			"Y": 1285000,
+			"Rot": "R90",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "CMF",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 90,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/VIAGND_5e8fd7c8570d",
+			"X": -8200000,
+			"Y": 2610000,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "VCMF",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_b4b037912103",
+			"X": -15039000,
+			"Y": 0,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TSF",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/smt-0603@N_6943200e2520",
+			"X": -15039000,
+			"Y": 1285000,
+			"Rot": "R90",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "CNF",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 90,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/VIAGND_5e8fd7c8570d",
+			"X": -15039000,
+			"Y": 2610000,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "VCNF",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_ac424d1f6e0e",
+			"X": -235000,
+			"Y": 600000,
+			"Rot": "R90",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLBF1",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 90,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MMITER_8a7549bf0a6b",
+			"X": -235000,
+			"Y": 4365000,
+			"Rot": "R90",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLBFB1",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 90,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_bf2b9101ebc1",
+			"X": -470000,
+			"Y": 4600000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLBF2",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/smt-0603@N_6943200e2520",
+			"X": -18340000,
+			"Y": 4600000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "RGF",
+			"OrientationLink": {
+				"SchematicDeg": 270,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_50877b18b398",
+			"X": -19065000,
+			"Y": 4600000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLVF1",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_f60337a9a3e6",
+			"X": -20565000,
+			"Y": 4600000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLVF2",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_2518a8467547",
+			"X": -23065000,
+			"Y": 4600000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLVF3",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/smt-0603@N_6943200e2520",
+			"X": -20565000,
+			"Y": 6125000,
+			"Rot": "R90",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "CVF",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 90,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/VIAGND_5e8fd7c8570d",
+			"X": -20565000,
+			"Y": 7450000,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "VCVF",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/smt-1210@N_056cce55f1f6",
+			"X": -23065000,
+			"Y": 6900000,
+			"Rot": "R90",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "CWF",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 90,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/VIAGND_5e8fd7c8570d",
+			"X": -23065000,
+			"Y": 9000000,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "VCWF",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_4b955ded29a3",
+			"X": -25065000,
+			"Y": 0,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLI",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		}
+	]
+}

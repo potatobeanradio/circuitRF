@@ -120,6 +120,8 @@ public static class PluginViews
     public static PluginView Read(PluginViewBody body, string? declaredKind, PluginViewContext ctx)
     {
         string kind = declaredKind ?? PluginLayoutReader.KindOf(body.Body);
+        // a plot may be a Smith chart this time, where the plugin lets the user choose
+        if (kind is "plot" or "smith" && (body.Body as JsonObject)?["chart"] is JsonValue cv && cv.TryGetValue<string>(out var chart) && chart is "plot" or "smith") kind = chart;
         return ReadKind(body, kind, ctx) with { StagingDir = body.StagingDir };
     }
 

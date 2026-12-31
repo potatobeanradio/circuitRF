@@ -88,7 +88,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         if (await PluginAllow.PrepareLinkedAsync(window, entry) is { } notReady) { Messages.Warning($"{entry.DisplayName} cannot start: {notReady}"); return; }
 
         string? workspaceDir = CurrentWorkspacePath is { } cws ? Path.GetDirectoryName(cws) : null;
-        if (entry.Manifest!.Kind == PluginKind.Panel) { OpenPluginPanel(window, entry, trust, workspaceDir, documentPath, context); return; }
+        if (entry.Manifest!.Kind == PluginKind.Panel) { await OpenPluginDocumentAsync(window, window, entry, trust, workspaceDir, documentPath, context); return; }
         if (entry.Manifest.Kind == PluginKind.Window) { await OpenWindowPluginAsync(window, entry, trust, workspaceDir, context); return; }
         await PluginActionDialog.ShowAsync(window, entry, workspaceDir,
             (values, keep, progress, cancel) => RunPluginAsync(window, entry, trust, workspaceDir, values, keep, progress, cancel, context));
@@ -524,7 +524,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     /// a crash by the controller. Its deadlines are the panel's, not the process host's — past one the panel says so
     /// and offers Stop rather than killing the plugin — so the session waits indefinitely for an update or action.
     /// </summary>
-    private void OpenPluginPanel(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, string? documentPath = null, JsonObject? context = null)
+    private void OpenPluginPanel(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, string? documentPath = null, JsonObject? context = null, string? documentType = null)
     {
         var manifest = entry.Manifest!;
         // One window per document, and one per plugin with no document type. An untitled document is a window of its own. A plugin
@@ -576,7 +576,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         }, new PluginPanelOptions
         {
             Context = new PluginParamContext(workspaceDir),
-            Initial = doc?.Texts ?? PluginHost.LastParams(manifest.Id, workspaceDir),
+            Initial = doc?.Texts ?? OfType(PluginHost.LastParams(manifest.Id, workspaceDir)),
             InitialState = doc?.State,
             DocumentPath = documentPath is null ? null : Path.GetFullPath(documentPath),
             // below input: a slider under the pointer is never behind the replies it asks for
@@ -593,7 +593,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         });
 
         PluginDocumentCommands? commands = manifest.Document is null ? null : new PluginDocumentCommands(
-            New: () => { OpenPluginPanel(owner, entry, trust, workspaceDir, null, context); return Task.CompletedTask; },
+            New: () => OpenPluginDocumentAsync(owner, window ?? owner, entry, trust, workspaceDir, null, context),
             Open: async () =>
             {
                 if (window is null || await PickPluginDocumentAsync(window, manifest, workspaceDir) is not { } path) return;
@@ -625,6 +625,17 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         controller.Open();
 
         void CloseWithOwner(object? _, EventArgs __) => window.Close();
+        // a new document of a chosen type starts with what the last one had, of what that type has
+        IReadOnlyDictionary<string, string>? OfType(IReadOnlyDictionary<string, string>? last) => documentType is null || manifest.TypeParam is not { } type ? last
+            : new Dictionary<string, string>(last ?? new Dictionary<string, string>(), StringComparer.Ordinal) { [type.Name] = documentType };
+    }
+
+    /// <summary>A panel on a document, or on a new one: that is asked its type first, where the plugin's documents have several.</summary>
+    private async Task OpenPluginDocumentAsync(Window owner, Window asker, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, string? documentPath, JsonObject? context)
+    {
+        string? type = null;
+        if (documentPath is null && context?["instance"] is null && entry.Manifest!.TypeParam is not null && (type = await PluginTypeDialog.AskAsync(asker, entry.Manifest)) is null) return;
+        OpenPluginPanel(owner, entry, trust, workspaceDir, documentPath, context, type);
     }
 
     private int _untitledPluginDocuments;

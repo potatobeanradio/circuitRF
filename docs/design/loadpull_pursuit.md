@@ -82,6 +82,7 @@ Pout and Pin_delivered already exist from 4b-1 §4.
 |---|---|---|
 | `EffType` | MXE criterion: `DE` or `PAE` | DE |
 | `ZsourceOBO` | output back-off (dB from compression) at which Zin is extracted for the auto-Zsource report (§6). Approximate — accuracy limited by `PinStep` | 5 |
+| `Zstart` | the impedance the search starts at, Ω, real or complex; a variable may give one for each frequency. Far from the optimum the search spends its steps on the way, and can stop on a ridge: a device of a few ohms is started near its load | 50 |
 | `OutputGrid` | path to write the recommended-terminations `.gam` file (§5). **If absent, no file is written** | none |
 | `VSWR1` (`VSWR_focused`) | focused box size (VSWR circle radius) around MXP and MXE | 1.5 |
 | `VSWR1_resolution` (`focused_resolution`) | grid spacing (NxN samples) inside the focused boxes | 4 |

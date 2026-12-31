@@ -1654,6 +1654,7 @@ public sealed class CnlReader
             EffTypeExpr           = kv.GetValueOrDefault("EffType",             "DE"),
             ZsourceOBOExpr        = kv.GetValueOrDefault("ZsourceOBO",          "5"),
             SearchMethodExpr      = kv.GetValueOrDefault("SearchMethod",         "SteepestAscent"),
+            ZstartExpr            = kv.GetValueOrDefault("Zstart",               "50"),
             OutputGridPath        = outputGrid,
             Vswr1Expr             = kv.GetValueOrDefault("VSWR1",               "1.5"),
             Vswr1ResolutionExpr   = kv.GetValueOrDefault("VSWR1_resolution",    "4"),
@@ -1699,7 +1700,7 @@ public sealed class CnlReader
 
         // Resolve Grid path relative to the source directory (like SnP File= resolution).
         string gridPath = kv.GetValueOrDefault("Grid", "");
-        if (!string.IsNullOrEmpty(gridPath) && sourceDirectory is not null &&
+        if (!string.IsNullOrEmpty(gridPath) && !CircuitRF.Core.Design.LoadpullGridText.Is(gridPath) && sourceDirectory is not null &&
             !Path.IsPathRooted(gridPath))
             gridPath = Path.GetFullPath(Path.Combine(sourceDirectory, gridPath));
 

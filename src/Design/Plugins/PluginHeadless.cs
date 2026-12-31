@@ -290,7 +290,12 @@ public static class PluginHeadless
         given = plain;
         var errors = new List<string>();
         var refused = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var p in manifest.Params.Where(p => p.Kind != PluginParamKind.Readout))
+        // the document's type first: it says which parameters there are
+        string? type = manifest.TypeParam is { } kind && given.TryGetValue(kind.Name, out var said) ? kind.Today(said) : manifest.TypeOf(starting);
+        var declared = manifest.ParamsOf(type);
+        foreach (string name in given.Keys.Concat(cells.Select(c => c.Name)).Distinct())
+            if (manifest.Params.FirstOrDefault(p => p.Name == name) is { } other && !other.Belongs(type)) { errors.Add(manifest.NotOfType(other, type)); refused.Add(name); }
+        foreach (var p in declared.Where(p => p.Kind != PluginParamKind.Readout))
         {
             if (!given.TryGetValue(p.Name, out var g))
             {
@@ -315,6 +320,7 @@ public static class PluginHeadless
         // Table cells, in the order given, after any whole-table value.
         foreach (var (name, row, column, value) in cells)
         {
+            if (refused.Contains(name) && !texts.ContainsKey(name)) continue;
             if (manifest.Params.FirstOrDefault(p => p.Name == name) is not { Kind: PluginParamKind.Table } table)
             {
                 errors.Add($"{name}[{row}].{column}: {name} is not a table parameter, so it has no cells.");
@@ -326,9 +332,9 @@ public static class PluginHeadless
         }
         var sent = new Dictionary<string, string>(texts, StringComparer.Ordinal);
         foreach (var (name, text) in given)
-            if (!texts.ContainsKey(name) && !manifest.Params.Any(p => p.Name == name && p.Kind != PluginParamKind.Readout))
+            if (!texts.ContainsKey(name) && !refused.Contains(name) && !manifest.Params.Any(p => p.Name == name && p.Kind != PluginParamKind.Readout))
                 texts[name] = text;   // unknown or a readout: Resolve refuses it by name
-        var (values, more) = PluginParams.Resolve(manifest.Params, texts, context with { Manifest = manifest });
+        var (values, more) = PluginParams.Resolve(declared, texts, context with { Manifest = manifest });
         errors.AddRange(more.Where(e => !refused.Any(label => e.StartsWith(label + ": ", StringComparison.Ordinal))));
         return (errors.Count == 0 ? values : null, errors, sent);
 
@@ -441,6 +447,12 @@ public static class PluginHeadless
         if (update.Failure is { } uf) return new PluginHeadlessRun(session) { Failure = uf, Values = values };
         var reply = update.Value!;
         var state = reply.HasState ? reply.State : request.State;
+        // what belongs to another type of document is absent, whatever the plugin sent
+        if (entry.Manifest is { TypeParam: not null } typed)
+        {
+            string? type = typed.TypeOf(texts);
+            foreach (var p in typed.Params.Where(p => p.Kind == PluginParamKind.Readout && !p.Belongs(type))) reply.Readouts.Remove(p.Name);
+        }
 
         var bodies = new List<PluginViewBody>();
         foreach (var (name, body) in reply.Views)
@@ -453,9 +465,10 @@ public static class PluginHeadless
         {
             var now = new Dictionary<string, string>(texts ?? new Dictionary<string, string>(), StringComparer.Ordinal);
             foreach (var (name, node) in set)
-                if (declared.Params.FirstOrDefault(p => p.Name == name && p.Kind != PluginParamKind.Readout) is { } p) now[name] = PluginValueFormat.ControlText(p, node);
+                if (declared.ParamsOf(declared.TypeOf(texts)).FirstOrDefault(p => p.Name == name && p.Kind != PluginParamKind.Readout && !p.IsDocumentType) is { } p) now[name] = PluginValueFormat.ControlText(p, node);
             var (resolved, errors, sent) = Resolve(declared, now, new PluginParamContext(request.WorkspaceDir, Manifest: declared, DocumentPath: request.DocumentPath), request.Starting);
             if (errors.Count == 0) (values, texts) = (resolved, sent);
+            else reply = reply with { Messages = [.. reply.Messages, .. errors.Select(e => new PluginMessage("warning", $"The plugin's values were not taken: {e}"))] };
         }
 
         if (request.PlaceInto is not { } workspace || reply.HasError)

@@ -102,7 +102,7 @@ contains. The same plugin runs headless with `circuitRF plugin run example.quart
 
 | Field | Required | Meaning |
 |---|---|---|
-| `apiVersion` | yes | The message set you wrote against: `1`; `2` for documents, tables, step lists and cursors; `3` for toolbar buttons; `4` for [toolbar tabs, windows and slider notches](#toolbar4); `5` for [pickers, technologies from anywhere and placed drawings](#toolbar5). A whole number |
+| `apiVersion` | yes | The message set you wrote against: `1`; `2` for documents, tables, step lists and cursors; `3` for toolbar buttons; `4` for [toolbar tabs, windows and slider notches](#toolbar4); `5` for [pickers, technologies from anywhere and placed drawings](#toolbar5); `6` for [document types](#types). A whole number |
 | `id` | yes | Unique, reverse-DNS-like: lower-case letters, digits, `.` and `-` only, starting and ending with a letter or digit (`yourname.coupled-filter`). The key for permission, the list, the CLI and every result |
 | `name` | yes | What the menu shows |
 | `version` | yes | Your version, e.g. `0.3.0`. An update is a new version |
@@ -286,6 +286,18 @@ not refused. **circuitRF holds the panel's rules, so you cannot break them:** co
 disable is greyed, never hidden; an empty view draws an empty frame with the reason), colours and fonts are the theme's,
 and the panel remembers its size and split positions per plugin.
 
+### Document types (version 6) {#types}
+
+One plugin can describe more than one kind of thing, each with its own settings.
+
+| Write | For |
+|---|---|
+| `"documentType": true` on one choice | The document's type. Only the user, a document or `--set` changes it; a reply cannot |
+| `"for": {"kind": ["two stages"]}` on a parameter | It exists for those types only: otherwise not shown, sent or saved, and `--set` refuses it. It may be placed once for each type |
+| The same on a step, tab, group, row, column or widget | Shown for those types only |
+
+When the type changes, settings both types have are kept and the others start from their defaults. Undo takes it back in one step.
+
 ## Documents {#documents}
 
 With `"document"` in the manifest (version 2), what the user does in your panel is a file of your type. circuitRF gives
@@ -449,6 +461,8 @@ relies on it: the panel and `plugin run` must agree, and a test can call your pl
   optional `xStart`/`xEnd` in base SI.
 - **`smith`** is the same object on a Smith chart: cubes are reflection coefficients or impedances; a bound marker is
   bound to a frequency parameter.
+- **`"chart": "smith"`** (version 6), beside `data` and `plot`, draws a `plot` view as a Smith chart in this reply, and
+  `"chart": "plot"` a `smith` view as a plot: for a chart the user chooses.
 
 The user can zoom, add markers, drag the legend, change the look in Plot Properties (all kept when your next reply
 redraws the plot), export, and **Open in Data Display**, which writes your data and a `.cdd` into the
@@ -539,7 +553,7 @@ Results land in your staging folder, never in the workspace.
 | `call` | Arguments | Returns |
 |---|---|---|
 | `lineModel` | `line`: `microstrip`, `stripline`, `cpwg` or `cpw`; `substrate`: the object a `substrate` parameter delivered, or `"conductor : technology path"`; `width` (m); `gap` (m, for `cpwg` and `cpw`); `freq`: Hz, a number or an array | `{z0: [...], eeff: [...], alphaDbPerM: [...], messages}`, real numbers, one entry per frequency — circuitRF's own model of that line. `messages` is `[{severity, text}]`, as in a reply: pass them on |
-| `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis name (optional when the file has one); `partial`: true to take a run that did not converge everywhere, NaN at those points and `partial: true` in the reply; `force`: true to answer yes where a DPD run asks about peaks the amplifier cannot give (the reply says `forced: true` when it asked) | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain S-parameter run>, cubes: [names], messages}`. Runs S-parameter, DC, harmonic-balance and transient analyses |
+| `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis name (optional when the file has one); `partial`: true to take a run that did not converge everywhere, NaN at those points and `partial: true` in the reply; `force`: true to answer yes where a DPD run asks about peaks the amplifier cannot give (the reply says `forced: true` when it asked); `loadpullFile`: `"name.spl"` to have a loadpull written as a load-pull file too, staged under that name (version 6) | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain S-parameter run>, cubes: [names], messages}`. Runs S-parameter, DC, harmonic-balance and transient analyses |
 | `resolve` | `what`: `technology`, `substrate`, `cell` or `reference`; `name` (a technology path; a substrate as `"conductor : technology path"`, the path absolute or relative to the workspace; a cell folder); for a reference, `ref` and `from` | `{resolved}`: the same object a parameter of that kind delivers. A `technology` with no `name` is the workspace's default |
 | `evaluate` | `expr`; optional `unit` (a base unit); optional `path` (a document whose variables are in scope) | `{value, unit}` |
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`, currents per array; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]` (a `substrate` object may stand for `h` to `roughness`), currents at the hottest place; base SI | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}` — the wBond's and the microstrip parts' own temperature solves. `tempC` is null past thermal runaway |
@@ -581,6 +595,7 @@ folder and answer `placed {id, cells: [{name, files, layout?}]}`:
   | `.clay` | `layout/` | circuitRF's layout reader |
   | `.c3d` | `3d/` | circuitRF's 3D view reader |
   | `.cem` | `em/` | It must read, and its layout must resolve |
+  | `.spl` | `schematic/` | Nothing: a load-pull result, which the Data Display opens (version 6) |
   | `.cdd` | the workspace folder, as the display the cell's runs open (version 5) | It must read. One already there is kept |
 
 - **`layout`: name a `layout` view instead of staging a `.clay`.** `"layout": "artwork"` has circuitRF write the

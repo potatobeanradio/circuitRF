@@ -96,6 +96,8 @@ public static class PluginPlacement
         [".cem"]  = "em",
         // A netlist is its schematic's: beside it, where primacy (which counts .csch only) never sees it.
         [".cnl"]  = CellFolder.SchematicSubFolder,
+        // A bench's load-pull result, as the file a measurement is: the Data Display opens it.
+        [".spl"]  = CellFolder.SchematicSubFolder,
     };
 
     /// <summary>A staged Data Display: a bench's plots. It is the bench's own display (<see cref="CircuitRF.Design.Results.ResultsWriter.AuthoredDisplayPath"/>),

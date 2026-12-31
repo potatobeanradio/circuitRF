@@ -134,9 +134,44 @@ public class PluginLayoutTests
         Assert.Null(PluginManifestReader.Read(Manifest(Version4)).Manifest);      // version 1 has none of it
     }
 
+    private const string Typed = """
+        { "apiVersion": 6, "id": "t.types", "name": "Types", "version": "1", "run": { "python": { "entry": "x.py" } }, "kind": "panel",
+          "document": { "extension": ".ttt", "name": "T" },
+          "params": [
+            { "name": "second", "kind": "int", "default": 2, "for": { "kindOf": ["two"] } },
+            { "name": "kindOf", "label": "Kind", "kind": "choice", "options": ["one", "two"], "default": "one", "documentType": true },
+            { "name": "both", "kind": "int", "default": 1 } ],
+          "ui": { "layout": { "steps": [
+            { "id": "a", "title": "A", "column": [ { "param": "kindOf" }, { "param": "both" }, { "note": "x", "for": { "kindOf": ["one"] } } ] },
+            { "id": "b", "title": "B", "group": "Second", "children": [ { "param": "second" } ] } ] } } }
+        """;
+
+    /// <summary>Version 6: what belongs to another document type is not in the panel, not in the file, and refused by name headless.</summary>
+    [Fact]
+    public void WhatBelongsToAnotherDocumentType_IsAbsent_AndRefusedHeadless()
+    {
+        var (m, d) = PluginManifestReader.Read(Typed);
+        Assert.True(m is not null, string.Join("; ", d.Select(x => $"{x.Field}: {x.Message}")));
+        var steps = Assert.IsType<PluginStepsNode>(PluginLayoutReader.Read(m!).Layout!.Root).Steps;
+        Assert.Equal((true, true), (steps[1].Content.Belongs("two"), steps[1].Content.Depends));      // a step with nothing left in it goes with what it held
+        Assert.False(steps[1].Content.Belongs("one"));
+        Assert.Equal([true, true, false], PluginPanelLayout.Walk(steps[0].Content).Skip(1).Select(n => n.Belongs("two")));
+
+        var (values, errors) = PluginHeadless.Resolve(m!, new Dictionary<string, string> { ["second"] = "5" }, null);
+        Assert.Null(values);
+        Assert.Contains("second: is not part of a design whose Kind is one, only of two", Assert.Single(errors));
+        (values, errors) = PluginHeadless.Resolve(m!, new Dictionary<string, string> { ["second"] = "5", ["kindOf"] = "two" }, null);
+        Assert.Empty(errors);
+        Assert.Equal(5L, (long)values!["second"]!);
+        Assert.Contains("second", PluginDocument.Serialize(m!, new Dictionary<string, string> { ["kindOf"] = "two" }, null));
+        Assert.DoesNotContain("second", PluginDocument.Serialize(m!, new Dictionary<string, string> { ["second"] = "5" }, null));
+
+        Assert.Null(PluginManifestReader.Read(Typed.Replace("\"apiVersion\": 6", "\"apiVersion\": 5")).Manifest);
+    }
+
     [Theory]
-    [InlineData("amp.cdoherty", "amp")]
-    [InlineData("amp.cdoherty.cdoherty", "amp")]
+    [InlineData("amp.cpa", "amp")]
+    [InlineData("amp.cpa.cpa", "amp")]
     [InlineData("amp.v2", "amp.v2")]
-    public void ADocumentsStemHasNoneOfItsExtensions(string name, string stem) => Assert.Equal(stem, PluginDocument.Stem(name, ".cdoherty"));
+    public void ADocumentsStemHasNoneOfItsExtensions(string name, string stem) => Assert.Equal(stem, PluginDocument.Stem(name, ".cpa"));
 }

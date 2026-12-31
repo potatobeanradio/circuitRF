@@ -1,0 +1,2847 @@
+{
+  "FormatVersion": 2,
+  "CellName": "Amplifier_board",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "XP",
+      "Symbol": "Generic",
+      "X": 13500,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "F",
+          "Expression": "F",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Heat",
+          "Expression": "Heat",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "CellRef": "../../Amplifier_pkg"
+    },
+    {
+      "InstanceName": "TLF11",
+      "Symbol": "Mlin",
+      "X": 14400,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "13.66",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.475",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLF12",
+      "Symbol": "Mlin",
+      "X": 20700,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "13.66",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "3.958",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLC1",
+      "Symbol": "Mlin",
+      "X": 21500,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "12.038",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "21.249",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "COUT",
+      "Symbol": "Srlc",
+      "X": 22400,
+      "Y": 0,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.07",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "4.5E-10",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "1.33E-11",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0805@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLO",
+      "Symbol": "Mlin",
+      "X": 23200,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.12",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "4",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLFF1",
+      "Symbol": "Mlin",
+      "X": 15100,
+      "Y": 500,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.35",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "8.885",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLFFB1",
+      "Symbol": "MMiter",
+      "X": 15300,
+      "Y": 900,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.35",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Angle",
+          "Expression": "-90",
+          "Unit": "deg",
+          "ShowOnSchematic": true,
+          "Dimension": "Angle"
+        },
+        {
+          "Name": "M",
+          "Expression": "0.5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLFF2",
+      "Symbol": "Mlin",
+      "X": 15300,
+      "Y": 1800,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.35",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "8.885",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLSF1",
+      "Symbol": "Mlin",
+      "X": 15300,
+      "Y": 2400,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.1",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.2",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLSF2",
+      "Symbol": "Mlin",
+      "X": 15300,
+      "Y": 3200,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.1",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "3.8",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLSF3",
+      "Symbol": "Mlin",
+      "X": 15300,
+      "Y": 4000,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.1",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "4",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "CSF",
+      "Symbol": "Srlc",
+      "X": 16900,
+      "Y": 3200,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.07",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "5.7E-10",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "8.3E-12",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0603@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          265,
+          -397
+        ]
+      ]
+    },
+    {
+      "InstanceName": "VCSF",
+      "Symbol": "ViaGnd",
+      "X": 16900,
+      "Y": 3800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "CBF",
+      "Symbol": "Srlc",
+      "X": 16100,
+      "Y": 4000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.01",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.17E-09",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "1E-05",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:1210@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          265,
+          -397
+        ]
+      ]
+    },
+    {
+      "InstanceName": "VCBF",
+      "Symbol": "ViaGnd",
+      "X": 16100,
+      "Y": 4600,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLFF21",
+      "Symbol": "Mlin",
+      "X": 17700,
+      "Y": 500,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.35",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "8.885",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLFF2B1",
+      "Symbol": "MMiter",
+      "X": 17900,
+      "Y": 900,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.35",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Angle",
+          "Expression": "90",
+          "Unit": "deg",
+          "ShowOnSchematic": true,
+          "Dimension": "Angle"
+        },
+        {
+          "Name": "M",
+          "Expression": "0.5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLFF22",
+      "Symbol": "Mlin",
+      "X": 17900,
+      "Y": 1800,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.35",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "8.885",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLSF21",
+      "Symbol": "Mlin",
+      "X": 17900,
+      "Y": 2400,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.1",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.2",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLSF22",
+      "Symbol": "Mlin",
+      "X": 17900,
+      "Y": 3200,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.1",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "3.8",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLSF23",
+      "Symbol": "Mlin",
+      "X": 17900,
+      "Y": 4000,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "2.1",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "4",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "CSF2",
+      "Symbol": "Srlc",
+      "X": 19600,
+      "Y": 3200,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.07",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "5.7E-10",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "8.3E-12",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0603@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          265,
+          -397
+        ]
+      ]
+    },
+    {
+      "InstanceName": "VCSF2",
+      "Symbol": "ViaGnd",
+      "X": 19600,
+      "Y": 3800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "CBF2",
+      "Symbol": "Srlc",
+      "X": 18800,
+      "Y": 4000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.01",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.17E-09",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "1E-05",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:1210@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          265,
+          -397
+        ]
+      ]
+    },
+    {
+      "InstanceName": "VCBF2",
+      "Symbol": "ViaGnd",
+      "X": 18800,
+      "Y": 4600,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "CGF",
+      "Symbol": "Srlc",
+      "X": 9900,
+      "Y": 0,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.07",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "4.5E-10",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "1.88E-11",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0805@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLDF1",
+      "Symbol": "Mlin",
+      "X": 9100,
+      "Y": 0,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.12",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.35",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "RSF",
+      "Symbol": "Resistor",
+      "X": 7500,
+      "Y": 0,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "62",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0603@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLDF2",
+      "Symbol": "Mlin",
+      "X": 6700,
+      "Y": 0,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.12",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "2.1",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLDF3",
+      "Symbol": "Mlin",
+      "X": 8100,
+      "Y": 500,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "0.8",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "2.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLDF4",
+      "Symbol": "Mlin",
+      "X": 5600,
+      "Y": 500,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "0.8",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "2.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "LSF",
+      "Symbol": "Inductor",
+      "X": 5600,
+      "Y": 1700,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "L",
+          "Expression": "8.2E-09",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "R",
+          "Expression": "1.8374417",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0603@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          255,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "CDF",
+      "Symbol": "Capacitor",
+      "X": 5600,
+      "Y": 1100,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "5.6E-13",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0603@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          280,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLRF",
+      "Symbol": "Mlin",
+      "X": 4900,
+      "Y": 0,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.12",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.4",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "CMF",
+      "Symbol": "Srlc",
+      "X": 3800,
+      "Y": 500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.07",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "5.7E-10",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "3.8E-12",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0603@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          265,
+          -397
+        ]
+      ]
+    },
+    {
+      "InstanceName": "VCMF",
+      "Symbol": "ViaGnd",
+      "X": 3800,
+      "Y": 1100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TSF",
+      "Symbol": "Mlin",
+      "X": 3100,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.12",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "6.839",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "CNF",
+      "Symbol": "Srlc",
+      "X": 2000,
+      "Y": 500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.07",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "5.7E-10",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "2E-12",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0603@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          265,
+          -397
+        ]
+      ]
+    },
+    {
+      "InstanceName": "VCNF",
+      "Symbol": "ViaGnd",
+      "X": 2000,
+      "Y": 1100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLBF1",
+      "Symbol": "Mlin",
+      "X": 10600,
+      "Y": 500,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "0.47",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "3.765",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLBFB1",
+      "Symbol": "MMiter",
+      "X": 10800,
+      "Y": 900,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "0.47",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Angle",
+          "Expression": "90",
+          "Unit": "deg",
+          "ShowOnSchematic": true,
+          "Dimension": "Angle"
+        },
+        {
+          "Name": "M",
+          "Expression": "0.5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLBF2",
+      "Symbol": "Mlin",
+      "X": 10800,
+      "Y": 1800,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "0.47",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "17.145",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "RGF",
+      "Symbol": "Resistor",
+      "X": 10800,
+      "Y": 2400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0603@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLVF1",
+      "Symbol": "Mlin",
+      "X": 10800,
+      "Y": 3000,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.6",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLVF2",
+      "Symbol": "Mlin",
+      "X": 10800,
+      "Y": 3800,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.6",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "2.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLVF3",
+      "Symbol": "Mlin",
+      "X": 10800,
+      "Y": 4600,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.6",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "2",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "CVF",
+      "Symbol": "Srlc",
+      "X": 12400,
+      "Y": 3800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.07",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "5.7E-10",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "8.3E-12",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:0603@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          265,
+          -397
+        ]
+      ]
+    },
+    {
+      "InstanceName": "VCVF",
+      "Symbol": "ViaGnd",
+      "X": 12400,
+      "Y": 4400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "CWF",
+      "Symbol": "Srlc",
+      "X": 11600,
+      "Y": 4600,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "0.01",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.17E-09",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "1E-05",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "Footprint",
+          "Expression": "smt:1210@N",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          265,
+          -397
+        ]
+      ]
+    },
+    {
+      "InstanceName": "VCWF",
+      "Symbol": "ViaGnd",
+      "X": 11600,
+      "Y": 5200,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "TLI",
+      "Symbol": "Mlin",
+      "X": 1200,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.12",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "10.026",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN1",
+      "Symbol": "Pin",
+      "X": 500,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "RF",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN2",
+      "Symbol": "Pin",
+      "X": 23900,
+      "Y": 0,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "RFOUT",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN3",
+      "Symbol": "Pin",
+      "X": 15300,
+      "Y": 4500,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "3",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VDDF",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          280,
+          -354
+        ]
+      ]
+    },
+    {
+      "InstanceName": "PIN4",
+      "Symbol": "Pin",
+      "X": 17900,
+      "Y": 4500,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "4",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VDDF2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          280,
+          -354
+        ]
+      ]
+    },
+    {
+      "InstanceName": "PIN5",
+      "Symbol": "Pin",
+      "X": 10800,
+      "Y": 5100,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VGF",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          280,
+          -354
+        ]
+      ]
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          600,
+          0
+        ],
+        [
+          1000,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          23400,
+          0
+        ],
+        [
+          23800,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          15300,
+          4200
+        ],
+        [
+          15300,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          17900,
+          4200
+        ],
+        [
+          17900,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          10800,
+          4800
+        ],
+        [
+          10800,
+          5000
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          21700,
+          0
+        ],
+        [
+          22200,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          16100,
+          4200
+        ],
+        [
+          16100,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          18800,
+          4200
+        ],
+        [
+          18800,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3800,
+          700
+        ],
+        [
+          3800,
+          900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          20900,
+          0
+        ],
+        [
+          21300,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2000,
+          700
+        ],
+        [
+          2000,
+          900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          22600,
+          0
+        ],
+        [
+          23000,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          16900,
+          3400
+        ],
+        [
+          16900,
+          3600
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          19600,
+          3400
+        ],
+        [
+          19600,
+          3600
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          12400,
+          4000
+        ],
+        [
+          12400,
+          4200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          11600,
+          4800
+        ],
+        [
+          11600,
+          5000
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          9300,
+          0
+        ],
+        [
+          9700,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          6900,
+          0
+        ],
+        [
+          7300,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          8100,
+          700
+        ],
+        [
+          8100,
+          2100
+        ],
+        [
+          5600,
+          2100
+        ],
+        [
+          5600,
+          1900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          5600,
+          700
+        ],
+        [
+          5600,
+          900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          5600,
+          1300
+        ],
+        [
+          5600,
+          1500
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          13700,
+          0
+        ],
+        [
+          14200,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          10600,
+          900
+        ],
+        [
+          10600,
+          700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          15100,
+          900
+        ],
+        [
+          15100,
+          700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          17700,
+          900
+        ],
+        [
+          17700,
+          700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          10800,
+          2600
+        ],
+        [
+          10800,
+          2800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          15300,
+          2000
+        ],
+        [
+          15300,
+          2200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          17900,
+          2000
+        ],
+        [
+          17900,
+          2200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          10800,
+          2000
+        ],
+        [
+          10800,
+          2200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          7700,
+          0
+        ],
+        [
+          8900,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          8100,
+          0
+        ],
+        [
+          8100,
+          300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          10100,
+          0
+        ],
+        [
+          13300,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          10600,
+          0
+        ],
+        [
+          10600,
+          300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          5100,
+          0
+        ],
+        [
+          6500,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          5600,
+          0
+        ],
+        [
+          5600,
+          300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1400,
+          0
+        ],
+        [
+          2900,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2000,
+          0
+        ],
+        [
+          2000,
+          300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          16900,
+          3000
+        ],
+        [
+          16900,
+          2800
+        ],
+        [
+          15300,
+          2800
+        ],
+        [
+          15300,
+          2600
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          15300,
+          2800
+        ],
+        [
+          15300,
+          3000
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          16100,
+          3800
+        ],
+        [
+          16100,
+          3600
+        ],
+        [
+          15300,
+          3600
+        ],
+        [
+          15300,
+          3400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          15300,
+          3600
+        ],
+        [
+          15300,
+          3800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          19600,
+          3000
+        ],
+        [
+          19600,
+          2800
+        ],
+        [
+          17900,
+          2800
+        ],
+        [
+          17900,
+          2600
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          17900,
+          2800
+        ],
+        [
+          17900,
+          3000
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          18800,
+          3800
+        ],
+        [
+          18800,
+          3600
+        ],
+        [
+          17900,
+          3600
+        ],
+        [
+          17900,
+          3400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          17900,
+          3600
+        ],
+        [
+          17900,
+          3800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          12400,
+          3600
+        ],
+        [
+          12400,
+          3400
+        ],
+        [
+          10800,
+          3400
+        ],
+        [
+          10800,
+          3200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          10800,
+          3400
+        ],
+        [
+          10800,
+          3600
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          11600,
+          4400
+        ],
+        [
+          11600,
+          4200
+        ],
+        [
+          10800,
+          4200
+        ],
+        [
+          10800,
+          4000
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          10800,
+          4200
+        ],
+        [
+          10800,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3300,
+          0
+        ],
+        [
+          4700,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3800,
+          0
+        ],
+        [
+          3800,
+          300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          14600,
+          0
+        ],
+        [
+          20500,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          17700,
+          0
+        ],
+        [
+          17700,
+          300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          15100,
+          0
+        ],
+        [
+          15100,
+          300
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [
+    {
+      "X": 10800,
+      "Y": 1600,
+      "Name": "tlbf0b",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 10800,
+      "Y": 1100,
+      "Name": "tlbf0b",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 15300,
+      "Y": 1600,
+      "Name": "tlff0b",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 15300,
+      "Y": 1100,
+      "Name": "tlff0b",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 17900,
+      "Y": 1600,
+      "Name": "tlff20b",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 17900,
+      "Y": 1100,
+      "Name": "tlff20b",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2100,
+      "Y": 0,
+      "Name": "sf",
+      "OwnerWireIndex": 35,
+      "SegmentIndex": 0,
+      "AlongT": 0.4666666666666667,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4000,
+      "Y": 0,
+      "Name": "uf",
+      "OwnerWireIndex": 49,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5800,
+      "Y": 0,
+      "Name": "qf",
+      "OwnerWireIndex": 33,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 7100,
+      "Y": 0,
+      "Name": "fd3",
+      "OwnerWireIndex": 17,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 8300,
+      "Y": 0,
+      "Name": "fd2",
+      "OwnerWireIndex": 29,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 9500,
+      "Y": 0,
+      "Name": "fd1",
+      "OwnerWireIndex": 16,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 11700,
+      "Y": 0,
+      "Name": "in_f",
+      "OwnerWireIndex": 31,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 13900,
+      "Y": 0,
+      "Name": "out_f",
+      "OwnerWireIndex": 21,
+      "SegmentIndex": 0,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 17500,
+      "Y": 0,
+      "Name": "tlf11",
+      "OwnerWireIndex": 51,
+      "SegmentIndex": 0,
+      "AlongT": 0.4915254237288136,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 21100,
+      "Y": 0,
+      "Name": "cn",
+      "OwnerWireIndex": 9,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 21900,
+      "Y": 0,
+      "Name": "c1",
+      "OwnerWireIndex": 5,
+      "SegmentIndex": 0,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 22800,
+      "Y": 0,
+      "Name": "co",
+      "OwnerWireIndex": 11,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 18800,
+      "Y": 2800,
+      "Name": "tlsf21",
+      "OwnerWireIndex": 41,
+      "SegmentIndex": 1,
+      "AlongT": 0.47058823529411764,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 19600,
+      "Y": 3500,
+      "Name": "csf2",
+      "OwnerWireIndex": 13,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 18400,
+      "Y": 3600,
+      "Name": "tlsf22",
+      "OwnerWireIndex": 43,
+      "SegmentIndex": 1,
+      "AlongT": 0.4444444444444444,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 18800,
+      "Y": 4300,
+      "Name": "cbf2",
+      "OwnerWireIndex": 7,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 17700,
+      "Y": 800,
+      "Name": "tlff20a",
+      "OwnerWireIndex": 24,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 17900,
+      "Y": 2100,
+      "Name": "vdf2",
+      "OwnerWireIndex": 27,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 16100,
+      "Y": 2800,
+      "Name": "tlsf1",
+      "OwnerWireIndex": 37,
+      "SegmentIndex": 1,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 16900,
+      "Y": 3500,
+      "Name": "csf",
+      "OwnerWireIndex": 12,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 15700,
+      "Y": 3600,
+      "Name": "tlsf2",
+      "OwnerWireIndex": 39,
+      "SegmentIndex": 1,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 16100,
+      "Y": 4300,
+      "Name": "cbf",
+      "OwnerWireIndex": 6,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 15100,
+      "Y": 800,
+      "Name": "tlff0a",
+      "OwnerWireIndex": 23,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 15300,
+      "Y": 2100,
+      "Name": "vdf",
+      "OwnerWireIndex": 26,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 11600,
+      "Y": 3400,
+      "Name": "tlvf1",
+      "OwnerWireIndex": 45,
+      "SegmentIndex": 1,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 12400,
+      "Y": 4100,
+      "Name": "cvf",
+      "OwnerWireIndex": 14,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 11200,
+      "Y": 4200,
+      "Name": "tlvf2",
+      "OwnerWireIndex": 47,
+      "SegmentIndex": 1,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 11600,
+      "Y": 4900,
+      "Name": "cwf",
+      "OwnerWireIndex": 15,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 10600,
+      "Y": 800,
+      "Name": "tlbf0a",
+      "OwnerWireIndex": 22,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 10800,
+      "Y": 2100,
+      "Name": "vrf",
+      "OwnerWireIndex": 28,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 10800,
+      "Y": 2700,
+      "Name": "vbf",
+      "OwnerWireIndex": 25,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 6900,
+      "Y": 2100,
+      "Name": "fd4",
+      "OwnerWireIndex": 18,
+      "SegmentIndex": 1,
+      "AlongT": 0.48,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5600,
+      "Y": 800,
+      "Name": "fd5",
+      "OwnerWireIndex": 19,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5600,
+      "Y": 1400,
+      "Name": "fd6",
+      "OwnerWireIndex": 20,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3800,
+      "Y": 800,
+      "Name": "cmf",
+      "OwnerWireIndex": 8,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2000,
+      "Y": 800,
+      "Name": "cnf",
+      "OwnerWireIndex": 10,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    }
+  ],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  },
+  "TechRef": "../../../tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+}

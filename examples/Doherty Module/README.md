@@ -2,7 +2,7 @@
 
 A two-way Doherty for band 41 (2496 to 2690 MHz), 8 W average at 8 dB back-off on 28 V GaN, with a class-AB driver
 stage in front of the splitter: the lineup of a module for a multi-antenna radio. Every cell here was written by the
-Doherty Designer's own **Place** button, from `Doherty.cdoherty`; nothing was drawn by hand.
+PA Designer's own **Place** button, from `Doherty.cpa`; nothing was drawn by hand.
 
 **What it shows:** the Designer's driver stage and lineup. The design asked for 47 dBm (50 W) peak; driver and Doherty
 together reach **63.3 W at the band centre, 51 % efficiency from the one supply** (2593 MHz, the bench's top drive),
@@ -10,7 +10,7 @@ and 35 to 38 % at 8 dB below each frequency's peak.
 
 ## How it was made
 
-In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:
+In the PA Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ PA Designer), starting from its defaults:
 
 1. **1 Target:** Power 8 W; one band, B41, 2496 to 2690 MHz; Stages *with driver*; no package.
    **Process:** 28 V GaN, 28 V. **Die plan:** one product, 8 W.
@@ -21,9 +21,9 @@ In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Desi
 The same from the command line, in a workspace made with `circuitrf new workspace .`:
 
 ```
-circuitrf plugin run circuitrf.doherty-designer --set power=8W --set "stages=with driver" --set "process=28 V GaN" --set vdd=28V --set "bands=[[\"B41\",\"2496 MHz\",\"2690 MHz\"]]" --set "products=[[\"8 W\",\"8 W\",\"8 dB\",1]]" --set "chain[2].value=0.224" --set "chain[4].value=0.224" --workspace . --save-as Doherty.cdoherty
-circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
-circuitrf plugin run Doherty.cdoherty --place .
+circuitrf plugin run circuitrf.pa-designer --set power=8W --set "stages=with driver" --set "process=28 V GaN" --set vdd=28V --set "bands=[[\"B41\",\"2496 MHz\",\"2690 MHz\"]]" --set "products=[[\"8 W\",\"8 W\",\"8 dB\",1]]" --set "chain[2].value=0.224" --set "chain[4].value=0.224" --workspace . --save-as Doherty.cpa
+circuitrf plugin run Doherty.cpa --action designInput --workspace .
+circuitrf plugin run Doherty.cpa --place .
 ```
 
 ## What is here

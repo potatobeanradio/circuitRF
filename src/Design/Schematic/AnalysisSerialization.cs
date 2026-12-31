@@ -279,6 +279,7 @@ public sealed class CschAnalysis
     // ── LPP-only pursuit keys ──────────────────────────────────────────────────
     public string?  LppEffType              { get; set; }   // "DE" | "PAE"
     public string?  LppZsourceOBO           { get; set; }
+    public string?  LppZstart               { get; set; }
     public string?  LppSearchMethod         { get; set; }   // "SteepestAscent" | "IteratedQuadratic"
     public string?  LppOutputGridPath       { get; set; }   // null = no file
     public string?  LppVswr1                { get; set; }
@@ -683,6 +684,7 @@ public static class AnalysisSerialization
             LppEffType              = lpp.EffTypeExpr,
             LppZsourceOBO           = lpp.ZsourceOBOExpr,
             LppSearchMethod         = lpp.SearchMethodExpr,
+            LppZstart               = lpp.ZstartExpr.Trim() == "50" ? null : lpp.ZstartExpr,
             LppOutputGridPath       = lpp.OutputGridPath,
             LppVswr1                = lpp.Vswr1Expr,
             LppVswr1Resolution      = lpp.Vswr1ResolutionExpr,
@@ -947,6 +949,7 @@ public static class AnalysisSerialization
             EffTypeExpr               = dto.LppEffType              ?? "DE",
             ZsourceOBOExpr            = dto.LppZsourceOBO           ?? "5",
             SearchMethodExpr          = dto.LppSearchMethod         ?? "SteepestAscent",
+            ZstartExpr                = dto.LppZstart               ?? "50",
             OutputGridPath            = dto.LppOutputGridPath,   // null = no file
             Vswr1Expr                 = dto.LppVswr1               ?? "1.5",
             Vswr1ResolutionExpr       = dto.LppVswr1Resolution     ?? "4",

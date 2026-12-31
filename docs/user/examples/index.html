@@ -47,7 +47,7 @@
 <li><a href="#design-flow">Design Flow</a></li>
 <li><a href="#noise">Noise</a></li>
 <li><a href="#nonlinear">Nonlinear</a></li>
-<li><a href="#doherty">Doherty Designer</a></li>
+<li><a href="#doherty">PA Designer</a></li>
 <li><a href="#models">Models</a></li>
 <li><a href="#layout">Layout and Interchange</a></li>
 <li><a href="#pdn">Power Distribution Networks</a></li>
@@ -119,21 +119,29 @@ examples</code> lists them and <code>circuitrf new example &lt;dir&gt; &lt;name&
 <h3 id="ex-loadpull"><a href="loadpull/index.html">Loadpull and Pursuit</a></h3>
 <p>Two ways to find a GaN device's optimum load. The Loadpull bench places the device between a SourceTuner and a LoadTuner, bias tees on, and sweeps the load over a polar grid read from a plain-text <code>.gam</code> file. At each grid point the engine walks a drive ladder up to 3 dB gain compression and reports the operating point there, which keeps the contours comparable point to point. Its README shows how the grid file's header tags decide whether its numbers are reflection coefficients or impedances, and why a variable's unit belongs in its unit column rather than in the expression. The LoadpullPursuit bench needs no grid: it starts from a guess, walks toward the optimum and draws two constant-VSWR rings around what it found, inside an outer sweep across 1.8–2.2 GHz, with a disabled supply sweep ready for a surface. Both benches carry measurement blocks reading the drain voltage by net name and harmonic index, because a loadpull result is a cube like any other.</p>
 <p><em>Folder:</em> <code>Loadpull</code> · <em>Topics:</em> loadpull, load-pull pursuit, optimum load, load tuner, source tuner, gamma grid, compression, contours, constant VSWR, GaN, harmonic balance</p>
-<h2 id="doherty">Doherty Designer</h2>
+<h2 id="doherty">PA Designer</h2>
+<h3 id="ex-class-ab-packaged"><a href="class-ab-packaged/index.html">Class AB, a packaged device on a board</a></h3>
+<p>A single-path class AB amplifier for band 1 (2110 to 2170 MHz), 10 W average at 8 dB peak-to-average on 48 V GaN, carried
+from the <a href="../reference/pa-designer.html">PA Designer</a>'s specification to a tuned board on a transistor model. Every cell was
+written by the Designer's Place button: two dies in a two-lead flange package with their wires and capacitors, and a 20 mil
+board with its matching lines, gate damping and bias lines, in schematic, layout and 3D. The board's drive-up bench gives
+62 to 68 W at 3 dB compression where 63 W was asked, and 25 to 29 % at 10 W, in harmonic balance. The README says how the
+first tuned board turned out not to be stable, and what the gate resistance that steadied it cost.</p>
+<p><em>Folder:</em> <code>Class AB Packaged</code> · <em>Topics:</em> class AB, single path, power amplifier, package, bond wires, stability, gate resistance, plugin, Place, harmonic balance</p>
 <h3 id="ex-doherty-packaged"><a href="doherty-packaged/index.html">Doherty, a packaged device on a board</a></h3>
 <p>A two-way Doherty for bands 3 and 1 (1805 to 2170 MHz), 100 W average at 8 dB back-off on 48 V GaN, carried from the
-<a href="../reference/doherty-designer.html">Doherty Designer</a>'s specification to a placed circuit in a four-lead cutout package.
+<a href="../reference/pa-designer.html">PA Designer</a>'s specification to a placed circuit in a four-lead cutout package.
 Every cell was written by the Designer's Place button: two level-1 dies per device, the Cshunt and decoupling
 capacitors, the package, one wire design of 16 arrays seated on the dies' pads, and board lines to the product's pins, in
 schematic, layout and 3D; then the amplifier around it with its input matches, combiner and splitter, and a drive-up bench
-in harmonic balance over the band. The evaluator says the design reaches about 540 W; in the package it reaches at most
-about 27 W at the band centre, because the series and peaking shunt wire inductances the network wants cannot be built there.
+in harmonic balance over the band. The evaluator says the design reaches about 540 W; in the package it gives about
+127 W at the band centre at full drive, because the series and peaking shunt wire inductances the network wants cannot be built there.
 The README lists what Simulate wires reports for each wire array, how many wires fit on a die's pad, the shunt wires'
 temperature, and how the Designer's own packaged run compares with the placed design.</p>
 <p><em>Folder:</em> <code>Doherty Packaged</code> · <em>Topics:</em> Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS</p>
 <h3 id="ex-doherty-mmic"><a href="doherty-mmic/index.html">Doherty, an MMIC</a></h3>
 <p>A two-way Doherty for n78 (3300 to 3800 MHz), 5 W average at 8 dB back-off on 28 V GaN, designed by the
-<a href="../reference/doherty-designer.html">Doherty Designer</a> with the access plane at each device's drain metal: every wire
+<a href="../reference/pa-designer.html">PA Designer</a> with the access plane at each device's drain metal: every wire
 and lead segment of the chain is absent, so the output networks meet at the combining node directly. Place writes the
 amplifier as a schematic of level-1 devices, ideal lines and lumped parts, with its benches; the drive-up bench reaches
 38.8 W and 65 % drain efficiency at the band centre, where the design asked for 32 W, and 59 to 63 % at 8 dB below each
@@ -141,7 +149,7 @@ frequency's peak. The README gives the command lines that made it and says what 
 <p><em>Folder:</em> <code>Doherty MMIC</code> · <em>Topics:</em> Doherty, power amplifier, MMIC, access plane, plugin, Place, harmonic balance</p>
 <h3 id="ex-doherty-module"><a href="doherty-module/index.html">Doherty, a module with its driver</a></h3>
 <p>A two-way Doherty for band 41 (2496 to 2690 MHz), 8 W average at 8 dB back-off on 28 V GaN, with a class-AB driver
-stage in front of the splitter, designed by the <a href="../reference/doherty-designer.html">Doherty Designer</a> with each path's
+stage in front of the splitter, designed by the <a href="../reference/pa-designer.html">PA Designer</a> with each path's
 lead set to one pad of a leadless package. Place writes the driver, the interstage and the Doherty as one lineup, with a
 bench that drives both stages from one supply: 63.3 W and 51 % at the band centre, where the design asked for 50 W, and
 35 to 38 % at 8 dB below peak against 52 to 62 % for the Doherty alone. The README gives the command lines that made

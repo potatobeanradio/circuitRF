@@ -170,7 +170,8 @@ public sealed class JointGraph
                 (baseEnd, across) = (lines[0], joined);
                 joints.Add(new Joint(net, lines[0].Part.Order <= joined.Part.Order ? lines[0] : joined,
                                      lines[0].Part.Order <= joined.Part.Order ? joined : lines[0]));
-                side = pads.Where(p => !ReferenceEquals(p, joined)).ToList();
+                // another pad of the part that is joined stands where that part does
+                side = pads.Where(p => !ReferenceEquals(p.Part, joined.Part)).ToList();
             }
             else { unjoined.Add(new UnjoinedNet(net, NetReason.ThreeOrMorePins, list)); continue; }
 

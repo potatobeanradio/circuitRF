@@ -11,7 +11,7 @@ namespace CircuitRF.Design.Plugins;
 public static class PluginApi
 {
     public const int Min = 1;
-    public const int Max = 5;
+    public const int Max = 6;
 
     /// <summary>The contract version that adds a plugin document type, table and document parameters, the step list,
     /// plot cursors and the settled slider (DOH-3, X1 to X4). A manifest using any of them declares at least this, so an
@@ -30,6 +30,10 @@ public static class PluginApi
     /// <summary>The contract version that adds a whole number picked from a list the plugin sends (<c>"control": "picker"</c>, <c>pickers</c> in a
     /// reply), and a placed cell's drawing (<c>arrange</c>) and 3D ports (<c>derive.ports3d</c>) (<c>plugins.md</c> §12).</summary>
     public const int Picker = 5;
+
+    /// <summary>The contract version that adds a choice marked as the document's type (<c>"documentType": true</c>) and what belongs to some of its
+    /// values only (<c>"for"</c>, on a parameter and on a panel's elements) (<c>plugins.md</c> §12).</summary>
+    public const int Types = 6;
 }
 
 /// <summary>A plugin's offer from a schematic instance (brief S2L-1 R-s2l1-1): the component type it claims, and the menu text.</summary>
@@ -168,6 +172,17 @@ public sealed record PluginParam(
     /// <summary><c>"none"</c> beside <c>anywhere</c> and <c>optional</c>: what the picker calls choosing nothing.</summary>
     public string? NoneText { get; init; }
 
+    /// <summary><c>"documentType": true</c> on a <c>choice</c> (<c>apiVersion</c> 6): what kind of thing the document describes. Only the user, a
+    /// document or a command changes it, never a reply, so what is shown because of it stays while someone works.</summary>
+    public bool IsDocumentType { get; init; }
+
+    /// <summary><c>"for": {"kind": ["a"]}</c> (<c>apiVersion</c> 6): the document types this parameter belongs to; null for every one. One that does not belong is
+    /// not shown, sent or saved, and a command that sets it is refused.</summary>
+    public IReadOnlyList<string>? For { get; init; }
+
+    /// <summary>Whether this parameter is part of a document of <paramref name="type"/>.</summary>
+    public bool Belongs(string? type) => For is null || type is not null && For.Contains(type);
+
     /// <summary>What a control is labelled with: the declared label, else the name.</summary>
     public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? Name : Label!;
 }
@@ -234,6 +249,20 @@ public sealed record PluginManifest
     /// <summary>DOH-1's flag for a <c>"control": "slider"</c> parameter. The slider is part of the contract from
     /// <see cref="PluginApi.Documents"/>; a manifest of version 1 still needs the flag, and a later one may keep it.</summary>
     public const string ExperimentalSlider = "slider";
+
+    /// <summary>The choice that is the document's type, or null (<see cref="PluginParam.IsDocumentType"/>).</summary>
+    public PluginParam? TypeParam => Params.FirstOrDefault(p => p.IsDocumentType);
+
+    /// <summary>The type of a document with these texts; its default where they do not say one, null for a plugin with no types.</summary>
+    public string? TypeOf(IReadOnlyDictionary<string, string>? texts) => TypeParam is not { } t ? null
+        : texts?.GetValueOrDefault(t.Name) is { } said && t.Options.Contains(t.Today(said)) ? t.Today(said) : PluginParams.DefaultText(t) is { Length: > 0 } first ? first : t.Options.FirstOrDefault();
+
+    /// <summary>The parameters of a document of <paramref name="type"/>, in the manifest's order.</summary>
+    public IReadOnlyList<PluginParam> ParamsOf(string? type) => TypeParam is null ? Params : [.. Params.Where(p => p.Belongs(type))];
+
+    /// <summary>Why a parameter of another type is not taken, naming both.</summary>
+    public string NotOfType(PluginParam p, string? type) =>
+        $"{p.Name}: is not part of a design whose {TypeParam?.DisplayLabel} is {type}, only of {string.Join(" or ", p.For ?? [])}.";
 
     /// <summary>The <c>id</c>'s last dotted part — the cell name a placement falls back to.</summary>
     public string IdTail => Id[(Id.LastIndexOf('.') + 1)..];
@@ -482,8 +511,22 @@ public static partial class PluginManifestReader
             string pname = Str(p, "name") ?? "";
             if (pname.Length == 0) { d.Add(new($"{where}.name", "is required.")); continue; }
             if (!seen.Add(pname)) { d.Add(new($"params.{pname}.name", $"'{pname}' is declared twice.")); continue; }
-            if (ReadOne(p, $"params.{pname}", d, api, sliders, column: false) is { } param) list.Add(param);
+            if (ReadOne(p, $"params.{pname}", d, api, sliders, column: false) is not { } param) continue;
+            bool type = p.TryGetProperty("documentType", out var dt) && dt.ValueKind == JsonValueKind.True;
+            if (type && api < PluginApi.Types) d.Add(new($"params.{pname}.documentType", $"needs apiVersion {PluginApi.Types}."));
+            else if (type && param.Kind != PluginParamKind.Choice) d.Add(new($"params.{pname}.documentType", "applies to a choice."));
+            else if (type && list.Any(x => x.IsDocumentType)) d.Add(new($"params.{pname}.documentType", "is on two parameters; a document has one type."));
+            list.Add(param with { IsDocumentType = type });
         }
+        // read once every parameter is known: the type may be declared after what depends on it
+        index = 0;
+        var kind = list.FirstOrDefault(x => x.IsDocumentType);
+        foreach (var p in ps.EnumerateArray())
+            if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("for", out var only) && list.FindIndex(x => x.Name == Str(p, "name")) is >= 0 and var at)
+            {
+                if (list[at].IsDocumentType) d.Add(new($"params.{list[at].Name}.for", "the document's type belongs to every type."));
+                else list[at] = list[at] with { For = ReadFor(only, $"params.{list[at].Name}.for", kind, api, d) };
+            }
         return list;
     }
 
@@ -646,6 +689,19 @@ public static partial class PluginManifestReader
         }
 
         return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows) { Optional = optional, Was = was, Tip = tip, Tips = tips, IsPicker = picker, Anywhere = anywhere, NoneText = Str(p, "none") };
+    }
+
+    /// <summary>A <c>for</c>: the document's type and the values of it something belongs to; null, with its refusal said, for one that is not that.</summary>
+    internal static IReadOnlyList<string>? ReadFor(JsonElement only, string where, PluginParam? type, int api, List<PluginDiagnostic> d)
+    {
+        if (api < PluginApi.Types) { d.Add(new(where, $"needs apiVersion {PluginApi.Types}.")); return null; }
+        if (type is null) { d.Add(new(where, "needs a choice marked \"documentType\": true.")); return null; }
+        if (only.ValueKind != JsonValueKind.Object || only.EnumerateObject().ToList() is not [var one] || one.Name != type.Name || one.Value.ValueKind != JsonValueKind.Array)
+        { d.Add(new(where, $"is {{\"{type.Name}\": [its values]}}, the document's type and no other parameter.")); return null; }
+        var values = one.Value.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.String ? v.GetString()! : v.GetRawText()).ToList();
+        if (values.Count > 0 && values.All(type.Options.Contains)) return values;
+        d.Add(new(where, $"lists values of {type.Name}: {string.Join(", ", type.Options)}."));
+        return null;
     }
 
     private static int? WholeAtLeast(JsonElement p, string key, int least, string where, List<PluginDiagnostic> d)

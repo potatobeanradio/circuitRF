@@ -254,10 +254,21 @@ public sealed class LoadpullPursuitEngine
             !ts.Equals("false", StringComparison.OrdinalIgnoreCase))
             tickle = Num(ts, -50.0);
 
+        Complex zStart = new(50, 0);
+        try
+        {
+            var scope = new Scope("pursuit-resolve");
+            var ev    = new Evaluator();
+            foreach (var kv in globals) { scope.Bind(kv.Key, kv.Value.ToString()!); ev.InjectResolved("pursuit-resolve", kv.Key, kv.Value); }
+            if (lpa.ZstartExpr.Trim().Length > 0) zStart = ev.EvalExpr(Parser.Parse(lpa.ZstartExpr), scope) is { Kind: ValueKind.Real } r ? new(r.AsReal(), 0) : ev.EvalExpr(Parser.Parse(lpa.ZstartExpr), scope).AsComplex();
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { throw new LoadpullRefusalException(LoadpullDiagnostics.StartNotImpedance(lpa.Name, lpa.ZstartExpr)); }
+        if (!(zStart.Real > 0) || !double.IsFinite(zStart.Imaginary)) throw new LoadpullRefusalException(LoadpullDiagnostics.StartResistance(lpa.Name));
+
         // Dummy grid (pursuit doesn't use a grid file).
         var dummyGrid = new GamReader.GamGrid(new List<GamReader.GamPoint>
         {
-            new(new Complex(0, 0), new Complex(50, 0), 0)   // 50 Ω start point
+            new((zStart - 50) / (zStart + 50), zStart, 0)   // the start point
         }, 50.0);
 
         // Brief NZ-6 — the noise keys ride on the inner params; only the follow-on loadpull (a Run()) reads them, the search

@@ -1,0 +1,143 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Um",
+	"SnapDbu": 1000,
+	"AngleMode": "AnyAngle",
+	"TechRef": "../../../tech/plain-die-SiC-100um.ctech",
+	"Pins": [
+		{
+			"Name": "G",
+			"X": 0,
+			"Y": -250000,
+			"WidthDbu": 770000,
+			"OutwardDeg": 270,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "D",
+			"X": 0,
+			"Y": 250000,
+			"WidthDbu": 770000,
+			"OutwardDeg": 90,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"LvsWaivers": [
+		{
+			"Key": "lvs.device.unmatched-schematic|M1|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027M1\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		},
+		{
+			"Key": "lvs.device.unmatched-schematic|RIN|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027RIN\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		}
+	],
+	"Shapes": [
+		{
+			"$type": "Rect",
+			"X1": -485000,
+			"Y1": -450000,
+			"X2": 485000,
+			"Y2": 450000,
+			"Layer": {
+				"Layer": 20,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -485000,
+			"Y1": -450000,
+			"X2": 485000,
+			"Y2": 450000,
+			"Layer": {
+				"Layer": 9,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -385000,
+			"Y1": -350000,
+			"X2": 385000,
+			"Y2": -150000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -380000,
+			"Y1": -345000,
+			"X2": 380000,
+			"Y2": -155000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 0,
+			"Y": -250000,
+			"Text": "G",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -385000,
+			"Y1": 150000,
+			"X2": 385000,
+			"Y2": 350000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -380000,
+			"Y1": 155000,
+			"X2": 380000,
+			"Y2": 345000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 0,
+			"Y": 250000,
+			"Text": "D",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"Instances": []
+}

@@ -2,7 +2,7 @@
 
 A two-way Doherty for n78 (3300 to 3800 MHz), 5 W average at 8 dB back-off on 28 V GaN, designed as an MMIC: the
 access plane is each device's drain metal, so there are no bond wires and no package lead between a device and the
-combining node. Every cell here was written by the Doherty Designer's own **Place** button, from `Doherty.cdoherty`;
+combining node. Every cell here was written by the PA Designer's own **Place** button, from `Doherty.cpa`;
 nothing was drawn by hand.
 
 **What it shows:** the Designer with nothing locked between the devices and the node. The design asked for 45 dBm
@@ -11,7 +11,7 @@ drive), and 59 to 63 % at 8 dB below each frequency's peak.
 
 ## How it was made
 
-In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:
+In the PA Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ PA Designer), starting from its defaults:
 
 1. **1 Target:** Power 5 W; one band, n78, 3300 to 3800 MHz; no package.
    **Process:** 28 V GaN, 28 V. **Die plan:** one product, 5 W.
@@ -22,9 +22,9 @@ In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Desi
 The same from the command line, in a workspace made with `circuitrf new workspace . --tech mmic-GaAs_2LM_100um`:
 
 ```
-circuitrf plugin run circuitrf.doherty-designer --set power=5W --set "process=28 V GaN" --set vdd=28V --set "bands=[[\"n78\",\"3300 MHz\",\"3800 MHz\"]]" --set "products=[[\"5 W\",\"5 W\",\"8 dB\",1]]" --set "chain[1].state=absent" --set "chain[2].state=absent" --set "chain[3].state=absent" --set "chain[4].state=absent" --workspace . --save-as Doherty.cdoherty
-circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
-circuitrf plugin run Doherty.cdoherty --place .
+circuitrf plugin run circuitrf.pa-designer --set power=5W --set "process=28 V GaN" --set vdd=28V --set "bands=[[\"n78\",\"3300 MHz\",\"3800 MHz\"]]" --set "products=[[\"5 W\",\"5 W\",\"8 dB\",1]]" --set "chain[1].state=absent" --set "chain[2].state=absent" --set "chain[3].state=absent" --set "chain[4].state=absent" --workspace . --save-as Doherty.cpa
+circuitrf plugin run Doherty.cpa --action designInput --workspace .
+circuitrf plugin run Doherty.cpa --place .
 ```
 
 ## What is here

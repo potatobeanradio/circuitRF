@@ -1,0 +1,148 @@
+{
+  "FormatVersion": 1,
+  "Name": "Plain die, SiC 100 um",
+  "DefaultDisplayUnit": "Um",
+  "DefaultSnapDbu": 1000,
+  "DefaultFlattenTolDbu": 10,
+  "DefaultLabelHeightDbu": 20000,
+  "DefaultViaPadDbu": 80000,
+  "DefaultViaDrillDbu": 60000,
+  "Layers": [
+    {
+      "Key": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Name": "Bond Pad",
+      "Color": {
+        "r": 224,
+        "g": 176,
+        "b": 64,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 8,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 30,
+        "Datatype": 0
+      },
+      "Name": "Pad Opening",
+      "Color": {
+        "r": 80,
+        "g": 160,
+        "b": 220,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 10,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 9,
+        "Datatype": 0
+      },
+      "Name": "Backside Metal",
+      "Color": {
+        "r": 180,
+        "g": 150,
+        "b": 60,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 0,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 20,
+        "Datatype": 0
+      },
+      "Name": "Die Edge",
+      "Color": {
+        "r": 255,
+        "g": 213,
+        "b": 0,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 1,
+      "Purpose": "drawing",
+      "Interchange": {
+        "GerberFileFunction": "Profile,NP"
+      }
+    }
+  ],
+  "Stackup": {
+    "Top": "Open",
+    "Bottom": "Ground",
+    "Layers": [
+      {
+        "Kind": "Dielectric",
+        "Name": "Passivation",
+        "ThicknessDbu": 1000,
+        "Epsr": 7,
+        "TanD": 0.001,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [],
+        "IsGroundReference": false,
+        "OpenWithLayer": "Pad Opening",
+        "Conformal": true
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "Bond Pad",
+        "ThicknessDbu": 3000,
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 1,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "Material": "Gold"
+      },
+      {
+        "Kind": "Dielectric",
+        "Name": "SiC",
+        "ThicknessDbu": 100000,
+        "Epsr": 9.7,
+        "TanD": 0.0002,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [],
+        "IsGroundReference": false,
+        "Material": "Silicon carbide (4H, semi-insulating)"
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "Backside Metal",
+        "ThicknessDbu": 3000,
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 9,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": true,
+        "Material": "Gold"
+      }
+    ]
+  },
+  "DrcRules": [],
+  "MaterialLibraries": [
+    "generic-materials.cmat"
+  ]
+}

@@ -71,6 +71,7 @@ public sealed partial class LppBodyViewModel : ObservableObject
     [ObservableProperty] private string _zsourceOboExpr    = "5";
     [ObservableProperty] private string _zsourceOboPreview = "";
     [ObservableProperty] private string _searchMethodExpr  = "SteepestAscent";
+    [ObservableProperty] private string _zstartExpr        = "50";
 
     // ── Follow-on group ───────────────────────────────────────────────────────
     [ObservableProperty]
@@ -248,6 +249,7 @@ public sealed partial class LppBodyViewModel : ObservableObject
         EffTypeExpr               = EffTypeExpr,
         ZsourceOBOExpr            = ZsourceOboExpr,
         SearchMethodExpr          = SearchMethodExpr,
+        ZstartExpr                = string.IsNullOrWhiteSpace(ZstartExpr) ? "50" : ZstartExpr.Trim(),
         OutputGridPath            = string.IsNullOrWhiteSpace(OutputGridPath) ? null : OutputGridPath.Trim(),
         Vswr1Expr                 = Vswr1Expr,
         Vswr1ResolutionExpr       = Vswr1ResolutionExpr,
@@ -289,6 +291,7 @@ public sealed partial class LppBodyViewModel : ObservableObject
             EffTypeExpr           = lpp.EffTypeExpr,
             ZsourceOboExpr        = lpp.ZsourceOBOExpr,
             SearchMethodExpr      = lpp.SearchMethodExpr,
+            ZstartExpr            = lpp.ZstartExpr,
             OutputGridPath        = lpp.OutputGridPath ?? "",
             Vswr1Expr             = lpp.Vswr1Expr,
             Vswr1ResolutionExpr   = lpp.Vswr1ResolutionExpr,

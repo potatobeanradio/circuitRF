@@ -400,7 +400,7 @@ internal static class Plugin
             // An error the plugin reported (a caught exception, say) comes with its log, as a crash does (cli.md §42).
             if (run.Failure is null && reply.Messages.Any(m => m.IsError))
                 foreach (string line in run.StderrTail.TakeLast(5)) JsonRun.Report(CliDiagnostics.PluginStderr(line));
-            foreach (var p in manifest!.Params.Where(p => p.Kind == PluginParamKind.Readout))
+            foreach (var p in manifest!.ParamsOf(manifest.TypeOf(run.Texts)).Where(p => p.Kind == PluginParamKind.Readout))
                 if (reply.Readouts[p.Name] is { } value)
                 {
                     var shown = PluginValueFormat.Readout(value, p.Unit);
@@ -676,6 +676,8 @@ internal static class Plugin
         if (p.MinRows is { } r0) parts.Add($"at least {r0} rows");
         if (p.MaxRows is { } r1) parts.Add($"at most {r1} rows");
         if (!string.IsNullOrWhiteSpace(p.Label)) parts.Add($"\"{p.Label}\"");
+        if (p.IsDocumentType) parts.Add("the document's type");
+        if (p.For is { } types) parts.Add($"only for {string.Join(", ", types)}");
         return string.Join("; ", parts);
     }
 
@@ -690,6 +692,7 @@ internal static class Plugin
         ["control"] = p.IsSlider ? "slider" : null,
         ["columns"] = p.Columns is { } cols ? new JsonArray([.. cols.Select(c => (JsonNode)Param(c))]) : null,
         ["minRows"] = p.MinRows, ["maxRows"] = p.MaxRows,
+        ["documentType"] = p.IsDocumentType ? true : null, ["for"] = p.For is { } types ? new JsonArray([.. types.Select(t => (JsonNode)t)]) : null,
     };
 
     private static string Raw(System.Text.Json.JsonElement e)

@@ -107,7 +107,7 @@ internal static class RenderHeat
             }
             foreach (var (inst, id, cell) in Placed(view, dir, "", 0))
             {
-                var part = LayoutPersistence.LoadFromFile(cell);
+                var part = cell;
                 var pins = CellPins.Resolve(part, null);
                 if (pins.Count < 2) continue;
                 bool joint = part.PCellOrigin?.GeneratorId is "MMITER" or "MBEND" or "MCURVE" or "MTEE" or "MCROSS" or "MSTEP";
@@ -203,19 +203,18 @@ internal static class RenderHeat
     private const double Lift = 20e-6;
 
     /// <summary>Every cell placed in a layout and in the cells it places, by the path of its instances ("TLM1", "XP.TLDM") and in the layout's own frame.</summary>
-    private static IEnumerable<(LayoutInstance Instance, string Id, string Cell)> Placed(LayoutView view, string dir, string prefix, int depth)
+    private static IEnumerable<(LayoutInstance Instance, string Id, LayoutView Cell)> Placed(LayoutView view, string dir, string prefix, int depth)
     {
         foreach (var inst in view.Instances)
         {
-            if (inst.SchematicId is not { } id || ExternalCellRef.ResolveCellDir(inst.CellRef, dir) is not { } folder || Primary(folder) is not { } cell) continue;
+            // a generated cell may be held in memory only: a copied workspace has no folder of them
+            if (inst.SchematicId is not { } id || CellLayoutResolver.Resolve(inst.CellRef, dir) is not { View: { } cell, ResolvedCellDir: { } folder }) continue;
             yield return (inst, prefix + id, cell);
             if (depth >= 3) continue;
-            foreach (var (inner, name, of) in Placed(LayoutPersistence.LoadFromFile(cell), Path.GetDirectoryName(cell)!, prefix + id + ".", depth + 1))
+            foreach (var (inner, name, of) in Placed(cell, CellFolder.SubFolderPath(folder, ViewType.Layout), prefix + id + ".", depth + 1))
                 yield return (LayoutInstanceTransform.ComposeInstances(inst, 0, 0, inner), name, of);
         }
     }
-
-    private static string? Primary(string cell) => CellFolder.ResolvePrimary(cell, ViewType.Layout).ResolvedName is { } f ? Path.Combine(CellFolder.SubFolderPath(cell, ViewType.Layout), f) : null;
 
     private static double At(double[] t, double place)
     {

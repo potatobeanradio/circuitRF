@@ -31,7 +31,7 @@
   <div class="page-top">
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Simulations</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
-      <a class="prev" href="doherty-designer.html" title="Previous: The Doherty Designer"><span class="arrow">‹</span><span class="name">The Doherty Designer</span></a>
+      <a class="prev" href="pa-designer.html" title="Previous: The PA Designer"><span class="arrow">‹</span><span class="name">The PA Designer</span></a>
       <a class="next" href="dpd.html" title="Next: Digital Predistortion"><span class="name">Digital Predistortion</span><span class="arrow">›</span></a>
     </nav>
   </div>
@@ -2036,6 +2036,12 @@ freq=2.2GHz
 85+j*5
 70+j*0</code></pre>
   </div>
+<p><strong>Without a file.</strong> An even grid can be written where the file's name goes, and is the same at every frequency:</p>
+<pre><code>Grid=&quot;rect(R=2:0.5:6,X=-4:0.5:4)&quot;
+Grid=&quot;smith(Z0=5,C=4+j*1,R=0.6,N=13)&quot;
+</code></pre>
+<p><code>rect</code> is every R with every X, each <code>start:step:stop</code> in Ω. <code>smith</code> is N × N reflections against <code>Z0</code>, those within a
+radius <code>R</code> round the impedance <code>C</code>. <code>Also=5+j*2;3-j*1</code> in either adds single loads. Points with no resistance are left out.</p>
 <p><strong>Using one.</strong> In the Loadpull editor, set the grid field to your <code>.gam</code> file (paths are resolved
 relative to the netlist). <strong>Getting one.</strong> A Loadpull Pursuit with an <code>OutputGrid</code> path writes its
 recommended terminations as a <code>.gam</code> — always in <code>impedance … re+j*imag</code> form, with a generated-by
@@ -2085,6 +2091,7 @@ so its query count stays comparable.</p>
     <tbody>
       <tr><td>EffType</td><td>The MXE (efficiency) criterion: drain efficiency <code>DE</code> or <code>PAE</code>.</td><td>DE</td></tr>
       <tr><td>SearchMethod</td><td><code>SteepestAscent</code> or <code>IteratedQuadratic</code> (above).</td><td>SteepestAscent</td></tr>
+      <tr><td>Zstart</td><td>The impedance the search starts at, in Ω, real or complex (<code>2+j*5</code>). Start near the load you expect: a device of a few ohms is a long way from 50 Ω.</td><td>50</td></tr>
       <tr><td>ZsourceOBO</td><td>Output back-off (dB from compression) at which the input impedance is sampled for the auto-Zsource report. Granularity set by <code>PinStep</code>.</td><td>5</td></tr>
       <tr><td>VSWR1 (focused)</td><td>Focused box size (VSWR-circle radius) around MXP and MXE — the dense sampling region.</td><td>1.5</td></tr>
       <tr><td>VSWR1_resolution</td><td>Grid spacing (N×N samples) inside each focused box.</td><td>4</td></tr>
@@ -2257,7 +2264,7 @@ the triple-beat product f₁+f₂−f₃. The classic figures of merit are the i
 IMD3 = dB( HB1.V(&quot;Vout&quot;, &quot;(2,-1)&quot;) ) - dB( HB1.V(&quot;Vout&quot;, &quot;(1,0)&quot;) )   dB
 </code></pre>
 <p>Replace <code>HB1</code> with your analysis name and <code>&quot;Vout&quot;</code> with your output node. IMD2 uses the baseband
-product (1,−1) = f₁−f₂; IMD3 uses the lower third-order product (2,−1) = 2f₁−f₂ (use (−1,2),
+product (1,−1) = f₁−f₂; IMD3 uses the lower third-order product (2,−1) = 2f₁−f₂ (use (1,−2),
 referenced to the (0,1) carrier, for the upper IM3). To get the curve <em>vs Pin</em>, sweep the drive
 power (a parametric sweep over the variable your source <code>Pavl</code> references) — the same expression
 then returns IMD vs Pin instead of a single value.</p>
@@ -2473,7 +2480,7 @@ the two paths share the elaborator, the engines and the measurement evaluator.</
   <a href="cli.html">The command line</a>.</p>
 
 <nav class="page-nav">
-  <a class="prev" href="doherty-designer.html"><span class="dir">Previous</span><span class="name">The Doherty Designer</span></a>
+  <a class="prev" href="pa-designer.html"><span class="dir">Previous</span><span class="name">The PA Designer</span></a>
   <a class="next" href="dpd.html"><span class="dir">Next</span><span class="name">Digital Predistortion</span></a>
 </nav>
 </main>

@@ -149,7 +149,7 @@ public class LoadpullCnlRoundTripTests
             ToneExpr = "2", ToneUnit = "GHz",
             LoadTunerName = "LoadTuner1", SourceTunerName = "SourceTuner1",
             PinMaxExpr = "30",
-            EffTypeExpr = "PAE", ZsourceOBOExpr = "6", SearchMethodExpr = "IteratedQuadratic",
+            EffTypeExpr = "PAE", ZsourceOBOExpr = "6", SearchMethodExpr = "IteratedQuadratic", ZstartExpr = "2+j*5",
             OutputGridPath = "grids/out.gam",
             Vswr1Expr = "1.2", Vswr1ResolutionExpr = "5",
             Vswr2Expr = "2.5", Vswr2ResolutionExpr = "6",
@@ -170,6 +170,7 @@ public class LoadpullCnlRoundTripTests
         Assert.Equal("PAE", r.EffTypeExpr);
         Assert.Equal("6",   r.ZsourceOBOExpr);
         Assert.Equal("IteratedQuadratic", r.SearchMethodExpr);
+        Assert.Equal("2+j*5", r.ZstartExpr);
         Assert.Equal("grids/out.gam", r.OutputGridPath);
         Assert.Equal("1.2", r.Vswr1Expr);
         Assert.Equal("5",   r.Vswr1ResolutionExpr);

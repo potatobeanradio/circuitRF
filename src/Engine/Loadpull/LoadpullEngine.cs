@@ -207,13 +207,14 @@ public sealed class LoadpullEngine
 
         if (string.IsNullOrEmpty(lpa.GridPath))
             throw new InvalidOperationException($"LoadpullAnalysis '{lpa.Name}': Grid= path is required.");
-        if (!File.Exists(lpa.GridPath))
+        bool written = LoadpullGridText.Is(lpa.GridPath);
+        if (!written && !File.Exists(lpa.GridPath))
             throw new FileNotFoundException($"LoadpullAnalysis '{lpa.Name}': Grid file not found: '{lpa.GridPath}'");
 
         // Select the grid for this tone: a freq-less .gam applies at any frequency; a freq-tagged .gam
         // (Layer C) returns the block nearest the resolved tone — so a freq-swept loadpull uses each
         // frequency's own terminations.
-        var grid = GamReader.ReadFileForFreq(lpa.GridPath, tone);
+        var grid = written ? GamReader.Written(lpa.GridPath) : GamReader.ReadFileForFreq(lpa.GridPath, tone);
 
         var (noise, noiseHz) = ResolveNoise(lpa, lpa.Name, lpa.LoadTunerName, lpa.SourceTunerName, tone, globals, globalsWithUnit, Num);
         double spacing = 0;

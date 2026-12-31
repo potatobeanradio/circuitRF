@@ -220,6 +220,9 @@ public sealed class PluginPanelController : IAsyncDisposable
     /// <summary>A parameter's current text.</summary>
     public string Value(string name) { lock (_gate) return _values.TryGetValue(name, out var v) ? v : ""; }
 
+    /// <summary>The type of the document as it is now, or null for a plugin with none (<see cref="PluginManifest.TypeParam"/>).</summary>
+    public string? DocumentType { get { lock (_gate) return _manifest.TypeOf(_values); } }
+
     /// <summary>Every parameter's current text.</summary>
     public IReadOnlyDictionary<string, string> Values { get { lock (_gate) return new Dictionary<string, string>(_values); } }
 
@@ -284,13 +287,24 @@ public sealed class PluginPanelController : IAsyncDisposable
     public void SetValue(string name, string text)
     {
         CancellationTokenSource debounce;
+        Dictionary<string, string>? fresh = null;
         lock (_gate)
         {
             if (_closed || !_values.ContainsKey(name) || _values[name] == text) return;
+            string? was = _manifest.TypeOf(_values);
             _values[name] = text;
+            if (_manifest.TypeParam?.Name == name)
+            {
+                // what both types have is kept, and what only the new one has starts from its defaults
+                string? now = _manifest.TypeOf(_values);
+                fresh = _manifest.Params.Where(p => p.Kind != PluginParamKind.Readout && p.Belongs(now) && !p.Belongs(was))
+                    .ToDictionary(p => p.Name, p => PluginParams.StartingText(p, null, _options.Context.WorkspaceDir), StringComparer.Ordinal);
+                foreach (var (other, start) in fresh) _values[other] = start;
+            }
             _debounce?.Cancel();
             _debounce = debounce = new CancellationTokenSource();
         }
+        if (fresh is not null) Change(s => s with { Set = fresh, SetSerial = s.SetSerial + 1 });
         ValuesChanged?.Invoke(name);
         _ = Task.Delay(_options.Debounce, debounce.Token).ContinueWith(t =>
         {
@@ -601,9 +615,10 @@ public sealed class PluginPanelController : IAsyncDisposable
         foreach (var (name, node) in reply.Enabled)
             if (node is JsonValue b && b.TryGetValue<bool>(out bool on)) enabled[name] = on;
         var set = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? type = _manifest.TypeParam is { } kind ? (string?)values[kind.Name] : null;      // the type it answered for; a reply never changes it
         if (reply.Set is { } setObj)
             foreach (var (name, node) in setObj)
-                if (_manifest.Params.FirstOrDefault(p => p.Name == name && p.Kind != PluginParamKind.Readout) is { } p)
+                if (_manifest.ParamsOf(type).FirstOrDefault(p => p.Name == name && p.Kind != PluginParamKind.Readout && !p.IsDocumentType) is { } p)
                     set[name] = PluginValueFormat.ControlText(p, node);
         // What the reply's views were drawn for: the values sent, with whatever the reply set — a bound marker sits at a
         // set value, and placement compares a layout view's parameters with the ones it commits.
@@ -759,7 +774,7 @@ public sealed class PluginPanelController : IAsyncDisposable
         lock (_gate) texts = new Dictionary<string, string>(_values);
         var values = new JsonObject();
         var errors = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var p in _manifest.Params)
+        foreach (var p in _manifest.ParamsOf(_manifest.TypeOf(texts)))
         {
             if (p.Kind == PluginParamKind.Readout) continue;
             var (node, error) = PluginParams.ResolveValue(p, texts.GetValueOrDefault(p.Name, ""), Context);

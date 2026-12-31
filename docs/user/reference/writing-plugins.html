@@ -148,7 +148,7 @@ contains. The same plugin runs headless with <code>circuitRF plugin run example.
 <tr>
 <td><code>apiVersion</code></td>
 <td>yes</td>
-<td>The message set you wrote against: <code>1</code>; <code>2</code> for documents, tables, step lists and cursors; <code>3</code> for toolbar buttons; <code>4</code> for <a href="#toolbar4">toolbar tabs, windows and slider notches</a>; <code>5</code> for <a href="#toolbar5">pickers, technologies from anywhere and placed drawings</a>. A whole number</td>
+<td>The message set you wrote against: <code>1</code>; <code>2</code> for documents, tables, step lists and cursors; <code>3</code> for toolbar buttons; <code>4</code> for <a href="#toolbar4">toolbar tabs, windows and slider notches</a>; <code>5</code> for <a href="#toolbar5">pickers, technologies from anywhere and placed drawings</a>; <code>6</code> for <a href="#types">document types</a>. A whole number</td>
 </tr>
 <tr>
 <td><code>id</code></td>
@@ -641,6 +641,31 @@ receive its content; a loop is refused naming every document in it; when the fil
 not refused. <strong>circuitRF holds the panel's rules, so you cannot break them:</strong> controls never shift (a widget you
 disable is greyed, never hidden; an empty view draws an empty frame with the reason), colours and fonts are the theme's,
 and the panel remembers its size and split positions per plugin.</p>
+<h3 id="types">Document types (version 6)</h3>
+<p>One plugin can describe more than one kind of thing, each with its own settings.</p>
+<table>
+<thead>
+<tr>
+<th>Write</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&quot;documentType&quot;: true</code> on one choice</td>
+<td>The document's type. Only the user, a document or <code>--set</code> changes it; a reply cannot</td>
+</tr>
+<tr>
+<td><code>&quot;for&quot;: {&quot;kind&quot;: [&quot;two stages&quot;]}</code> on a parameter</td>
+<td>It exists for those types only: otherwise not shown, sent or saved, and <code>--set</code> refuses it. It may be placed once for each type</td>
+</tr>
+<tr>
+<td>The same on a step, tab, group, row, column or widget</td>
+<td>Shown for those types only</td>
+</tr>
+</tbody>
+</table>
+<p>When the type changes, settings both types have are kept and the others start from their defaults. Undo takes it back in one step.</p>
 <h2 id="documents">Documents</h2>
 <p>With <code>&quot;document&quot;</code> in the manifest (version 2), what the user does in your panel is a file of your type. circuitRF gives
 the panel New, Open…, Save, Save As…, Undo and Redo, marks it unsaved, asks before closing it, and opens it from the
@@ -838,6 +863,8 @@ also sends its parameter while it is dragged.</li>
 optional <code>xStart</code>/<code>xEnd</code> in base SI.</li>
 <li><strong><code>smith</code></strong> is the same object on a Smith chart: cubes are reflection coefficients or impedances; a bound marker is
 bound to a frequency parameter.</li>
+<li><strong><code>&quot;chart&quot;: &quot;smith&quot;</code></strong> (version 6), beside <code>data</code> and <code>plot</code>, draws a <code>plot</code> view as a Smith chart in this reply, and
+<code>&quot;chart&quot;: &quot;plot&quot;</code> a <code>smith</code> view as a plot: for a chart the user chooses.</li>
 </ul>
 <p>The user can zoom, add markers, drag the legend, change the look in Plot Properties (all kept when your next reply
 redraws the plot), export, and <strong>Open in Data Display</strong>, which writes your data and a <code>.cdd</code> into the
@@ -956,7 +983,7 @@ Results land in your staging folder, never in the workspace.</p>
 </tr>
 <tr>
 <td><code>simulate</code></td>
-<td><code>cnl</code>: a staged <code>.cnl</code>; <code>analysis</code>: its analysis name (optional when the file has one); <code>partial</code>: true to take a run that did not converge everywhere, NaN at those points and <code>partial: true</code> in the reply; <code>force</code>: true to answer yes where a DPD run asks about peaks the amplifier cannot give (the reply says <code>forced: true</code> when it asked)</td>
+<td><code>cnl</code>: a staged <code>.cnl</code>; <code>analysis</code>: its analysis name (optional when the file has one); <code>partial</code>: true to take a run that did not converge everywhere, NaN at those points and <code>partial: true</code> in the reply; <code>force</code>: true to answer yes where a DPD run asks about peaks the amplifier cannot give (the reply says <code>forced: true</code> when it asked); <code>loadpullFile</code>: <code>&quot;name.spl&quot;</code> to have a loadpull written as a load-pull file too, staged under that name (version 6)</td>
 <td><code>{result: &lt;staged .npy&gt;, touchstone: &lt;staged .sNp, for a plain S-parameter run&gt;, cubes: [names], messages}</code>. Runs S-parameter, DC, harmonic-balance and transient analyses</td>
 </tr>
 <tr>
@@ -1066,6 +1093,11 @@ the cell, and a cell has at most one file of each:</p>
 <td><code>.cem</code></td>
 <td><code>em/</code></td>
 <td>It must read, and its layout must resolve</td>
+</tr>
+<tr>
+<td><code>.spl</code></td>
+<td><code>schematic/</code></td>
+<td>Nothing: a load-pull result, which the Data Display opens (version 6)</td>
 </tr>
 <tr>
 <td><code>.cdd</code></td>

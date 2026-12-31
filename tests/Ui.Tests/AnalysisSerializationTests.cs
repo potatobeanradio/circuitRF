@@ -641,6 +641,7 @@ public sealed class AnalysisSerializationTests
             EffTypeExpr               = "PAE",
             ZsourceOBOExpr            = "6",
             SearchMethodExpr          = "IteratedQuadratic",
+            ZstartExpr                = "2+j*5",
             OutputGridPath            = null,   // no file
             Vswr1Expr                 = "1.2",
             Vswr1ResolutionExpr       = "5",
@@ -664,6 +665,7 @@ public sealed class AnalysisSerializationTests
         Assert.Equal("PAE", b.EffTypeExpr);
         Assert.Equal("6",   b.ZsourceOBOExpr);
         Assert.Equal("IteratedQuadratic", b.SearchMethodExpr);
+        Assert.Equal("2+j*5", b.ZstartExpr);
         Assert.Null(b.OutputGridPath);
         Assert.Equal("1.2", b.Vswr1Expr);
         Assert.Equal("5",   b.Vswr1ResolutionExpr);

@@ -395,6 +395,16 @@ public sealed partial class PluginHostServices(string stagingDir, string? worksp
         if (partial) reply["partial"] = true;
         if (forced) reply["forced"] = true;
         if (touchstone && Outputs(run.Document, "touchstone").FirstOrDefault() is { } snp) reply["touchstone"] = snp;
+        // a load-pull the user can open: the same run, as the interchange file a measurement is
+        if (verb == "lp" && Text(call, "loadpullFile") is { } spl)
+        {
+            var (to, refused) = PluginStaging.Resolve(stagingDir, spl);
+            if (refused is not null) return Error(Capital(refused));
+            RfCore.Data.DataSet data;
+            using (var fs = File.OpenRead(npy)) data = RfCore.Export.DataSetImporter.ImportNpy(fs);
+            string? group = data.Groups.FirstOrDefault(g => data.CubesIn(g).ContainsKey("GammaLoad"));
+            if (group is not null) { RfCore.Loadpull.SplWriter.WriteSpl(data, to!, group); reply["loadpullFile"] = to; }
+        }
         reply["cubes"] = Cubes(run.Document);
         reply["messages"] = messages;
         return reply;

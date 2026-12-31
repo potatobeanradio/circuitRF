@@ -977,7 +977,7 @@ public sealed class LoadpullAnalysis(string name) : Analysis(name), ILoadpullNoi
     public string ToneUnit        { get; init; } = "Hz";
     public string LoadTunerName   { get; init; } = "";   // instance name of the load Tuner
     public string SourceTunerName { get; init; } = "";   // instance name of the source Tuner
-    public string GridPath        { get; init; } = "";   // path to .gam grid file (required)
+    public string GridPath        { get; init; } = "";   // path to .gam grid file, or a grid as LoadpullGridText writes it (required)
     public string PinStartExpr    { get; init; } = "-20";
     public string PinMaxExpr      { get; init; } = "10"; // safety cap — always required
 
@@ -1074,6 +1074,8 @@ public sealed class LoadpullPursuitAnalysis(string name) : Analysis(name), ILoad
     public string EffTypeExpr                { get; init; } = "DE";            // "DE" or "PAE"
     public string ZsourceOBOExpr             { get; init; } = "5";             // dB backoff
     public string SearchMethodExpr           { get; init; } = "SteepestAscent"; // SearchMethod enum name
+    /// <summary>The impedance the search starts at, Ω, real or complex.</summary>
+    public string ZstartExpr                 { get; init; } = "50";
     public string? OutputGridPath            { get; init; }             // null = no file
     public string Vswr1Expr                  { get; init; } = "1.5";
     public string Vswr1ResolutionExpr        { get; init; } = "4";

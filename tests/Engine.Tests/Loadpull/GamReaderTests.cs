@@ -155,6 +155,21 @@ public class GamReaderTests(ITestOutputHelper output)
                              $"{pt.Gamma.Imaginary:F4}j  Z={pt.Z.Real:F2}{(pt.Z.Imaginary >= 0 ? "+" : "")}{pt.Z.Imaginary:F2}j Ω");
     }
 
+    [Fact]
+    public void AGridWrittenInTheDirective_IsItsRectangleOrItsLattice_WithoutLoadsOfNoResistance()
+    {
+        var rect = GamReader.Written("rect(R=-1:1:2, X=-1:0.5:1, Z0=5)");
+        Assert.Equal(10, rect.Points.Count);         // two of the four resistances are positive
+        Assert.Equal(new Complex(1, -1), rect.Points[0].Z);
+        Assert.Equal(new Complex(2, 1), rect.Points[^1].Z);
+        var smith = GamReader.Written("smith(Z0=5,C=4+j*1,R=0.5,N=5)");
+        Assert.Equal(13, smith.Points.Count);        // of 25, those within the circle
+        Assert.Contains(smith.Points, p => (p.Z - new Complex(4, 1)).Magnitude < 1e-9);
+        Assert.Equal([new(1, 0), new(2, 0), new(7, 3), new(5, -1)], GamReader.Written("rect(R=1:1:2,X=0,Also=7+j*3;5-j*1)").Points.Select(p => p.Z));
+        Assert.ThrowsAny<FormatException>(() => GamReader.Written("rect(R=1:1:2)"));
+        Assert.False(CircuitRF.Core.Design.LoadpullGridText.Is("load.gam"));
+    }
+
     private static string FindTestDataDir(string hero)
     {
         var dir = AppContext.BaseDirectory;

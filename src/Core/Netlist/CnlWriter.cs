@@ -614,6 +614,7 @@ public static class CnlWriter
         sb.Append($" EffType={lpp.EffTypeExpr}");
         sb.Append($" ZsourceOBO={lpp.ZsourceOBOExpr}");
         sb.Append($" SearchMethod={lpp.SearchMethodExpr}");
+        if (lpp.ZstartExpr.Trim() != "50") sb.Append($" Zstart={lpp.ZstartExpr}");
         if (lpp.OutputGridPath is not null)
             sb.Append($" OutputGrid=\"{lpp.OutputGridPath}\"");
         sb.Append($" VSWR1={lpp.Vswr1Expr}");

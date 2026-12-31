@@ -8,7 +8,24 @@ namespace CircuitRF.Design.Plugins;
 
 /// <summary>One node of a panel's layout tree. <see cref="Path"/> is the node's place in the tree ("0.1.2"), which
 /// is what the window remembers a split's positions and a tab's selection under.</summary>
-public abstract record PluginLayoutNode(string Path);
+public abstract record PluginLayoutNode(string Path)
+{
+    /// <summary><c>"for"</c> (<c>apiVersion</c> 6): the document types this element is shown for; null for every one.</summary>
+    public IReadOnlyList<string>? For { get; init; }
+
+    /// <summary>Whether a document of <paramref name="type"/> shows this: its own <c>for</c>, its parameter's, and for what holds others, any of theirs.</summary>
+    public bool Belongs(string? type)
+    {
+        if (For is not null && (type is null || !For.Contains(type))) return false;
+        if (this is PluginParamLeaf p) return p.Param.Belongs(type);
+        if (this is PluginReadoutLeaf r) return r.Param.Belongs(type);
+        return PluginPanelLayout.ChildrenOf(this) is not { Count: > 0 } kids || kids.Any(c => c.Belongs(type));
+    }
+
+    /// <summary>Whether <see cref="Belongs"/> can ever say no.</summary>
+    public bool Depends => For is not null || this is PluginParamLeaf { Param.For: not null } or PluginReadoutLeaf { Param.For: not null }
+        || PluginPanelLayout.ChildrenOf(this) is { Count: > 0 } kids && kids.All(c => c.Depends);
+}
 
 /// <summary>Children side by side (<c>row</c>) or stacked (<c>column</c>).</summary>
 public sealed record PluginStackNode(string Path, bool Horizontal, IReadOnlyList<PluginLayoutNode> Children) : PluginLayoutNode(Path)
@@ -150,18 +167,20 @@ public sealed record PluginPanelLayout(string Title, (double Width, double Heigh
     public static IEnumerable<PluginLayoutNode> Walk(PluginLayoutNode n)
     {
         yield return n;
-        IEnumerable<PluginLayoutNode> children = n switch
-        {
-            PluginStackNode s => s.Children,
-            PluginGroupNode g => g.Children,
-            PluginSplitNode p => p.Children,
-            PluginTabsNode t  => t.Tabs.Select(x => x.Content),
-            PluginStepsNode st => st.Steps.Select(x => x.Content),
-            _ => [],
-        };
-        foreach (var c in children)
+        foreach (var c in ChildrenOf(n))
             foreach (var d in Walk(c)) yield return d;
     }
+
+    /// <summary>What a container holds; empty for a leaf.</summary>
+    internal static IReadOnlyList<PluginLayoutNode> ChildrenOf(PluginLayoutNode n) => n switch
+    {
+        PluginStackNode s => s.Children,
+        PluginGroupNode g => g.Children,
+        PluginSplitNode p => p.Children,
+        PluginTabsNode t  => [.. t.Tabs.Select(x => x.Content)],
+        PluginStepsNode st => [.. st.Steps.Select(x => x.Content)],
+        _ => [],
+    };
 }
 
 /// <summary>
@@ -340,10 +359,26 @@ public static class PluginLayoutReader
 
     private sealed class Reader(PluginManifest manifest, List<PluginDiagnostic> d, IReadOnlyDictionary<string, string> glyphs, IReadOnlySet<string> windows)
     {
-        private readonly Dictionary<string, string> _placed = new(StringComparer.Ordinal);
+        /// <summary>Where each parameter is placed, and the document types it is shown for there (null: every type).</summary>
+        private readonly List<(string Name, string Where, IReadOnlyList<string>? For)> _placed = [];
+        private IReadOnlyList<string>? _for;
         public List<(string Name, string Where)> ViewsSeen { get; } = [];
 
         public PluginLayoutNode? Node(JsonElement e, string path, string where)
+        {
+            if (!e.TryGetProperty("for", out var only)) return Read(e, path, where);
+            var types = PluginManifestReader.ReadFor(only, $"{where}.for", manifest.TypeParam, manifest.ApiVersion, d);
+            var outer = _for;
+            _for = types is null ? outer : outer is null ? types : [.. types.Intersect(outer)];
+            var node = Read(e, path, where);
+            _for = outer;
+            if (node is null) return node;
+            // the messages come from every type, and a split's panes hold their places
+            if (node is PluginMessagesLeaf) { d.Add(new($"{where}.for", "the messages are shown for every type.")); return node; }
+            return node with { For = types };
+        }
+
+        private PluginLayoutNode? Read(JsonElement e, string path, string where)
         {
             if (e.ValueKind != JsonValueKind.Object) { d.Add(new(where, "must be an object naming one container or leaf.")); return null; }
 
@@ -445,14 +480,17 @@ public static class PluginLayoutReader
                         }
                     }
                     if (sizes.Count != kids.Count) sizes = [.. kids.Select(_ => 1.0)];
+                    if (kids.Any(k => k.For is not null)) d.Add(new($"{where}.children", "a split's own panes are shown for every type; put for on what they hold."));
                     return new PluginSplitNode(path, horizontal, sizes, kids);
                 }
 
                 case "param":
                 {
                     if (DeclaredParam(v, $"{where}.param") is not { } p) return null;
-                    if (_placed.TryGetValue(p.Name, out var first)) d.Add(new($"{where}.param", $"'{p.Name}' is placed twice (also at {first}); a parameter has one control."));
-                    else _placed[p.Name] = where;
+                    // one control for each document type
+                    if (_placed.FirstOrDefault(q => q.Name == p.Name && (q.For is null || _for is null || q.For.Intersect(_for).Any())) is { Where: { } first })
+                        d.Add(new($"{where}.param", $"'{p.Name}' is placed twice (also at {first}); a parameter has one control."));
+                    else _placed.Add((p.Name, where, _for));
                     int? chars = null;
                     if (e.TryGetProperty("chars", out var ch))
                     {

@@ -5735,7 +5735,7 @@ Gate: `tests/Ui.Tests/Cli/LineCliTests.cs`.
 
 ## 51. `report` — a design review as slides
 
-`circuitrf report <deck.json> -o review.pdf` writes landscape slides, every picture vector. The Doherty Designer's Report button is one deck handed to it
+`circuitrf report <deck.json> -o review.pdf` writes landscape slides, every picture vector. The PA Designer's Report button is one deck handed to it
 through the `report` host call (`plugins.md` §7).
 
 - **It draws no picture of its own.** A picture is a `plot` or `render` command without its `-o`, run by that verb and taken before it is encoded. The verb is

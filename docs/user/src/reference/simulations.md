@@ -1444,6 +1444,16 @@ freq=2.2GHz
 70+j*0</code></pre>
   </div>
 
+**Without a file.** An even grid can be written where the file's name goes, and is the same at every frequency:
+
+```
+Grid="rect(R=2:0.5:6,X=-4:0.5:4)"
+Grid="smith(Z0=5,C=4+j*1,R=0.6,N=13)"
+```
+
+`rect` is every R with every X, each `start:step:stop` in Ω. `smith` is N × N reflections against `Z0`, those within a
+radius `R` round the impedance `C`. `Also=5+j*2;3-j*1` in either adds single loads. Points with no resistance are left out.
+
 **Using one.** In the Loadpull editor, set the grid field to your `.gam` file (paths are resolved
 relative to the netlist). **Getting one.** A Loadpull Pursuit with an `OutputGrid` path writes its
 recommended terminations as a `.gam` — always in `impedance … re+j*imag` form, with a generated-by
@@ -1500,6 +1510,7 @@ terminations rather than reading them), plus the keys below.
     <tbody>
       <tr><td>EffType</td><td>The MXE (efficiency) criterion: drain efficiency <code>DE</code> or <code>PAE</code>.</td><td>DE</td></tr>
       <tr><td>SearchMethod</td><td><code>SteepestAscent</code> or <code>IteratedQuadratic</code> (above).</td><td>SteepestAscent</td></tr>
+      <tr><td>Zstart</td><td>The impedance the search starts at, in Ω, real or complex (<code>2+j*5</code>). Start near the load you expect: a device of a few ohms is a long way from 50 Ω.</td><td>50</td></tr>
       <tr><td>ZsourceOBO</td><td>Output back-off (dB from compression) at which the input impedance is sampled for the auto-Zsource report. Granularity set by <code>PinStep</code>.</td><td>5</td></tr>
       <tr><td>VSWR1 (focused)</td><td>Focused box size (VSWR-circle radius) around MXP and MXE — the dense sampling region.</td><td>1.5</td></tr>
       <tr><td>VSWR1_resolution</td><td>Grid spacing (N×N samples) inside each focused box.</td><td>4</td></tr>
@@ -1702,7 +1713,7 @@ IMD3 = dB( HB1.V("Vout", "(2,-1)") ) - dB( HB1.V("Vout", "(1,0)") )   dB
 ```
 
 Replace `HB1` with your analysis name and `"Vout"` with your output node. IMD2 uses the baseband
-product (1,−1) = f₁−f₂; IMD3 uses the lower third-order product (2,−1) = 2f₁−f₂ (use (−1,2),
+product (1,−1) = f₁−f₂; IMD3 uses the lower third-order product (2,−1) = 2f₁−f₂ (use (1,−2),
 referenced to the (0,1) carrier, for the upper IM3). To get the curve *vs Pin*, sweep the drive
 power (a parametric sweep over the variable your source `Pavl` references) — the same expression
 then returns IMD vs Pin instead of a single value.

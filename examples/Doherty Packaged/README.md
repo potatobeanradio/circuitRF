@@ -2,7 +2,7 @@
 
 A two-way Doherty for bands 3 and 1 (1805 to 2170 MHz), 100 W average at 8 dB back-off on 48 V GaN, built in a
 four-lead cutout package with shunt wires and a baseband network on the video leads. Every cell here was written by the
-Doherty Designer's own **Place** button, from `Doherty.cdoherty`; nothing was drawn by hand.
+PA Designer's own **Place** button, from `Doherty.cpa`; nothing was drawn by hand.
 
 **What it shows:** what the package does to a Doherty the evaluator says reaches about 540 W. Placed in the package, the
 same design gives **about 127 W at the band centre** (38 % drain efficiency, 4 dB of gain, at full drive at
@@ -11,7 +11,7 @@ do not go together look like this.
 
 ## How it was made
 
-In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:
+In the PA Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ PA Designer), starting from its defaults:
 
 1. **1 Target:** Package `CER-780S-4-2`. Baseband stays *on with shunt wires*.
 2. **Output Assembly:** wire counts 24, 2, 36, 2 (main series, main shunt, peaking series, peaking shunt), then
@@ -22,10 +22,10 @@ In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Desi
 The same from the command line:
 
 ```
-circuitrf plugin run circuitrf.doherty-designer --set package=CER-780S-4-2 --set "wires[1].count=24" --set "wires[2].count=2" --set "wires[3].count=36" --set "wires[4].count=2" --workspace . --save-as Doherty.cdoherty
-circuitrf plugin run Doherty.cdoherty --action physical --workspace .
-circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
-circuitrf plugin run Doherty.cdoherty --place .
+circuitrf plugin run circuitrf.pa-designer --set package=CER-780S-4-2 --set "wires[1].count=24" --set "wires[2].count=2" --set "wires[3].count=36" --set "wires[4].count=2" --workspace . --save-as Doherty.cpa
+circuitrf plugin run Doherty.cpa --action physical --workspace .
+circuitrf plugin run Doherty.cpa --action designInput --workspace .
+circuitrf plugin run Doherty.cpa --place .
 ```
 
 ## What is here

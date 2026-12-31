@@ -72,22 +72,28 @@
       "Summary": "The same device swept over a polar load grid (LP), and again with the pursuit search walking to the optimum (LPP)."
     },
     {
+      "Folder": "Class AB Packaged",
+      "Title": "Class AB, a packaged device on a board",
+      "MenuTitle": "Class AB, a Packaged Device on a Board",
+      "Summary": "A single-path class AB amplifier for band 1, 10 W average on 48 V GaN, placed by the PA Designer: two dies in a flange package, wires, and a tuned board on a transistor model, in schematic, layout and 3D, with a drive-up bench in harmonic balance. It gives 62 to 68 W at 3 dB compression where 63 W was asked, and 25 to 29 % at 10 W; the README says what stability cost."
+    },
+    {
       "Folder": "Doherty Packaged",
       "Title": "Doherty, a packaged device on a board",
-      "MenuTitle": "A Packaged Device on a Board",
-      "Summary": "A two-way Doherty for bands 3 and 1, placed by the Doherty Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It gives about 127 W at the band centre at full drive where the design asked for 540 W, and the README says why."
+      "MenuTitle": "Doherty, a Packaged Device on a Board",
+      "Summary": "A two-way Doherty for bands 3 and 1, placed by the PA Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It gives about 127 W at the band centre at full drive where the design asked for 540 W, and the README says why."
     },
     {
       "Folder": "Doherty MMIC",
       "Title": "Doherty, an MMIC",
-      "MenuTitle": "An MMIC",
-      "Summary": "A two-way Doherty for n78 on 28 V GaN, 5 W average, with no wires or leads between the devices and the combining node, placed by the Doherty Designer as a schematic: devices, networks, splitter and combiner, and a drive-up bench in harmonic balance. It reaches 38.8 W and 65 % at the band centre where the design asked for 32 W, and the README says what is not on a die."
+      "MenuTitle": "Doherty, an MMIC",
+      "Summary": "A two-way Doherty for n78 on 28 V GaN, 5 W average, with no wires or leads between the devices and the combining node, placed by the PA Designer as a schematic: devices, networks, splitter and combiner, and a drive-up bench in harmonic balance. It reaches 38.8 W and 65 % at the band centre where the design asked for 32 W, and the README says what is not on a die."
     },
     {
       "Folder": "Doherty Module",
       "Title": "Doherty, a module with its driver",
-      "MenuTitle": "A Module with its Driver",
-      "Summary": "A two-way Doherty for band 41 on 28 V GaN, 8 W average, with a class-AB driver in front of the splitter and each path's leadless-package pad in its chain, placed by the Doherty Designer as a schematic with a lineup bench in harmonic balance. Driver and Doherty reach 63.3 W and 51 % from one supply at the band centre where the design asked for 50 W, and the README says what is not yet in a package."
+      "MenuTitle": "Doherty, a Module with its Driver",
+      "Summary": "A two-way Doherty for band 41 on 28 V GaN, 8 W average, with a class-AB driver in front of the splitter and each path's leadless-package pad in its chain, placed by the PA Designer as a schematic with a lineup bench in harmonic balance. Driver and Doherty reach 63.3 W and 51 % from one supply at the band centre where the design asked for 50 W, and the README says what is not yet in a package."
     },
     {
       "Folder": "Model Composer",
@@ -315,7 +321,7 @@
     { "Title": "Design Flow", "Examples": ["Hierarchy", "Optimization", "Yield"] },
     { "Title": "Noise", "Examples": ["S-Parameter Noise", "Receiver Noise"] },
     { "Title": "Nonlinear", "Examples": ["Harmonic Balance", "Envelope", "DPD", "DPD Two Carriers", "Pulsed Radar", "Loadpull"] },
-    { "Title": "Doherty Designer", "Examples": ["Doherty Packaged", "Doherty MMIC", "Doherty Module"] },
+    { "Title": "PA Designer", "Examples": ["Class AB Packaged", "Doherty Packaged", "Doherty MMIC", "Doherty Module"] },
     { "Title": "Models", "Examples": ["Model Composer", "Process Kit", "Symbolically Defined Device (SDD)"] },
     { "Title": "Layout and Interchange", "Examples": ["PDK PCells", "PCell Designer", "LVS", "Artwork to Schematic"] },
     { "Title": "Power Distribution Networks", "Examples": ["Power Rail"] },

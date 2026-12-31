@@ -95,7 +95,7 @@ public static class PluginDocument
     public static string Serialize(PluginManifest manifest, IReadOnlyDictionary<string, string> texts, JsonNode? state)
     {
         var ps = new JsonObject();
-        foreach (var p in manifest.Params.Where(p => p.Kind != PluginParamKind.Readout))
+        foreach (var p in manifest.ParamsOf(manifest.TypeOf(texts)).Where(p => p.Kind != PluginParamKind.Readout))
         {
             string t = texts.TryGetValue(p.Name, out var given) ? given : PluginParams.DefaultText(p);
             ps[p.Name] = p.Kind == PluginParamKind.Table && PluginParams.TableRows(t) is { } rows

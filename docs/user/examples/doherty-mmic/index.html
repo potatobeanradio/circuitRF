@@ -33,7 +33,7 @@
   </div>
 
   <h1>Doherty, an MMIC</h1>
-  <p class="lede">A two-way Doherty for n78 on 28 V GaN, 5 W average, with no wires or leads between the devices and the combining node, placed by the Doherty Designer as a schematic: devices, networks, splitter and combiner, and a drive-up bench in harmonic balance. It reaches 38.8 W and 65 % at the band centre where the design asked for 32 W, and the README says what is not on a die.</p>
+  <p class="lede">A two-way Doherty for n78 on 28 V GaN, 5 W average, with no wires or leads between the devices and the combining node, placed by the PA Designer as a schematic: devices, networks, splitter and combiner, and a drive-up bench in harmonic balance. It reaches 38.8 W and 65 % at the band centre where the design asked for 32 W, and the README says what is not on a die.</p>
 
 <div class="callout note">
 <span class="label">Open this example</span>
@@ -41,13 +41,13 @@
 </div>
 <p>A two-way Doherty for n78 (3300 to 3800 MHz), 5 W average at 8 dB back-off on 28 V GaN, designed as an MMIC: the
 access plane is each device's drain metal, so there are no bond wires and no package lead between a device and the
-combining node. Every cell here was written by the Doherty Designer's own <strong>Place</strong> button, from <code>Doherty.cdoherty</code>;
+combining node. Every cell here was written by the PA Designer's own <strong>Place</strong> button, from <code>Doherty.cpa</code>;
 nothing was drawn by hand.</p>
 <p><strong>What it shows:</strong> the Designer with nothing locked between the devices and the node. The design asked for 45 dBm
 (32 W) peak; the placed amplifier reaches <strong>38.8 W at the band centre with 65 % drain efficiency</strong> (3550 MHz, full
 drive), and 59 to 63 % at 8 dB below each frequency's peak.</p>
 <h2 id="how-it-was-made">How it was made</h2>
-<p>In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:</p>
+<p>In the PA Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ PA Designer), starting from its defaults:</p>
 <ol>
 <li><strong>1 Target:</strong> Power 5 W; one band, n78, 3300 to 3800 MHz; no package.
 <strong>Process:</strong> 28 V GaN, 28 V. <strong>Die plan:</strong> one product, 5 W.</li>
@@ -56,9 +56,9 @@ drive), and 59 to 63 % at 8 dB below each frequency's peak.</p>
 <li><strong>5 Circuit:</strong> <strong>Place</strong>.</li>
 </ol>
 <p>The same from the command line, in a workspace made with <code>circuitrf new workspace . --tech mmic-GaAs_2LM_100um</code>:</p>
-<pre><code>circuitrf plugin run circuitrf.doherty-designer --set power=5W --set &quot;process=28 V GaN&quot; --set vdd=28V --set &quot;bands=[[\&quot;n78\&quot;,\&quot;3300 MHz\&quot;,\&quot;3800 MHz\&quot;]]&quot; --set &quot;products=[[\&quot;5 W\&quot;,\&quot;5 W\&quot;,\&quot;8 dB\&quot;,1]]&quot; --set &quot;chain[1].state=absent&quot; --set &quot;chain[2].state=absent&quot; --set &quot;chain[3].state=absent&quot; --set &quot;chain[4].state=absent&quot; --workspace . --save-as Doherty.cdoherty
-circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
-circuitrf plugin run Doherty.cdoherty --place .
+<pre><code>circuitrf plugin run circuitrf.pa-designer --set power=5W --set &quot;process=28 V GaN&quot; --set vdd=28V --set &quot;bands=[[\&quot;n78\&quot;,\&quot;3300 MHz\&quot;,\&quot;3800 MHz\&quot;]]&quot; --set &quot;products=[[\&quot;5 W\&quot;,\&quot;5 W\&quot;,\&quot;8 dB\&quot;,1]]&quot; --set &quot;chain[1].state=absent&quot; --set &quot;chain[2].state=absent&quot; --set &quot;chain[3].state=absent&quot; --set &quot;chain[4].state=absent&quot; --workspace . --save-as Doherty.cpa
+circuitrf plugin run Doherty.cpa --action designInput --workspace .
+circuitrf plugin run Doherty.cpa --place .
 </code></pre>
 <h2 id="what-is-here">What is here</h2>
 <table>

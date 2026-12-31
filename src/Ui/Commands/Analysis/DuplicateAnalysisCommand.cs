@@ -251,6 +251,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 EffTypeExpr               = lpp.EffTypeExpr,
                 ZsourceOBOExpr            = lpp.ZsourceOBOExpr,
                 SearchMethodExpr          = lpp.SearchMethodExpr,
+                ZstartExpr                = lpp.ZstartExpr,
                 OutputGridPath            = lpp.OutputGridPath,
                 Vswr1Expr                 = lpp.Vswr1Expr,
                 Vswr1ResolutionExpr       = lpp.Vswr1ResolutionExpr,

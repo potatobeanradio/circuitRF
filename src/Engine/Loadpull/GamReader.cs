@@ -65,6 +65,13 @@ public sealed class GamReader
     public static GamGrid ReadFileForFreq(string path, double? targetFreqHz, double defaultZ0 = 50.0)
         => SelectForFreq(ReadBlocks(path, defaultZ0), targetFreqHz);
 
+    /// <summary>The grid a directive writes in place of a file (<see cref="CircuitRF.Core.Design.LoadpullGridText"/>).</summary>
+    public static GamGrid Written(string grid)
+    {
+        var (loads, z0, _) = CircuitRF.Core.Design.LoadpullGridText.Loads(grid);
+        return new GamGrid([.. loads.Select((z, i) => new GamPoint(ZToGamma(z, z0), z, i + 1))], z0);
+    }
+
     public static GamGrid SelectForFreq(IReadOnlyList<GamBlock> blocks, double? targetFreqHz)
     {
         if (blocks.Count == 1 || targetFreqHz is null) return blocks[0].Grid;

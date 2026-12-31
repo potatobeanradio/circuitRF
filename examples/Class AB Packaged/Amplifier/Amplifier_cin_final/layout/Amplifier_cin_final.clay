@@ -1,0 +1,90 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Um",
+	"SnapDbu": 1000,
+	"AngleMode": "AnyAngle",
+	"TechRef": "../../../tech/plain-die-SiC-100um.ctech",
+	"Pins": [
+		{
+			"Name": "T",
+			"X": 0,
+			"Y": 0,
+			"WidthDbu": 2040000,
+			"OutwardDeg": 90,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"LvsWaivers": [
+		{
+			"Key": "lvs.device.unmatched-schematic|C1|-",
+			"Reason": "The schematic is this part\u0027s electrical model; the layout is its outline and terminals.",
+			"FindingText": "The schematic\u0027s \u0027C1\u0027 has no counterpart in the layout (1 indistinguishable device(s) in the schematic against 0 in the layout)."
+		}
+	],
+	"Shapes": [
+		{
+			"$type": "Rect",
+			"X1": -1070000,
+			"Y1": -250000,
+			"X2": 1070000,
+			"Y2": 250000,
+			"Layer": {
+				"Layer": 20,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -1070000,
+			"Y1": -250000,
+			"X2": 1070000,
+			"Y2": 250000,
+			"Layer": {
+				"Layer": 9,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -1020000,
+			"Y1": -200000,
+			"X2": 1020000,
+			"Y2": 200000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -1015000,
+			"Y1": -195000,
+			"X2": 1015000,
+			"Y2": 195000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 0,
+			"Y": 0,
+			"Text": "T",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"Instances": []
+}

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -144,6 +145,7 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
         _controller = controller;
         _workspaceDir = workspaceDir;
         _documents = documents;
+        AskType = to => CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(this, "Change type", $"Change to {to}?", TypeQuestion, "Change");
         _viewContext = new PluginViewContext(controller.Manifest, workspaceDir)
         {
             ValueOf = controller.Value,
@@ -177,7 +179,12 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
         if (_history is not null) { tools.Children.AddRange(DocumentCommands()); tools.Children.Add(Divider()); }
         // Help is at the far right, whatever its place in the list
         var help = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var leaf in layout.Toolbar) (leaf.Icon == "help" ? help : tools).Children.Add(CommandButton(leaf));
+        foreach (var leaf in layout.Toolbar)
+        {
+            var button = CommandButton(leaf);
+            (leaf.Icon == "help" ? help : tools).Children.Add(button);
+            Typed(leaf, button);
+        }
         // A plugin that supplies documentation has a Help button without asking for one.
         if (help.Children.Count == 0 && controller.Manifest.DocsFolder is not null) help.Children.Add(PluginUi.ToolButton("help", "Help", () => ShowHelp(null)));
         if (layout.Toolbar.Count(b => b.Icon != "help") > 0) tools.Children.Add(Divider());
@@ -285,6 +292,7 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
             var one = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Tipped(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center }, leaf.Param), control.Editor } };
             if (control.Trailing is not null) one.Children.Add(control.Trailing);
             row.Children.Add(one);
+            Typed(leaf, one);
         }
         return row;
     }
@@ -408,8 +416,42 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
 
     // ── Building the tree ───────────────────────────────────────────────────────
 
+    /// <summary>What is shown for some document types only (<c>for</c>): how to show or hide each.</summary>
+    private readonly List<(PluginLayoutNode Node, Action<bool> Show)> _typed = [];
+    private string? _type;
+    private bool _typeShown;
+
+    /// <summary>Shows what belongs to the document's type and nothing else. Only a change of type does anything, so nothing moves while someone works.</summary>
+    private void ShowType()
+    {
+        string? type = _controller.DocumentType;
+        if (_typed.Count == 0 || _typeShown && type == _type) return;
+        (_type, _typeShown) = (type, true);
+        foreach (var (node, show) in _typed) show(node.Belongs(type));
+        // a step or tab that went leaves the first that stayed
+        foreach (var (_, list, _) in _steps)
+            if (list.SelectedItem is ListBoxItem { IsVisible: false } && list.Items.OfType<ListBoxItem>().FirstOrDefault(i => i.IsVisible) is { } step) list.SelectedItem = step;
+        foreach (var (_, tabs, _) in _tabs)
+            if (tabs.SelectedItem is TabItem { IsVisible: false } && tabs.Items.OfType<TabItem>().FirstOrDefault(i => i.IsVisible) is { } tab) tabs.SelectedItem = tab;
+        if (_bar is { Selected: >= 0 } bar && !bar.Buttons[bar.Selected].IsVisible && bar.Buttons.FindIndex(b => b.IsVisible) is >= 0 and var first) ShowToolbarTab(first);
+        CatchUp();
+    }
+
+    private void Typed(PluginLayoutNode node, params Control[] controls)
+    {
+        if (node.Depends) _typed.Add((node, on => { foreach (var c in controls) c.IsVisible = on; }));
+    }
+
     /// <param name="last">Whether nothing stands below it, so it may be as tall as what it holds.</param>
-    private Control Build(PluginLayoutNode node, PluginWindowMemory? memory, bool last = false)
+    /// <param name="held">A step's or a tab's content, which its step or tab shows and hides.</param>
+    private Control Build(PluginLayoutNode node, PluginWindowMemory? memory, bool last = false, bool held = false)
+    {
+        var control = BuildNode(node, memory, last);
+        if (!held) Typed(node, control);
+        return control;
+    }
+
+    private Control BuildNode(PluginLayoutNode node, PluginWindowMemory? memory, bool last)
     {
         switch (node)
         {
@@ -420,6 +462,7 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
                 foreach (var c in bar.Children)
                 {
                     var item = c is PluginParamLeaf p ? ParamAbove(p) : Build(c, memory);
+                    if (c is PluginParamLeaf) Typed(c, item);
                     item.VerticalAlignment = VerticalAlignment.Bottom;
                     wrap.Children.Add(item);
                 }
@@ -555,13 +598,28 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
         return new StackPanel { Spacing = 4, Children = { new DockPanel { Children = { label, table.Bar } }, table } };
     }
 
+    /// <summary>Another type of document is asked about first: what the types share is kept and the rest starts again.</summary>
+    private async System.Threading.Tasks.Task ChangeTypeAsync(PluginParamControl c)
+    {
+        string now = _controller.Value(c.Param.Name), to = c.Read();
+        if (to == now) return;      // undone, or put back below
+        if (await AskType(to)) _controller.SetValue(c.Param.Name, to);
+        else c.Write(now);
+    }
+
+    /// <summary>Asks before the type changes; a test answers in its place.</summary>
+    internal Func<string, System.Threading.Tasks.Task<bool>> AskType { get; set; }
+
+    internal static string TypeQuestion => "Shared settings are kept; the rest starts from its defaults. Undo brings them back.";
+
     private PluginParamControl ParamControl(PluginParamLeaf leaf)
     {
         var control = PluginParamControls.Build(leaf.Param, _workspaceDir, _controller.Value(leaf.Param.Name), leaf.ClampedChars, () => this,
                                                 () => _controller.Context);
         control.Changed += c =>
         {
-            if (c.Param.IsSlider) _controller.SetValueLive(c.Param.Name, c.Read());
+            if (c.Param.IsDocumentType) _ = ChangeTypeAsync(c);
+            else if (c.Param.IsSlider) _controller.SetValueLive(c.Param.Name, c.Read());
             else _controller.SetValue(c.Param.Name, c.Read());
         };
         _params[leaf.Param.Name] = control;
@@ -590,7 +648,8 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
     /// </summary>
     private Control Steps(PluginStepsNode st, PluginWindowMemory? memory)
     {
-        var list = new ListBox { Width = StepListWidth, SelectionMode = SelectionMode.Single };
+        // every step is laid out: a list that makes its rows as they scroll into view shows each again, one hidden for this type of document too
+        var list = new ListBox { Width = StepListWidth, SelectionMode = SelectionMode.Single, ItemsPanel = new FuncTemplate<Panel?>(() => new StackPanel()) };
         var glyphs = new List<MaterialIcon>();
         var panes = new Panel();
         foreach (var step in st.Steps)
@@ -599,8 +658,10 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
             glyphs.Add(glyph);
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { glyph, new TextBlock { Text = step.Title, FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } };
             ToolTip.SetTip(row, step.Title);
-            list.Items.Add(new ListBoxItem { Content = row, Padding = new Thickness(8, 6) });
-            var pane = Pane(step.Content, Build(step.Content, memory, last: true));
+            var item = new ListBoxItem { Content = row, Padding = new Thickness(8, 6) };
+            list.Items.Add(item);
+            Typed(step.Content, item);
+            var pane = Pane(step.Content, Build(step.Content, memory, last: true, held: true));
             Grid.SetIsSharedSizeScope(pane, true);
             pane.IsVisible = false;
             panes.Children.Add(pane);
@@ -609,7 +670,7 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
         {
             for (int i = 0; i < panes.Children.Count; i++) panes.Children[i].IsVisible = i == list.SelectedIndex;
             if (list.SelectedIndex >= 0 && st.Steps[list.SelectedIndex].Shows is { } title && _bar is { } bar
-                && bar.Node.Tabs.ToList().FindIndex(t => t.Title == title) is >= 0 and var tab && bar.Buttons[tab].IsEnabled) ShowToolbarTab(tab);
+                && Enumerable.Range(0, bar.Buttons.Count).FirstOrDefault(i => bar.Node.Tabs[i].Title == title && bar.Buttons[i] is { IsVisible: true, IsEnabled: true }, -1) is >= 0 and var tab) ShowToolbarTab(tab);
             CatchUp();
         };
         int sel = memory?.Tabs?.GetValueOrDefault(st.Path) is { } kept && kept >= 0 && kept < st.Steps.Count ? kept : 0;
@@ -802,12 +863,13 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
             foreach (var tab in t.Tabs)
             {
                 int first = _views.Count, index = bar.Buttons.Count;
-                var pane = Pane(tab.Content, Build(tab.Content, memory, last: true));
+                var pane = Pane(tab.Content, Build(tab.Content, memory, last: true, held: true));
                 Grid.SetIsSharedSizeScope(pane, true);
                 panes.Children.Add(pane);
                 PluginViewFrame[] frames = [.. _views.Skip(first)];
                 var button = PluginUi.TabButton(tab.Icon, tab.Title, () => ShowToolbarTab(index), _layout.Glyphs);
                 bar.Buttons.Add(button);
+                Typed(tab.Content, button);
                 bar.Frames.Add(frames);
                 _tabFrames.Add((frames, on => button.IsEnabled = on));
             }
@@ -835,10 +897,11 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
     private TabItem TabItemFor(PluginTab tab, PluginWindowMemory? memory)
     {
         int first = _views.Count;
-        var content = Build(tab.Content, memory, last: true);
+        var content = Build(tab.Content, memory, last: true, held: true);
         Grid.SetIsSharedSizeScope(content, true);
         var item = new TabItem { Header = new TextBlock { Text = tab.Title, FontSize = 13 }, Content = content };
         _tabFrames.Add(([.. _views.Skip(first)], on => item.IsEnabled = on));
+        Typed(tab.Content, item);
         return item;
     }
 
@@ -869,6 +932,7 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
             foreach (var (name, text) in s.Set)
                 if (_params.TryGetValue(name, out var c)) c.Write(text);
         }
+        ShowType();
 
         foreach (var (name, control) in _params)
         {

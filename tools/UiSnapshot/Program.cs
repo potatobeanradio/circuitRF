@@ -955,6 +955,9 @@ if ((pluginsMenu ?? pluginTrust ?? pluginDialog) is not null && output is not nu
     }
     else if (pluginTrust is not null)
         shown = CircuitRF.Ui.Plugins.PluginTrustDialog.Build(CircuitRF.Design.Plugins.PluginCatalog.Read(pluginTrust, CircuitRF.Design.Plugins.PluginSource.Linked), _ => { });
+    // a plugin whose documents have several types: what New asks
+    else if (CircuitRF.Design.Plugins.PluginCatalog.Read(pluginDialog!, CircuitRF.Design.Plugins.PluginSource.Linked).Manifest is { TypeParam: not null } typed)
+        shown = CircuitRF.Ui.Plugins.PluginTypeDialog.Build(typed, _ => { });
     else
         shown = CircuitRF.Ui.Plugins.PluginActionDialog.Build(
             CircuitRF.Design.Plugins.PluginCatalog.Read(pluginDialog!, CircuitRF.Design.Plugins.PluginSource.Linked), pluginWorkspace,

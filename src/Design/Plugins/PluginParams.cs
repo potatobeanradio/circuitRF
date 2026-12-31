@@ -327,9 +327,10 @@ public static class PluginParams
 
         var inner = ctx with { DocumentPath = full, Chain = [.. chain, full] };
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var p in manifest.Params.Where(p => p.Kind != PluginParamKind.Readout))
+        var declared = manifest.ParamsOf(manifest.TypeOf(doc.Texts));
+        foreach (var p in declared.Where(p => p.Kind != PluginParamKind.Readout))
             texts[p.Name] = doc.Texts.TryGetValue(p.Name, out var given) ? given : DefaultText(p);
-        var (values, errors) = Resolve(manifest.Params, texts, inner);
+        var (values, errors) = Resolve(declared, texts, inner);
         if (values is null)
             return (null, errors[0].Contains(" is a loop", StringComparison.Ordinal) ? errors[0][(errors[0].IndexOf(": ", StringComparison.Ordinal) + 2)..]
                                                                                      : $"{Path.GetFileName(full)}: {errors[0]}");

@@ -96,6 +96,9 @@ Format: an **optional header line declares the form**, then one complex point pe
 
 The `Loadpull` directive references the file by path: `Grid="hero3_load.gam"` — resolved **relative to the netlist directory** (absolute paths used as-is).
 
+**An even grid may be written in the directive instead** (`LoadpullGridText`): `Grid="rect(R=2:0.5:6,X=-4:0.5:4)"`, or `Grid="smith(Z0=5,C=4+j*1,R=0.6,N=13)"`,
+the reflections of an N × N square lattice against Z0 within a radius R of C. It is no path, so nothing resolves or copies it; points with R ≤ 0 are left out and said.
+
 ### 2.2.1 Multi-frequency grids (frequency-swept loadpull)
 A single `.gam` file can carry **one termination grid per frequency**, so a frequency-swept loadpull (a parametric sweep over a tone-frequency variable wrapping the loadpull) reads the right grid at each frequency. Frequency blocks are delimited by a bare **`freq=<value><unit>`** directive line — **not** `#`-prefixed, since `#` is the header/comment token. The unit is one of `Hz` (default), `kHz`, `MHz`, `GHz`, `THz` (case-insensitive); every data line after a `freq=` line belongs to that block until the next `freq=`:
 ```

@@ -138,6 +138,31 @@ public class PluginDocumentRoundTripTests
         finally { Directory.Delete(dir, recursive: true); }
     }
 
+    /// <summary>Another type of document: what the types share is kept, what only the new one has starts from its defaults, and one undo brings all of it back.</summary>
+    [Fact]
+    public async Task AnotherTypeKeepsWhatIsShared_AndOneUndoBringsTheRestBack()
+    {
+        var m = PluginManifestReader.Read("""
+            { "apiVersion": 6, "id": "t.types", "name": "Types", "version": "1", "run": { "python": { "entry": "x.py" } }, "kind": "panel",
+              "document": { "extension": ".ttt", "name": "T" },
+              "params": [ { "name": "k", "kind": "choice", "options": ["one", "two"], "default": "one", "documentType": true },
+                { "name": "both", "kind": "int", "default": 1 }, { "name": "second", "kind": "int", "default": 2, "for": { "k": ["two"] } } ] }
+            """).Manifest!;
+        var c = new PluginPanelController(m, () => PluginOutcome<IPluginPanelSession>.Of(new Fake()), new PluginPanelOptions
+        {
+            Debounce = TimeSpan.FromMilliseconds(1), Post = a => a(), Initial = new Dictionary<string, string> { ["both"] = "7", ["second"] = "5" },
+        });
+        var h = new PluginDocumentHistory(c);
+        c.Open();
+        await Settle(c);
+        c.SetValue("k", "two");
+        await Settle(c);
+        Assert.Equal(("7", "2"), (c.Value("both"), c.Value("second")));
+        h.Undo();
+        Assert.Equal(("one", "7", "5", false), (c.Value("k"), c.Value("both"), c.Value("second"), h.CanUndo));
+        await c.CloseAsync();
+    }
+
     private static async Task Settle(PluginPanelController c)
     {
         await Task.Delay(30);

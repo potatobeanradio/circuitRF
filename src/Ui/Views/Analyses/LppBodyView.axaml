@@ -123,6 +123,10 @@
                               HorizontalAlignment="Stretch" FontSize="11"/>
                 </StackPanel>
             </Grid>
+            <StackPanel Spacing="2">
+                <TextBlock Text="Start at load (Ω)" FontSize="10" Opacity="0.6"/>
+                <TextBox Text="{Binding ZstartExpr, Mode=TwoWay}" FontSize="11"/>
+            </StackPanel>
 
             <Separator Opacity="0.3"/>
 

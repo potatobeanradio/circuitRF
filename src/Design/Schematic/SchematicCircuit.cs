@@ -70,6 +70,7 @@ public static class SchematicCircuit
     public static (NetExtractor.ExtractionResult Extracted, string Name) ExtractFile(
         string cschPath, string? hostWorkspaceRoot = null)
     {
+        cschPath = Path.GetFullPath(cschPath);     // a bare name has no folder to resolve its cells from
         var (model, _, _) = SchematicPersistence.LoadFromFile(cschPath);
         model.HostWorkspaceRoot = hostWorkspaceRoot;
         string name = Path.GetFileNameWithoutExtension(cschPath);

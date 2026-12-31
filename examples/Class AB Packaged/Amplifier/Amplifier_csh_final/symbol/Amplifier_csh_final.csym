@@ -1,0 +1,45 @@
+{
+  "FormatVersion": 6,
+  "GridSize": 100,
+  "PortCount": 1,
+  "Primitives": [
+    {
+      "$type": "Rect",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "Filled": false,
+      "Cx": 0,
+      "Cy": 0,
+      "W": 160,
+      "H": 360
+    },
+    {
+      "$type": "Rect",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Thin",
+      "Filled": false,
+      "Cx": 0,
+      "Cy": 0,
+      "W": 140,
+      "H": 340
+    },
+    {
+      "$type": "Line",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "X1": 0,
+      "Y1": -180,
+      "X2": 0,
+      "Y2": -300
+    }
+  ],
+  "Pins": [
+    {
+      "LocalX": 0,
+      "LocalY": -300,
+      "PortIndex": 0,
+      "Name": "T",
+      "NameAlign": "Top"
+    }
+  ]
+}

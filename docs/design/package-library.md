@@ -3,7 +3,7 @@
 **Status:** proposal (rev 2), for review. A prototype of 35 packages in 3D exists. The surface-mount land patterns are built (§4.2); nothing else is · **Date:** 2026-12-17
 
 A library of generic RF packages that a designer places in a schematic, a layout and a 3D view, with every dimension adjustable. It is for designing packaged
-products: dies, bond wires and in-package capacitors inside a package, and the package on a board. The Doherty Designer is one user of it (`doherty-designer.md` §8.10).
+products: dies, bond wires and in-package capacitors inside a package, and the package on a board. The PA Designer is one user of it (`doherty-designer.md` §8.10).
 
 ## 1. Recommendation
 
@@ -147,7 +147,7 @@ One schematic component, `Package`, whose type is a parameter. Pins, symbol, lea
 - **Parts on the pad** (`InsideParts`): a part placed inside a package stands on the highest solid under it that is not mold or a lid, with its own stackup. Overlapping parts stack in the layout's drawing order. With no package, a cell of another technology stands on the board the same way.
 - **Not built**: dimensions as parameters; the inside as a layout document; corrections for the other types.
 
-## 6. For the Doherty Designer
+## 6. For the PA Designer
 
 Choosing a package gives the tool: the lead model in place of the 6 Ω and 0.05 nH assumed in its §8.7; the number of leads, so two per side allows main and peaking devices in one package; and the free area, which limits
 die length, wire length and capacitor size. Place writes the product cell: package, dies, wire arrays and capacitors, in all four views.
@@ -191,7 +191,7 @@ Each of them matters, so all should be confirmed. Draft quality is not enough fo
 | 2 | Inside layout, and the land pattern with the board cutout, the mounting height, and the package's 3D view used when a 3D view is made from a layout |
 | 3 | Circuit model with EM corrections; `model=em` |
 | 4 | Leadless and small leaded families; user records, so a company adds its own packages without a circuitRF release |
-| 5 | Doherty Designer: package choice, free area, Place |
+| 5 | PA Designer: package choice, free area, Place |
 | 6 | User page and one example: two dies and wires in TO-248-4, on a board |
 
 ## 10. Open questions

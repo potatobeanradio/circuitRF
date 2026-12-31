@@ -24,7 +24,7 @@ keywords: 3D EM, tuning, optimize, optimization, retune, rematch, Doherty, power
 </nav>
 
 The numbers here come from four 48 V GaN Doherty amplifiers taken from equations to 3D: a laminate module with a driver, two leadless packages (combiner on the board, combiner in the
-package), all three at 3.4 to 3.6 GHz, and a flanged package of about 500 W at 2.1 GHz. The [Doherty Designer](../reference/doherty-designer.html#em3d) does most of these steps with its buttons. The note is for
+package), all three at 3.4 to 3.6 GHz, and a flanged package of about 500 W at 2.1 GHz. The [PA Designer](../reference/pa-designer.html#em3d) does most of these steps with its buttons. The note is for
 understanding what they do, and for any other amplifier.
 
 ## The short version {#short}
@@ -127,7 +127,7 @@ another search.
 - **Gate resistance is the knob to use after the last solve.** It moves no metal. More of it buys stability for a few tenths of a dB of gain or peak power; where a path is stable anyway, less gives it back.
 - **DPD on solved blocks**: use *DLA* learning. *ILA*, which worked on the circuit, ran away on two of these designs. If what is left is flat over the whole band, raise the sample rate before anything else: twice the rate gave 3 dB on a line-up.
 - **A signal's peak has to fit the solved amplifier**, not the one on equations. Check peak power against average power plus the crest before a long run.
-- **Under a shield, solve again.** Power and efficiency hardly change, but a leadless amplifier that was stable in the open was not with a cover 3 mm above the board, near 5.7 GHz. At 6 and 10 mm it was. See [A shield over the board](../reference/doherty-designer.html#shield).
+- **Under a shield, solve again.** Power and efficiency hardly change, but a leadless amplifier that was stable in the open was not with a cover 3 mm above the board, near 5.7 GHz. At 6 and 10 mm it was. See [A shield over the board](../reference/pa-designer.html#shield).
 - **Die temperature**: with an 85 °C heat sink the main dies ran at 140 to 170 °C. Against 100 °C that cost up to 0.4 dB of peak power and about a point of efficiency.
 
 ## Memory and time {#machine}

@@ -21,6 +21,20 @@ its own folder.
   Component Ports transistor, the 3D through line, the Klopfenstein taper). Their unmatched parts carry an LVS waiver with the reason.
 - Four more layouts only name the regenerated artwork, so opening those workspaces no longer reports moved cells.
 
+## Class AB Packaged: why its gate resistance is what it is (2026-12-31)
+
+Made headless through the PA Designer, single path, in a workspace that holds its own copy of the *Pulsed Radar* GaN model, so every
+netlist names it by a relative path.
+
+- **Stability decided the design and the time it took.** With 8 Ω·mm of added gate resistance the tuned board had μ -0.66 at 1.65 GHz, and *Tune parts*
+  ran its full 55 minutes because harmonic balance kept failing on it. At 24 Ω·mm: μ 1.005 in all three bias states, 9 minutes, every one of the
+  bench's 160 points converges in 17 s. It cost 0.7 dB of gain.
+- On the same board, small signal: 8 Ω·mm μ 0.35, 14 gives 0.84, 20 gives 0.998, 22 and above are stable; about 0.1 dB of gain an Ω·mm. The damper's own
+  resistor (30 to 120 Ω) and the gate feed's (2 to 10 Ω) do little beside it.
+- **Starting at 24 Ω·mm from an empty document ends worse:** 19.2 %, μ 0.91. The board trim starts from an input at VSWR 7.4, and the search
+  does not get out of it. The document therefore keeps the input tuned at 8 Ω·mm, and the page says it was kept from other values.
+- The bench's peak at 3 dB compression, 47.9 to 48.3 dBm, is the specified 48.0.
+
 ## Doherty Packaged: made by the plugin, and where it disagrees with itself (2026-12-18)
 
 The example is the Doherty Designer's Place output, made headless (`plugin run … --place`). Three things had to be dealt
@@ -29,7 +43,7 @@ with. Place keeps a `.cnl` beside every drawn schematic, which an example may no
 die's pad past 24 main and 36 peaking wires, which only LVS shows. And the Designer's own packaged numbers (Design input,
 Run) came from staged netlists outside the workspace, whose board lines took a default substrate; once the host bound the
 workspace's technology to them (DOH-16 part b) the example was re-made through the plugin, its input match designed on
-the right board lines, and every README number moved (centre 24.9 W at full drive before, 27.3 W at most after). Detail in `src/Doherty/RESOLVED.md` and the DOH-16
+the right board lines, and every README number moved (centre 24.9 W at full drive before, 27.3 W at most after). Detail in `src/PaDesign/RESOLVED.md` and the DOH-16
 brief.
 
 **Placed again (2026-12-30)** with today's plugin: its cells are in the `Doherty` folder, its wires carry Landing and it was

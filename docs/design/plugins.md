@@ -391,6 +391,17 @@ Tools; it is the user's choice, so the manifest has no say.
 - **A `simulate` or `report` with `progress: [from, to]` moves the busy bar over that part of it** (0 to 1) as its points or pictures are done, with `progressText` and the count beside it. Without it a call that takes a minute leaves the bar where the plugin last put it.
 - **`progress` counts during `commit` too**, and a plugin's own text stays while a `simulate` it asked for runs.
 
+### 4.5 At `apiVersion` 6: document types
+
+- **`"documentType": true`** on one `choice` says what kind of thing the document describes. Only the user, a document or a command changes it: a reply's
+  `set` for it is ignored.
+- **`"for": {"<that choice>": ["<value>", …]}`** on a parameter says which types it belongs to. For another type it is not in the panel, not sent, not in the
+  saved document, and `plugin run --set` refuses it by name.
+- The same on a step, a tab, a group, a row, a column or any leaf but `messages` shows that element for those types only. What holds nothing but
+  elements that do not belong goes with them. A split's panes stay; `for` goes on what they hold. A parameter may be placed once for each type.
+- **Changing the type** keeps every parameter both types have, starts the rest from their defaults, and is one step of Undo. Because nothing else changes what is
+  shown, controls still never move while someone works.
+
 ---
 
 ## 5. Views — what the plugin returns, and what circuitRF draws
@@ -446,6 +457,8 @@ set to `null` is cleared.
   has the plot's x unit, as a bound marker's does. Not on `smith`.
 - `smith` is the same object on a Smith chart; its cubes are reflection coefficients or impedances, as the Smith
   plot type already accepts. A bound marker on a Smith chart is bound to a frequency parameter.
+- `"chart": "smith"` or `"plot"` beside `data` and `plot` says which of the two a view is in this reply, whatever its
+  tile declares (apiVersion 6): the Load-pull step's charts are the user's choice.
 
 **As built (brief-plg-3).** The `plot` object is spelled as `circuitRF plot`'s own flags and composed by that verb's
 code (`PluginPlots` → `PlotVerb.ComposeArguments`), then loaded by `PlotConfigLoader` as a `.cdd` is — there is no
@@ -521,7 +534,7 @@ names (§3.1's `layers`), not GDS numbers. `"technology": "self"` is the technol
 folder, in the technology it names. A path outside the workspace is refused, and `commit` refuses to place it. The control redraws it only when the file
 was written since. Layout and image views have Copy and Export… on a right-click (`PluginPicture`), through the same `PictureCopy` as the side view.
 
-**`"shows"`** on a step names a toolbar tab by its title; picking the step brings that tab forward. It acts on the user's pick only, never on a reply.
+**`"shows"`** on a step names a toolbar tab by its title; picking the step brings that tab forward. It acts on the user's pick only, never on a reply. Where two tabs have that title, each `for` another choice, the one that is there is taken.
 
 ### 5.4 `schematic` — a `.cnl`
 
@@ -741,7 +754,7 @@ process** through `src/Cli/PluginVerbs.cs`, with the isolation `serve` gives a t
 
 | `call` | Arguments | Is | Returns |
 |---|---|---|---|
-| `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis's name (optional when the file has one) | `circuitRF sparam`, `dc`, `hb` or `tran` on that file, picked by the analysis's kind; a named inner analysis runs its sweep. A transient that stops before its `Stop` is an error with the reason. **From a button only** (X5, DOH-12: inside an `action`, or `plugin host`, which a person runs): also `lp`/`lpp` on a loadpull, `env` on an envelope (DOH-12b), `dpd` on a DPD analysis (DOH-15: both states, no DPD and DPD, in the one result), and `em` on a staged `.cem`/`.c3d` (`setup`: an embedded setup; `dryRun: true`: the cost and the refusals, nothing solved; `otherwise`: the button of what the plugin can do in place of a run past the computer's memory); from an update or a commit all four are refused, since neither should start a long run. The action's progress and Stop are the run's progress and cancel | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain sparam>, cubes: [names], messages}`; for `em`, `{report: <the verb's --json document>, messages}`. One estimated past the memory (or the user's own limit) is asked about first, as Simulate asks, with *Run Anyway*; not started, its error has `reason: "memory"`, and `otherwise: true` when the plugin's button was the answer. `plugin run` starts it only with `--force`, against `--memory-limit <GB>` where given |
+| `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis's name (optional when the file has one) | `circuitRF sparam`, `dc`, `hb` or `tran` on that file, picked by the analysis's kind; a named inner analysis runs its sweep. A transient that stops before its `Stop` is an error with the reason. **From a button only** (X5, DOH-12: inside an `action`, or `plugin host`, which a person runs): also `lp`/`lpp` on a loadpull, `env` on an envelope (DOH-12b), `dpd` on a DPD analysis (DOH-15: both states, no DPD and DPD, in the one result), and `em` on a staged `.cem`/`.c3d` (`setup`: an embedded setup; `dryRun: true`: the cost and the refusals, nothing solved; `otherwise`: the button of what the plugin can do in place of a run past the computer's memory); from an update or a commit all four are refused, since neither should start a long run. `loadpullFile` (version 6): an `lp` run's result also written as an `.spl` under that staged name, by the writer `-o x.spl` uses; the reply repeats its path, and a placed cell may hold it beside its netlist. The action's progress and Stop are the run's progress and cancel | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain sparam>, cubes: [names], messages}`; for `em`, `{report: <the verb's --json document>, messages}`. One estimated past the memory (or the user's own limit) is asked about first, as Simulate asks, with *Run Anyway*; not started, its error has `reason: "memory"`, and `otherwise: true` when the plugin's button was the answer. `plugin run` starts it only with `--force`, against `--memory-limit <GB>` where given |
 | `resolve` | `what`: `technology`, `substrate`, `cell`, `device` or `reference`; `name` (a technology path, `"conductor : technology"` or the substrate a parameter delivered, a cell folder); for a reference `ref` and `from` (default the workspace) | A technology, substrate or cell is the object a parameter of that kind delivers (§3.1), so a plugin gets one shape either way; a technology with no `name` is the workspace's default. A reference is `explain <from> --ref <ref>` | `{resolved}` — for a reference, `explain --json`'s report, walks and all |
 | `evaluate` | `expr`; `unit` (a base unit, optional); `path` (optional) | With `path`, `explain <path> --expr` — that document's resolved scope. Without, as a quantity parameter's text is evaluated: a workspace has no variables of its own | `{value, unit}` (with `path`, also `kind` and `text`) |
 | `lineModel` | `line` (`microstrip`, `stripline`, `cpwg`), `substrate`, `width` (m), `gap` (m, CPWG), `freq` (Hz, a number or an array) | The elaborated MLIN, SLIN or CPWG on the substrate the line calculator gives its model column (`LineCalculator.ModelSweep`) | `{z0: [...], eeff: [...], alphaDbPerM: [...], messages}` |
@@ -939,7 +952,7 @@ circuitRF plugin run <id> --set … --place <workspace> [--cell name] [--replace
 circuitRF plugin run <id> --instance <schematic>#<instance> [--set …]    # opened on a schematic instance (S2L-1)
 circuitRF plugin run <id> --set … --export <file | dir/>      # the file it makes for another program (S2L-4)
 circuitRF plugin run <file.ccascade> --set 'sections[2].z0=60 Ohm' [--save-as <file>]   # a plugin document (DOH-3)
-circuitRF plugin run <file.cdoherty> --set model=… --action extract                    # a button, headless (DOH-6)
+circuitRF plugin run <file.cpa> --set model=… --action extract                    # a button, headless (DOH-6)
 circuitRF plugin run <file> … --action <name> [--force | --memory-limit <GB>]    # a 3D EM run larger than the memory: run anyway, or refuse sooner
 circuitRF plugin deny <id>                                    # there is no allow: §9.4
 circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / update <id> / rollback <id>
@@ -965,14 +978,14 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
 ## 12. Versioning
 
 - `apiVersion` is an integer. circuitRF supports a range; the `hello` exchange picks the plugin's. **This circuitRF
-  speaks 1 to 5.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
+  speaks 1 to 6.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
   `steps` container, `state`/`steps` in replies, a message's `param`/`row`/`column`, the `reference` event, plot
   `cursors`, the slider without the experimental flag, and (DOH-6b) the `device` parameter kind. A version 1 manifest that uses any of them is refused by
   name; a version 1 plugin is spoken to exactly as before. Version 3 (S2L-1) adds the instance context in `contexts` and
   the instance in `hello.context`; a version 2 manifest that uses it is refused by name. Version 4 adds §4.3 and what goes with it in
   a reply (`sliders`, the judged step states and table cells), `frequencyUnit` in `hello`, and a parameter's `was`, `tip`, `tips` and `optionsFrom`.
   Version 5 adds `"control": "picker"` with a reply's `pickers`, a `technology` from `anywhere`, and on a placed cell `arrange`, `technology`, a staged
-  `.cdd` and `derive.ports3d` (§4.4, §6.3).
+  `.cdd` and `derive.ports3d` (§4.4, §6.3). Version 6 adds the document's type and `for` (§4.5).
 - `open`'s `reload` and `focus` (§8) came with no new version: an older circuitRF ignores both, opens or raises the
   document as before and answers without `reloaded`, so the plugin can tell what happened. New
   host calls (`unsaved`, `help`) were added the same way.

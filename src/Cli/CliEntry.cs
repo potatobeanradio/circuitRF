@@ -1210,7 +1210,7 @@ static int RunLoadpull(string[] args, bool pursuit)
                 // Made absolute HERE, because the directive's own Grid= was already resolved against
                 // the .cnl's directory by the reader — a relative override left alone would silently
                 // change which directory it is relative to.
-                gridPath = Path.GetFullPath(args[++i]);
+                gridPath = LoadpullGridText.Is(args[++i]) ? args[i] : Path.GetFullPath(args[i]);
                 break;
             case "--out-grid" or "--outgrid" when i + 1 < args.Length:
                 outGridPath = Path.GetFullPath(args[++i]);
@@ -1633,6 +1633,7 @@ internal static Analysis ApplyLoadpullOverrides(
                     EffTypeExpr               = p.EffTypeExpr,
                     ZsourceOBOExpr            = p.ZsourceOBOExpr,
                     SearchMethodExpr          = p.SearchMethodExpr,
+                    ZstartExpr                = p.ZstartExpr,
                     OutputGridPath            = outGridPath ?? p.OutputGridPath,
                     Vswr1Expr                 = p.Vswr1Expr,
                     Vswr1ResolutionExpr       = p.Vswr1ResolutionExpr,
@@ -3439,7 +3440,7 @@ static int PrintHelp()
     Console.WriteLine("lp / lpp options:  (-a, --set, --maxharm, --tol, --max-iter, --rows, --all, --diag, -o as above)");
     Console.WriteLine("  --pin start:step:max    override the drive ladder, dBm");
     Console.WriteLine("  --compression dB        override the compression target");
-    Console.WriteLine("  --grid <file.gam>       lp only  — override the Gamma grid read");
+    Console.WriteLine("  --grid <file.gam|grid>  lp only  — override the Gamma grid read, or rect(R=2:0.5:6,X=-4:0.5:4)");
     Console.WriteLine("  --out-grid <file.gam>   lpp only — override where found terminations are written");
     Console.WriteLine("  -o out.spl / .lpcwave   lp only  — the loadpull interchange formats");
     Console.WriteLine();

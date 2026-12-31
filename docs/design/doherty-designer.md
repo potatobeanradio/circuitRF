@@ -20,6 +20,9 @@ the Package component as the package the design is built in (§8.10).
 
 ## 1. What it is
 
+> The Doherty Designer is one of the two kinds of amplifier the **PA Designer** plugin designs. What the kinds share, what a single path does
+> differently and the load-pull step are in [`pa-designer.md`](pa-designer.md). This note stays the reference for the Doherty.
+
 The Doherty Designer takes a power-amplifier designer from a specification to a Doherty amplifier that simulates in
 circuitRF with real device models, and says at every step what was given up and why. It answers, in this order:
 
@@ -155,7 +158,7 @@ band's edges. The steps carry no numbers. **Output Matching** is each path's cha
 button with its own window, since it plans a product line rather than this design. The sketch is the arrangement, not the look.
 
 ```
-┌ Doherty Designer — example.cdoherty ─────────────────────────────────────────────────────────────────┐
+┌ Doherty Designer — example.cpa ─────────────────────────────────────────────────────────────────┐
 │ [new open save] [run] ▬▬▬ ■   │ (plot glyphs)   drive ├────────●──┤ 1.00   f ├──●───┤ 3.5 GHz        │ toolbar
 ├───────────────┬──────────────────────────────┬──────────────────────────────────────────────────────┤
 │ ✓ Target      │ ARCHITECTURE                 │                                                      │
@@ -215,7 +218,7 @@ the T-match capacitor (Cmatch here). The wire networks are *series wires*, *shun
 | Process | 48 V GaN, 10 W/mm | Supply, W/mm and its conditions (§5.1), Ropt·mm, knee, maximum current, Cds per mm, substrate. A 28 V entry is provided (§5.4) |
 | Supplies | both the process's | **The main and peaking rails are typed separately** and start equal (§6.3) |
 | Input | one RF input, passive splitter | The normal product. Two independent drives is a **research** setting (§8.1) |
-| Stages | final only | Or with a driver: before the split, one in each path (§8.5), or another `.cdoherty` document (§8.6) |
+| Stages | final only | Or with a driver: before the split, one in each path (§8.5), or another `.cpa` document (§8.6) |
 | Form factor | High-power discrete / DFN / laminate module / MMIC | Fills in what usually goes with it and never what the designer set (`FormFactor`); decides what Place writes |
 | Load mismatch | 1.0 | VSWR the output must tolerate. An antenna array's element load moves as the beam steers |
 | Package | none | A type of the Package component, the designer's own cell or 3D view, or typed lead values. Sets the leads, which device goes on which, and what is locked (§8.10) |
@@ -1230,7 +1233,7 @@ average output (assumed: one frequency, one DC power).
 As built (DOH-13): the referred design is read at its own termination, which the interstage presents; the outer design's
 moving load does not re-solve it (assumed).
 
-The driver may be **another `.cdoherty` document**. The outer design refers to it; it does not copy it. A Doherty driver then needs
+The driver may be **another `.cpa` document**. The outer design refers to it; it does not copy it. A Doherty driver then needs
 no new screens, since it is designed with the same tool, and the outer design stays as simple as with a class-AB one.
 
 **What it is worth.** The driver at the same conditions as §8.5, with 3 dB of final-stage compression corrected by the linearizer
@@ -1266,7 +1269,7 @@ Two of these are easy to get wrong by hand:
 **How it behaves:**
 
 - **Create driver** makes the second document with its Target already filled in from the outer design. **Use existing** picks a
-  `.cdoherty` file.
+  `.cpa` file.
 - **Each value has one owner.** The driver's values are changed in the driver's document, and the outer design shows them read-only
   with an **Open** button. When the driver's document changes, the outer design's results are marked out of date and recalculated; when the
   outer design's needs change, the driver's document shows that its target has moved and offers to take the new one. Neither is
@@ -1622,7 +1625,7 @@ the amplifier, and test benches:
 
 **Placing.** The chosen models are placed at their scaled sizes, one instance per die, with bias, WSProbes and the networks. Until a model is chosen, a
 class-C device of the right size stands in, so a design can be placed and simulated from phase 2 on. It asks for a name once. Double-clicking the
-amplifier in a schematic opens its `.cdoherty`.
+amplifier in a schematic opens its `.cpa`.
 
 **Updating.** When a value changes in the tool, the placed design is marked **out of date**, and **Update Schematic** brings it up to date. It
 works like circuitRF's Update Layout from Schematic:
@@ -1803,8 +1806,8 @@ With ideal devices the evaluator and HB must agree. They do: at 8 dB back-off, 5
 Each number and plot has **Explain**: the formula with the present values in it, the assumptions in force, and the level of
 device and network used. The user page holds the same derivations. A designer must be able to reproduce any number by hand.
 
-**Built** (DOH-4, `src/Doherty/Working.cs`): the Explain tab lists phases 1 and 2's numbers and the driver budget with their
-working; the user page (`docs/user/src/reference/doherty-designer.md`, DOH-16) holds the same derivations. Phases 3 to 6
+**Built** (DOH-4, `src/PaDesign/Working.cs`): the Explain tab lists phases 1 and 2's numbers and the driver budget with their
+working; the user page (`docs/user/src/reference/pa-designer.md`, DOH-16) holds the same derivations. Phases 3 to 6
 show their working as notes and readouts, not yet as Explain rows.
 
 ---
@@ -1892,7 +1895,7 @@ The briefs that build it are the DOH series, `docs/briefs/brief-doh-0-overview.m
 | 7 | **Driver stage**: load choice, interstage network, lineup results; then a Doherty driver by reference | **Built** DOH-13 |
 | 8 | The three-way tapped line, then other three-device types (§6.5) | **Phases 1–2 built** DOH-14; phases 3–5 show the two-way twin; other three-device types not built |
 | 9 | Linearized efficiency, with the DPD analysis | **Built** DOH-15, at the specified average; not swept in power; two-input DPD not built |
-| 10 | User page, and three examples: a packaged-device board design, an MMIC, and a module with its driver | **User page and the three examples built** DOH-16 (`docs/user/src/reference/doherty-designer.md`, `examples/Doherty Packaged`, `examples/Doherty MMIC`, `examples/Doherty Module`) |
+| 10 | User page, and three examples: a packaged-device board design, an MMIC, and a module with its driver | **User page and the three examples built** DOH-16 (`docs/user/src/reference/pa-designer.md`, `examples/Doherty Packaged`, `examples/Doherty MMIC`, `examples/Doherty Module`) |
 
 ### 13.1 What the build measured
 
@@ -1921,7 +1924,7 @@ Each row's detail is in its brief's Findings (`docs/briefs/brief-doh-<n>-*.md`).
 The **3D EM** step simulates the placed design a second time on its solved metal, beside the line models, which every other step keeps using. Place writes what is solved: the product's
 view, the board's, and the board's two sides as cells of their own (`EmBlocks.Sides`), each with its setup (`derive.em`): 0 Hz to the fifth harmonic, the mesh sized at a frequency
 of its own, bond wires round or, where asked, as ribbons. *Split* solves three and joins them at the edge of the board's opening; *One solve* solves the board as placed. `EmBlocks.On` puts the results into the bench in place of
-the metal, with every die, capacitor and chip on its own port, so the readings of §9.2 are unchanged. A solve is kept until its drawings change. `src/Doherty/RESOLVED.md` has the sizes measured.
+the metal, with every die, capacitor and chip on its own port, so the readings of §9.2 are unchanged. A solve is kept until its drawings change. `src/PaDesign/RESOLVED.md` has the sizes measured.
 
 **Rematch on 3D** moves the board's lines, the input capacitors and the four drain loops on the solved package (`EmBlocks.Resized`), the loops first by themselves. wBond then turns each change of inductance into a
 loop height, kept in the state as `emLoops` over the heights *Simulate wires* found, and dropped when the wires are designed again. With *Resize drain wires* off only the board moves and the package's solve is kept.

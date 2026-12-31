@@ -6,6 +6,11 @@ what the design says.
 
 ---
 
+## `render --heat` on a copied workspace drew nothing (2026-12-31)
+
+A line's temperature is painted between the pins of its generated cell, and the heat code read that cell from disk. A copied, cloned or example workspace has no folder of generated cells; `render` rebuilds
+them in memory, so the picture was right and the heat was refused with "nothing it names is in this view". It asks `CellLayoutResolver` now, as the renderer does. The PA Designer's report failed on every fresh copy because of it.
+
 ## `sparam` converts an `.sNp` whose ports differ to one reference (2026-12-28)
 
 This replaces the "nothing is renormalized" of R-aut9-2 below for that one file. The data was written at each port's own reference under an `R` of port 1's, with a comment listing the others.

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Class AB, a packaged device on a board</title>
+<link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: examples/Class AB Packaged/README.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../../index.html"><img class="logo" src="../../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="../index.html">Examples</a>
+  <div class="doc-search" data-crf-search data-root="../../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../../index.html">Docs</a> › <a href="../index.html">Examples</a> › Class AB, a packaged device on a board</p>
+  </div>
+
+  <h1>Class AB, a packaged device on a board</h1>
+  <p class="lede">A single-path class AB amplifier for band 1, 10 W average on 48 V GaN, placed by the PA Designer: two dies in a flange package, wires, and a tuned board on a transistor model, in schematic, layout and 3D, with a drive-up bench in harmonic balance. It gives 62 to 68 W at 3 dB compression where 63 W was asked, and 25 to 29 % at 10 W; the README says what stability cost.</p>
+
+<div class="callout note">
+<span class="label">Open this example</span>
+<p><strong>File ▸ New ▸ Examples ▸ Class AB, a packaged device on a board</strong> copies this workspace to a folder you choose and opens it on this README. Every example is listed in <a href="../index.html">Example Workspaces</a>.</p>
+</div>
+<p>A single-path class AB amplifier for band 1 (2110 to 2170 MHz), 10 W average at 8 dB peak-to-average on 48 V GaN: two
+dies in a two-lead flange package, on a 20 mil RO4350B board. Every cell here was written by the PA Designer's own
+<strong>Place</strong> button, from <code>Amplifier.cpa</code>; nothing was drawn by hand.</p>
+<p><strong>What it shows:</strong> one device taken from a specification to a tuned board on a transistor model. The board gives
+<strong>62 to 68 W at 3 dB compression</strong>, the 63 W (48 dBm) asked for, and 25 to 29 % at 10 W. That is what class AB gives at
+8 dB below its peak; <em>Load and Class</em> draws an ideal Doherty of the same peak power beside it.</p>
+<h2 id="what-is-here">What is here</h2>
+<table>
+<thead>
+<tr>
+<th>Cell</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Amplifier_pkg</code></td>
+<td>The packaged device: two 9.5 mm dies, gate and drain capacitors, wires, the package. Schematic, layout and 3D view</td>
+</tr>
+<tr>
+<td><code>Amplifier_board</code></td>
+<td>The packaged device on its board: input and output lines, gate damping, bias lines, capacitors. Schematic and layout</td>
+</tr>
+<tr>
+<td><code>Amplifier_board_driveup</code></td>
+<td><strong>The bench to run.</strong> Harmonic balance over 32 drive levels at 5 frequencies</td>
+</tr>
+<tr>
+<td><code>Amplifier_boardamp</code></td>
+<td>The board on its supplies</td>
+</tr>
+<tr>
+<td><code>Amplifier_driveup</code>, <code>Amplifier_idq</code>, <code>Amplifier_im3</code>, <code>Amplifier_stab</code></td>
+<td>The design's own circuit with level-1 devices: drive-up, bias sweep, two tones, stability</td>
+</tr>
+<tr>
+<td><code>Amplifier_board_dpd</code>, <code>Amplifier_env</code></td>
+<td>The linearized benches</td>
+</tr>
+<tr>
+<td>The others</td>
+<td>The blocks</td>
+</tr>
+</tbody>
+</table>
+<p>The transistor is <code>radar_gan_8x250.cmodel</code>, the GaN model of the <em>Pulsed Radar</em> example, scaled to 19 mm. Its gain at
+2.1 GHz is low for a 48 V GaN device; a design on your own model starts from the same document.</p>
+<h2 id="results">Results</h2>
+<p>Simulate <code>Amplifier_board_driveup</code> (about 20 s). Every point converges.</p>
+<table>
+<thead>
+<tr>
+<th>Frequency</th>
+<th>At 10 W</th>
+<th>At 3 dB compression</th>
+<th>Gain at 10 W</th>
+<th>Phase, 10 to 63 W</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2110 MHz</td>
+<td>25.1 %</td>
+<td>62 W, 59 %</td>
+<td>11.6 dB</td>
+<td>7.6°</td>
+</tr>
+<tr>
+<td>2125 MHz</td>
+<td>27.2 %</td>
+<td>64 W, 66 %</td>
+<td>11.7 dB</td>
+<td>6.1°</td>
+</tr>
+<tr>
+<td>2140 MHz</td>
+<td>28.5 %</td>
+<td>64 W, 69 %</td>
+<td>11.5 dB</td>
+<td>5.3°</td>
+</tr>
+<tr>
+<td>2155 MHz</td>
+<td>28.8 %</td>
+<td>66 W, 71 %</td>
+<td>11.1 dB</td>
+<td>3.3°</td>
+</tr>
+<tr>
+<td>2170 MHz</td>
+<td>28.3 %</td>
+<td>68 W, 70 %</td>
+<td>10.5 dB</td>
+<td>3.4°</td>
+</tr>
+</tbody>
+</table>
+<p>The Designer's page, which averages over the signal instead of taking one tone at 10 W, says 27.3 % and 10.4 dB at the
+worst of the band. The dies stand at 134 °C over a 60 °C heat sink.</p>
+<p>The board is unconditionally stable as biased, pinched off and with more quiescent current: μ is 1.005 at least.</p>
+<h2 id="how-it-was-made">How it was made</h2>
+<p>In the PA Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ PA Designer):</p>
+<ol>
+<li><strong>Target:</strong> <em>Single path</em>, 10 W average, 2110 to 2170 MHz.</li>
+<li><strong>Form Factor:</strong> package <code>CER-780S-2</code>, the board <code>pcb-2layer_RO4350B_20mil_1oz</code>.</li>
+<li><strong>Model and Level 2:</strong> <code>radar_gan_8x250.cmodel</code>; added gate resistance 8 Ω·mm.</li>
+<li><strong>Input:</strong> <em>Design input</em>, then <em>Tune on model</em>.</li>
+<li><strong>Circuit:</strong> <em>Design board</em>, then <em>Tune parts</em>. It was still improving after 55 minutes, and Stop keeps the best so far.
+The page then said the board was not unconditionally stable: μ was -0.66 at 1.65 GHz, just below the band.</li>
+<li>Added gate resistance 24 Ω·mm and <em>Tune parts</em> again, 9 minutes. It took 0.7 dB of gain and 0.3 dB of peak power, and
+the efficiency with the signal went from 25.1 to 27.3 %.</li>
+<li><strong>Place.</strong></li>
+</ol>
+<p>To go on from here, from the command line:</p>
+<pre><code>circuitrf plugin run Amplifier.cpa --action tuneParts --workspace .
+circuitrf plugin run Amplifier.cpa --place . --replace
+circuitrf hb Amplifier/Amplifier_board_driveup/schematic/Amplifier_board_driveup.csch
+</code></pre>
+<h2 id="what-to-know">What to know</h2>
+<ul>
+<li><strong>Stability made the search fast.</strong> On the board that could oscillate, harmonic balance failed at many drives and each
+round took minutes.</li>
+<li><strong>The input side is 1.4 mm longer than asked</strong> (37.9 mm of 36.5). The page says so; the board is drawn to it.</li>
+<li><strong>The Designer says the input was kept from other values:</strong> it was tuned at 8 Ω·mm and the board's parts were tuned at 24.</li>
+<li><strong>The benches without the board differ from it.</strong> Their level-1 devices and equations do not hold the tuned board.</li>
+</ul>
+<p><code>circuitrf check .</code> and <code>circuitrf lvs .</code> report no errors. The dies' and chip capacitors' cells carry a waiver: their schematic
+is the part's electrical model and their layout its outline. The warnings are the bonding tool's room beside some wires.</p>
+
+</main>
+
+<footer class="doc-footer">
+  <img src="../../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../../index.html">Documentation home</a>
+</footer>
+
+<script src="../../assets/js/search-index.js" defer></script>
+<script src="../../assets/js/docs-search.js" defer></script>
+</body>
+</html>

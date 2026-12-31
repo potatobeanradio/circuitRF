@@ -33,7 +33,7 @@
   </div>
 
   <h1>Doherty, a module with its driver</h1>
-  <p class="lede">A two-way Doherty for band 41 on 28 V GaN, 8 W average, with a class-AB driver in front of the splitter and each path&#39;s leadless-package pad in its chain, placed by the Doherty Designer as a schematic with a lineup bench in harmonic balance. Driver and Doherty reach 63.3 W and 51 % from one supply at the band centre where the design asked for 50 W, and the README says what is not yet in a package.</p>
+  <p class="lede">A two-way Doherty for band 41 on 28 V GaN, 8 W average, with a class-AB driver in front of the splitter and each path&#39;s leadless-package pad in its chain, placed by the PA Designer as a schematic with a lineup bench in harmonic balance. Driver and Doherty reach 63.3 W and 51 % from one supply at the band centre where the design asked for 50 W, and the README says what is not yet in a package.</p>
 
 <div class="callout note">
 <span class="label">Open this example</span>
@@ -41,12 +41,12 @@
 </div>
 <p>A two-way Doherty for band 41 (2496 to 2690 MHz), 8 W average at 8 dB back-off on 28 V GaN, with a class-AB driver
 stage in front of the splitter: the lineup of a module for a multi-antenna radio. Every cell here was written by the
-Doherty Designer's own <strong>Place</strong> button, from <code>Doherty.cdoherty</code>; nothing was drawn by hand.</p>
+PA Designer's own <strong>Place</strong> button, from <code>Doherty.cpa</code>; nothing was drawn by hand.</p>
 <p><strong>What it shows:</strong> the Designer's driver stage and lineup. The design asked for 47 dBm (50 W) peak; driver and Doherty
 together reach <strong>63.3 W at the band centre, 51 % efficiency from the one supply</strong> (2593 MHz, the bench's top drive),
 and 35 to 38 % at 8 dB below each frequency's peak.</p>
 <h2 id="how-it-was-made">How it was made</h2>
-<p>In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:</p>
+<p>In the PA Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ PA Designer), starting from its defaults:</p>
 <ol>
 <li><strong>1 Target:</strong> Power 8 W; one band, B41, 2496 to 2690 MHz; Stages <em>with driver</em>; no package.
 <strong>Process:</strong> 28 V GaN, 28 V. <strong>Die plan:</strong> one product, 8 W.</li>
@@ -55,9 +55,9 @@ and 35 to 38 % at 8 dB below each frequency's peak.</p>
 <li><strong>5 Circuit:</strong> <strong>Place</strong>.</li>
 </ol>
 <p>The same from the command line, in a workspace made with <code>circuitrf new workspace .</code>:</p>
-<pre><code>circuitrf plugin run circuitrf.doherty-designer --set power=8W --set &quot;stages=with driver&quot; --set &quot;process=28 V GaN&quot; --set vdd=28V --set &quot;bands=[[\&quot;B41\&quot;,\&quot;2496 MHz\&quot;,\&quot;2690 MHz\&quot;]]&quot; --set &quot;products=[[\&quot;8 W\&quot;,\&quot;8 W\&quot;,\&quot;8 dB\&quot;,1]]&quot; --set &quot;chain[2].value=0.224&quot; --set &quot;chain[4].value=0.224&quot; --workspace . --save-as Doherty.cdoherty
-circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
-circuitrf plugin run Doherty.cdoherty --place .
+<pre><code>circuitrf plugin run circuitrf.pa-designer --set power=8W --set &quot;stages=with driver&quot; --set &quot;process=28 V GaN&quot; --set vdd=28V --set &quot;bands=[[\&quot;B41\&quot;,\&quot;2496 MHz\&quot;,\&quot;2690 MHz\&quot;]]&quot; --set &quot;products=[[\&quot;8 W\&quot;,\&quot;8 W\&quot;,\&quot;8 dB\&quot;,1]]&quot; --set &quot;chain[2].value=0.224&quot; --set &quot;chain[4].value=0.224&quot; --workspace . --save-as Doherty.cpa
+circuitrf plugin run Doherty.cpa --action designInput --workspace .
+circuitrf plugin run Doherty.cpa --place .
 </code></pre>
 <h2 id="what-is-here">What is here</h2>
 <table>
