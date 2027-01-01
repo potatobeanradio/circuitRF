@@ -27,8 +27,9 @@ public static class ExamplePages
     /// <summary>A picture after <see cref="Pictures"/> has written it as an <c>&lt;img&gt;</c>.</summary>
     private static readonly Regex ReadmeImg = new("<img class=\"readme-picture\" src=\"(?<src>[^\"]+)\"", RegexOptions.Compiled);
 
-    /// <summary>The folder's page slug: <c>examples/loop-sensor/index.html</c> for <c>Loop Sensor</c>.</summary>
-    public static string Slug(string folder) => "examples/" + folder.ToLowerInvariant().Replace(' ', '-') + "/index.html";
+    /// <summary>The folder's page slug: <c>examples/loop-sensor/index.html</c> for <c>Loop Sensor</c>. No dot is left in it: the docs ship
+    /// under the macOS application's Contents/MacOS, where codesign reads a folder with a dot in its name as a nested bundle.</summary>
+    public static string Slug(string folder) => "examples/" + folder.ToLowerInvariant().Replace(' ', '-').Replace('.', '-') + "/index.html";
 
     /// <summary>One page per example in the index whose README exists; none when the repository's examples are not beside the
     /// docs root (<c>docs/user</c> → <c>../../examples</c>).</summary>

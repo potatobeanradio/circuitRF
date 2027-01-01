@@ -179,6 +179,12 @@ public class DocsFactoryTests
           + "a finding to report, not a PNG to ship. Found: " + string.Join(", ", bitmaps));
     }
 
+    /// <summary>The docs ship under the macOS application's Contents/MacOS, where codesign reads a folder with a dot in its name as a
+    /// nested bundle and rejects the whole application.</summary>
+    [Fact]
+    public void NoDocsFolder_HasADotInItsName()
+        => Assert.DoesNotContain(Directory.EnumerateDirectories(DocsRoot(), "*", SearchOption.AllDirectories), d => Path.GetFileName(d).Contains('.'));
+
     /// <summary>brief-icp-9 — every picture an example's README shows is beside its page. DocGen rewrites such a picture as an
     /// <c>&lt;img&gt;</c> before copying, and the copy looked only for the Markdown form, so a new example's page shipped with none.</summary>
     [Fact]
@@ -189,7 +195,7 @@ public class DocsFactoryTests
         foreach (string readme in Directory.EnumerateFiles(examples, "README.md", SearchOption.AllDirectories))
         {
             string folder = Path.GetFileName(Path.GetDirectoryName(readme)!);
-            string page = Path.Combine(DocsRoot(), "examples", folder.ToLowerInvariant().Replace(' ', '-'));
+            string page = Path.Combine(DocsRoot(), "examples", folder.ToLowerInvariant().Replace(' ', '-').Replace('.', '-'));
             if (!File.Exists(Path.Combine(page, "index.html"))) continue;
             foreach (System.Text.RegularExpressions.Match m in Regex.Matches(File.ReadAllText(readme), @"(?m)^!\[[^\]]*\]\((?<src>[^)\s]+)\)"))
                 if (!File.Exists(Path.Combine(page, Uri.UnescapeDataString(m.Groups["src"].Value))))

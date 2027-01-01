@@ -164,7 +164,7 @@ temperature, and how the Designer's own packaged run compares with the placed de
 
 *Folder:* `Doherty Packaged` · *Topics:* Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS
 
-### [Doherty MMIC, 3.5 GHz, in a QFN](doherty-mmic-3.5-ghz/index.html) {#ex-doherty-mmic-3.5-ghz}
+### [Doherty MMIC, 3.5 GHz, in a QFN](doherty-mmic-3-5-ghz/index.html) {#ex-doherty-mmic-3.5-ghz}
 
 A two-way Doherty for n78 (3300 to 3800 MHz) on one 28 V GaN die, 5 W average, with matches of spiral inductors and capacitors, designed by the
 [PA Designer](../reference/pa-designer.html#die). The die is in an 8 × 8 mm QFN on an evaluation board. Its metal has planar EM setups, and the package

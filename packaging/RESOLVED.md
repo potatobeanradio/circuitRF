@@ -5,6 +5,14 @@ symptom first, because that is what the next person will have in front of them.
 
 ---
 
+## The macOS bundle refused an example's docs page (2027-01-01)
+
+**Symptom:** the macOS script stopped with "A directory name under Contents/MacOS has a dot in it", naming `docs/user/examples/doherty-mmic-3.5-ghz`, after the
+Linux and Windows packages were built.
+
+**Cause.** An example page's folder is named after the example, and this was the first example with a dot in its name. The examples themselves are moved to
+Contents/Resources, where a dot is allowed; the docs are not. `ExamplePages.Slug` now writes a dash for a dot, and `DocsFactoryTests.NoDocsFolder_HasADotInItsName` holds it.
+
 ## The Linux geometry kernel would not start on Ubuntu 24.04: it needed glibc 2.43 (issue 94, 2026-11-29)
 
 **Symptom:** on Ubuntu 24.04 (glibc 2.39), from both the tarball and the AppImage, the log said the

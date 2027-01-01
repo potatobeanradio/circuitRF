@@ -46,7 +46,7 @@ and a module designer. They differ only in which parts of each output path are l
 
 The worked examples are [Class AB, a packaged device on a board](../examples/index.html#ex-class-ab-packaged),
 [Doherty, a packaged device on a board](../examples/index.html#ex-doherty-packaged),
-[Doherty MMIC, 3.5 GHz](../examples/index.html#ex-doherty-mmic-3.5-ghz), [Doherty MMIC, 28 GHz](../examples/index.html#ex-doherty-mmic-28-ghz) and
+[Doherty MMIC, 3.5 GHz](../examples/index.html#ex-doherty-mmic-3-5-ghz), [Doherty MMIC, 28 GHz](../examples/index.html#ex-doherty-mmic-28-ghz) and
 [Doherty, a module with its driver](../examples/index.html#ex-doherty-module).
 
 ## Opening it {#open}
