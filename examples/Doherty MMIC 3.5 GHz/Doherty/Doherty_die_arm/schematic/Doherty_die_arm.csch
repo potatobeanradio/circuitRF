@@ -1,0 +1,296 @@
+{
+  "FormatVersion": 2,
+  "CellName": "Doherty_die_arm",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "Lx",
+      "Symbol": "Spiral",
+      "X": 2200,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "N",
+          "Expression": "5.5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "W",
+          "Expression": "10",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "S",
+          "Expression": "10",
+          "Unit": "um",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Din",
+          "Expression": "50",
+          "Unit": "um",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "Csi",
+      "Symbol": "MimCap",
+      "X": 1100,
+      "Y": 500,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "34.3",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "34.3",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          290,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GCsi",
+      "Symbol": "ViaGnd",
+      "X": 1100,
+      "Y": 1100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "Csm",
+      "Symbol": "MimCap",
+      "X": 2800,
+      "Y": 500,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "30.1",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "30.1",
+          "Unit": "um",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          290,
+          -361
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GCsm",
+      "Symbol": "ViaGnd",
+      "X": 2800,
+      "Y": 1100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          380,
+          -288.5
+        ]
+      ]
+    },
+    {
+      "InstanceName": "PIN1",
+      "Symbol": "Pin",
+      "X": 500,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "RF",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN2",
+      "Symbol": "Pin",
+      "X": 3800,
+      "Y": 0,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "SM",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          1100,
+          700
+        ],
+        [
+          1100,
+          900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2800,
+          700
+        ],
+        [
+          2800,
+          900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          600,
+          0
+        ],
+        [
+          2000,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1100,
+          0
+        ],
+        [
+          1100,
+          300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2400,
+          0
+        ],
+        [
+          3700,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2800,
+          0
+        ],
+        [
+          2800,
+          300
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [
+    {
+      "X": 2800,
+      "Y": 800,
+      "Name": "Csmg",
+      "OwnerWireIndex": 1,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1100,
+      "Y": 800,
+      "Name": "Csig",
+      "OwnerWireIndex": 0,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    }
+  ],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  },
+  "TechRef": "../../../tech/mmic-GaN_2LM_100um.ctech"
+}

@@ -1,0 +1,76 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [
+    {
+      "Name": "F",
+      "DefaultExpression": "3541186241.9251547",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true
+    },
+    {
+      "Name": "Heat",
+      "DefaultExpression": "1",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true
+    }
+  ],
+  "IsTestBench": false,
+  "PlacedLayout": {
+    "Parts": {
+      "X_arm": "-1788600 160000 0 False",
+      "X_arm2": "-1662600 -452000 0 False",
+      "X_iso": "-1347600 -165000 270 False",
+      "X_delay": "-1108500 -632000 270 False",
+      "X_in": "-834100 178600 0 False",
+      "X_in2": "-867100 -874100 0 False",
+      "X_gfeed": "-25000 621300 90 False",
+      "X_gfeed2": "-25000 -1407000 270 False",
+      "X_comb": "886500 -117500 270 False",
+      "X_out": "1167000 -999300 0 False",
+      "X_dfeed": "1499700 -656900 90 False",
+      "Q1": "0 0 0 False",
+      "Q2": "0 -999300 0 False",
+      "PRF": "-2000000 160000 0 False",
+      "PRFa": "-2000000 10000 0 False",
+      "VPRFa": "-1915000 10000 0 False",
+      "PRFb": "-2000000 310000 0 False",
+      "VPRFb": "-1915000 310000 0 False",
+      "PVG": "-25000 970000 270 False",
+      "PVGP": "-25000 -1690000 90 False",
+      "POUT": "2295000 -1217000 180 False",
+      "POUTa": "2295000 -1067000 180 False",
+      "VPOUTa": "2210000 -1067000 180 False",
+      "POUTb": "2295000 -1367000 180 False",
+      "VPOUTb": "2210000 -1367000 180 False",
+      "PVDD": "1907000 970000 270 False"
+    },
+    "Pins": {
+      "RF": "-2000000 160000 100000 180 LayerKey { Layer = 1, Datatype = 0 }",
+      "VG": "-25000 970000 100000 90 LayerKey { Layer = 1, Datatype = 0 }",
+      "VGP": "-25000 -1690000 100000 270 LayerKey { Layer = 1, Datatype = 0 }",
+      "OUT": "2295000 -1217000 100000 0 LayerKey { Layer = 1, Datatype = 0 }",
+      "VDD": "1907000 970000 100000 90 LayerKey { Layer = 1, Datatype = 0 }"
+    },
+    "Tagged": {
+      "placed:D": "350f9b943bc2dac2",
+      "placed:DP": "caaf41db29edd728",
+      "placed:GP": "a0295203ba0183f2",
+      "placed:G": "19dd5adf8a8db2f2",
+      "placed:VGP": "bb304a183e37616d",
+      "placed:VG": "b9f315e836fc11c6",
+      "placed:OUT": "cd22e82ff0cc2870",
+      "placed:SP": "11e70a7519572543",
+      "placed:VDD": "8d785ec5a903ad57",
+      "placed:WP": "483fdac0dfc12067",
+      "placed:SM": "dc25d8c3e0382f35",
+      "placed:RF": "e6118766857c99ee"
+    },
+    "Shapes": [
+      "83868b8a7b5aea27"
+    ]
+  },
+  "Terminals": [],
+  "NumPorts": 0
+}

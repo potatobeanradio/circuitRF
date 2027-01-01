@@ -851,6 +851,17 @@ which. Take them one at a time:
   line where the gate's own series resistance would take over, near 0.05 A/mm: `Is*(exp(min(v,V1)/Vn)-1+exp(V1/Vn)*max(v-V1,0)/Vn)`.
 - **Plot Cgd against Vds and Cgs against Vgs.** Cgd falls as Vds rises, and Cgs rises as the channel turns on. A model that does the opposite reads low in gain at the operating bias.
 
+## A representative model {#representative}
+
+Sometimes there is no data for the device you will use, and the model at hand is a *representative* one: changed by hand from another, for more gain or a shorter gate, so that its current, capacitance and gain per
+millimetre are typical of a class of device. The models in the MMIC examples are of this kind.
+
+- **Use it for** the architecture, the gate width, the size of the die and of its matches, which layout and package effects matter, and comparing one design with another. It is also a good stand-in to build the workspace on.
+- **Do not use it for** a tape-out, a yield or a stability margin, harmonic tuning, linearity, or any number you will be held to. Its power density, its charges far from the bias it was made for, its second harmonic behaviour and its
+  heating are guesses.
+- **Say so** wherever you report a result made on it.
+- **Swap in the fitted model when you have it**, then design again. The matches move; the floor plan, the pads and the mount usually stay.
+
 ## Checklist {#checklist}
 
 - The I–V covers the circuit's whole Vgs and Vds swing, gate forward conduction included.

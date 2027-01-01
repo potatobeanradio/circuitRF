@@ -1,5 +1,22 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A bond wire landing partway along a line was read on the ground below (2026-12-31)
+
+- **LVS.** A line is a device, so its copper is taken out of the partition and its nets are its two ends. A wire's foot on the line, away from an end, therefore met the next copper down: the ground pour. With a die wired to a
+  board, every wire read as grounded on one side and every line as open. `LayoutReadBodies.NetOnMetal` asks the lines first and gives the nearest end's net, where no other copper is above the line.
+  Test: `AssemblyTests.AFootOnALineIsOnTheLinesNearestEnd`.
+- **A wire's height is counted from the board's ground plane** in a layout's own frame, not from the copper the part stands on. Drawn from 0, the feet of a die on a board land on the ground.
+
+## A cell placed again in the layout's own frame took its old layout for its artwork (2026-12-31)
+
+`frame: "layout"` puts the parts on the artwork a plugin staged with the cell. With none staged, and the cell placed before, the file found there was the last layout: its pins and poured ground stayed where the lines had been.
+`PlacedDerivation.Run` now drops what was generated from a file it did not stage. Shapes drawn by hand stay.
+
+## A die standing on a board had no port on its pads (2026-12-31)
+
+`ports3d: "pads"` covered parts inside a package only. `PartPinSheet.Of` takes the names of parts standing on the layout itself too. Such a part is told from artwork by its technology being another than the board's, so the
+lookup needs the resolver: without it nothing is found, and the solve runs with no port on the die and a full reflection everywhere.
+
 ## A plugin's cell placed again kept nothing of an edited layout (2026-12-31)
 
 Place wrote every layout new. With `derive.keep` it records what it placed in the `.ccell` and merges what was changed since (`PlacedDerivation.Merge`). Updating the old layout from the

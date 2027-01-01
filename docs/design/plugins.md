@@ -722,7 +722,7 @@ cutout. A lumped port stands on each bond pad of the dies and capacitors, from t
 **`ports3d`: `"sheet"`** is the same view with a lumped sheet under each line's end instead, for lines too near each other for wave ports (their fields overlap and the result is not passive).
 **`ports3d`: `"none"`** leaves the view with no port and no setup, for a cell that is drawn whole here and solved as another cell.
 **`ports3d`: `"pads"`** is for a board holding a cell with a package in it: a lumped port stands on each bond pad of the parts in that package, named by the
-path (`XP/XM1.D`).
+path (`XP/XM1.D`). With `frame: "layout"` a die that stands on the board itself has them too (`X1.RF`).
 **`objects3d`: `[…]` and `variables3d`: `[…]`** are bodies and variables in a `.c3d`'s own form, put into the 3D view that was made, for what no layout holds: a
 cover over a board, whose height is a variable its walls are expressions of. A name the view has already is kept, and said.
 **`em`: `{…}`** holds a setup's own fields (`em-setup`'s `Frequency`, `MeshFrequencyGHz`, `AirBox`, `ComponentPorts`, `BondWires`, …), joined into every setup of the

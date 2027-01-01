@@ -403,6 +403,32 @@ internal sealed class LayoutReadBodies
         return best >= 0 && TryResolve(best, nets, out int net, out _) ? net : -1;
     }
 
+    /// <summary>
+    /// The net a wire lands on at a point of a body's own metal: a line's copper is out of the partition, so a foot partway along one
+    /// would otherwise fall through to the ground under it. -1 where no body has metal there, or other copper is above it.
+    /// </summary>
+    /// <param name="piece">The partition's highest piece at the point, or -1.</param>
+    public int NetOnMetal(CopperPieces pieces, int piece, long x, long y, LayoutRead.NetTable nets)
+    {
+        if (_tech is null || _view is null) return -1;
+        var rows = _tech.Stackup.Layers;
+        int Row(CopperPieces of, int i) => i < 0 ? int.MaxValue : rows.FindIndex(l => l.Kind == StackupKind.Conductor && l.DrawingLayers.Contains(of.LayerOfPiece(i))) is >= 0 and var at ? at : int.MaxValue;
+        int over = Row(pieces, piece), net = -1;
+        foreach (int i in Instances)
+        {
+            if (_placed[i].View is not { } cell) continue;
+            var inst = _view.Instances[i];
+            if (!_own.TryGetValue(cell, out var own)) _own[cell] = own = CopperPieces.Build(cell.Shapes, _tech);
+            for (int row = 0; row < Math.Max(1, inst.Rows); row++)
+                for (int col = 0; col < Math.Max(1, inst.Cols); col++)
+                {
+                    var (lx, ly) = LayoutInstanceTransform.InverseTransformPoint(x, y, inst, row, col);
+                    if (Row(own, PackageInsides.HighestAt(own, _tech, (long)Math.Round(lx), (long)Math.Round(ly))) is var at && at < over && NetNearest(i, x, y, nets) is >= 0 and var found) (over, net) = (at, found);
+                }
+        }
+        return net;
+    }
+
     public bool TryResolve(int pad, LayoutRead.NetTable nets, out int net, out int piece)
     {
         net = -1;

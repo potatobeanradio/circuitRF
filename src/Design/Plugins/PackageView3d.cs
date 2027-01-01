@@ -91,7 +91,8 @@ public static class PackageView3d
 
     /// <summary>The same view's carrier alone, for a board that a cell with a package in it stands on, at any depth.</summary>
     /// <param name="pads">Also a lumped port on each bond pad of the parts in the package, named by the cell's path (<c>XP/XM1.D</c>).</param>
-    public static string? Seat(C3dDocument doc, string clayPath, string c3dPath, bool pads = false, List<string>? notes = null)
+    /// <param name="standing">With <paramref name="pads"/>: the parts placed on the layout itself, whose pads have a port too.</param>
+    public static string? Seat(C3dDocument doc, string clayPath, string c3dPath, bool pads = false, List<string>? notes = null, IReadOnlySet<string>? standing = null)
     {
         var layout = LayoutPersistence.LoadFromFile(clayPath);
         var (tech, _) = TechnologyResolver.ResolveForDocument(layout.TechRef, clayPath, WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(clayPath)!), new TechnologyCache());
@@ -101,7 +102,7 @@ public static class PackageView3d
         if (pkg is null && !pads) return null;
         var metal = Metal(doc, clayPath, c3dPath);
         if (pkg is not null && Ground(doc, metal, layout, t, pkg) is { } no) return no;
-        if (pads) PadPorts(doc, metal, NestedPads(layout, clayPath), notes ??= []);
+        if (pads) PadPorts(doc, metal, NestedPads(layout, clayPath).Concat(standing is null ? [] : PartPinSheet.Of(layout, clayPath, t, [], standing)), notes ??= []);
         return null;
     }
 

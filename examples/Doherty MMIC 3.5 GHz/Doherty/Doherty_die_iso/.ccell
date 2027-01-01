@@ -1,0 +1,18 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "IsTestBench": false,
+  "PlacedLayout": {
+    "Parts": {
+      "Ri": "0 0 0 False"
+    },
+    "Pins": {
+      "SM": "0 0 15000 180 LayerKey { Layer = 1, Datatype = 0 }",
+      "WP": "42100 0 15000 0 LayerKey { Layer = 1, Datatype = 0 }"
+    },
+    "Tagged": {},
+    "Shapes": []
+  },
+  "Terminals": [],
+  "NumPorts": 0
+}

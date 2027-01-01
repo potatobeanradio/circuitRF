@@ -214,6 +214,10 @@ internal sealed class Inputs
     public double DieGate;
     /// <summary>What its splitter gives the peaking path over the main one, dB; null for the design's own, 4 dB at most.</summary>
     public double? DieSplit;
+    /// <summary>How the die is tested: on probes, in a leadless package or on a board; its wires, m, and the line and stub of each RF side on the board.</summary>
+    public string Mount = MountStep.Probes, MountType = MountStep.Shortest;
+    public double MountWire = 25.4e-6, MountLoop = 0.1e-3;
+    public MountMatch MountIn, MountOut;
     public string FloorHow = FloorSpec.Straight, PadSet = FloorStep.Own, DieMesh = "Quick";
     /// <summary>How far each block of the die was moved from its place in the arrangement, m, and what it was turned by, degrees.</summary>
     public readonly Dictionary<string, (double X, double Y)> FloorMoved = [];
@@ -537,6 +541,7 @@ internal sealed class Inputs
         o.DieMmPerMm = R(p, "dieLen", 0.1); o.DieDepth = Q(p, "dieDepth", 0.9e-3); o.CapDepth = Q(p, "capDepth", 0.5e-3); o.CapBeside = S(p, "capAt", "before the die") == "beside the die"; o.Joined = S(p, "combiner", "on the board") == "in the package"; o.IpdWidth = R(p, "ipdWidth", 0.2) * 1e-3; o.IpdLength = R(p, "ipdLength", 1.5) * 1e-3; o.IpdShift = R(p, "ipdShift", 0) * 1e-3; o.NodeAtPeaking = o.Joined || S(p, "nodeAt", "main") == "peaking";
         o.DieW = Q(p, "dieW", 0); o.DieH = Q(p, "dieH", 0); o.DieDrive = R(p, "dieDrive", 0); o.DieGate = o.OnePath ? 0 : R(p, "dieGate", 0); o.DieSplit = double.TryParse(S(p, "dieSplit", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double ds) ? Math.Clamp(ds, -3, 4) : null; o.DieOut = S(p, "dieOut", o.DieOut); o.DieIn = S(p, "dieIn", o.DieIn);
         FloorStep.Read(p, o);
+        MountStep.Read(p, o);
         if (!o.OnePath && o.FloorHow == FloorSpec.Folded) o.FloorHow = FloorSpec.Straight;
         o.DieMesh = S(p, "dieMesh", "Quick");
         foreach (var r in (Rows(o.OnePath ? "dieWhere" : "dieWhere2") ?? []).OfType<JsonObject>()) if (S(r, "where", "Die") != "Die" && (o.OnePath ? PaDie.Blocks : PaDie.DohertyBlocks).Any(b => b.Group == S(r, "block", "")) && !o.DieOff.Contains(S(r, "block", ""))) o.DieOff.Add(S(r, "block", ""));

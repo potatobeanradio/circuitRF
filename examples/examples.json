@@ -84,10 +84,16 @@
       "Summary": "A two-way Doherty for bands 3 and 1, placed by the PA Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It gives about 127 W at the band centre at full drive where the design asked for 540 W, and the README says why."
     },
     {
-      "Folder": "Doherty MMIC",
-      "Title": "Doherty, an MMIC",
-      "MenuTitle": "Doherty, an MMIC",
-      "Summary": "A two-way Doherty for n78 on 28 V GaN, 5 W average, with no wires or leads between the devices and the combining node, placed by the PA Designer as a schematic: devices, networks, splitter and combiner, and a drive-up bench in harmonic balance. It reaches 38.8 W and 65 % at the band centre where the design asked for 32 W, and the README says what is not on a die."
+      "Folder": "Doherty MMIC 3.5 GHz",
+      "Title": "Doherty MMIC, 3.5 GHz, in a QFN",
+      "MenuTitle": "Doherty MMIC, 3.5 GHz, in a QFN",
+      "Summary": "A two-way Doherty for n78 on one 28 V GaN die, 5 W average, with spiral and capacitor matches, in an 8 mm QFN on a board, from the PA Designer. On circuit models the die gives 40 to 44 % at 5 W; solved as metal and in its package, 36 to 42 % and 22 to 24 W saturated. The EM setups are included and the README says how long each solve takes."
+    },
+    {
+      "Folder": "Doherty MMIC 28 GHz",
+      "Title": "Doherty MMIC, 28 GHz, wired to a board",
+      "MenuTitle": "Doherty MMIC, 28 GHz, Wired to a Board",
+      "Summary": "A two-way Doherty for n261 (27.5 to 28.35 GHz) on one 28 V GaN die of 50 µm silicon carbide, 1.4 W average, with matches of lines and stubs, wired to a thin board, from the PA Designer. Solved in EM with its wires it gives 23 to 25 % at 1.4 W with 6 to 7 dB of gain, and 6.0 to 7.5 W saturated. The EM setups are included and the README says how long each solve takes."
     },
     {
       "Folder": "Doherty Module",
@@ -321,7 +327,7 @@
     { "Title": "Design Flow", "Examples": ["Hierarchy", "Optimization", "Yield"] },
     { "Title": "Noise", "Examples": ["S-Parameter Noise", "Receiver Noise"] },
     { "Title": "Nonlinear", "Examples": ["Harmonic Balance", "Envelope", "DPD", "DPD Two Carriers", "Pulsed Radar", "Loadpull"] },
-    { "Title": "PA Designer", "Examples": ["Class AB Packaged", "Doherty Packaged", "Doherty MMIC", "Doherty Module"] },
+    { "Title": "PA Designer", "Examples": ["Class AB Packaged", "Doherty Packaged", "Doherty MMIC 3.5 GHz", "Doherty MMIC 28 GHz", "Doherty Module"] },
     { "Title": "Models", "Examples": ["Model Composer", "Process Kit", "Symbolically Defined Device (SDD)"] },
     { "Title": "Layout and Interchange", "Examples": ["PDK PCells", "PCell Designer", "LVS", "Artwork to Schematic"] },
     { "Title": "Power Distribution Networks", "Examples": ["Power Rail"] },

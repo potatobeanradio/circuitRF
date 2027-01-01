@@ -219,6 +219,12 @@ internal static class AssemblyRead
                             index < 0 ? default : pieces.LayerOfPiece(index),
                             LayoutUnits.NmToDbu(array.Wires[w].DiameterNm, dbuPerMicron), index));
 
+                        if (bodies.NetOnMetal(pieces, index, x, y, nets) is >= 0 and var line)
+                        {
+                            if (!reached.Contains(line)) reached.Add(line);
+                            continue;
+                        }
+
                         if (piece < 0)
                         {
                             notes.Add(LvsDiagnostics.WBondFootOnNothing(

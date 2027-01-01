@@ -29,7 +29,7 @@ namespace CircuitRF.Design.Plugins;
 /// frame, and what is connected to a part is laid out from it.</param>
 /// <param name="Em">What the 3D view's setup says beyond what it was made with, in a <c>.cem</c>'s own fields: a value replaces the setup's, an object is
 /// joined to it field by field.</param>
-/// <param name="PadPorts"><c>ports3d: "pads"</c>: a board that holds a cell with a package in it has a port on each bond pad of the parts in that package.</param>
+/// <param name="PadPorts"><c>ports3d: "pads"</c>: a board that holds a cell with a package in it has a port on each bond pad of the parts in that package. With <c>frame: "layout"</c>, on those of a die placed on the layout itself too.</param>
 /// <param name="Artwork"><c>artwork: true</c>: the <c>.clay</c> staged with the cell stays under the parts of a cell with <c>at</c> too, e.g. vias under a package's pad.</param>
 /// <param name="Unfed"><c>ports3d: "none"</c>: the view is there to be looked at and has no port and no setup, for a cell whose solve is another cell.</param>
 /// <param name="Keep">Placed over a cell whose layout was changed by hand since it was placed, what was changed stays: with <c>changes</c> the parts and pins
@@ -118,6 +118,12 @@ public static class PlacedDerivation
         // the artwork staged with the cell: the parts are put on it
         string clay = CellFolder.SiblingView(Path.GetFullPath(schematicPath), ViewType.Schematic, ViewType.Layout).TargetPath;
         var artwork = (d.InLayout || d.Artwork) && File.Exists(clay) ? LayoutPersistence.LoadFromFile(clay) : null;
+        // none staged, and the cell was placed before: its own ports, pins and poured ground are made again, where its parts stand now
+        if (artwork is not null && !written.Contains(clay, StringComparer.OrdinalIgnoreCase))
+        {
+            artwork.Pins.Clear();
+            artwork.Shapes.RemoveAll(s => s.Generated is not null || s is LabelShape { SchematicId.Length: > 0 });
+        }
         // a replaced cell's wires are in the layout's frame already: kept, they would be carried a second time, and the new ones never seen
         if (d.WiresIn is not null || d.InLayout)
             foreach (string old in Directory.Exists(Path.GetDirectoryName(clay)) ? Directory.GetFiles(Path.GetDirectoryName(clay)!, "*.wBond") : []) File.Delete(old);
@@ -178,7 +184,7 @@ public static class PlacedDerivation
             else
             {
                 if (d.Ports3d is { } kind && d.WiresIn is { } pkg) notes.AddRange(PackageView3d.Feed(c3d, made.LayoutPath, path, pkg, kind));
-                else if (PackageView3d.Seat(c3d, made.LayoutPath, path, d.PadPorts, notes) is { } unseated) notes.Add(unseated);
+                else if (PackageView3d.Seat(c3d, made.LayoutPath, path, d.PadPorts, notes, d.InLayout ? d.Place.Select(r => r.Part).ToHashSet(StringComparer.Ordinal) : null) is { } unseated) notes.Add(unseated);
                 foreach (var v in d.Variables3d ?? []) if (c3d.Variables.All(w => w.Name != v.Name)) c3d.Variables.Add(v);
                 foreach (var b in d.Objects3d ?? [])
                     if (c3d.Objects.Any(w => w.Name == b.Name)) notes.Add($"3D view: a body named {b.Name} is there already, so the plugin's is left out.");

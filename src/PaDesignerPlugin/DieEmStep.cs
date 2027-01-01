@@ -83,6 +83,10 @@ internal static class DieEmStep
         return cells;
     }
 
+    /// <summary>The same for a run now: null where it is not solved as it is.</summary>
+    internal static IReadOnlyList<PlacedCell>? OnEm(Inputs inp, Phase4 p4, DieSpec s, JsonNode? state) =>
+        Solves(inp, p4, s, state, Full, Sections(s)) is { Count: > 0 } on ? PaDie.OnEm(s with { Solves = on }, Harmonics(inp, p4)) : null;
+
     // ── the buttons ─────────────────────────────────────────────────────────────
 
     public static JsonObject? Act(string action, Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonObject set, JsonArray messages)
@@ -361,13 +365,14 @@ internal static class DieEmStep
         double[] most = [.. fs.Select((_, k) => 0.98 * Math.Min(drawn.Peak(k), solved.Peak(k)))];
         (string Of, double Circuit, double Em, string Format)[] results =
         [
-            ("Peak W", Worst(drawn.Peak), Worst(solved.Peak), "0.0"), ("η near the peak %", 100 * Worst(k => drawn.EffAt(k, most[k])), 100 * Worst(k => solved.EffAt(k, most[k])), "0.0"),
+            ("Saturated W", Worst(drawn.Peak), Worst(solved.Peak), "0.0"), ("W at 3 dB compression", Worst(k => drawn.Compressed(k)), Worst(k => solved.Compressed(k)), "0.0"),
+            ("η near saturation %", 100 * Worst(k => drawn.EffAt(k, most[k])), 100 * Worst(k => solved.EffAt(k, most[k])), "0.0"),
             ("η at average %", 100 * Worst(k => drawn.EffAt(k, average)), 100 * Worst(k => solved.EffAt(k, average)), "0.0"),
             ("Gain dB", Worst(k => drawn.Gain[drawn.At(k, average)]), Worst(k => solved.Gain[solved.At(k, average)]), "0.0"), ("Output loss dB", lost.Circuit, lost.Em, "0.00"),
         ];
         tables["hb"] = new JsonArray([.. results.Select(q => (JsonNode)new JsonArray(q.Of, F(q.Circuit, q.Format), F(q.Em, q.Format)))]);
         tables["key"] = Made(inp, p4, s);
-        messages.Add(Designer.Msg("info", $"On the EM, worst in the band: {F(results[0].Em, "0.0")} W at the peak, {F(results[2].Em, "0.0")} % at average power. On circuit models: {F(results[0].Circuit, "0.0")} W, {F(results[2].Circuit, "0.0")} %. The metal costs {F(lost.Em - lost.Circuit, "0.00")} dB more in the output."));
+        messages.Add(Designer.Msg("info", $"On the EM, worst in the band: {F(results[0].Em, "0.0")} W saturated, {F(results[1].Em, "0.0")} W at 3 dB compression, {F(results[3].Em, "0.0")} % at average power. On circuit models: {F(results[0].Circuit, "0.0")} W, {F(results[1].Circuit, "0.0")} W, {F(results[3].Circuit, "0.0")} %. The metal costs {F(lost.Em - lost.Circuit, "0.00")} dB more in the output."));
         return tables;
     }
 

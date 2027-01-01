@@ -1,0 +1,24 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "IsTestBench": false,
+  "PlacedLayout": {
+    "Parts": {
+      "Lx": "0 0 90 False",
+      "Cby": "860100 57500 90 False",
+      "GCby": "860100 387700 90 False"
+    },
+    "Pins": {
+      "DP": "0 0 75000 180 LayerKey { Layer = 1, Datatype = 0 }",
+      "VDD": "995200 -407600 75000 0 LayerKey { Layer = 1, Datatype = 0 }"
+    },
+    "Tagged": {
+      "placed:VDD.0": "47b2f9a34b850315",
+      "placed:VDD.1": "bbe0046d59f57a5a",
+      "placed:VDD.2": "2c8fbbb5fdd8ea00"
+    },
+    "Shapes": []
+  },
+  "Terminals": [],
+  "NumPorts": 0
+}

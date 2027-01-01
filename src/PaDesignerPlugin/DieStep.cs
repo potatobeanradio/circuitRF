@@ -138,7 +138,8 @@ internal static partial class DieStep
         if (place.Models is null) notes.Add(Designer.Msg("warning", "The die has no layout: a level-1 device has none. Pick a model under Device Effects."));
         var (keep, after) = FloorStep.Placing(inp, s, floor, state);
         after["made"] = DieEmStep.Made(inp, p4, s);
-        return ([.. PaDie.Cells(s, floor, FloorStep.Layers(inp, s), keep), .. DieEmStep.Placed(inp, p4, s, state, notes)], after);
+        IReadOnlyList<PlacedCell> die = [.. PaDie.Cells(s, floor, FloorStep.Layers(inp, s), keep), .. DieEmStep.Placed(inp, p4, s, state, notes)];
+        return ([.. die, .. MountStep.Placed(inp, p4, place, die, id, state, notes)], after);
     }
 
     // ── does it fit ─────────────────────────────────────────────────────────────
@@ -216,6 +217,7 @@ internal static partial class DieStep
         views["dieFloor"] = views["dieArrs"] = null;
         steps["floor"] = "notStarted";
         DieEmStep.Show(inp, p4, null, state, ro, steps, enabled, messages);
+        MountStep.Show(inp, p4, null, id, state, ro, steps, enabled, messages);
         foreach (string name in FloorStep.Tags.SelectMany(q => (string[])[$"floor{q.Tag}X", $"floor{q.Tag}Y", $"floor{q.Tag}T"]).Concat(["dieArr", "padSet", "diePads"])) enabled[name] = Can(inp);
         foreach (string table in new[] { "dieArea", "dieValues", "dieResult" }) ro[table] = Designer.Table([""], [""], []);
         foreach (string name in new[] { "dieW", "dieH", "dieOut", "dieIn", "dieWhere", "dieParts", "dieDrive" }) enabled[name] = Can(inp);
@@ -242,6 +244,7 @@ internal static partial class DieStep
             if (inp.Stages == "with driver") messages.Add(Designer.Msg("info", "The die has the final stage. The driver is not on it yet."));
             ro["dieFit"] = text;
             DieEmStep.Show(inp, p4, s, state, ro, steps, enabled, messages);
+            MountStep.Show(inp, p4, s, id, state, ro, steps, enabled, messages);
             ro["dieValues"] = Designer.Table(["Part", "", "Value"], ["", "", ""], [.. Used(s).Select(n => Values.First(v => v.Name == n)).Select(v => (string[])[v.Name, v.What, $"{F(s.Set[v.Name] / v.One, "0.##")} {v.Unit}".Trim()]),
                 ["", s.Two ? "Feed, output and combiner width" : "Feed and output width", string.Join(", ", new[] { s.FeedW, s.SeriesW, s.CombinerW }.Take(s.Two ? 3 : 2).Select(w => F(w * 1e6, "0"))) + " µm"]]);
             if (state?["die"]?["rows"] is JsonArray rows)
@@ -372,6 +375,14 @@ internal static partial class DieStep
                 if (Pout[f * Nx + x] >= power && Pout[f * Nx + x - 1] is var a && a < power) return Eff[f * Nx + x - 1] + (power - a) / (Pout[f * Nx + x] - a) * (Eff[f * Nx + x] - Eff[f * Nx + x - 1]);
             return double.NaN;
         }
+        /// <summary>The highest power at which the gain is still within <paramref name="db"/> of its value at the lowest drive. The saturated power is far beyond it: a Doherty's gain falls all the way.</summary>
+        public double Compressed(int f, double db = 3)
+        {
+            double least = Gain[f * Nx] - db;
+            for (int i = (f + 1) * Nx - 1; i >= f * Nx; i--)
+                if (Gain[i] >= least) return i == (f + 1) * Nx - 1 ? Pout[i] : Pout[i] + (Gain[i] - least) / (Gain[i] - Gain[i + 1]) * (Pout[i + 1] - Pout[i]);
+            return double.NaN;
+        }
     }
 
     internal static Drive? DriveUp(Inputs inp, JsonNode? id, DieSpec s, double[] fs, int drives, JsonArray messages, int harmonics = 6) => DriveUps(inp, id, s, fs, drives, messages, harmonics, null)?[0];
@@ -403,6 +414,17 @@ internal static partial class DieStep
             double[] p = Part(pout, k);
             return new Drive(fs.Length, drives, p, Part(eff, k), [.. p.Select((v, i) => 10 * Math.Log10(v / (pin * Math.Pow(place.Drives[i % drives], 2))))], Part(g1, k), Part(l1, k), Part(g2, k), Part(l2, k));
         })];
+    }
+
+    /// <summary>A drive-up bench's output power, efficiency and gain.</summary>
+    internal static Drive? Read(Npy? npy, PlaceSpec place, double[] fs, JsonArray messages)
+    {
+        if (npy is null) return null;
+        int nx = place.Drives.Count;
+        if (!npy.Has("Pout_W") || npy.Reals("Pout_W").Values is var all && all.Length != fs.Length * nx) { messages.Add(Designer.Msg("error", "Harmonic balance did not converge over the whole sweep.")); return null; }
+        double[] p = [.. all.Select(v => double.IsFinite(v) ? v : 0)];
+        double pin = place.DrivePower > 0 ? place.DrivePower : ((Level1Device)place.Problem.Devices[0]).Input.AvailablePower;
+        return new Drive(fs.Length, nx, p, npy.Reals("Eff").Values, [.. p.Select((v, i) => 10 * Math.Log10(v / (pin * Math.Pow(place.Drives[i % nx], 2))))], [], [], [], []);
     }
 
     private static bool Matchable(Complex gate, double film) => double.IsFinite(gate.Real) && gate.Real + film > 0.05 * gate.Magnitude;
@@ -522,11 +544,11 @@ internal static partial class DieStep
                 Two(ran.EffAt(k, average), grid.EfficiencyAtPower(k, average).Efficiency), F(ran.Gain[back], "0.0"), F(Db(through), "0.00"), F(vswr, "0.00"));
         })]);
         double worst = fs.Select((_, k) => ran.Peak(k)).Min();
-        if (worst < peak * Math.Pow(10, -inp.TolDb / 10)) messages.Add(Designer.Msg("warning", $"Peak power {F(worst, "0.0")} W at the worst frequency, {F(peak, "0.0")} W asked for."));
+        if (worst < peak * Math.Pow(10, -inp.TolDb / 10)) messages.Add(Designer.Msg("warning", $"Saturated power {F(worst, "0.0")} W at the worst frequency, {F(peak, "0.0")} W asked for."));
         messages.Add(Designer.Msg("info", $"Die designed in {(string?)inp.DieTechnology!["id"]}. Place writes it as {PaDie.Name(CircuitStep.Name(inp))}."));
         return new JsonObject { ["die"] = new JsonObject
         {
-            ["key"] = Key(inp, p4, s), ["head"] = new JsonArray("GHz", "Peak W", "η near peak %", "η average %", "Gain dB, average", s.Two ? "Output loss dB, average" : "Output loss dB", s.Two ? "Worst load VSWR" : "Load VSWR"), ["rows"] = table,
+            ["key"] = Key(inp, p4, s), ["head"] = new JsonArray("GHz", "Saturated W", "η near it %", "η average %", "Gain dB, average", s.Two ? "Output loss dB, average" : "Output loss dB", s.Two ? "Worst load VSWR" : "Load VSWR"), ["rows"] = table,
         } };
     }
 }

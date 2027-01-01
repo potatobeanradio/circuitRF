@@ -161,6 +161,7 @@ internal static class Designer
             "readFloor" => FloorStep.ReadBack(inp, h, msg["id"], state, set, messages),
             "floorOver" => FloorStep.Over(inp, state, messages),
             "dieEm" or "dieEmWhole" or "dieRematch" or "dieResize" => DieEmStep.Act(action, inp, h, msg["id"], state, set, messages),
+            "mountEm" or "mountMatch" => MountStep.Act(action, inp, h, msg["id"], state, set, messages),
             "die" => DieStep.Act(inp, h, msg["id"], state, set, messages),
             "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
             "pull" => LoadPullStep.Act(inp, h, msg["id"], state, messages),

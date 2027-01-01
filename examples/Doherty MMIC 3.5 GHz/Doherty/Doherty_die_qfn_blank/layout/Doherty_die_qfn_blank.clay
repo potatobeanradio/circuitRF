@@ -1,0 +1,264 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Um",
+	"SnapDbu": 1000,
+	"AngleMode": "AnyAngle",
+	"TechRef": "../../../tech/mmic-GaN_2LM_100um.ctech",
+	"Pins": [
+		{
+			"Name": "RF",
+			"X": -2147500,
+			"Y": 520000,
+			"WidthDbu": 100000,
+			"OutwardDeg": 180,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "VG",
+			"X": -172500,
+			"Y": 1330000,
+			"WidthDbu": 100000,
+			"OutwardDeg": 90,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "VGP",
+			"X": -172500,
+			"Y": -1330000,
+			"WidthDbu": 100000,
+			"OutwardDeg": 270,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "OUT",
+			"X": 2147500,
+			"Y": -857000,
+			"WidthDbu": 100000,
+			"OutwardDeg": 0,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "VDD",
+			"X": 1759500,
+			"Y": 1330000,
+			"WidthDbu": 100000,
+			"OutwardDeg": 90,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		}
+	],
+	"Shapes": [
+		{
+			"$type": "Rect",
+			"X1": -2247500,
+			"Y1": -1430000,
+			"X2": 2247500,
+			"Y2": 1430000,
+			"Layer": {
+				"Layer": 31,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -2197500,
+			"Y1": 470000,
+			"X2": -2097500,
+			"Y2": 570000,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -2192500,
+			"Y1": 475000,
+			"X2": -2102500,
+			"Y2": 565000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": -2147500,
+			"Y": 520000,
+			"Text": "RF",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -222500,
+			"Y1": 1280000,
+			"X2": -122500,
+			"Y2": 1380000,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -217500,
+			"Y1": 1285000,
+			"X2": -127500,
+			"Y2": 1375000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": -172500,
+			"Y": 1330000,
+			"Text": "VG",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -222500,
+			"Y1": -1380000,
+			"X2": -122500,
+			"Y2": -1280000,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -217500,
+			"Y1": -1375000,
+			"X2": -127500,
+			"Y2": -1285000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": -172500,
+			"Y": -1330000,
+			"Text": "VGP",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 2097500,
+			"Y1": -907000,
+			"X2": 2197500,
+			"Y2": -807000,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 2102500,
+			"Y1": -902000,
+			"X2": 2192500,
+			"Y2": -812000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 2147500,
+			"Y": -857000,
+			"Text": "OUT",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1709500,
+			"Y1": 1280000,
+			"X2": 1809500,
+			"Y2": 1380000,
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1714500,
+			"Y1": 1285000,
+			"X2": 1804500,
+			"Y2": 1375000,
+			"Layer": {
+				"Layer": 30,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 1759500,
+			"Y": 1330000,
+			"Text": "VDD",
+			"Height": 20000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"PortDirection": "R0",
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			}
+		}
+	],
+	"Instances": []
+}

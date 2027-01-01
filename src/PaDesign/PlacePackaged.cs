@@ -1140,7 +1140,7 @@ public static class PackagedPlacement
         return Placement.End(b, name, "part", v) with { Arrange = Sheets.Of(["A TA TL TB B"]), Files = new Dictionary<string, string> { [name + ".clay"] = clay } };
     }
 
-    private static string Clay(DieLayers on, long hw, long hh, (string Name, long X, long Y, long X1, long Y1, long X2, long Y2, int Out)[] pads, (long X1, long Y1, long X2, long Y2)[]? metal = null)
+    internal static string Clay(DieLayers on, long hw, long hh, (string Name, long X, long Y, long X1, long Y1, long X2, long Y2, int Out)[] pads, (long X1, long Y1, long X2, long Y2)[]? metal = null)
     {
         // DBU are nm here (1000 per µm): the layout's own units
         static JsonObject L(int[] layer) => new() { ["Layer"] = layer[0], ["Datatype"] = layer[1] };

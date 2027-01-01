@@ -1,5 +1,19 @@
 # `src/PaDesign` — findings
 
+## A die mounted for test (2026-12-31)
+
+- **Solve the mount around a blank die.** The die's own metal is solved on its own (planar, by section), so the 3D solve holds a die with nothing on it but its pads, one port on each. An 8 mm QFN at 3.5 GHz is 26,000 tetrahedra, 4 GB and 20 s.
+- **At 28 GHz the second mesh was the memory.** With elements at metal a quarter of the largest, a 6 mm QFN is 75,000 tetrahedra and passes 9 GB; at 0.31 it is 51,000 and 5.8 GB. The coarser mesh of the pair is then 1.6 times as large.
+- **The board's line starts close to the mount.** With 1 mm of line inside the solved cell, the match at 28 GHz wanted less than that and took nearly a half wave more instead: 3 mm of loss, and a VSWR of 1.6 at the band's edges. At 3.5 heights
+  of the board it is 1.3 with 0.2 mm.
+- **Compare like with like.** With the die's metal solved and the mount not, the page first set the die on its EM beside the mounted die on circuit models, and read the difference between the two dies as the mount's. Both now stand on EM only when the mount does.
+- **The models do not stand in for the solve at 28 GHz.** For a QFN they say a VSWR of 3.1 at the die where the field solver says 4.7. A match fitted to the models gave 0.6 W on the solved package.
+- **A rematch on EM is a forecast.** The capacitors are cut out of the solve, but a plate that changes size moves the ends of the lines beside it. At 28 GHz it forecast 7.4 W; the metal as rematched gave 6.3 W. The setup files in a die's `em` folder
+  draw its blocks by reference, so after a rematch and Place they describe metal nobody solved, and may be refused, until Run EM writes them again.
+- **Compression is counted from the lowest drive.** The bench's peak power is the saturated one, with 5 to 10 dB of gain gone; the pages now show the power at 3 dB compression beside it.
+- **A netlist run by itself is read in one technology**, the die's. The board's lines and vias are written with their own height and permittivity for such a run only; a placed cell has the board's technology and states nothing.
+- **A die on fitted models is placed alone.** The amplifier of level-1 devices and ideal lines that Place writes for other form factors is another design, and its cells stood beside the die's with the same names.
+
 ## A Doherty on one die (2026-12-31)
 
 - **The die was matched as if the transistor had no output capacitance.** The circuit design moves each device's `Cds` into its network, so the problem it hands on has devices without one. `PaDie.Whole`

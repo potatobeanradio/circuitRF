@@ -1,0 +1,25 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "IsTestBench": false,
+  "PlacedLayout": {
+    "Parts": {
+      "Cs": "0 0 0 False",
+      "Ts": "94600 10000 90 False",
+      "Tx": "104600 0 0 False",
+      "Rg": "245800 0 0 False"
+    },
+    "Pins": {
+      "SP": "0 0 19600 180 LayerKey { Layer = 1, Datatype = 0 }",
+      "GP": "275900 0 156000 0 LayerKey { Layer = 1, Datatype = 0 }"
+    },
+    "Tagged": {
+      "placed:m.0": "d2d8ebfc51dbe64a",
+      "placed:m.1": "22a80da0e49eed87",
+      "placed:r.0": "02fcbd8251f6b046"
+    },
+    "Shapes": []
+  },
+  "Terminals": [],
+  "NumPorts": 0
+}

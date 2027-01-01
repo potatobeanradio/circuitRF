@@ -1,0 +1,90 @@
+{
+  "FormatVersion": 1,
+  "Name": "Doherty_die_em_in",
+  "LayoutRef": "Doherty/Doherty_die/em/Doherty_die_em_in.clay",
+  "Frequency": {
+    "StartExpr": "0",
+    "StopExpr": "0",
+    "StepExpr": "",
+    "NumPoints": 1,
+    "Mode": "PointCount",
+    "Kind": "Linear",
+    "StartUnit": "GHz",
+    "StopUnit": "GHz",
+    "StepUnit": "Hz"
+  },
+  "AdditionalFrequencies": [
+    {
+      "StartExpr": "1.375",
+      "StopExpr": "9.166667",
+      "StepExpr": "",
+      "NumPoints": 2,
+      "Mode": "PointCount",
+      "Kind": "Linear",
+      "StartUnit": "GHz",
+      "StopUnit": "GHz",
+      "StepUnit": "Hz"
+    },
+    {
+      "StartExpr": "27.5",
+      "StopExpr": "28.35",
+      "StepExpr": "",
+      "NumPoints": 5,
+      "Mode": "PointCount",
+      "Kind": "Linear",
+      "StartUnit": "GHz",
+      "StopUnit": "GHz",
+      "StepUnit": "Hz"
+    },
+    {
+      "StartExpr": "55",
+      "StopExpr": "56.7",
+      "StepExpr": "",
+      "NumPoints": 3,
+      "Mode": "PointCount",
+      "Kind": "Linear",
+      "StartUnit": "GHz",
+      "StopUnit": "GHz",
+      "StepUnit": "Hz"
+    },
+    {
+      "StartExpr": "82.5",
+      "StopExpr": "85.05",
+      "StepExpr": "",
+      "NumPoints": 2,
+      "Mode": "PointCount",
+      "Kind": "Linear",
+      "StartUnit": "GHz",
+      "StopUnit": "GHz",
+      "StepUnit": "Hz"
+    }
+  ],
+  "Port1Z0Real": 50,
+  "Port2Z0Real": 50,
+  "DispersionCorrection": true,
+  "AdaptiveSampling": false,
+  "ConductorThicknessCorrection": true,
+  "CreateSnpSchematic": false,
+  "AnalysisKind": "Planar",
+  "AutoThickMetal": true,
+  "PlanarMesh": {
+    "Auto": true,
+    "CellsPerWavelength": 20,
+    "EdgeMesh": false,
+    "EdgeCells": 3,
+    "MinCellsAcrossConductor": 2
+  },
+  "ComponentPorts": [
+    "Q1",
+    "Q2",
+    "X_iso/Ri",
+    "X_in/Cs",
+    "X_in/Rg",
+    "X_in2/Cs",
+    "X_in2/Rg",
+    "X_gfeed/Rb",
+    "X_gfeed/Cby",
+    "X_gfeed2/Rb",
+    "X_gfeed2/Cby"
+  ]
+}

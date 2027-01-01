@@ -780,6 +780,8 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
             if (!views.TryGetValue(Path.GetExtension(doc), out string? folder)) continue;
 
             string viewDir = Path.GetDirectoryName(doc)!;
+            // one side of a die, cut for its own EM setup: artwork beside the .cem of its name, which no cell's layout is
+            if (Path.GetExtension(doc) == ".clay" && Path.GetFileName(viewDir) == "em" && File.Exists(Path.ChangeExtension(doc, ".cem"))) continue;
             string cell = Path.GetDirectoryName(viewDir)!;
             Assert.True(Path.GetFileName(viewDir).Equals(folder, StringComparison.OrdinalIgnoreCase)
                         && File.Exists(Path.Combine(cell, CellFolder.CcellFileName)),

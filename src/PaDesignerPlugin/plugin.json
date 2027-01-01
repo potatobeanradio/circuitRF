@@ -261,6 +261,18 @@
     { "name": "dieEmSolves", "label": "EM of the die", "kind": "readout" },
     { "name": "dieEmLoads", "label": "What the transistor sees; whole die: its VSWR to the two sides", "kind": "readout" },
     { "name": "dieEmHb", "label": "Harmonic balance", "kind": "readout" },
+    { "name": "mount", "label": "Tested as", "kind": "choice", "options": ["Bare die on probes", "Leadless package on a board", "Die on a board"], "default": "Bare die on probes", "tip": "Place writes the mounted die, its board and a bench" },
+    { "name": "mountType", "label": "Package", "kind": "choice", "options": ["Shortest RF wires", "QFN-3x3-16", "QFN-4x4-20", "QFN-4x4-24", "QFN-5x5-20", "QFN-6x6-20", "QFN-8x8-20", "DFN-6x5-8", "DFN-7x6.5-6", "DFN-7x10-10"], "default": "Shortest RF wires" },
+    { "name": "mountWire", "label": "Wire", "kind": "quantity", "unit": "metre", "default": "1 mil", "min": "0.5 mil", "max": "3 mil", "chars": 7 },
+    { "name": "mountLoop", "label": "Loop height", "kind": "quantity", "unit": "metre", "default": "100 um", "min": "30 um", "max": "500 um", "chars": 7, "tip": "Over the higher end" },
+    { "name": "mountInL", "label": "Input line", "kind": "quantity", "unit": "metre", "default": "0 mm", "min": "0 mm", "max": "60 mm", "chars": 7, "tip": "50 Ω line on the board, from the mount to the stub" },
+    { "name": "mountInS", "label": "Stub", "kind": "quantity", "unit": "metre", "default": "0 mm", "min": "0 mm", "max": "60 mm", "chars": 7, "tip": "Open 50 Ω stub; 0 for none" },
+    { "name": "mountOutL", "label": "Output line", "kind": "quantity", "unit": "metre", "default": "0 mm", "min": "0 mm", "max": "60 mm", "chars": 7, "tip": "50 Ω line on the board, from the mount to the stub" },
+    { "name": "mountOutS", "label": "Stub", "kind": "quantity", "unit": "metre", "default": "0 mm", "min": "0 mm", "max": "60 mm", "chars": 7, "tip": "Open 50 Ω stub; 0 for none" },
+    { "name": "mountInfo", "label": "Mount", "kind": "readout" },
+    { "name": "mountPins", "label": "Bond wires", "kind": "readout" },
+    { "name": "mountMatch", "label": "Board match", "kind": "readout" },
+    { "name": "mountHb", "label": "Harmonic balance", "kind": "readout" },
     { "name": "floorLvs", "label": "Placed layout", "kind": "readout" },
     { "name": "dieDrive", "label": "Full drive dBm (0: the design's)", "kind": "real", "default": 0, "min": -10, "max": 60, "chars": 5, "tip": "The drive-up bench's available input power at full drive" },
     { "name": "dieGate", "for": { "amplifier": ["Doherty"] }, "label": "Peaking gate V (0: the device's)", "kind": "real", "default": 0, "min": -20, "max": 5, "chars": 5, "tip": "Design die finds the one that suits the matches" },
@@ -1110,6 +1122,27 @@
                     {"readout": "dieEmSolves", "as": "table"},
                     {"readout": "dieEmHb", "as": "table"},
                     {"readout": "dieEmLoads", "as": "table"},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "mount",
+                  "title": "Test mount",
+                  "column": [
+                    {"row": [{"param": "mount"}, {"param": "mountType"}]},
+                    {"row": [{"param": "mountWire"}, {"param": "mountLoop"}]},
+                    {"readout": "mountInfo"},
+                    {"row": [{"param": "mountInL"}, {"param": "mountInS"}]},
+                    {"row": [{"param": "mountOutL"}, {"param": "mountOutS"}]},
+                    {
+                      "row": [
+                        {"button": "Match board", "action": "mountMatch", "tip": "A line and a stub for each RF side, on the 3D EM where there is one, then harmonic balance of the mounted die"},
+                        {"button": "Run 3D EM", "action": "mountEm", "tip": "Solves the placed package, wires and board around a blank die, a few minutes"}
+                      ]
+                    },
+                    {"readout": "mountHb", "as": "table"},
+                    {"readout": "mountMatch", "as": "table"},
+                    {"readout": "mountPins", "as": "table"},
                     {"messages": true}
                   ]
                 },

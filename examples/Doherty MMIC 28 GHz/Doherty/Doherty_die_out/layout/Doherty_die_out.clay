@@ -1,0 +1,159 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Um",
+	"SnapDbu": 1000,
+	"AngleMode": "AnyAngle",
+	"TechRef": "../../../tech/mmic-GaN_2LM_50um.ctech",
+	"SchematicPCellSnapshots": {
+		"Tx": {
+			"W": 3.4E-05,
+			"L": 9.39E-05
+		},
+		"Ts": {
+			"W": 3.4E-05,
+			"L": 0.0007165
+		},
+		"Cs": {
+			"W": 0.0001435,
+			"L": 0.0001435
+		}
+	},
+	"PCellSnapshots": {
+		"MLIN_7b1ad58b27fb": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 3.4E-05,
+				"L": 9.39E-05
+			},
+			"TechIdentity": "tech/mmic-GaN_2LM_50um.ctech",
+			"SignalLayerNameOverride": "Metal1"
+		},
+		"MLIN_8aef422b07ab": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 3.4E-05,
+				"L": 0.0007165
+			},
+			"TechIdentity": "tech/mmic-GaN_2LM_50um.ctech",
+			"SignalLayerNameOverride": "Metal1"
+		},
+		"MIMCAP_8c1645a91fc3": {
+			"GeneratorId": "MIMCAP",
+			"Parameters": {
+				"W": 0.0001435,
+				"L": 0.0001435
+			},
+			"TechIdentity": "tech/mmic-GaN_2LM_50um.ctech"
+		}
+	},
+	"Pins": [
+		{
+			"Name": "DP",
+			"X": 0,
+			"Y": 0,
+			"WidthDbu": 34000,
+			"OutwardDeg": 180,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "OUT",
+			"X": 326400,
+			"Y": 0,
+			"WidthDbu": 153500,
+			"OutwardDeg": 0,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"Shapes": [
+		{
+			"$type": "Rect",
+			"X1": 92900,
+			"Y1": -17000,
+			"X2": 148900,
+			"Y2": 17000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:m.0"
+		},
+		{
+			"$type": "Rect",
+			"X1": 93900,
+			"Y1": -18000,
+			"X2": 127900,
+			"Y2": 0,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:m.1"
+		}
+	],
+	"Instances": [
+		{
+			"CellRef": "../../../.generated-cells/MLIN_7b1ad58b27fb",
+			"X": 0,
+			"Y": 0,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "Tx",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_8aef422b07ab",
+			"X": 110900,
+			"Y": -17000,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "Ts",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MIMCAP_8c1645a91fc3",
+			"X": 147900,
+			"Y": 0,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "Cs",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		}
+	]
+}

@@ -120,7 +120,7 @@ public sealed class DieTests : IDisposable
     {
         var said = Designer.Commit(new JsonObject { ["type"] = "commit", ["id"] = 2, ["params"] = p.DeepClone(), ["state"] = state?.DeepClone() });
         var manifest = PluginManifestReader.Read(FormFactorTests.Manifest().ToJsonString()).Manifest!;
-        foreach (var c in said["cells"]!.AsArray().Where(c => c!["derive"]?["keep"] is not null))
+        foreach (var c in said["cells"]!.AsArray().Where(c => c!["derive"]?["keep"] is not null || ((string)c["name"]!).Contains("_die_", StringComparison.Ordinal) && !((string)c["name"]!).EndsWith("_driveup", StringComparison.Ordinal)))
         {
             var r = PluginPlacement.Place(new PluginPlacementRequest(_ws, manifest, new PluginPlacedCell((string)c!["name"]!, [.. c["files"]!.AsArray().Select(f => Path.Combine(_staging, (string)f!))])
                 { Derive = PlacedDerive.Parse(c["derive"], out _), Technology = (string?)c["technology"] }, [], Replace: true) { Folder = "Amplifier" });
@@ -129,7 +129,25 @@ public sealed class DieTests : IDisposable
         return said["state"]!;
     }
     private string Clay(string cell) => Path.Combine(_ws, "Amplifier", cell, "layout", cell + ".clay");
-    private int LvsErrors() => (int)Designer.Host!(null, new JsonObject { ["call"] = "lvs", ["path"] = Path.Combine(_ws, "Amplifier", "Amplifier_die") })["errors"]!;
+    private int LvsErrors(string cell = "Amplifier_die") => (int)Designer.Host!(null, new JsonObject { ["call"] = "lvs", ["path"] = Path.Combine(_ws, "Amplifier", cell) })["errors"]!;
+
+    /// <summary>A die in a package and one wired to a board are each joined as their schematics have them, board and wires with them, and what is solved of a mount has a port on every pad
+    /// of the die and every line of the board.</summary>
+    [Theory]
+    [InlineData(MountStep.Packaged, "qfn")]
+    [InlineData(MountStep.Board, "brd")]
+    public void AMountedDie_IsJoinedAsItsSchematic_AndHasAPortOnEveryPad(string mount, string tail)
+    {
+        var manifest = PluginManifestReader.Read(FormFactorTests.Manifest().ToJsonString()).Manifest!;
+        var (pcb, no) = PluginParams.ResolveValue(manifest.Params.First(q => q.Name == "pcbTech"), "pcb-2layer_RO4350B_20mil_1oz", new PluginParamContext(_ws));
+        Assert.Null(no);
+        Place(Designed(("mount", mount), ("mountType", "QFN-6x6-20"), ("pcbTech", pcb!), ("placeName", "Amplifier")), null);
+        Assert.All(new[] { "", "_eval" }, c => Assert.Contains(LayoutPersistence.LoadFromFile(Clay($"Amplifier_die_{tail}{c}")).Instances, i => i.SchematicId == "X1"));
+        Assert.Equal(0, LvsErrors($"Amplifier_die_{tail}"));
+        Assert.Equal(0, LvsErrors($"Amplifier_die_{tail}_eval"));
+        string view = Path.Combine(_ws, "Amplifier", $"Amplifier_die_{tail}_em", "3d", $"Amplifier_die_{tail}_em.c3d");
+        Assert.Equal(["P1", "P2", "P3", "P4", "X1.OUT", "X1.RF", "X1.VDD", "X1.VG"], JsonNode.Parse(File.ReadAllText(view))!["Ports"]!.AsArray().Select(q => (string)q!["Name"]!).Order(StringComparer.Ordinal));
+    }
 
     /// <summary>A placed die is its blocks, its transistor and its pads, joined as its schematic has them. A block moved and a line redrawn by hand are there after a value changed and the
     /// design is placed again, and with the block's place read back the die is whole again round it.</summary>

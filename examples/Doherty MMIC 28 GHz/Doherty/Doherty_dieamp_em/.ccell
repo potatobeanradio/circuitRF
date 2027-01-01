@@ -1,0 +1,22 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [
+    {
+      "Name": "F",
+      "DefaultExpression": "27921765703.479427",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true
+    },
+    {
+      "Name": "Heat",
+      "DefaultExpression": "1",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true
+    }
+  ],
+  "IsTestBench": false,
+  "Terminals": [],
+  "NumPorts": 0
+}

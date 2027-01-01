@@ -42,7 +42,7 @@ internal static class PinoutStep
             steps["pinout"] = "notStarted";
             enabled["pinout"] = false;
             enabled["pins"] = false;
-            messages.Add(Designer.Msg("info", inp.Package.Length == 0 ? "Pinout: pick a package first." : $"Pinout: {inp.Package} has fixed leads.", "pinout"));
+            if (!DieStep.Can(inp)) messages.Add(Designer.Msg("info", inp.Package.Length == 0 ? "Pinout: pick a package first." : $"Pinout: {inp.Package} has fixed leads.", "pinout"));
             return;
         }
 

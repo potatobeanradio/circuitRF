@@ -39,12 +39,22 @@ internal static class PadVias
     internal static string? Artwork(JsonObject? technology, JsonObject? inside, double x0)
     {
         var ring = (inside?["attachShape"] as JsonArray ?? []).OfType<JsonArray>().Select(q => PackageRoles.Out((double)q[0]!, (double)q[1]!)).ToList();
-        if (technology is null || ring.Count < 3 || Laminate.Read(technology).Vias.FirstOrDefault() is not { } layer) return null;
+        return Artwork(technology, ring, x0, false);
+    }
+
+    /// <summary>The same under an outline of the board's own, which with <paramref name="copper"/> is drawn in its top metal too, for a die that stands on the board.</summary>
+    internal static string? Artwork(JsonObject? technology, IReadOnlyList<(double X, double Y)> ring, double x0, bool copper)
+    {
+        if (technology is null || ring.Count < 3) return null;
+        var board = Laminate.Read(technology);
+        if (board.Top is null || board.Vias.FirstOrDefault() is not { } layer) return null;
+        JsonNode[] under = !copper ? [] : [new JsonObject { ["$type"] = "Rect", ["X1"] = Nm(x0 + ring.Min(q => q.X)), ["Y1"] = Nm(ring.Min(q => q.Y)), ["X2"] = Nm(x0 + ring.Max(q => q.X)), ["Y2"] = Nm(ring.Max(q => q.Y)),
+            ["Layer"] = new JsonObject { ["Layer"] = board.Top[0], ["Datatype"] = board.Top[1] } }];
         static long Nm(double m) => (long)Math.Round(m * 1e8) * 10;
         return new JsonObject
         {
             ["FormatVersion"] = 1, ["DbuPerMicron"] = 1000, ["DisplayUnit"] = "Mm", ["SnapDbu"] = 10000, ["AngleMode"] = "AnyAngle", ["Instances"] = new JsonArray(),
-            ["Shapes"] = new JsonArray([.. At(ring, Pad).Select(v => (JsonNode)new JsonObject
+            ["Shapes"] = new JsonArray([.. under, .. At(ring, Pad).Select(v => (JsonNode)new JsonObject
             {
                 ["$type"] = "Via", ["X"] = Nm(x0 + v.X), ["Y"] = Nm(v.Y), ["PadSize"] = Nm(Pad), ["DrillSize"] = Nm(Drill), ["Layer"] = new JsonObject { ["Layer"] = layer[0], ["Datatype"] = layer[1] },
             })]),

@@ -1,0 +1,22 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "IsTestBench": false,
+  "PlacedLayout": {
+    "Parts": {
+      "Tm": "0 0 0 False",
+      "Cmb": "245000 0 0 False",
+      "GCmb": "417800 0 0 False"
+    },
+    "Pins": {
+      "D": "0 0 85000 180 LayerKey { Layer = 1, Datatype = 0 }",
+      "DQ": "225000 0 85000 0 LayerKey { Layer = 1, Datatype = 0 }"
+    },
+    "Tagged": {
+      "placed:DQ.0": "032626c53c7e39a1"
+    },
+    "Shapes": []
+  },
+  "Terminals": [],
+  "NumPorts": 0
+}

@@ -93,6 +93,21 @@ internal static partial class EmStep
         return files;
     }
 
+    /// <summary>A cell solved by itself, one that is no block of a packaged amplifier: its result where it is of the 3D view as it stands.</summary>
+    internal static (string File, IReadOnlyList<string> Ports)? SolvedOne(JsonNode? state, EmBlock b, JsonObject? had, Func<string, string> path)
+    {
+        if (Folder(state) is not { } folder || had?[b.Part] is not JsonObject one || !File.Exists(Path.Combine(folder, ViewOf(b)))) return null;
+        string file = Path.Combine(Designer.Workspace!, (string)one["file"]!);
+        return Own(one, file) && Is(one, Key(folder, b, b.Cell)) ? (path((string)one["file"]!), EmBlocks.Ports(File.ReadLines(file))) : null;
+    }
+
+    /// <summary>Solves such a cell, into <paramref name="had"/>.</summary>
+    internal static bool SolveOne(Inputs inp, JsonNode? id, JsonNode? state, EmBlock b, JsonObject had, JsonArray messages)
+    {
+        if (Folder(state) is not { } folder || !File.Exists(Path.Combine(folder, ViewOf(b)))) { messages.Add(Designer.Msg("error", $"Place first: {b.Cell} has no 3D view.")); return false; }
+        return Solve(inp, id, folder, b.Cell, [b], had, 0.8, messages);
+    }
+
     private static IReadOnlyList<PlacedCell>? Cells(Inputs inp, Heavy h, Phase4 p4, Phase4In q, JsonNode? id, JsonNode? state)
         => Networks.PackagedPlan(inp, h, id) is { } plan ? PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, CircuitStep.Spec(inp, p4, q))) : null;
 

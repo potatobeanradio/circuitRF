@@ -131,6 +131,32 @@ public sealed class AssemblyTests : IDisposable
                     "the un-converted nanometre coordinate must land on nothing");
     }
 
+    /// <summary>A foot partway along a placed line is on that line, not on the ground under it.</summary>
+    [Fact]
+    public void AFootOnALineIsOnTheLinesNearestEnd()
+    {
+        string cell = Assembly("OnALine"), clay = Path.Combine(CellFolder.SubFolderPath(cell, ViewType.Layout), "OnALine.clay");
+        string line = CellFolder.CreateCellFolder(_root, "Line"), drawn = CellFolder.SubFolderPath(line, ViewType.Layout);
+        Directory.CreateDirectory(drawn);
+        var tl = new LayoutView { DbuPerMicron = Dbu, TechRef = Path.Combine("..", "..", "tech", "OnALine-Board.ctech") };
+        tl.Shapes.Add(Rect(BoardTop, 0, D(-100), D(2000), D(100)));
+        tl.Pins.Add(Pin("1", 0, 0, BoardTop));
+        tl.Pins.Add(Pin("2", D(2000), 0, BoardTop));
+        LayoutPersistence.SaveToFile(Path.Combine(drawn, "Line.clay"), tl);
+        SymbolPersistence.SaveToFile(Path.Combine(CellFolder.SubFolderPath(line, ViewType.Symbol), "Line.csym"),
+            new Symbol([], [new SymbolPin(-200, 0, 1, "1"), new SymbolPin(200, 0, 2, "2")], 2));
+        SetPorts(line, 2);
+
+        // in place of the lead the last wire lands on, 100 um short of that wire's foot
+        var view = LayoutPersistence.LoadFromFile(clay);
+        view.Shapes.RemoveAll(s => s is RectShape r && r.X1 == D(2400));
+        view.Instances.Add(new LayoutInstance { CellRef = Path.GetRelativePath(Path.GetDirectoryName(clay)!, line), X = D(2400), Y = 0, Mag = 1.0, SchematicId = "TL1" });
+        LayoutPersistence.SaveToFile(clay, view);
+
+        var result = LvsRun.Run(cell);
+        Assert.Equal(NetOf(result, "TL1", "1"), NetOf(result, "W1", "G2.o"));
+    }
+
     // ══ 3 — a foot on nothing ═══════════════════════════════════════════════════════════════════
 
     /// <summary>

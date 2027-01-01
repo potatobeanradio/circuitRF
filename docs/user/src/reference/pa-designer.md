@@ -46,7 +46,7 @@ and a module designer. They differ only in which parts of each output path are l
 
 The worked examples are [Class AB, a packaged device on a board](../examples/index.html#ex-class-ab-packaged),
 [Doherty, a packaged device on a board](../examples/index.html#ex-doherty-packaged),
-[Doherty, an MMIC](../examples/index.html#ex-doherty-mmic) and
+[Doherty MMIC, 3.5 GHz](../examples/index.html#ex-doherty-mmic-3.5-ghz), [Doherty MMIC, 28 GHz](../examples/index.html#ex-doherty-mmic-28-ghz) and
 [Doherty, a module with its driver](../examples/index.html#ex-doherty-module).
 
 ## Opening it {#open}
@@ -167,7 +167,7 @@ step's table shows the usual value beside yours.
 | **High-power discrete** | Flange package, matching capacitors and wires inside it | The packaged product in layout and 3D |
 | **DFN** | Leadless plastic package (DFN or QFN), matched on the board | The dies on the pad, wired to the leads, in layout and 3D: gates at the bottom, drains at the top |
 | **Laminate module** | 10 × 6 mm module, 26 pads, with driver, lumped splitter | The whole two-stage module on its laminate, once it is designed on the **Module** step; until then its pads, dies, splitter and input matches |
-| **MMIC** | Everything on one die | Schematics only |
+| **MMIC** | Everything on one die, a single path or a two-way Doherty | The die in layout, its bench, and the die mounted for test: see [Die](#die) |
 
 What Place writes is a start: a workspace with the schematics, layout and 3D view connected, for you to finish. A design that does not meet its targets
 yet can be placed too.
@@ -308,6 +308,70 @@ it there only. A DFN, a QFN and a laminate module have the same table, and start
 - With **Tune its C and resonance** ticked, **Tune on model** tries half to one and a half times the usual C, and resonances from 0.85 to 1.3 times 2f0. It keeps the pair with the best score at
   the worst frequency in the band, lists what each gains over having none, in points of efficiency less what it loses in gain, peak power and flatness, then draws the wires for it and tunes the rest again. Another C than the usual one has to be clearly better. Untick it to keep the values you typed.
 - Its wires share the gate pad with the input match's, so there are fewer of those, and it loads the gate at the fundamental: run **Tune on model** and **Design board** again after turning it on.
+
+## Die {#die}
+
+For the form factor **MMIC**: the transistors, both matches, the splitter, the combiner and the supply feeds on one die. It needs a **Die technology** with capacitors and through-die vias, and a fitted
+transistor model. Four steps go with it, in this order.
+
+| Step | What you do there |
+|---|---|
+| **Die** | Press **Design die**. It tunes the matches with the process's own spirals, capacitors and lines, and says how large the die is |
+| **Floor plan** | See the blocks where they will stand, move them, choose the bond pads |
+| **Die EM** | Solve the placed metal and correct the design for what it shows |
+| **Test mount** | Choose how the die is tested, match the board, solve the wires and the package in 3D |
+
+### Technology and size {#die-size}
+
+circuitRF comes with GaN on silicon carbide in two thicknesses, **100 µm** and **50 µm**. Both are typical values, not one process's. Use 100 µm up to about 18 GHz. Above that use 50 µm: a via through
+a thinner die has about half the inductance, and its lines are narrower for the same impedance.
+
+- **Width** and **Height** at 0 give a die as small as its parts allow. Type a size and the page says whether the design fits, and which block is the largest when it does not. It can be placed either way.
+- **Output match** and **Input match**: *Lumped* is spirals and capacitors, *Distributed* is lines and stubs, *Loaded line* is lines shortened by capacitors. *Automatic* takes lumped at low frequency,
+  where a quarter-wave line is longer than the die, and lines where they are short enough.
+- **Where** moves a block off the die. What is off it gets no artwork, so check it in the schematic.
+- If the message names a narrow drain strip or feed, use shorter fingers, or set *Target* to heat the design at its average power. A wide inductor costs area.
+
+### Floor plan {#die-floor}
+
+The picture is the die as **Place** will draw it. Move a block with its X and Y, turn it, or pick another arrangement. **Pads** lists each bond pad: its side, its place along the side, its size, and whether
+it has a ground pad on each side for a probe.
+
+You can also edit the placed layout itself. Move a block or redraw a line in the `.clay`, save it, and press **Read from layout**: the moves come back into the design. **Place** keeps what you
+changed. **Start the layout over** gives it up.
+
+### EM of a die {#die-em}
+
+**Run EM** solves the metal on each side of the transistors, one section at a time, with the capacitors, resistors and transistors left out and put back in the circuit. Changing a capacitor needs no new
+solve. A side whose metal did not change is not solved again, so tuning stays quick. Work down this list, and stop when the results are good enough:
+
+1. **Run EM**, mesh *Quick*.
+2. **Rematch on EM** moves the capacitors. It solves nothing, so its numbers are a forecast: a capacitor that changed size moved the metal beside it. At 28 GHz the forecast was 0.7 dB high.
+3. **Resize from EM** changes lines and spirals too. Then **Place** and **Run EM** again.
+4. **Run EM** with the mesh at *Final*, for the numbers you report.
+5. **Whole die**, once, to check that the sections do not couple to each other.
+
+### Test mount {#die-mount}
+
+| Tested as | What Place writes |
+|---|---|
+| **Bare die on probes** | The die's own bench. RF pads have a ground pad on each side |
+| **Leadless package on a board** | The die on the package's pad, a wire from each bond pad to the nearest lead that does not cross another, and an evaluation board |
+| **Die on a board** | The same with the die on the board's ground and the wires straight to the board's lines |
+
+The evaluation board has a 50 Ω line for each RF side, an open stub to match it, and two capacitors on each supply: 100 pF close to the die and 10 µF further out.
+
+1. Pick the mount and a **PCB technology**. *Shortest RF wires* takes the package that fits the die and gives the shortest RF wires.
+2. **Place**, then **Run 3D EM**. It solves the package, the wires and the start of each board line, with a blank die in place of yours. At 3.5 GHz in an 8 × 8 mm QFN this took 20 seconds and 4 GB,
+   at 28 GHz in a 6 × 6 mm one a minute and 6 GB.
+3. **Match board** fits the line and the stub of each RF side to that result, then runs the die on probes and the mounted die side by side.
+4. **Place** again. The bench whose name ends in `_eval_em_driveup` is the mounted die on its solved wires.
+
+- **Two powers are shown.** *Saturated W* is the most the output gives, with the gain far down: near 0 dB in the 28 GHz example. *W at 3 dB compression* is where the gain is 3 dB under its value at the lowest drive. Judge a design by the second.
+- **Above about 20 GHz a wire decides the result.** The 28 GHz example keeps more than nine tenths of its saturated power wired straight to a thin board. In a QFN an earlier tuning of it kept six tenths. Keep RF wires under half a millimetre, or design the die's match with the
+  wire in it.
+- Use a thinner board at high frequency. 0.168 mm is a good start at 28 GHz; a 50 Ω line on 0.5 mm is as wide as a package's lead pitch.
+- **Average** is the supply current at average power. A 25 µm gold wire is taken to carry 0.4 A (assumed); the page says when a supply needs more wires, which you get with a larger pad or a second one.
 
 ## Module {#module}
 
@@ -778,7 +842,11 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
 - **The Designer's own runs (Design input, Run) simulate a copy of the circuit**, on the workspace's default technology.
   Run simulates the Designer's own wires; the placed cells carry the wires as the layout seats them, so the two read
   close to, not exactly, the same power.
-- **An MMIC gets no die layout.** Its networks are ideal lines and lumped parts.
+- **A die has the final stage only.** A driver, and a splitter in another technology, are not on it. A three-way Doherty gets no die.
+- **A die's matches are tuned at the band, not at its harmonics.** The peak power of a Doherty on solved metal came out 0.5 to 1.5 dB under the design.
+- **A moulded package's compound is not in the die's own EM**, which has air over the die. It is in the mount's 3D EM, around the wires.
+- **Flip chip is not offered** as a test mount. Bumps and a face-down die can be drawn and solved by hand.
+- **The report does not cover a die.** Its results are on its own pages.
 - **A module's arrangement is fixed.** *Module* moves the values, not the places of the parts, and its lines are model lines: check couplings between neighbours with an EM run.
 - **A combiner inside a flanged package is not designed.** In a leadless one it is one line between the two dies; its line and wires are typed, not searched.
 - A value kept from the schematic is pinned, not taken back into the design's inputs.

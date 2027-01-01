@@ -1,0 +1,1136 @@
+{
+  "FormatVersion": 2,
+  "CellName": "Doherty_die_qfn_em",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "PKG1",
+      "Symbol": "Package",
+      "X": 3700,
+      "Y": 1800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Flange",
+          "Expression": "Typical",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Package",
+          "Expression": "QFN-8x8-20",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          450,
+          0
+        ]
+      ]
+    },
+    {
+      "InstanceName": "X1",
+      "Symbol": "Generic",
+      "X": 2100,
+      "Y": 6500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          55,
+          0
+        ]
+      ],
+      "CellRef": "../../Doherty_die_qfn_blank"
+    },
+    {
+      "InstanceName": "TLRF",
+      "Symbol": "Mlin",
+      "X": 2100,
+      "Y": 1800,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.12",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLVG",
+      "Symbol": "Mlin",
+      "X": 2100,
+      "Y": 0,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "0.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLVGP",
+      "Symbol": "Mlin",
+      "X": 2100,
+      "Y": 5300,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "0.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLOUT",
+      "Symbol": "Mlin",
+      "X": 4200,
+      "Y": 3500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "1.12",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TLVDD",
+      "Symbol": "Mlin",
+      "X": 4200,
+      "Y": 4400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "0.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "1.5",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        }
+      ]
+    },
+    {
+      "InstanceName": "W1",
+      "Symbol": "WBond",
+      "X": 800,
+      "Y": 6700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Design",
+          "Expression": "ewogICJGb3JtYXRWZXJzaW9uIjogMSwKICAiR3JvdW5kUGxhbmVFbmFibGVkIjogdHJ1ZSwKICAiSW5jbHVkZUNhcGFjaXRhbmNlIjogdHJ1ZSwKICAiT3Zlcm1vbGRFciI6IDMuOSwKICAiUmVhZG91dEZyZXF1ZW5jeUdIeiI6IDMuNTQxLAogICJPcGVyYXRpbmdUZW1wQyI6IDEyNSwKICAiTWF0ZXJpYWxzIjogWwogICAgewogICAgICAiTmFtZSI6ICJHb2xkIiwKICAgICAgIlNpZ21hMjAiOiA0MTAwMDAwMCwKICAgICAgIkFscGhhMjAiOiAwLjAwMzQsCiAgICAgICJEZW5zaXR5S2dNMyI6IDE5MzAwCiAgICB9LAogICAgewogICAgICAiTmFtZSI6ICJBbHVtaW5pdW0iLAogICAgICAiU2lnbWEyMCI6IDM3NzAwMDAwLAogICAgICAiQWxwaGEyMCI6IDAuMDAzOSwKICAgICAgIkRlbnNpdHlLZ00zIjogMjcwMAogICAgfSwKICAgIHsKICAgICAgIk5hbWUiOiAiQ29wcGVyIiwKICAgICAgIlNpZ21hMjAiOiA1ODAwMDAwMCwKICAgICAgIkFscGhhMjAiOiAwLjAwMzksCiAgICAgICJEZW5zaXR5S2dNMyI6IDg5NjAKICAgIH0sCiAgICB7CiAgICAgICJOYW1lIjogIlNpbHZlciIsCiAgICAgICJTaWdtYTIwIjogNjMwMDAwMDAsCiAgICAgICJBbHBoYTIwIjogMC4wMDM4LAogICAgICAiRGVuc2l0eUtnTTMiOiAxMDQ5MAogICAgfQogIF0sCiAgIkFycmF5cyI6IFsKICAgIHsKICAgICAgIk5hbWUiOiAiUkYiLAogICAgICAiUGxhbmVaTm0iOiA3NDMwMDAsCiAgICAgICJTdGFydExhbmRpbmciOiAiRGllT3JDaGlwIiwKICAgICAgIkVuZExhbmRpbmciOiAiTGluZU9yTGVhZCIsCiAgICAgICJXaXJlcyI6IFsKICAgICAgICB7CiAgICAgICAgICAiRGlhbWV0ZXJObSI6IDI1NDAwLAogICAgICAgICAgIk1hdGVyaWFsIjogIkdvbGQiLAogICAgICAgICAgIlBvaW50cyI6IFsKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0yMTQ3NTAwLAogICAgICAgICAgICAgIDUyMDAwMCwKICAgICAgICAgICAgICA4NTIwMDAKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0yMzY0NTgzLAogICAgICAgICAgICAgIDQzMzMzMywKICAgICAgICAgICAgICA5Mzg1NjMKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0yNTgxNjY3LAogICAgICAgICAgICAgIDM0NjY2NywKICAgICAgICAgICAgICA5NTIwMDAKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0yNzk4NzUwLAogICAgICAgICAgICAgIDI2MDAwMCwKICAgICAgICAgICAgICA5MjA2NzcKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0zMDE1ODMzLAogICAgICAgICAgICAgIDE3MzMzMywKICAgICAgICAgICAgICA4NzIzMjMKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0zMjMyOTE3LAogICAgICAgICAgICAgIDg2NjY3LAogICAgICAgICAgICAgIDgxMTExNQogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgLTM0NTAwMDAsCiAgICAgICAgICAgICAgMCwKICAgICAgICAgICAgICA3NDMwMDAKICAgICAgICAgICAgXQogICAgICAgICAgXQogICAgICAgIH0KICAgICAgXQogICAgfSwKICAgIHsKICAgICAgIk5hbWUiOiAiVkciLAogICAgICAiUGxhbmVaTm0iOiA3NDMwMDAsCiAgICAgICJTdGFydExhbmRpbmciOiAiRGllT3JDaGlwIiwKICAgICAgIkVuZExhbmRpbmciOiAiTGluZU9yTGVhZCIsCiAgICAgICJXaXJlcyI6IFsKICAgICAgICB7CiAgICAgICAgICAiRGlhbWV0ZXJObSI6IDI1NDAwLAogICAgICAgICAgIk1hdGVyaWFsIjogIkdvbGQiLAogICAgICAgICAgIlBvaW50cyI6IFsKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0xNzI1MDAsCiAgICAgICAgICAgICAgMTMzMDAwMCwKICAgICAgICAgICAgICA4NTIwMDAKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0xNDM3NTAsCiAgICAgICAgICAgICAgMTY4MzMzMywKICAgICAgICAgICAgICA5Mzg1NjMKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0xMTUwMDAsCiAgICAgICAgICAgICAgMjAzNjY2NywKICAgICAgICAgICAgICA5NTIwMDAKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC04NjI1MCwKICAgICAgICAgICAgICAyMzkwMDAwLAogICAgICAgICAgICAgIDkyMDY3NwogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgLTU3NTAwLAogICAgICAgICAgICAgIDI3NDMzMzMsCiAgICAgICAgICAgICAgODcyMzIzCiAgICAgICAgICAgIF0sCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICAtMjg3NTAsCiAgICAgICAgICAgICAgMzA5NjY2NywKICAgICAgICAgICAgICA4MTExMTUKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIDAsCiAgICAgICAgICAgICAgMzQ1MDAwMCwKICAgICAgICAgICAgICA3NDMwMDAKICAgICAgICAgICAgXQogICAgICAgICAgXQogICAgICAgIH0KICAgICAgXQogICAgfSwKICAgIHsKICAgICAgIk5hbWUiOiAiVkdQIiwKICAgICAgIlBsYW5lWk5tIjogNzQzMDAwLAogICAgICAiU3RhcnRMYW5kaW5nIjogIkRpZU9yQ2hpcCIsCiAgICAgICJFbmRMYW5kaW5nIjogIkxpbmVPckxlYWQiLAogICAgICAiV2lyZXMiOiBbCiAgICAgICAgewogICAgICAgICAgIkRpYW1ldGVyTm0iOiAyNTQwMCwKICAgICAgICAgICJNYXRlcmlhbCI6ICJHb2xkIiwKICAgICAgICAgICJQb2ludHMiOiBbCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICAtMTcyNTAwLAogICAgICAgICAgICAgIC0xMzMwMDAwLAogICAgICAgICAgICAgIDg1MjAwMAogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgLTE0Mzc1MCwKICAgICAgICAgICAgICAtMTY4MzMzMywKICAgICAgICAgICAgICA5Mzg1NjMKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIC0xMTUwMDAsCiAgICAgICAgICAgICAgLTIwMzY2NjcsCiAgICAgICAgICAgICAgOTUyMDAwCiAgICAgICAgICAgIF0sCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICAtODYyNTAsCiAgICAgICAgICAgICAgLTIzOTAwMDAsCiAgICAgICAgICAgICAgOTIwNjc3CiAgICAgICAgICAgIF0sCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICAtNTc1MDAsCiAgICAgICAgICAgICAgLTI3NDMzMzMsCiAgICAgICAgICAgICAgODcyMzIzCiAgICAgICAgICAgIF0sCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICAtMjg3NTAsCiAgICAgICAgICAgICAgLTMwOTY2NjcsCiAgICAgICAgICAgICAgODExMTE1CiAgICAgICAgICAgIF0sCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICAwLAogICAgICAgICAgICAgIC0zNDUwMDAwLAogICAgICAgICAgICAgIDc0MzAwMAogICAgICAgICAgICBdCiAgICAgICAgICBdCiAgICAgICAgfQogICAgICBdCiAgICB9LAogICAgewogICAgICAiTmFtZSI6ICJPVVQiLAogICAgICAiUGxhbmVaTm0iOiA3NDMwMDAsCiAgICAgICJTdGFydExhbmRpbmciOiAiRGllT3JDaGlwIiwKICAgICAgIkVuZExhbmRpbmciOiAiTGluZU9yTGVhZCIsCiAgICAgICJXaXJlcyI6IFsKICAgICAgICB7CiAgICAgICAgICAiRGlhbWV0ZXJObSI6IDI1NDAwLAogICAgICAgICAgIk1hdGVyaWFsIjogIkdvbGQiLAogICAgICAgICAgIlBvaW50cyI6IFsKICAgICAgICAgICAgWwogICAgICAgICAgICAgIDIxNDc1MDAsCiAgICAgICAgICAgICAgLTg1NzAwMCwKICAgICAgICAgICAgICA4NTIwMDAKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIDIzNjQ1ODMsCiAgICAgICAgICAgICAgLTkwNTgzMywKICAgICAgICAgICAgICA5Mzg1NjMKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIDI1ODE2NjcsCiAgICAgICAgICAgICAgLTk1NDY2NywKICAgICAgICAgICAgICA5NTIwMDAKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIDI3OTg3NTAsCiAgICAgICAgICAgICAgLTEwMDM1MDAsCiAgICAgICAgICAgICAgOTIwNjc3CiAgICAgICAgICAgIF0sCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICAzMDE1ODMzLAogICAgICAgICAgICAgIC0xMDUyMzMzLAogICAgICAgICAgICAgIDg3MjMyMwogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMzIzMjkxNywKICAgICAgICAgICAgICAtMTEwMTE2NywKICAgICAgICAgICAgICA4MTExMTUKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIDM0NTAwMDAsCiAgICAgICAgICAgICAgLTExNTAwMDAsCiAgICAgICAgICAgICAgNzQzMDAwCiAgICAgICAgICAgIF0KICAgICAgICAgIF0KICAgICAgICB9CiAgICAgIF0KICAgIH0sCiAgICB7CiAgICAgICJOYW1lIjogIlZERCIsCiAgICAgICJQbGFuZVpObSI6IDc0MzAwMCwKICAgICAgIlN0YXJ0TGFuZGluZyI6ICJEaWVPckNoaXAiLAogICAgICAiRW5kTGFuZGluZyI6ICJMaW5lT3JMZWFkIiwKICAgICAgIldpcmVzIjogWwogICAgICAgIHsKICAgICAgICAgICJEaWFtZXRlck5tIjogMjU0MDAsCiAgICAgICAgICAiTWF0ZXJpYWwiOiAiR29sZCIsCiAgICAgICAgICAiUG9pbnRzIjogWwogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMTc1OTUwMCwKICAgICAgICAgICAgICAxMzMwMDAwLAogICAgICAgICAgICAgIDg1MjAwMAogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMjA0MTI1MCwKICAgICAgICAgICAgICAxMzAwMDAwLAogICAgICAgICAgICAgIDkzODU2MwogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMjMyMzAwMCwKICAgICAgICAgICAgICAxMjcwMDAwLAogICAgICAgICAgICAgIDk1MjAwMAogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMjYwNDc1MCwKICAgICAgICAgICAgICAxMjQwMDAwLAogICAgICAgICAgICAgIDkyMDY3NwogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMjg4NjUwMCwKICAgICAgICAgICAgICAxMjEwMDAwLAogICAgICAgICAgICAgIDg3MjMyMwogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMzE2ODI1MCwKICAgICAgICAgICAgICAxMTgwMDAwLAogICAgICAgICAgICAgIDgxMTExNQogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMzQ1MDAwMCwKICAgICAgICAgICAgICAxMTUwMDAwLAogICAgICAgICAgICAgIDc0MzAwMAogICAgICAgICAgICBdCiAgICAgICAgICBdCiAgICAgICAgfQogICAgICBdCiAgICB9CiAgXQp9",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Arrays",
+          "Expression": "RF|VG|VGP|OUT|VDD",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "File",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "WarnUnsynced",
+          "Expression": "true",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "SymbolPitch",
+          "Expression": "Loose",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "RefPin",
+          "Expression": "false",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "IncludeCapacitance",
+          "Expression": "true",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "er",
+          "Expression": "3.9",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Temp",
+          "Expression": "125",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "FixedTemp",
+          "Expression": "false",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "TempStart",
+          "Expression": "125",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "TempEnd",
+          "Expression": "85",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "MouldK",
+          "Expression": "0.9",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundPlane",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "LoopHeight",
+          "Expression": "",
+          "Unit": "mil",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Diameter",
+          "Expression": "",
+          "Unit": "mil",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Material",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          730,
+          -689
+        ]
+      ]
+    },
+    {
+      "InstanceName": "PIN1",
+      "Symbol": "Pin",
+      "X": 800,
+      "Y": 1800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "RF",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN2",
+      "Symbol": "Pin",
+      "X": 800,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VG",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN3",
+      "Symbol": "Pin",
+      "X": 800,
+      "Y": 5300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "3",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VGP",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN4",
+      "Symbol": "Pin",
+      "X": 4900,
+      "Y": 3500,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "4",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "OUT",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN5",
+      "Symbol": "Pin",
+      "X": 4900,
+      "Y": 4400,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VDD",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "GND1",
+      "Symbol": "Ground",
+      "X": 4200,
+      "Y": 2700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          4400,
+          3500
+        ],
+        [
+          4800,
+          3500
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          900,
+          1800
+        ],
+        [
+          1900,
+          1800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4400,
+          4400
+        ],
+        [
+          4800,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          900,
+          0
+        ],
+        [
+          1900,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          900,
+          5300
+        ],
+        [
+          1900,
+          5300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4700,
+          2000
+        ],
+        [
+          5200,
+          2000
+        ],
+        [
+          5200,
+          3200
+        ],
+        [
+          3800,
+          3200
+        ],
+        [
+          3800,
+          3500
+        ],
+        [
+          4000,
+          3500
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2300,
+          1800
+        ],
+        [
+          2700,
+          1800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4700,
+          1600
+        ],
+        [
+          5300,
+          1600
+        ],
+        [
+          5300,
+          4100
+        ],
+        [
+          3800,
+          4100
+        ],
+        [
+          3800,
+          4400
+        ],
+        [
+          4000,
+          4400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2300,
+          0
+        ],
+        [
+          3700,
+          0
+        ],
+        [
+          3700,
+          900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3600,
+          2700
+        ],
+        [
+          3600,
+          5300
+        ],
+        [
+          2300,
+          5300
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [
+    {
+      "X": 3000,
+      "Y": 1400,
+      "Name": "p1i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3000,
+      "Y": 1600,
+      "Name": "p2i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3000,
+      "Y": 1800,
+      "Name": "rf_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3000,
+      "Y": 2000,
+      "Name": "p4i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3000,
+      "Y": 2200,
+      "Name": "p5i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3200,
+      "Y": 2400,
+      "Name": "p6i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3400,
+      "Y": 2400,
+      "Name": "p7i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3600,
+      "Y": 2400,
+      "Name": "vgp_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3800,
+      "Y": 2400,
+      "Name": "p9i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4000,
+      "Y": 2400,
+      "Name": "p10i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4400,
+      "Y": 2200,
+      "Name": "p11i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4400,
+      "Y": 2000,
+      "Name": "out_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4400,
+      "Y": 1800,
+      "Name": "p13i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4400,
+      "Y": 1600,
+      "Name": "vdd_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4400,
+      "Y": 1400,
+      "Name": "p15i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4100,
+      "Y": 1200,
+      "Name": "p16i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3900,
+      "Y": 1200,
+      "Name": "p17i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3700,
+      "Y": 1200,
+      "Name": "vg_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3500,
+      "Y": 1200,
+      "Name": "p19i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3300,
+      "Y": 1200,
+      "Name": "p20i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4200,
+      "Y": 2400,
+      "Name": "p21i",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 300,
+      "Y": 6300,
+      "Name": "rf_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1300,
+      "Y": 6300,
+      "Name": "rf_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 300,
+      "Y": 6500,
+      "Name": "vg_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1300,
+      "Y": 6500,
+      "Name": "vg_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 300,
+      "Y": 6700,
+      "Name": "vgp_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1300,
+      "Y": 6700,
+      "Name": "vgp_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 300,
+      "Y": 6900,
+      "Name": "out_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1300,
+      "Y": 6900,
+      "Name": "out_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 300,
+      "Y": 7100,
+      "Name": "vdd_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1300,
+      "Y": 7100,
+      "Name": "vdd_li",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1900,
+      "Y": 6300,
+      "Name": "rf_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2300,
+      "Y": 6400,
+      "Name": "vg_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1900,
+      "Y": 6500,
+      "Name": "vgp_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2300,
+      "Y": 6600,
+      "Name": "out_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1900,
+      "Y": 6700,
+      "Name": "vdd_d",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3000,
+      "Y": 0,
+      "Name": "vg_l",
+      "OwnerWireIndex": 8,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2500,
+      "Y": 1800,
+      "Name": "rf_l",
+      "OwnerWireIndex": 6,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2700,
+      "Y": 1400,
+      "Name": "p1",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2700,
+      "Y": 1600,
+      "Name": "p2",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2700,
+      "Y": 2000,
+      "Name": "p4",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 2700,
+      "Y": 2200,
+      "Name": "p5",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3200,
+      "Y": 2700,
+      "Name": "p6",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3400,
+      "Y": 2700,
+      "Name": "p7",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3600,
+      "Y": 4000,
+      "Name": "vgp_l",
+      "OwnerWireIndex": 9,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3800,
+      "Y": 2700,
+      "Name": "p9",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4000,
+      "Y": 2700,
+      "Name": "p10",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4700,
+      "Y": 2200,
+      "Name": "p11",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4500,
+      "Y": 3200,
+      "Name": "out_l",
+      "OwnerWireIndex": 5,
+      "SegmentIndex": 2,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4700,
+      "Y": 1800,
+      "Name": "p13",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 5300,
+      "Y": 2800,
+      "Name": "vdd_l",
+      "OwnerWireIndex": 7,
+      "SegmentIndex": 1,
+      "AlongT": 0.48,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4700,
+      "Y": 1400,
+      "Name": "p15",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 4100,
+      "Y": 900,
+      "Name": "p16",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3900,
+      "Y": 900,
+      "Name": "p17",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3500,
+      "Y": 900,
+      "Name": "p19",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 3300,
+      "Y": 900,
+      "Name": "p20",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    }
+  ],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  },
+  "TechRef": "../../../tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+}

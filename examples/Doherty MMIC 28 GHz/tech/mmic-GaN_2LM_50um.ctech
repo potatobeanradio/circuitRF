@@ -1,0 +1,843 @@
+{
+  "FormatVersion": 1,
+  "Name": "MMIC GaN on SiC (2 Layer Metal + MIM, 50um)",
+  "DefaultDisplayUnit": "Um",
+  "DefaultSnapDbu": 5,
+  "DefaultFlattenTolDbu": 10,
+  "DefaultLabelHeightDbu": 5000,
+  "DefaultViaPadDbu": 50000,
+  "DefaultViaDrillDbu": 30000,
+  "DefaultViaSlotDbu": 60000,
+  "Layers": [
+    {
+      "Key": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Name": "Metal1",
+      "Color": {
+        "r": 224,
+        "g": 176,
+        "b": 64,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 8,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 2,
+        "Datatype": 0
+      },
+      "Name": "Metal2",
+      "Color": {
+        "r": 192,
+        "g": 128,
+        "b": 32,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 9,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 3,
+        "Datatype": 0
+      },
+      "Name": "Via",
+      "Color": {
+        "r": 144,
+        "g": 144,
+        "b": 144,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 7,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 4,
+        "Datatype": 0
+      },
+      "Name": "Resistor",
+      "Color": {
+        "r": 96,
+        "g": 64,
+        "b": 160,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 6,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 5,
+        "Datatype": 0
+      },
+      "Name": "Cap Dielectric",
+      "Color": {
+        "r": 48,
+        "g": 144,
+        "b": 176,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 5,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 6,
+        "Datatype": 0
+      },
+      "Name": "Nitride",
+      "Color": {
+        "r": 64,
+        "g": 112,
+        "b": 64,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 4,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 7,
+        "Datatype": 0
+      },
+      "Name": "Substrate",
+      "Color": {
+        "r": 80,
+        "g": 80,
+        "b": 80,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 1,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "Name": "Backside Via",
+      "Color": {
+        "r": 32,
+        "g": 32,
+        "b": 96,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 2,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 9,
+        "Datatype": 0
+      },
+      "Name": "MIM Metal",
+      "Color": {
+        "r": 208,
+        "g": 96,
+        "b": 112,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 10,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 10,
+        "Datatype": 0
+      },
+      "Name": "MIM Via",
+      "Color": {
+        "r": 112,
+        "g": 48,
+        "b": 56,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 3,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 20,
+        "Datatype": 0
+      },
+      "Name": "Line Marker",
+      "Color": {
+        "r": 0,
+        "g": 170,
+        "b": 170,
+        "a": 255
+      },
+      "FillOpacity": 0.12,
+      "ZOrder": 11,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 21,
+        "Datatype": 0
+      },
+      "Name": "Inductor Marker",
+      "Color": {
+        "r": 200,
+        "g": 120,
+        "b": 0,
+        "a": 255
+      },
+      "FillOpacity": 0.12,
+      "ZOrder": 12,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 30,
+        "Datatype": 0
+      },
+      "Name": "PAD_OPEN",
+      "Color": {
+        "r": 220,
+        "g": 60,
+        "b": 160,
+        "a": 255
+      },
+      "FillOpacity": 0.2,
+      "ZOrder": 13,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 31,
+        "Datatype": 0
+      },
+      "Name": "Die Edge",
+      "Color": {
+        "r": 255,
+        "g": 213,
+        "b": 0,
+        "a": 255
+      },
+      "FillOpacity": 0.05,
+      "ZOrder": 0,
+      "Purpose": "drawing",
+      "Interchange": {
+        "GerberFileFunction": "Profile,NP"
+      }
+    },
+    {
+      "Key": {
+        "Layer": 40,
+        "Datatype": 0
+      },
+      "Name": "Active",
+      "Color": {
+        "r": 150,
+        "g": 200,
+        "b": 120,
+        "a": 255
+      },
+      "FillOpacity": 0.25,
+      "ZOrder": 14,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 41,
+        "Datatype": 0
+      },
+      "Name": "Ohmic",
+      "Color": {
+        "r": 210,
+        "g": 170,
+        "b": 110,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 15,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 42,
+        "Datatype": 0
+      },
+      "Name": "Gate",
+      "Color": {
+        "r": 200,
+        "g": 40,
+        "b": 40,
+        "a": 255
+      },
+      "FillOpacity": 0.6,
+      "ZOrder": 16,
+      "Purpose": "drawing"
+    }
+  ],
+  "Stackup": {
+    "Top": "Open",
+    "Bottom": "Ground",
+    "Layers": [
+      {
+        "Kind": "Dielectric",
+        "Name": "Passivation",
+        "ThicknessDbu": 500,
+        "Material": "Silicon nitride",
+        "Epsr": 7.5,
+        "TanD": 0.001,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [],
+        "IsGroundReference": false,
+        "Conformal": true,
+        "OpenWithLayer": "PAD_OPEN"
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "Metal2",
+        "ThicknessDbu": 3000,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 2,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false
+      },
+      {
+        "Kind": "Dielectric",
+        "Name": "Air",
+        "ThicknessDbu": 2450,
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [],
+        "IsGroundReference": false
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "MIM Metal",
+        "ThicknessDbu": 250,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 9,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false
+      },
+      {
+        "Kind": "Dielectric",
+        "Name": "MIM Dielectric",
+        "ThicknessDbu": 300,
+        "Material": "Silicon nitride",
+        "Epsr": 7.5,
+        "TanD": 0.001,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [],
+        "IsGroundReference": false,
+        "PresentWithLayer": "Nitride"
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "Metal1",
+        "ThicknessDbu": 3000,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 1,
+            "Datatype": 0
+          },
+          {
+            "Layer": 41,
+            "Datatype": 0
+          },
+          {
+            "Layer": 42,
+            "Datatype": 0
+          }
+        ],
+        "Films": [
+          {
+            "Layer": {
+              "Layer": 4,
+              "Datatype": 0
+            },
+            "SheetResistanceOhmPerSq": 50,
+            "At": "Bottom"
+          }
+        ],
+        "IsGroundReference": false,
+        "SheetAt": "Top"
+      },
+      {
+        "Kind": "Dielectric",
+        "Name": "SiC",
+        "ThicknessDbu": 50000,
+        "Material": "Silicon carbide (4H, semi-insulating)",
+        "Epsr": 9.7,
+        "TanD": 0.0005,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [
+          {
+            "Layer": 7,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "Backside Metal",
+        "ThicknessDbu": 3000,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [],
+        "IsGroundReference": true
+      },
+      {
+        "Kind": "Via",
+        "Name": "Backside Via",
+        "ThicknessDbu": 0,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 8,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "Fill": "Plated",
+        "WallThicknessDbu": 3000,
+        "SpanFromLayer": "Metal1",
+        "SpanToLayer": "Backside Metal"
+      },
+      {
+        "Kind": "Via",
+        "Name": "Metal1-Metal2 Post",
+        "ThicknessDbu": 0,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 3,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "Fill": "Solid",
+        "SpanFromLayer": "Metal1",
+        "SpanToLayer": "Metal2"
+      },
+      {
+        "Kind": "Via",
+        "Name": "MIM Via",
+        "ThicknessDbu": 0,
+        "Material": "Gold",
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 10,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "Fill": "Solid",
+        "SpanFromLayer": "MIM Metal",
+        "SpanToLayer": "Metal2"
+      }
+    ]
+  },
+  "DrcRules": [
+    {
+      "Name": "Metal1 Min Width",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "ValueDbu": 5000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Metal1 Min Spacing",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "ValueDbu": 5000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Metal2 Min Width",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 2,
+        "Datatype": 0
+      },
+      "ValueDbu": 5000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Metal2 Min Spacing",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 2,
+        "Datatype": 0
+      },
+      "ValueDbu": 5000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Resistor Min Width",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 4,
+        "Datatype": 0
+      },
+      "ValueDbu": 5000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Resistor Min Spacing",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 4,
+        "Datatype": 0
+      },
+      "ValueDbu": 5000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Nitride Around MIM Metal",
+      "Kind": "MinEnclosure",
+      "Layer": {
+        "Layer": 6,
+        "Datatype": 0
+      },
+      "RegionA": "6/0",
+      "RegionB": "9/0",
+      "ValueDbu": 2000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Backside Via Min Width",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "ValueDbu": 30000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Backside Via Min Length",
+      "Kind": "MinLength",
+      "Layer": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "ValueDbu": 60000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Metal1 Around Backside Via",
+      "Kind": "MinEnclosure",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "RegionA": "1/0",
+      "RegionB": "8/0",
+      "ValueDbu": 10000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Active Around Ohmic",
+      "Kind": "MinEnclosure",
+      "Layer": {
+        "Layer": 41,
+        "Datatype": 0
+      },
+      "RegionA": "40/0",
+      "RegionB": "41/0",
+      "ValueDbu": 2000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Ohmic Min Spacing",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 41,
+        "Datatype": 0
+      },
+      "ValueDbu": 5000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Gate Min Length",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 42,
+        "Datatype": 0
+      },
+      "RegionA": "and(42/0, 40/0)",
+      "ValueDbu": 250,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Gate Over Ohmic",
+      "Kind": "MustBeEmpty",
+      "Layer": {
+        "Layer": 42,
+        "Datatype": 0
+      },
+      "RegionA": "and(42/0, 41/0)",
+      "ValueDbu": 0,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Metal1 Over Active Outside Ohmic",
+      "Kind": "MustBeEmpty",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "RegionA": "not(and(1/0, 40/0), 41/0)",
+      "ValueDbu": 0,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Metal To Die Edge",
+      "Kind": "MinEnclosure",
+      "Layer": {
+        "Layer": 31,
+        "Datatype": 0
+      },
+      "RegionA": "31/0",
+      "RegionB": "or(or(1/0, 2/0), 9/0)",
+      "ValueDbu": 50000,
+      "Severity": "Error"
+    }
+  ],
+  "DeviceRules": [
+    {
+      "Name": "Thin-film resistor",
+      "Kind": "Resistor",
+      "Body": "not(4/0, 1/0)",
+      "Terminals": [
+        "1/0"
+      ],
+      "Parameters": {
+        "R": "TfrSheetResistance * Length / Width"
+      }
+    },
+    {
+      "Name": "MIM capacitor",
+      "Kind": "Capacitor",
+      "Body": "and(and(9/0, 6/0), 1/0)",
+      "Terminals": [
+        "1/0",
+        "9/0"
+      ],
+      "Parameters": {
+        "C": "MimCapDensity * Area"
+      }
+    },
+    {
+      "Name": "Microstrip line (Metal1)",
+      "Kind": "TransmissionLine",
+      "Body": "and(1/0, 20/0)",
+      "Terminals": [
+        "1/0"
+      ],
+      "Parameters": {
+        "L": "Length",
+        "W": "Width"
+      },
+      "CopperBody": true
+    },
+    {
+      "Name": "Microstrip line (Metal2)",
+      "Kind": "TransmissionLine",
+      "Body": "and(2/0, 20/0)",
+      "Terminals": [
+        "2/0"
+      ],
+      "Parameters": {
+        "L": "Length",
+        "W": "Width"
+      },
+      "CopperBody": true
+    },
+    {
+      "Name": "Spiral inductor",
+      "Kind": "Inductor",
+      "Body": "and(or(or(1/0, 2/0), 3/0), 21/0)",
+      "Terminals": [
+        "or(1/0, 2/0)"
+      ],
+      "CopperBody": true
+    },
+    {
+      "Name": "Backside via to ground",
+      "Kind": "Via",
+      "Body": "8/0",
+      "Terminals": [
+        "1/0"
+      ],
+      "CopperBody": true,
+      "GroundTerminal": true
+    },
+    {
+      "Name": "FET",
+      "Kind": "Transistor",
+      "Body": "interacting(40/0, 42/0)",
+      "Terminals": [
+        "42/0",
+        "41/0"
+      ],
+      "Parameters": {
+        "N": "Fingers",
+        "W": "FingerWidth"
+      },
+      "Fingers": "and(42/0, 40/0)"
+    }
+  ],
+  "Constants": [
+    {
+      "Name": "MimVoltageLimit",
+      "Expression": "120",
+      "Unit": "V"
+    },
+    {
+      "Name": "Metal1CurrentLimit",
+      "Expression": "6000"
+    },
+    {
+      "Name": "Metal2CurrentLimit",
+      "Expression": "6000"
+    },
+    {
+      "Name": "DrainCurrent",
+      "Expression": "500"
+    },
+    {
+      "Name": "GatePitch",
+      "Expression": "30",
+      "Unit": "um"
+    }
+  ],
+  "MaterialLibraries": [
+    "generic-materials.cmat"
+  ],
+  "Materials": [],
+  "Sources": {
+    "Stackup.Layers[SiC]": "Generic value. Permittivity 9.7: the material library.",
+    "Stackup.Layers[Metal1]": "Generic value.",
+    "Stackup.Layers[Metal2]": "Generic value.",
+    "Stackup.Layers[Air]": "Generic value: the air bridge clears Metal1 by 3 um.",
+    "Stackup.Layers[Passivation]": "Generic value.",
+    "Stackup.Layers[Backside Via]": "Generic value.",
+    "Stackup.Layers[MIM Dielectric]": "Generic value. 0.3 um keeps the field at 4 MV/cm at the 120 V limit.",
+    "Stated[MIM density]": "Worked out: 8.854e-12 x 7.5 / 0.3 um.",
+    "Constants[MimVoltageLimit]": "Generic value: 4 MV/cm across 0.3 um of silicon nitride, about half its breakdown field. Leaves room for the 100 V drain swing of a 48 V supply.",
+    "Constants[Metal1CurrentLimit]": "Generic value, A per m of width: 2e5 A/cm2 in 3 um of gold (6 mA per um).",
+    "Constants[Metal2CurrentLimit]": "Generic value, A per m of width: 2e5 A/cm2 in 3 um of gold (6 mA per um).",
+    "Constants[DrainCurrent]": "Generic value, A per m of gate: the average drain current at full drive, half of 1 A per mm.",
+    "Constants[GatePitch]": "Worked out: the FET's contact width plus contact gap.",
+    "DrcRules": "Generic values.",
+    "Devices[FET]": "Generic outline, not a real process's transistor."
+  },
+  "Stated": [
+    {
+      "Name": "MIM density",
+      "Quantity": "CapacitanceDensity",
+      "Of": "MIM Dielectric",
+      "Value": 221,
+      "Unit": "pF/mm2"
+    }
+  ],
+  "Devices": [
+    {
+      "Name": "FET",
+      "Kind": "Fet",
+      "Terminals": [
+        "G",
+        "D",
+        "S"
+      ],
+      "Description": "Generic outline of a multi-finger GaN transistor. It takes its model from the placed .cmodel.",
+      "Parameters": [
+        {
+          "Name": "N",
+          "Default": 8,
+          "Min": 2,
+          "Description": "Number of fingers"
+        },
+        {
+          "Name": "W",
+          "Unit": "um",
+          "Default": 50,
+          "Min": 25,
+          "Description": "Unit gate width"
+        }
+      ],
+      "Layout": "FET",
+      "Artwork": {
+        "Gate": "Gate",
+        "Ohmic": "Ohmic",
+        "Active": "Active",
+        "GateLength": 0.25,
+        "ContactWidth": 25,
+        "ContactGap": 5,
+        "Source": "Via"
+      }
+    }
+  ],
+  "PartLayouts": {
+    "ComposedFET": "FET"
+  }
+}

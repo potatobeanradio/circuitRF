@@ -1,0 +1,1171 @@
+{
+  "FormatVersion": 1,
+  "DbuPerMicron": 1000,
+  "DisplayUnit": "Um",
+  "SnapDbu": 1000,
+  "AngleMode": "AnyAngle",
+  "TechRef": "../../../tech/mmic-GaN_2LM_100um.ctech",
+  "SchematicPCellSnapshots": {
+    "Q1": {
+      "N": {
+        "int": 10
+      },
+      "W": 0.000125,
+      "Source": "",
+      "Device": ""
+    },
+    "Q2": {
+      "N": {
+        "int": 16
+      },
+      "W": 0.000125,
+      "Source": "",
+      "Device": ""
+    },
+    "PRF": {
+      "W": 9.999999999999999E-05,
+      "L": 9.999999999999999E-05
+    },
+    "PRFa": {
+      "W": 9.999999999999999E-05,
+      "L": 9.999999999999999E-05
+    },
+    "VPRFa": {},
+    "PRFb": {
+      "W": 9.999999999999999E-05,
+      "L": 9.999999999999999E-05
+    },
+    "VPRFb": {},
+    "PVG": {
+      "W": 9.999999999999999E-05,
+      "L": 9.999999999999999E-05
+    },
+    "PVGP": {
+      "W": 9.999999999999999E-05,
+      "L": 9.999999999999999E-05
+    },
+    "POUT": {
+      "W": 9.999999999999999E-05,
+      "L": 9.999999999999999E-05
+    },
+    "POUTa": {
+      "W": 9.999999999999999E-05,
+      "L": 9.999999999999999E-05
+    },
+    "VPOUTa": {},
+    "POUTb": {
+      "W": 9.999999999999999E-05,
+      "L": 9.999999999999999E-05
+    },
+    "VPOUTb": {},
+    "PVDD": {
+      "W": 9.999999999999999E-05,
+      "L": 9.999999999999999E-05
+    }
+  },
+  "PCellSnapshots": {
+    "FET_31d82c6d8875": {
+      "GeneratorId": "FET",
+      "Parameters": {
+        "N": {
+          "int": 10
+        },
+        "W": 0.000125,
+        "Source": "",
+        "Device": ""
+      },
+      "TechIdentity": "tech/mmic-GaN_2LM_100um.ctech"
+    },
+    "FET_10a2ba3bdfc5": {
+      "GeneratorId": "FET",
+      "Parameters": {
+        "N": {
+          "int": 16
+        },
+        "W": 0.000125,
+        "Source": "",
+        "Device": ""
+      },
+      "TechIdentity": "tech/mmic-GaN_2LM_100um.ctech"
+    },
+    "BONDPAD_4d4b84860449": {
+      "GeneratorId": "BONDPAD",
+      "Parameters": {
+        "W": 9.999999999999999E-05,
+        "L": 9.999999999999999E-05
+      },
+      "TechIdentity": "tech/mmic-GaN_2LM_100um.ctech",
+      "SignalLayerNameOverride": "Metal1"
+    },
+    "VIAGND_825f8c3a6c0b": {
+      "GeneratorId": "VIAGND",
+      "Parameters": {},
+      "TechIdentity": "tech/mmic-GaN_2LM_100um.ctech"
+    }
+  },
+  "Pins": [
+    {
+      "Name": "RF",
+      "X": -2000000,
+      "Y": 160000,
+      "WidthDbu": 100000,
+      "OutwardDeg": 180,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    },
+    {
+      "Name": "VG",
+      "X": -25000,
+      "Y": 970000,
+      "WidthDbu": 100000,
+      "OutwardDeg": 90,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    },
+    {
+      "Name": "VGP",
+      "X": -25000,
+      "Y": -1690000,
+      "WidthDbu": 100000,
+      "OutwardDeg": 270,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    },
+    {
+      "Name": "OUT",
+      "X": 2295000,
+      "Y": -1217000,
+      "WidthDbu": 100000,
+      "OutwardDeg": 0,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    },
+    {
+      "Name": "VDD",
+      "X": 1907000,
+      "Y": 970000,
+      "WidthDbu": 100000,
+      "OutwardDeg": 90,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    }
+  ],
+  "Shapes": [
+    {
+      "$type": "Rect",
+      "X1": -2100000,
+      "Y1": -1790000,
+      "X2": 2395000,
+      "Y2": 1070000,
+      "Layer": {
+        "Layer": 31,
+        "Datatype": 0
+      }
+    },
+    {
+      "$type": "Rect",
+      "X1": 219000,
+      "Y1": -25500,
+      "X2": 291000,
+      "Y2": 25500,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:D"
+    },
+    {
+      "$type": "Rect",
+      "X1": 240000,
+      "Y1": -85999,
+      "X2": 291000,
+      "Y2": 25500,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:D"
+    },
+    {
+      "$type": "Rect",
+      "X1": 240000,
+      "Y1": -95000,
+      "X2": 291000,
+      "Y2": -34999,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:D"
+    },
+    {
+      "$type": "Rect",
+      "X1": 240000,
+      "Y1": -95000,
+      "X2": 321999,
+      "Y2": -44000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:D"
+    },
+    {
+      "$type": "Rect",
+      "X1": 270999,
+      "Y1": -95000,
+      "X2": 346001,
+      "Y2": -44000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:D"
+    },
+    {
+      "$type": "Rect",
+      "X1": 295001,
+      "Y1": -95000,
+      "X2": 384999,
+      "Y2": -44000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:D"
+    },
+    {
+      "$type": "Rect",
+      "X1": 333999,
+      "Y1": -95000,
+      "X2": 912000,
+      "Y2": -44000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:D"
+    },
+    {
+      "$type": "Rect",
+      "X1": 861000,
+      "Y1": -116000,
+      "X2": 912000,
+      "Y2": -44000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:D"
+    },
+    {
+      "$type": "Rect",
+      "X1": 250000,
+      "Y1": -1024800,
+      "X2": 322000,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 271000,
+      "Y1": -1024800,
+      "X2": 346001,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 295001,
+      "Y1": -1024800,
+      "X2": 361999,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 310999,
+      "Y1": -1024800,
+      "X2": 384999,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 333999,
+      "Y1": -1024800,
+      "X2": 392998,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 341998,
+      "Y1": -1024800,
+      "X2": 417000,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 366000,
+      "Y1": -1024800,
+      "X2": 455998,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 404998,
+      "Y1": -1024800,
+      "X2": 539000,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 488000,
+      "Y1": -1024800,
+      "X2": 539000,
+      "Y2": -971001,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 488000,
+      "Y1": -1022001,
+      "X2": 539000,
+      "Y2": -959299,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 488000,
+      "Y1": -1010299,
+      "X2": 539000,
+      "Y2": -946001,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 488000,
+      "Y1": -997001,
+      "X2": 539000,
+      "Y2": -891500,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 488000,
+      "Y1": -942500,
+      "X2": 539000,
+      "Y2": -870500,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 488000,
+      "Y1": -1024800,
+      "X2": 841001,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 790001,
+      "Y1": -1024800,
+      "X2": 982999,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 931999,
+      "Y1": -1024800,
+      "X2": 1052001,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1001001,
+      "Y1": -1024800,
+      "X2": 1122999,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1071999,
+      "Y1": -1024800,
+      "X2": 1147000,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1096000,
+      "Y1": -1024800,
+      "X2": 1168000,
+      "Y2": -973800,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1096001,
+      "Y1": -1024800,
+      "X2": 1147001,
+      "Y2": -971001,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1096001,
+      "Y1": -1022001,
+      "X2": 1147001,
+      "Y2": -959299,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1096001,
+      "Y1": -1010299,
+      "X2": 1147001,
+      "Y2": -946001,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1096001,
+      "Y1": -997001,
+      "X2": 1147001,
+      "Y2": -891500,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1096001,
+      "Y1": -942500,
+      "X2": 1147001,
+      "Y2": -891499,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1096001,
+      "Y1": -942499,
+      "X2": 1147001,
+      "Y2": -700901,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1096001,
+      "Y1": -751901,
+      "X2": 1147001,
+      "Y2": -676900,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1096001,
+      "Y1": -727900,
+      "X2": 1525200,
+      "Y2": -676900,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1474200,
+      "Y1": -727900,
+      "X2": 1525200,
+      "Y2": -655900,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:DP"
+    },
+    {
+      "$type": "Rect",
+      "X1": 2016300,
+      "Y1": -1254000,
+      "X2": 2112300,
+      "Y2": -1179000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:OUT"
+    },
+    {
+      "$type": "Rect",
+      "X1": 2037300,
+      "Y1": -1254000,
+      "X2": 2124799,
+      "Y2": -1179000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:OUT"
+    },
+    {
+      "$type": "Rect",
+      "X1": 2049799,
+      "Y1": -1254000,
+      "X2": 2150001,
+      "Y2": -1179000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:OUT"
+    },
+    {
+      "$type": "Rect",
+      "X1": 2075001,
+      "Y1": -1254000,
+      "X2": 2225000,
+      "Y2": -1179000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:OUT"
+    },
+    {
+      "$type": "Rect",
+      "X1": 2150000,
+      "Y1": -1254500,
+      "X2": 2225000,
+      "Y2": -1179000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:OUT"
+    },
+    {
+      "$type": "Rect",
+      "X1": 2150000,
+      "Y1": -1254500,
+      "X2": 2246000,
+      "Y2": -1179500,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:OUT"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869800,
+      "Y1": 337300,
+      "X2": 1944800,
+      "Y2": 433300,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 358300,
+      "X2": 1944800,
+      "Y2": 433300,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 358300,
+      "X2": 1944500,
+      "Y2": 454298,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 379298,
+      "X2": 1944500,
+      "Y2": 454999,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 379999,
+      "X2": 1944500,
+      "Y2": 459998,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 384998,
+      "X2": 1944500,
+      "Y2": 463298,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 388298,
+      "X2": 1944500,
+      "Y2": 484998,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 409998,
+      "X2": 1944500,
+      "Y2": 523050,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 448050,
+      "X2": 1944500,
+      "Y2": 523051,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 448051,
+      "X2": 1944500,
+      "Y2": 553051,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 478051,
+      "X2": 1944500,
+      "Y2": 618049,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 543049,
+      "X2": 1944500,
+      "Y2": 648048,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 573048,
+      "X2": 1944500,
+      "Y2": 648049,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 573049,
+      "X2": 1944500,
+      "Y2": 669049,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 594049,
+      "X2": 1944500,
+      "Y2": 763551,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 688551,
+      "X2": 1944500,
+      "Y2": 784551,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 709551,
+      "X2": 1944500,
+      "Y2": 870001,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 795001,
+      "X2": 1944500,
+      "Y2": 879549,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 804549,
+      "X2": 1944500,
+      "Y2": 900000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Rect",
+      "X1": 1869500,
+      "Y1": 825000,
+      "X2": 1944500,
+      "Y2": 921000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Generated": "placed:VDD"
+    },
+    {
+      "$type": "Label",
+      "X": 2345000,
+      "Y": -1217000,
+      "Text": "OUT",
+      "Height": 25000,
+      "Rotation": "R0",
+      "IsPort": true,
+      "PortDirection": "R180",
+      "PortUseEdgeWidth": true,
+      "PortUncalibrated": true,
+      "PortLayer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    },
+    {
+      "$type": "Label",
+      "X": 1907000,
+      "Y": 1020000,
+      "Text": "VDD",
+      "Height": 25000,
+      "Rotation": "R0",
+      "IsPort": true,
+      "PortDirection": "R270",
+      "PortUseEdgeWidth": true,
+      "PortUncalibrated": true,
+      "PortLayer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    }
+  ],
+  "Instances": [
+    {
+      "CellRef": "../../Doherty_die_comb",
+      "X": 886500,
+      "Y": -117500,
+      "Rot": "R270",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "X_comb",
+      "OrientationLink": {
+        "SchematicDeg": 90,
+        "SchematicMirror": false,
+        "LayoutDeg": 270,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../Doherty_die_out",
+      "X": 1167000,
+      "Y": -999300,
+      "Rot": "R0",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "X_out",
+      "OrientationLink": {
+        "SchematicDeg": 90,
+        "SchematicMirror": false,
+        "LayoutDeg": 0,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../Doherty_die_dfeed",
+      "X": 1499700,
+      "Y": -656900,
+      "Rot": "R90",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "X_dfeed",
+      "OrientationLink": {
+        "SchematicDeg": 90,
+        "SchematicMirror": false,
+        "LayoutDeg": 90,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../../.generated-cells/FET_31d82c6d8875",
+      "X": 0,
+      "Y": 0,
+      "Rot": "R0",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "Q1",
+      "OrientationLink": {
+        "SchematicDeg": 0,
+        "SchematicMirror": false,
+        "LayoutDeg": 0,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../../.generated-cells/FET_10a2ba3bdfc5",
+      "X": 0,
+      "Y": -999300,
+      "Rot": "R0",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "Q2",
+      "OrientationLink": {
+        "SchematicDeg": 0,
+        "SchematicMirror": false,
+        "LayoutDeg": 0,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../../.generated-cells/BONDPAD_4d4b84860449",
+      "X": 2295000,
+      "Y": -1217000,
+      "Rot": "R180",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "POUT",
+      "OrientationLink": {
+        "SchematicDeg": 0,
+        "SchematicMirror": false,
+        "LayoutDeg": 180,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../../.generated-cells/BONDPAD_4d4b84860449",
+      "X": 2295000,
+      "Y": -1067000,
+      "Rot": "R180",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "POUTa",
+      "OrientationLink": {
+        "SchematicDeg": 0,
+        "SchematicMirror": false,
+        "LayoutDeg": 180,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../../.generated-cells/VIAGND_825f8c3a6c0b",
+      "X": 2210000,
+      "Y": -1067000,
+      "Rot": "R180",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "VPOUTa",
+      "OrientationLink": {
+        "SchematicDeg": 0,
+        "SchematicMirror": false,
+        "LayoutDeg": 180,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../../.generated-cells/BONDPAD_4d4b84860449",
+      "X": 2295000,
+      "Y": -1367000,
+      "Rot": "R180",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "POUTb",
+      "OrientationLink": {
+        "SchematicDeg": 0,
+        "SchematicMirror": false,
+        "LayoutDeg": 180,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../../.generated-cells/VIAGND_825f8c3a6c0b",
+      "X": 2210000,
+      "Y": -1367000,
+      "Rot": "R180",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "VPOUTb",
+      "OrientationLink": {
+        "SchematicDeg": 0,
+        "SchematicMirror": false,
+        "LayoutDeg": 180,
+        "LayoutMirror": false
+      }
+    },
+    {
+      "CellRef": "../../../.generated-cells/BONDPAD_4d4b84860449",
+      "X": 1907000,
+      "Y": 970000,
+      "Rot": "R270",
+      "MirrorX": false,
+      "Mag": 1,
+      "Rows": 1,
+      "Cols": 1,
+      "PitchX": 0,
+      "PitchY": 0,
+      "SchematicId": "PVDD",
+      "OrientationLink": {
+        "SchematicDeg": 0,
+        "SchematicMirror": false,
+        "LayoutDeg": 270,
+        "LayoutMirror": false
+      }
+    }
+  ]
+}

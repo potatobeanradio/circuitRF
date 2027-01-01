@@ -1,0 +1,25 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "IsTestBench": false,
+  "PlacedLayout": {
+    "Parts": {
+      "Rb": "0 0 0 False",
+      "Cby": "57500 27500 90 False",
+      "GCby": "57500 299000 90 False"
+    },
+    "Pins": {
+      "GP": "-48250 0 15000 180 LayerKey { Layer = 1, Datatype = 0 }",
+      "VGP": "163250 0 15000 0 LayerKey { Layer = 1, Datatype = 0 }"
+    },
+    "Tagged": {
+      "placed:VGP.0": "477d76c3ae055014",
+      "placed:VGP.1": "fdf12ca3a0dd0023",
+      "placed:GP.0": "b7e26ba2ad2d8ea7",
+      "placed:VGP.2": "adbf2bf852b8e8f6"
+    },
+    "Shapes": []
+  },
+  "Terminals": [],
+  "NumPorts": 0
+}

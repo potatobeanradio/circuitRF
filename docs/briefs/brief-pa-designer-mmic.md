@@ -307,3 +307,24 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
     - **Automatic** chooses spirals at 3.5 GHz and lines at 28 GHz. A 3.5 GHz Doherty of lines needs 5.9 x 13 mm or more, since lines are not folded.
 
     Not done: harmonic loads in the tuning; more than one transistor in a path; a driver on the die; a report for a die; the efficiency ledger, which still shows the level-1 circuit for a die.
+
+13. **Part F, built 2026-12-31.** The page is *Test mount* (`MountStep.cs`), the cells `src/PaDesign/Mount.cs`. The 3D solve holds the wires, the package or the board's ground, and the start of each line, around a blank die
+    with a port on every pad; the die's own metal comes from its planar EM. Worst in the band, the die on its EM on both sides:
+
+    | | Saturated | Efficiency near it | At the average | Gain | VSWR in and out, matched | Solve |
+    |---|---|---|---|---|---|---|
+    | 28 GHz on probes | 6.9 W | 43.7 % | 24.2 % | 6.9 dB | | |
+    | 28 GHz on a 6.6 mil board | 6.4 W | 40.9 % | 23.7 % | 6.5 dB | 2.74 to 1.12, 2.96 to 1.15 | 29,850 tetrahedra, 4 GB |
+    | 28 GHz in a 6 x 6 mm QFN | 4.1 W | 25.7 % | 19.7 % | 2.4 dB | 4.68 to 1.29, 4.98 to 1.25 | 51,000 to 55,000, 5.8 GB |
+    | 3.5 GHz on probes | 23.3 W | 46.4 % | 40.2 % | 13.7 dB | | |
+    | 3.5 GHz in an 8 x 8 mm QFN | 21.7 W | 45.7 % | 36.6 % | 12.8 dB | 1.69 to 1.24, 1.67 to 1.24 | 26,061, 3.8 GB |
+
+    - **The gate is met**: a die in a QFN on a board, solved in 3D outside the die, with no LVS or DRC error on the mount or its board.
+    - **A QFN does not suit 28 GHz** with a wire of this length and nothing on the die to match it. The 28 GHz example is therefore a die wired to a thin board, and the 3.5 GHz one is in the QFN.
+    - **Both examples run from their own files** on circuit models. Their EM setups ship, the solved S-parameters do not. The 28 GHz one was rematched once more after this table, and its metal solved again: 6.3 W on probes and 6.0 W on its board at the worst frequency.
+    - **Those powers are saturated.** At 3 dB compression from the lowest drive the mounted dies give 9 to 12 W at 3.5 GHz and about 2 W at 28 GHz, where the gain at saturation is about 0 dB. The pages
+      now show both. The powers in Findings 9 to 12 are saturated ones too.
+    - **The models' power density is fictitious** for 28 V: about 7 W/mm at 3.5 GHz and up to 4.5 W/mm at 28 GHz at the mounted output. Both READMEs say so; a realistic model is a later update.
+    - **The 3.5 GHz design has fingers of 125 µm**, where Finding 12's were longer and its drain strips too narrow: 5 points more at the average, and 1 W less at saturation.
+
+    Not done: flip chip (part G); the compound over the die in the die's own EM; ground pads beside the RF pads are for probes and are not bonded.

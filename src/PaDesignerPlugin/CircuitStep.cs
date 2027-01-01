@@ -64,6 +64,7 @@ internal static class CircuitStep
         IReadOnlyList<PlacedCell> cells;
         var notes = new JsonArray();
         JsonObject? drawn = null, floor = null;
+        bool alone = false;
         try
         {
             var spec = Spec(inp, p4, q);
@@ -73,7 +74,9 @@ internal static class CircuitStep
             if (DieStep.On(inp))
             {
                 var (made, at) = DieStep.Cells(inp, p4, spec, id, state, notes);
-                cells = [.. cells, .. made];
+                // a die on fitted models is whole by itself: the same amplifier on level-1 devices and ideal lines beside it would be another design
+                alone = spec.Models is not null;
+                cells = alone ? made : [.. cells, .. made];
                 floor = at;
                 notes.Add(Designer.Msg("info", $"The die is {PaDie.Name(Name(inp))}, on its supplies in {PaDie.Name(Name(inp))}amp."));
             }
@@ -137,13 +140,14 @@ internal static class CircuitStep
         placed["cells"] = list;
         placed["folder"] = Name(inp);           // all of them in one folder, named as the amplifier
         placed["nameParam"] = "placeName";
-        notes.Insert(0, Designer.Msg("info",
+        notes.Insert(0, Designer.Msg("info", alone ? $"Placed {cells.Count} cells. Open {PaDie.Name(Name(inp))}_driveup to simulate." :
             $"Placed {cells.Count} cells; {(Path.GetFileName(ModelStep.Placed(inp, 1, 1)?[0].File) is { } used ? $"{used} in the package, level-1 devices beside it" : "level-1 devices")}, {Drives(inp, q)}. Open {(DieStep.On(inp) ? PaDie.Name(Name(inp)) : Name(inp))}_driveup to simulate."));
         if (Designer.Workspace is { } ws && EmStep.Left3d(Path.Combine(ws, Name(inp)), cells.Select(c => c.Name)) is { Length: > 0 } left)
             notes.Add(Designer.Msg("warning", $"Of an earlier design, not of this one: {string.Join(", ", left)}. Run 3D EM, then Place."));
         placed["messages"] = notes;
         var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
         merged["p12"] = new JsonObject { ["name"] = Name(inp), ["folder"] = Name(inp), ["written"] = Written(Blocks(cells)), ["conflicts"] = new JsonArray(), ["drawn"] = drawn };
+        if (DieStep.On(inp) && MountStep.Made(inp, p4, Spec(inp, p4, q), id) is { } mounted) merged["p12"]!["mount"] = mounted;
         if (floor is not null) merged["floor"] = floor;
         if (ShieldStep.On(inp)) merged["p12"]!["shield"] = inp.ShieldHeight;
         placed["state"] = merged;
@@ -169,7 +173,7 @@ internal static class CircuitStep
     private static List<(string Cell, string Name, string Was, string Now)> Changes(Inputs inp, Phase4 p4, Phase4In q, JsonObject p12)
     {
         var list = new List<(string, string, string, string)>();
-        if (p12["written"] is not JsonObject written) return list;
+        if (p12["written"] is not JsonObject { Count: > 0 } written) return list;
         IReadOnlyList<PlacedCell> cells;
         try { cells = Placement.Cells(Spec(inp, p4, q)); } catch (ArgumentException) { return list; }
         foreach (var c in Blocks(cells))

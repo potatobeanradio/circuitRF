@@ -1,0 +1,321 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Mm",
+	"SnapDbu": 10000,
+	"TechRef": "../../../tech/pcb-2layer_RO4350B_20mil_1oz.ctech",
+	"Objects": [],
+	"Instances": [
+		{
+			"Name": "U1",
+			"CellRef": "..",
+			"View": "Layout",
+			"PackageBodies": "InSolve"
+		}
+	],
+	"Ports": [
+		{
+			"Number": 1,
+			"Name": "P1",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": -5850000,
+			"Rect": {
+				"Min": [-560000, 35000],
+				"Size": [1120000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 1,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": -5850000,
+					"Min": [-560000, 35000],
+					"Size": [1120000, 508000]
+				}
+			}
+		},
+		{
+			"Number": 2,
+			"Name": "P2",
+			"Kind": "Lumped",
+			"Plane": "XZ",
+			"Offset": 5850000,
+			"Rect": {
+				"Min": [-250000, 35000],
+				"Size": [500000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 2,
+				"Taken": {
+					"Plane": "XZ",
+					"Offset": 5850000,
+					"Min": [-250000, 35000],
+					"Size": [500000, 508000]
+				}
+			}
+		},
+		{
+			"Number": 3,
+			"Name": "P3",
+			"Kind": "Lumped",
+			"Plane": "XZ",
+			"Offset": -5850000,
+			"Rect": {
+				"Min": [-250000, 35000],
+				"Size": [500000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 3,
+				"Taken": {
+					"Plane": "XZ",
+					"Offset": -5850000,
+					"Min": [-250000, 35000],
+					"Size": [500000, 508000]
+				}
+			}
+		},
+		{
+			"Number": 4,
+			"Name": "P4",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 5850000,
+			"Rect": {
+				"Min": [-1710000, 35000],
+				"Size": [1120000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 4,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 5850000,
+					"Min": [-1710000, 35000],
+					"Size": [1120000, 508000]
+				}
+			}
+		},
+		{
+			"Number": 5,
+			"Name": "P5",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 5850000,
+			"Rect": {
+				"Min": [900000, 35000],
+				"Size": [500000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 5,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 5850000,
+					"Min": [900000, 35000],
+					"Size": [500000, 508000]
+				}
+			}
+		},
+		{
+			"Number": 6,
+			"Name": "X1.RF",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": -2147500,
+			"Rect": {
+				"Min": [470000, 778000],
+				"Size": [100000, 106000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 0,
+				"Pin": "X1.RF",
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": -2147500,
+					"Min": [470000, 778000],
+					"Size": [100000, 106000]
+				}
+			}
+		},
+		{
+			"Number": 7,
+			"Name": "X1.VG",
+			"Kind": "Lumped",
+			"Plane": "XZ",
+			"Offset": 1330000,
+			"Rect": {
+				"Min": [-222500, 778000],
+				"Size": [100000, 106000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 0,
+				"Pin": "X1.VG",
+				"Taken": {
+					"Plane": "XZ",
+					"Offset": 1330000,
+					"Min": [-222500, 778000],
+					"Size": [100000, 106000]
+				}
+			}
+		},
+		{
+			"Number": 8,
+			"Name": "X1.VGP",
+			"Kind": "Lumped",
+			"Plane": "XZ",
+			"Offset": -1330000,
+			"Rect": {
+				"Min": [-222500, 778000],
+				"Size": [100000, 106000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 0,
+				"Pin": "X1.VGP",
+				"Taken": {
+					"Plane": "XZ",
+					"Offset": -1330000,
+					"Min": [-222500, 778000],
+					"Size": [100000, 106000]
+				}
+			}
+		},
+		{
+			"Number": 9,
+			"Name": "X1.OUT",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 2147500,
+			"Rect": {
+				"Min": [-907000, 778000],
+				"Size": [100000, 106000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 0,
+				"Pin": "X1.OUT",
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 2147500,
+					"Min": [-907000, 778000],
+					"Size": [100000, 106000]
+				}
+			}
+		},
+		{
+			"Number": 10,
+			"Name": "X1.VDD",
+			"Kind": "Lumped",
+			"Plane": "XZ",
+			"Offset": 1330000,
+			"Rect": {
+				"Min": [1709500, 778000],
+				"Size": [100000, 106000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 0,
+				"Pin": "X1.VDD",
+				"Taken": {
+					"Plane": "XZ",
+					"Offset": 1330000,
+					"Min": [1709500, 778000],
+					"Size": [100000, 106000]
+				}
+			}
+		}
+	],
+	"Look": {
+		"ShowEdges": true,
+		"ShowGrid": true,
+		"ShowOverlays": true,
+		"ShowPorts": true,
+		"ShowBoundaries": true,
+		"ShowImages": true,
+		"ShowProbes": true
+	},
+	"Setups": [
+		{
+			"FormatVersion": 1,
+			"Name": "Driven",
+			"Frequency": {
+				"StartExpr": "0",
+				"StopExpr": "11.61",
+				"StepExpr": "0.09",
+				"Mode": "StepSize",
+				"Kind": "Linear",
+				"StartUnit": "GHz",
+				"StopUnit": "GHz",
+				"StepUnit": "GHz"
+			},
+			"Port1Z0Real": 50,
+			"Port1Z0Imag": 0,
+			"Port2Z0Real": 50,
+			"Port2Z0Imag": 0,
+			"Mesh": {
+				"MinCellsAcrossWidth": 6,
+				"EdgeCells": 3,
+				"EdgeFractionOfWidth": 0.03,
+				"EdgeGrowthRatio": 1.7,
+				"TruncationHeights": 20,
+				"TruncationTailCells": 12
+			},
+			"DispersionCorrection": true,
+			"MeshFrequencyGHz": 4.249423,
+			"Solver3D": "Emerge",
+			"AirBox": {
+				"XMin": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				},
+				"XMax": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				},
+				"YMin": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				},
+				"YMax": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				},
+				"ZMax": {
+					"PaddingUm": 10000,
+					"Boundary": "Absorbing"
+				}
+			},
+			"BondWires": "Row",
+			"LeaveOutFilmsUm": 5,
+			"Palace": {
+				"Quality": "Draft",
+				"EdgeRefinement": 0.2,
+				"SaveFieldsGHz": []
+			},
+			"OpenEms": {
+				"SaveFieldsGHz": []
+			},
+			"EMerge": {
+				"Quality": "Draft",
+				"EdgeRefinement": 0.11,
+				"SaveFieldsGHz": [],
+				"MeshExtrapolation": 1.6
+			}
+		}
+	]
+}
