@@ -1,6 +1,6 @@
 # PA Designer: amplifiers on a die
 
-**Status: parts A to F built 2026-12-31 (Findings 8 to 13). Part G built, its gate not met yet (Finding 14).** Read
+**Status: built, parts A to G (Findings 8 to 14).** Read
 [`brief-pa-designer.md`](brief-pa-designer.md), `docs/design/pa-designer.md`, `docs/design/doherty-designer.md` §7 and §8.5,
 `docs/user/src/reference/writing-plugins.md` (views, `derive`), and `src/PaDesign/RESOLVED.md`.
 
@@ -329,7 +329,7 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
 
     Not done: flip chip (part G); the compound over the die in the die's own EM; ground pads beside the RF pads are for probes and are not bonded.
 
-14. **Part G, built 2026-12-31; the gate is open.** *Flip chip on a board* is a fourth choice on the *Test mount* page (`src/PaDesign/MountFlip.cs`). The die is placed face down with a bump on every pad; the board's lines start at the
+14. **Part G, built 2027-01-01.** *Flip chip on a board* is a fourth choice on the *Test mount* page (`src/PaDesign/MountFlip.cs`). The die is placed face down with a bump on every pad; the board's lines start at the
     bumps, and each ground bump has copper and vias of its own. One die cell serves both mountings: the bumps are drawn in the mount.
 
     - **The die needs other pads than for wires.** The board's copper rules ask for about 0.45 mm from an RF pad to the ground pads beside it, where a probe has 0.15 mm. *Probe pitch* sets it, and a ground pad can stand further in, beside a transistor.
@@ -337,4 +337,14 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
     - **Heat is what it costs.** The 28 GHz die, face down on gold studs, is estimated 136 °C over its board at average power; its density is fictitious, but 50 µm of silicon carbide spreads little heat in any case. The page says so.
     - **The board's ground over the die's lines is stated, not solved.** At 208 µm over this die it takes 2 % off a 50 Ω line's impedance.
 
-    Not done: the 28 GHz example in both mountings, which is the gate. Its pads have to move, so its die is solved again first.
+    - **The gate is met**: the 28 GHz example is in both mountings, one die cell in each, with no LVS or DRC error. Its pads moved and its die was solved again. Worst in the band, all on EM:
+
+    | | Saturated | At 3 dB compression | At the average | Gain | VSWR in and out, matched |
+    |---|---|---|---|---|---|
+    | On probes | 6.2 W | 1.9 W | 23.4 % | 5.9 dB | |
+    | Wired | 5.9 W | 1.8 W | 23.3 % | 5.6 dB | 2.71 to 1.13, 2.96 to 1.14 |
+    | Face down, gold studs | 6.0 W | 1.7 W | 22.1 % | 5.6 dB | 1.38 to 1.10, 1.37 to 1.06 |
+
+    - **Once matched, bumps are no better than wires here.** The wire's loss was mostly reflection, which the stub takes back.
+
+    Not done: the board over the die in the die's own EM; the heat's effect on the transistors; a heat path from the back of a die face down; moulding or underfill round the bumps.

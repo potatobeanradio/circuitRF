@@ -340,41 +340,48 @@
         "left",
         "",
         "100",
-        "Yes"
+        "Yes",
+        "0"
       ],
       [
         "Gate supply",
         "top",
         "",
         "100",
-        "No"
+        "No",
+        "0"
       ],
       [
         "Peaking gate supply",
         "bottom",
         "",
         "100",
-        "No"
+        "No",
+        "0"
       ],
       [
         "RF out",
         "right",
         "",
         "100",
-        "Yes"
+        "Yes",
+        "0"
       ],
       [
         "Drain supply",
         "top",
         "",
         "100",
-        "No"
+        "No",
+        "0"
       ]
     ],
+    "padPitch": "150 um",
     "dieMesh": "Quick",
     "mount": "Leadless package on a board",
     "mountType": "Shortest RF wires",
     "mountWire": "1 mil",
+    "mountBump": "Cu pillar 75",
     "mountLoop": "100 um",
     "mountInL": "20 mm",
     "mountInS": "3.51 mm",
@@ -941,7 +948,7 @@
       "written": {},
       "conflicts": [],
       "drawn": null,
-      "mount": "2C363D9BD2DB370C"
+      "mount": "8BE38D4684C97E31"
     },
     "floor": {
       "placed": {
@@ -1393,7 +1400,7 @@
           "stamp": "! circuitRF-EM stamp: 20270101T051006Z-db4d5537"
         }
       },
-      "of": "2C363D9BD2DB370C",
+      "of": "8BE38D4684C97E31",
       "tail": "qfn",
       "match": [
         [

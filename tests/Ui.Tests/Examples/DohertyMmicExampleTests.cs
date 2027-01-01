@@ -18,8 +18,8 @@ public sealed class DohertyMmicExampleTests
 
     [Theory]
     [InlineData("Doherty MMIC 3.5 GHz", "qfn", "3.55e9", 30.9, 31.5)]
-    [InlineData("Doherty MMIC 28 GHz", "brd", "27.925e9", 7.1, 7.3)]
-    public void ADie_GivesWhatItsReadmeSays_AndIsJoinedAsItsSchematic(string folder, string tail, string at, double low, double high)
+    [InlineData("Doherty MMIC 28 GHz", "brd flip", "27.925e9", 7.1, 7.3)]
+    public void ADie_GivesWhatItsReadmeSays_AndIsJoinedAsItsSchematic(string folder, string tails, string at, double low, double high)
     {
         string name = "Doherty_die_driveup", dir = Path.Combine(Cell(folder, name), "schematic");
         var (lib, tb) = CircuitSource.FromSchematic(Path.Combine(dir, name + ".csch"));
@@ -31,7 +31,7 @@ public sealed class DohertyMmicExampleTests
         Assert.DoesNotContain(errors, e => e.Contains("Pout_W"));   // the phase against drive needs the sweep this leaves out
         Assert.InRange(meas["Pout_W"].RealValues[0], low, high);
 
-        foreach (string cell in new[] { "Doherty_die", $"Doherty_die_{tail}" })
+        foreach (string cell in tails.Split(' ').SelectMany(t => new[] { $"Doherty_die_{t}", $"Doherty_die_{t}_blank", $"Doherty_die_{t}_eval" }).Prepend("Doherty_die"))
         {
             using var generated = GeneratedCellsRun.Prepare(Path.Combine(Cell(folder, cell), "layout", cell + ".clay"));   // a fresh copy has none of the pads' and lines' cells
             Assert.DoesNotContain(LvsRun.Run(Cell(folder, cell)).Findings, f => f.Severity == DiagnosticSeverity.Error);

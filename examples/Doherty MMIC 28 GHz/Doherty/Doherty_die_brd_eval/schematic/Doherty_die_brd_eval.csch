@@ -80,7 +80,7 @@
         },
         {
           "Name": "L",
-          "Expression": "0.8",
+          "Expression": "0.79",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"
@@ -531,7 +531,7 @@
         },
         {
           "Name": "L",
-          "Expression": "0.89",
+          "Expression": "0.88",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"

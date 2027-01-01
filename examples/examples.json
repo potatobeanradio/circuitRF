@@ -91,9 +91,9 @@
     },
     {
       "Folder": "Doherty MMIC 28 GHz",
-      "Title": "Doherty MMIC, 28 GHz, wired to a board",
-      "MenuTitle": "Doherty MMIC, 28 GHz, Wired to a Board",
-      "Summary": "A two-way Doherty for n261 (27.5 to 28.35 GHz) on one 28 V GaN die of 50 µm silicon carbide, 1.4 W average, with matches of lines and stubs, wired to a thin board, from the PA Designer. Solved in EM with its wires it gives 23 to 25 % at 1.4 W with 6 to 7 dB of gain, and 6.0 to 7.5 W saturated. The EM setups are included and the README says how long each solve takes."
+      "Title": "Doherty MMIC, 28 GHz, wired and flip chip",
+      "MenuTitle": "Doherty MMIC, 28 GHz, Wired and Flip Chip",
+      "Summary": "A two-way Doherty for n261 (27.5 to 28.35 GHz) on one 28 V GaN die of 50 µm silicon carbide, 1.4 W average, with matches of lines and stubs, from the PA Designer. One die is mounted on a thin board in two ways. Solved in EM it gives 23 to 25 % at 1.4 W and 5.9 to 7.3 W saturated wired, 22 to 24 % and 6.0 to 6.2 W face down on bumps. The EM setups are included and the README says how long each solve takes."
     },
     {
       "Folder": "Doherty Module",

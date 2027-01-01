@@ -3,6 +3,8 @@
 ## A die mounted face down (2026-12-31)
 
 - **A bump costs a tenth of what a wire does at 28 GHz.** On the same die and board an RF pad loses 0.2 dB and reflects a VSWR of 1.4 through a bump, 1.2 dB and 2.8 through a wire.
+  Most of the wire's is reflection, which a stub on the board takes back: once both are matched the 28 GHz example gives 5.9 W wired and 6.0 W face down at its worst frequency, and the flipped one has up to 0.8 dB less gain at the average.
+- **The blank die of a mount has no parts.** It had a large resistor on each pin, for which LVS found no artwork: five errors over a workspace, in both MMIC examples.
 - **The board sets the pitch, not the bump.** A board's copper needs 0.15 mm of gap and of width, so a 50 Ω line between two ground bumps needs them about 0.42 mm from its middle. A die with pads for a 150 µm probe cannot be mounted on one.
 - **The line starts at the bump.** Started at the edge of its land, 80 µm in, its pin met neither the bump nor the land, and LVS read every joint as open.
 - **Planar EM cannot hold the board over the die**: it has one return plane and no lid. The distance is stated instead: at 208 µm over a 50 µm substrate a 50 Ω line moves 2 % in impedance and 1.5 % in phase, at 208 µm over 100 µm 5 % and 4 %.

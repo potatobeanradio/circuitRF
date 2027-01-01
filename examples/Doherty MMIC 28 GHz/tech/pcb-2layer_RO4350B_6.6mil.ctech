@@ -194,6 +194,22 @@
       "Interchange": {
         "PcbLayerName": "B.CrtYd"
       }
+    },
+    {
+      "Key": {
+        "Layer": 11,
+        "Datatype": 0
+      },
+      "Name": "Gold stud 75",
+      "Color": {
+        "r": 224,
+        "g": 176,
+        "b": 48,
+        "a": 255
+      },
+      "FillOpacity": 0.6,
+      "ZOrder": 11,
+      "Purpose": "bump"
     }
   ],
   "Stackup": {
@@ -278,6 +294,7 @@
         "Datatype": 0
       },
       "ValueDbu": 152400,
+      "NetScope": "Any",
       "Severity": "Error"
     },
     {
@@ -288,6 +305,7 @@
         "Datatype": 0
       },
       "ValueDbu": 152400,
+      "NetScope": "Any",
       "Severity": "Error"
     },
     {
@@ -298,6 +316,7 @@
         "Datatype": 0
       },
       "ValueDbu": 152400,
+      "NetScope": "Any",
       "Severity": "Error"
     },
     {
@@ -308,6 +327,7 @@
         "Datatype": 0
       },
       "ValueDbu": 152400,
+      "NetScope": "Any",
       "Severity": "Error"
     }
   ],
@@ -872,6 +892,21 @@
       "Mur": 1,
       "ThermalK": 0.69,
       "Color": "#ebe8df"
+    }
+  ],
+  "Bumps": [
+    {
+      "Name": "Gold stud 75",
+      "Shape": "Pillar",
+      "Layer": {
+        "Layer": 11,
+        "Datatype": 0
+      },
+      "On": "Top Copper (1 oz)",
+      "DiameterDbu": 75000,
+      "HeightDbu": 40000,
+      "Material": "Gold",
+      "LandDbu": 100000
     }
   ]
 }

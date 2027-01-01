@@ -173,13 +173,13 @@ on circuit models run at once; the README says what to solve for the others, and
 
 *Folder:* `Doherty MMIC 3.5 GHz` · *Topics:* Doherty, power amplifier, MMIC, GaN, QFN, bond wires, planar EM, 3D EM, plugin, harmonic balance
 
-### [Doherty MMIC, 28 GHz, wired to a board](doherty-mmic-28-ghz/index.html) {#ex-doherty-mmic-28-ghz}
+### [Doherty MMIC, 28 GHz, wired and flip chip](doherty-mmic-28-ghz/index.html) {#ex-doherty-mmic-28-ghz}
 
 A two-way Doherty for n261 (27.5 to 28.35 GHz) on one 28 V GaN die of 50 µm silicon carbide, 1.4 W average, with matches of lines and stubs, designed by the
-[PA Designer](../reference/pa-designer.html#die) and wired straight to a thin board. It gives 23 to 25 % at 1.4 W with 6 to 7 dB of gain, and 6.0 to 7.5 W
-saturated, on solved metal and solved wires. Its transistor model and its design are for demonstration, as the 3.5 GHz example's are. Its capacitors are tuned to the solved metal, so solve it before judging it; the README says how long that takes.
+[PA Designer](../reference/pa-designer.html#die) and mounted on a thin board in two ways. On solved metal and a solved mount it gives 23 to 25 % at 1.4 W and 5.9 to 7.3 W saturated wired straight to the board,
+and 22 to 24 % and 6.0 to 6.2 W face down on bumps. The heat of the flipped die is estimated and not in its results. Its transistor model and its design are for demonstration, as the 3.5 GHz example's are. Its capacitors are tuned to the solved metal, so solve it before judging it; the README says how long that takes.
 
-*Folder:* `Doherty MMIC 28 GHz` · *Topics:* Doherty, power amplifier, MMIC, GaN, mmWave, bond wires, planar EM, 3D EM, plugin, harmonic balance
+*Folder:* `Doherty MMIC 28 GHz` · *Topics:* Doherty, power amplifier, MMIC, GaN, mmWave, bond wires, flip chip, planar EM, 3D EM, plugin, harmonic balance
 
 ### [Doherty, a module with its driver](doherty-module/index.html) {#ex-doherty-module}
 

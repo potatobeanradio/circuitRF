@@ -123,7 +123,7 @@ public static partial class PaMount
         var on = s.PadLayers ?? throw new ArgumentException("No layer for the die's pads.");
         string[] pins = [.. Groups(s).Select(g => g.Net).Distinct()];
         var parts = s.Die.Pads.SelectMany((_, k) => PaDie.PadParts(s.Die, k)).ToList();
-        string cnl = $"define {name} ({string.Join(" ", pins)})\n{string.Concat(pins.Select(p => $"  R:R{p} {p} 0 R=1e9\n"))}{string.Concat(parts.Select(p => p.Line))}end {name}\n";
+        string cnl = $"define {name} ({string.Join(" ", pins)})\n{string.Concat(parts.Select(p => p.Line))}end {name}\n";
         // the pads of one net are joined, and have one port
         List<(string, Rect)> metal = [];
         List<FloorPin> ends = [];

@@ -241,7 +241,7 @@ internal static class MountStep
             if (PaMount.Misfit(m.Body, m.Floor.Die) is { } no) messages.Add(Designer.Msg("warning", no, "mountType"));
             var joins = PaMount.Joins(m);
             if (m.Body.FaceDown) foreach (string say in PaMount.Ground(m).Problems) messages.Add(Designer.Msg("warning", say, "padPitch"));
-            ro["mountInfo"] = m.Body.FaceDown ? $"{m.Bump.Name} on every pad, {PaMount.Grounds(m)} of them on ground. {F(m.BoardH * 1e3, "0.###")} mm laminate, 50 Ω is {F(m.Line50 * 1e3, "0.00")} mm wide.\nThe board's ground is {F((m.BoardH + m.Bump.Height) * 1e3, "0.00")} mm from the die's lines, and is not in the die's own EM."
+            ro["mountInfo"] = m.Body.FaceDown ? $"{m.Bump.Name} on every pad, {PaMount.Grounds(m)} on ground.\n{F(m.BoardH * 1e3, "0.###")} mm laminate, 50 Ω is {F(m.Line50 * 1e3, "0.00")} mm wide.\nBoard ground {F((m.BoardH + m.Bump.Height) * 1e3, "0.00")} mm over the die's lines, not in its EM."
                 : m.Body.OnBoard ? $"On the board's ground, {F(m.BoardH * 1e3, "0.###")} mm laminate. 50 Ω is {F(m.Line50 * 1e3, "0.00")} mm wide."
                 : $"{m.Body.Type}, pad {F(m.Body.PadW * 1e3, "0.0#")} x {F(m.Body.PadH * 1e3, "0.0#")} mm, die {F(m.Floor.Die.W * 1e3, "0.00")} x {F(m.Floor.Die.H * 1e3, "0.00")} mm.\nThe mould over the die is not in the die's own EM.";
             // what the supply gives at average power, by Design die's own harmonic balance
@@ -251,7 +251,7 @@ internal static class MountStep
             {
                 // at average power a Doherty's heat is nearly all its main transistor's
                 double heat = inp.AveragePower * (1 / Math.Max(eff, 0.05) - 1), rise = PaMount.Warmer(m, m.Floor.Blocks[PaDie.Transistor].Box, heat, DieTechnology.Conducts(inp) * s.Process.Height);
-                ro["mountInfo"] += double.IsFinite(rise) ? $"\nHeat leaves by the ground bumps: {F(heat, "0.0")} W at average power makes the die {F(rise, "0")} °C warmer than the board at the {(s.Two ? "main " : "")}transistor." : "";
+                ro["mountInfo"] += double.IsFinite(rise) ? $"\nHeat: {F(heat, "0.0")} W at average power, {F(rise, "0")} °C over the board." : "";
                 if (double.IsInfinity(rise)) messages.Add(Designer.Msg("error", "The die has no ground pad, so face down it has no ground and no way out for heat. Add Ground pads (Floor plan).", "diePads"));
                 else if (rise > Hot) messages.Add(Designer.Msg("warning", $"{F(rise, "0")} °C over the board at average power. Ground pads nearer the transistors help{(m.Bump.Kelvin > 50 ? ", and so do gold studs" : "")}.", "diePads"));
             }

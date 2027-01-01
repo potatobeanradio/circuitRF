@@ -6,126 +6,6 @@
   "AuthorGridDivisor": 20,
   "Components": [
     {
-      "InstanceName": "RRF",
-      "Symbol": "Resistor",
-      "X": 600,
-      "Y": 400,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [
-        {
-          "Name": "R",
-          "Expression": "1e9",
-          "Unit": "",
-          "ShowOnSchematic": true,
-          "Dimension": "Resistance"
-        }
-      ],
-      "LabelOffsets": [
-        [
-          260,
-          -325
-        ]
-      ]
-    },
-    {
-      "InstanceName": "RVG",
-      "Symbol": "Resistor",
-      "X": 1300,
-      "Y": 400,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [
-        {
-          "Name": "R",
-          "Expression": "1e9",
-          "Unit": "",
-          "ShowOnSchematic": true,
-          "Dimension": "Resistance"
-        }
-      ],
-      "LabelOffsets": [
-        [
-          260,
-          -325
-        ]
-      ]
-    },
-    {
-      "InstanceName": "RVGP",
-      "Symbol": "Resistor",
-      "X": 2500,
-      "Y": 1500,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [
-        {
-          "Name": "R",
-          "Expression": "1e9",
-          "Unit": "",
-          "ShowOnSchematic": true,
-          "Dimension": "Resistance"
-        }
-      ],
-      "LabelOffsets": [
-        [
-          260,
-          -325
-        ]
-      ]
-    },
-    {
-      "InstanceName": "ROUT",
-      "Symbol": "Resistor",
-      "X": 3700,
-      "Y": 1500,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [
-        {
-          "Name": "R",
-          "Expression": "1e9",
-          "Unit": "",
-          "ShowOnSchematic": true,
-          "Dimension": "Resistance"
-        }
-      ],
-      "LabelOffsets": [
-        [
-          260,
-          -325
-        ]
-      ]
-    },
-    {
-      "InstanceName": "RVDD",
-      "Symbol": "Resistor",
-      "X": 5900,
-      "Y": 1500,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [
-        {
-          "Name": "R",
-          "Expression": "1e9",
-          "Unit": "",
-          "ShowOnSchematic": true,
-          "Dimension": "Resistance"
-        }
-      ],
-      "LabelOffsets": [
-        [
-          260,
-          -325
-        ]
-      ]
-    },
-    {
       "InstanceName": "PIN1",
       "Symbol": "Pin",
       "X": 500,
@@ -153,7 +33,7 @@
     {
       "InstanceName": "PIN2",
       "Symbol": "Pin",
-      "X": 1400,
+      "X": 1100,
       "Y": 0,
       "Rotation": "R180",
       "MirrorX": false,
@@ -178,8 +58,8 @@
     {
       "InstanceName": "PIN3",
       "Symbol": "Pin",
-      "X": 1700,
-      "Y": 2000,
+      "X": 2100,
+      "Y": 1000,
       "Rotation": "R0",
       "MirrorX": false,
       "Disable": "None",
@@ -203,8 +83,8 @@
     {
       "InstanceName": "PIN4",
       "Symbol": "Pin",
-      "X": 4900,
-      "Y": 2000,
+      "X": 3100,
+      "Y": 1000,
       "Rotation": "R0",
       "MirrorX": false,
       "Disable": "None",
@@ -228,8 +108,8 @@
     {
       "InstanceName": "PIN5",
       "Symbol": "Pin",
-      "X": 7100,
-      "Y": 2000,
+      "X": 4100,
+      "Y": 1000,
       "Rotation": "R0",
       "MirrorX": false,
       "Disable": "None",
@@ -249,180 +129,10 @@
           "Dimension": "None"
         }
       ]
-    },
-    {
-      "InstanceName": "GND1",
-      "Symbol": "Ground",
-      "X": 1300,
-      "Y": 600,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [],
-      "ShowTypeLabel": false,
-      "ShowInstanceName": false
-    },
-    {
-      "InstanceName": "GND2",
-      "Symbol": "Ground",
-      "X": 600,
-      "Y": 600,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [],
-      "ShowTypeLabel": false,
-      "ShowInstanceName": false
-    },
-    {
-      "InstanceName": "GND3",
-      "Symbol": "Ground",
-      "X": 2500,
-      "Y": 1700,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [],
-      "ShowTypeLabel": false,
-      "ShowInstanceName": false
-    },
-    {
-      "InstanceName": "GND4",
-      "Symbol": "Ground",
-      "X": 3700,
-      "Y": 1700,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [],
-      "ShowTypeLabel": false,
-      "ShowInstanceName": false
-    },
-    {
-      "InstanceName": "GND5",
-      "Symbol": "Ground",
-      "X": 5900,
-      "Y": 1700,
-      "Rotation": "R0",
-      "MirrorX": false,
-      "Disable": "None",
-      "Parameters": [],
-      "ShowTypeLabel": false,
-      "ShowInstanceName": false
     }
   ],
-  "Wires": [
-    {
-      "Points": [
-        [
-          3700,
-          1300
-        ],
-        [
-          3700,
-          1100
-        ],
-        [
-          5200,
-          1100
-        ],
-        [
-          5200,
-          2000
-        ],
-        [
-          5000,
-          2000
-        ]
-      ]
-    },
-    {
-      "Points": [
-        [
-          5900,
-          1300
-        ],
-        [
-          5900,
-          1100
-        ],
-        [
-          7400,
-          1100
-        ],
-        [
-          7400,
-          2000
-        ],
-        [
-          7200,
-          2000
-        ]
-      ]
-    },
-    {
-      "Points": [
-        [
-          2500,
-          1300
-        ],
-        [
-          2500,
-          1100
-        ],
-        [
-          2000,
-          1100
-        ],
-        [
-          2000,
-          2000
-        ],
-        [
-          1800,
-          2000
-        ]
-      ]
-    }
-  ],
-  "NetLabels": [
-    {
-      "X": 600,
-      "Y": 200,
-      "Name": "RF",
-      "SegmentIndex": 0,
-      "AlongT": 0,
-      "OffsetX": 0,
-      "OffsetY": 0
-    },
-    {
-      "X": 600,
-      "Y": 0,
-      "Name": "RF",
-      "SegmentIndex": 0,
-      "AlongT": 0,
-      "OffsetX": 0,
-      "OffsetY": 0
-    },
-    {
-      "X": 1300,
-      "Y": 200,
-      "Name": "VG",
-      "SegmentIndex": 0,
-      "AlongT": 0,
-      "OffsetX": 0,
-      "OffsetY": 0
-    },
-    {
-      "X": 1300,
-      "Y": 0,
-      "Name": "VG",
-      "SegmentIndex": 0,
-      "AlongT": 0,
-      "OffsetX": 0,
-      "OffsetY": 0
-    }
-  ],
+  "Wires": [],
+  "NetLabels": [],
   "Dots": [],
   "CanvasObjects": [],
   "View": {

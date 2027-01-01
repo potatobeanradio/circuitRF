@@ -1,0 +1,51 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "IsTestBench": false,
+  "PlacedLayout": {
+    "Parts": {
+      "PRF": "-2645000 0 0 False",
+      "PRFa": "-2645000 -450000 0 False",
+      "VPRFa": "-2560000 -450000 0 False",
+      "PRFb": "-2645000 450000 0 False",
+      "VPRFb": "-2560000 450000 0 False",
+      "PVG": "-25000 -1170000 90 False",
+      "PVGP": "-699000 2187000 270 False",
+      "POUT": "867000 891000 180 False",
+      "POUTa": "867000 1341000 180 False",
+      "VPOUTa": "782000 1341000 180 False",
+      "POUTb": "867000 441000 180 False",
+      "VPOUTb": "782000 441000 180 False",
+      "PVDD": "236000 2187000 270 False",
+      "PGND": "85000 430000 90 False",
+      "VPGND": "85000 515000 90 False",
+      "PGND_2": "85000 -420000 90 False",
+      "VPGND_2": "85000 -335000 90 False",
+      "PGND_3": "85000 1340000 270 False",
+      "VPGND_3": "85000 1255000 270 False",
+      "PGND_4": "-2645000 1808000 0 False",
+      "VPGND_4": "-2560000 1808000 0 False",
+      "PGND_5": "-1789000 2187000 270 False",
+      "VPGND_5": "-1789000 2102000 270 False",
+      "PGND_6": "-1789000 -1170000 90 False",
+      "VPGND_6": "-1789000 -1085000 90 False",
+      "PGND_7": "-889000 -1170000 90 False",
+      "VPGND_7": "-889000 -1085000 90 False",
+      "PGND_8": "867000 -591000 180 False",
+      "VPGND_8": "782000 -591000 180 False"
+    },
+    "Pins": {
+      "RF": "-2645000 0 100000 180 LayerKey { Layer = 1, Datatype = 0 }",
+      "VG": "-25000 -1170000 100000 270 LayerKey { Layer = 1, Datatype = 0 }",
+      "VGP": "-699000 2187000 100000 90 LayerKey { Layer = 1, Datatype = 0 }",
+      "OUT": "867000 891000 100000 0 LayerKey { Layer = 1, Datatype = 0 }",
+      "VDD": "236000 2187000 100000 90 LayerKey { Layer = 1, Datatype = 0 }"
+    },
+    "Tagged": {},
+    "Shapes": [
+      "5181441b73cec015"
+    ]
+  },
+  "Terminals": [],
+  "NumPorts": 0
+}

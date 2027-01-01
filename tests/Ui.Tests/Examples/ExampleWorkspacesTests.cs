@@ -463,7 +463,9 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
                                        or SymbolKind.Pin)
                     : true);
 
-            Assert.True(extracted.TestBench.Instances.Count > 0,
+            // pins and nothing else: a blank die, which is drawn to be solved round and never simulated
+            bool padsOnly = placed == 0 && model.Components.Count > 0 && model.Components.All(c => c.Symbol is SymbolKind.Pin);
+            Assert.True(padsOnly || extracted.TestBench.Instances.Count > 0,
                 $"{example.Folder}/{Path.GetFileName(csch)} extracted to nothing.");
             Assert.True(extracted.TestBench.Instances.Count >= placed - 2,
                 $"{example.Folder}/{Path.GetFileName(csch)}: {placed} placed part(s) but only "

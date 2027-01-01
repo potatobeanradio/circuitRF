@@ -325,7 +325,8 @@ public static partial class PaMount
         }).ToArray();
         string clay = PackagedPlacement.Clay(s.Layers, Nm(s.Floor.Die.W / 2), Nm(s.Floor.Die.H / 2), pads);
         string[] pins = [.. groups.Select(g => g.Net)];
-        string cnl = $"define {name} ({string.Join(" ", pins)})\n{string.Concat(pins.Select(p => $"  R:R{p} {p} 0 R=1e9\n"))}end {name}\n";
+        // it is solved and never simulated: a part in it would have no artwork for LVS to find
+        string cnl = $"define {name} ({string.Join(" ", pins)})\nend {name}\n";
         return new PlacedCell(name, "die", cnl, new Dictionary<string, string>()) { Files = new Dictionary<string, string> { [name + ".clay"] = clay } };
     }
 

@@ -1,0 +1,1388 @@
+{
+	"FormatVersion": 2,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Mm",
+	"SnapDbu": 10000,
+	"AngleMode": "AnyAngle",
+	"TechRef": "../../../tech/pcb-2layer_RO4350B_6.6mil.ctech",
+	"SchematicPCellSnapshots": {
+		"TLRF": {
+			"W": 0.00037,
+			"L": 0.00118
+		},
+		"TLVG": {
+			"W": 0.0005,
+			"L": 0.00118
+		},
+		"TLVGP": {
+			"W": 0.0005,
+			"L": 0.00118
+		},
+		"TLOUT": {
+			"W": 0.00037,
+			"L": 0.00118
+		},
+		"TLVDD": {
+			"W": 0.0005,
+			"L": 0.00118
+		}
+	},
+	"GeneratedPlacements": {
+		"PIN1": {
+			"X": -2936000,
+			"Y": 509000,
+			"RotationDeg": 0,
+			"Mirror": false,
+			"Text": "1"
+		},
+		"PIN2": {
+			"X": 864000,
+			"Y": 2858000,
+			"RotationDeg": 270,
+			"Mirror": false,
+			"Text": "2"
+		},
+		"PIN3": {
+			"X": 190000,
+			"Y": -2858000,
+			"RotationDeg": 90,
+			"Mirror": false,
+			"Text": "3"
+		},
+		"PIN4": {
+			"X": 2936000,
+			"Y": -382000,
+			"RotationDeg": 180,
+			"Mirror": false,
+			"Text": "4"
+		},
+		"PIN5": {
+			"X": 1125000,
+			"Y": -2858000,
+			"RotationDeg": 90,
+			"Mirror": false,
+			"Text": "5"
+		}
+	},
+	"PCellSnapshots": {
+		"MLIN_5d64e07226c2": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.00037,
+				"L": 0.00118
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_6.6mil.ctech"
+		},
+		"MLIN_8f31320c79e5": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0005,
+				"L": 0.00118
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_6.6mil.ctech"
+		}
+	},
+	"Pins": [
+		{
+			"Name": "RF",
+			"X": -2936000,
+			"Y": 509000,
+			"WidthDbu": 370000,
+			"OutwardDeg": 180,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "VG",
+			"X": 864000,
+			"Y": 2858000,
+			"WidthDbu": 500000,
+			"OutwardDeg": 90,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "VGP",
+			"X": 190000,
+			"Y": -2858000,
+			"WidthDbu": 500000,
+			"OutwardDeg": 270,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "OUT",
+			"X": 2936000,
+			"Y": -382000,
+			"WidthDbu": 370000,
+			"OutwardDeg": 0,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "VDD",
+			"X": 1125000,
+			"Y": -2858000,
+			"WidthDbu": 500000,
+			"OutwardDeg": 270,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"Shapes": [
+		{
+			"$type": "Rect",
+			"X1": -1836000,
+			"Y1": 323500,
+			"X2": -1676000,
+			"Y2": 693500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 614000,
+			"Y1": 1598500,
+			"X2": 1114000,
+			"Y2": 1758500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -60000,
+			"Y1": -1758500,
+			"X2": 440000,
+			"Y2": -1598500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1676000,
+			"Y1": -567500,
+			"X2": 1836000,
+			"Y2": -197500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 875000,
+			"Y1": -1758500,
+			"X2": 1375000,
+			"Y2": -1598500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -2481000,
+			"Y1": 878500,
+			"X2": -1531000,
+			"Y2": 1383500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -2481000,
+			"Y1": -366500,
+			"X2": -1531000,
+			"Y2": 138500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1531000,
+			"Y1": -1257500,
+			"X2": 2481000,
+			"Y2": -752500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1531000,
+			"Y1": -12500,
+			"X2": 2481000,
+			"Y2": 492500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 894000,
+			"Y1": -146500,
+			"X2": 1399000,
+			"Y2": 803500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 549000,
+			"Y1": 703500,
+			"X2": 1054000,
+			"Y2": 1153500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 549000,
+			"Y1": -1056500,
+			"X2": 1054000,
+			"Y2": -106500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -2481000,
+			"Y1": -1724500,
+			"X2": -1531000,
+			"Y2": -1219500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -1325000,
+			"Y1": -2403500,
+			"X2": -820000,
+			"Y2": -1453500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -1325000,
+			"Y1": 1453500,
+			"X2": -820000,
+			"Y2": 2403500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": -425000,
+			"Y1": 1453500,
+			"X2": 80000,
+			"Y2": 2403500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1531000,
+			"Y1": 1019500,
+			"X2": 2481000,
+			"Y2": 1524500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Rect",
+			"X1": 1399000,
+			"Y1": -12500,
+			"X2": 1531000,
+			"Y2": 492500,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -1756000,
+			"Y": 1158500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -2256000,
+			"Y": 1158500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -1756000,
+			"Y": -141500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -2256000,
+			"Y": -141500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 1756000,
+			"Y": -1032500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 2256000,
+			"Y": -1032500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 1756000,
+			"Y": 267500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 2256000,
+			"Y": 267500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 1174000,
+			"Y": 78500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 1174000,
+			"Y": 578500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 774000,
+			"Y": 928500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 774000,
+			"Y": -831500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 774000,
+			"Y": -331500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -1756000,
+			"Y": -1499500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -2256000,
+			"Y": -1499500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -1100000,
+			"Y": -1678500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -1100000,
+			"Y": -2178500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -1100000,
+			"Y": 1678500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -1100000,
+			"Y": 2178500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -200000,
+			"Y": 1678500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": -200000,
+			"Y": 2178500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 1756000,
+			"Y": 1299500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Via",
+			"X": 2256000,
+			"Y": 1299500,
+			"PadSize": 450000,
+			"DrillSize": 200000,
+			"Layer": {
+				"Layer": 7,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": -2936000,
+			"Y": 509000,
+			"Text": "1",
+			"Height": 185000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN1",
+			"PortDirection": "R0",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 864000,
+			"Y": 2858000,
+			"Text": "2",
+			"Height": 250000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN2",
+			"PortDirection": "R270",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 190000,
+			"Y": -2858000,
+			"Text": "3",
+			"Height": 250000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN3",
+			"PortDirection": "R90",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 2936000,
+			"Y": -382000,
+			"Text": "4",
+			"Height": 185000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN4",
+			"PortDirection": "R180",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 1125000,
+			"Y": -2858000,
+			"Text": "5",
+			"Height": 250000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN5",
+			"PortDirection": "R90",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Poly",
+			"Xy": [
+				3776000, 3698000,
+				-3776000, 3698000,
+				-3776000, -3698000,
+				3776000, -3698000
+			],
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			},
+			"Generated": "ground-pour"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1125000,
+			"Cy": -1678000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1125000,
+			"Cy": -1678000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1125000,
+			"Cy": -1678000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -900000,
+			"Cy": -1678000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -900000,
+			"Cy": -1678000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -900000,
+			"Cy": -1678000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 190000,
+			"Cy": -1678000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 190000,
+			"Cy": -1678000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 190000,
+			"Cy": -1678000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": -1299000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": -1299000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": -1299000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": -832000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": -832000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": -832000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 974000,
+			"Cy": -831000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 974000,
+			"Cy": -831000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 974000,
+			"Cy": -831000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": -382000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": -382000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": -382000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": 59000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": 59000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": 59000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": 68000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": 68000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": 68000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 974000,
+			"Cy": 79000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 974000,
+			"Cy": 79000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 974000,
+			"Cy": 79000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": 509000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": 509000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": 509000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 974000,
+			"Cy": 929000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 974000,
+			"Cy": 929000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 974000,
+			"Cy": 929000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": 959000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": 959000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -1756000,
+			"Cy": 959000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": 1100000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": 1100000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 1756000,
+			"Cy": 1100000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 0,
+			"Cy": 1679000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 0,
+			"Cy": 1679000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 0,
+			"Cy": 1679000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 864000,
+			"Cy": 1679000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 864000,
+			"Cy": 1679000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": 864000,
+			"Cy": 1679000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -900000,
+			"Cy": 1679000,
+			"R": 37500,
+			"Layer": {
+				"Layer": 11,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -900000,
+			"Cy": 1679000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		},
+		{
+			"$type": "Circle",
+			"Cx": -900000,
+			"Cy": 1679000,
+			"R": 50000,
+			"Layer": {
+				"Layer": 3,
+				"Datatype": 0
+			},
+			"Generated": "placed:bumps.X1"
+		}
+	],
+	"Instances": [
+		{
+			"CellRef": "../../Doherty_die_flip_blank",
+			"X": 889000,
+			"Y": 509000,
+			"Rot": "R180",
+			"MirrorX": true,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "X1",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": true
+			},
+			"ShowRefDes": false,
+			"FaceDown": true
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_5d64e07226c2",
+			"X": -1756000,
+			"Y": 509000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLRF",
+			"OrientationLink": {
+				"SchematicDeg": 180,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_8f31320c79e5",
+			"X": 864000,
+			"Y": 1678000,
+			"Rot": "R90",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLVG",
+			"OrientationLink": {
+				"SchematicDeg": 180,
+				"SchematicMirror": false,
+				"LayoutDeg": 90,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_8f31320c79e5",
+			"X": 190000,
+			"Y": -1678000,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLVGP",
+			"OrientationLink": {
+				"SchematicDeg": 180,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_5d64e07226c2",
+			"X": 1756000,
+			"Y": -382000,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLOUT",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../../.generated-cells/MLIN_8f31320c79e5",
+			"X": 1125000,
+			"Y": -1678000,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLVDD",
+			"OrientationLink": {
+				"SchematicDeg": 180,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		}
+	]
+}
