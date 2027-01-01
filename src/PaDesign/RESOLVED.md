@@ -1,5 +1,39 @@
 # `src/PaDesign` — findings
 
+## A Doherty on one die (2026-12-31)
+
+- **The die was matched as if the transistor had no output capacitance.** The circuit design moves each device's `Cds` into its network, so the problem it hands on has devices without one. `PaDie.Whole`
+  puts it back for the die, where the capacitance is the transistor's. The single path went from 8.8 to 9.7 W at the worst frequency of its band, on circuit models.
+- **Two parts to the same ground are two nets in the drawing.** `Floor.Lay` found the shunt of a row net by its ends; with two shunts ending on ground it took one of them for both and the other stayed open. One way
+  up from each row net is found among the parts that are not in the row.
+- **The evaluator has to be told the gates' phase.** It turns both devices by what the circuit design's input gives; on a die the peaking gate lags by what its own splitter and delay give. `PaDie.On` takes that from the
+  network's transfer and corrects it in three rounds. Without it the evaluator read well below harmonic balance.
+- **The splitter is tuned by the power in the gate's own resistance**, with the film resistor in front of it. At 28 GHz a gate's real part is a few tenths of an ohm, negative at some drives: power into the whole
+  input counts none of what the resistor takes, and the tuning then starved one path.
+- **The phase is scanned by a line at the peaking input match** (`turn`), at every harmonic balance round, and what the scan chose becomes the tuning's goal. `DriveUps` writes it into the netlist; the placed
+  schematic has no such line.
+- **A drive too small says nothing of the phase, and a sweep whose smallest drive is past the average nothing of the efficiency there.** The first is raised until a phase reaches 70 % of the peak; later ones follow the gain measured near the peak, and not when
+  the transistors already give no more. The drive is 1.4 times the largest that any frequency of the band needs for the peak.
+- **At 28 GHz the lines that join the blocks are parts of the match.** One of 1 mm is near a quarter wave. Left out of the circuit, the design gave about 5 W on circuit models and did not work on its own metal. Where a side is
+  matched with lines, each straight run between blocks is an `MLIN` in the schematic, on the die and in every bench (`DieFloor.Ways`), and tuning alternates with the floor plan: a tuned line moves what stands beside it.
+- **A tuning that alternates with a layout starts from lines already shortened.** The first lengths are the circuit design's less what joins them. Started at full length, the lines ran to their limits and the output to 2 W.
+- **No gap between lines of one net.** A block kept its parts 20 um apart and joined them with metal the circuit did not have; with the joints at the drains that turned the main transistor's load at 28 GHz from 138 to 12 ohm
+  on solved metal. Lines butt, a stub starts at the row's own line, and every piece of 10 um or more between blocks is a line, also where it is wider than long. Of the lengths to a joint's middle and to its edge, the edge is
+  the nearer one.
+- **Resize from EM** (`DieEmStep.Resize`) fits the circuit to the metal and moves the drawn values the other way. What it compares is what the transistors see, and the power and phase between them: the phase to the die's
+  own pin is 15 degrees off for the length of the pad, and compared it bent the lines for nothing. Several sets of lengths give nearly the same network, so the values are held near those drawn (`Hold`); held loosely the
+  combiner went from 795 to 1265 um and the other way at a firmer hold.
+- **A rematch ends with the best die it simulated, the one it started from among them**, and weighs the output's loss twice: a few capacitors can show the transistors a fair load through a network that takes the power.
+- **What was placed includes the lines between the blocks.** Left out of the record, every die of lines read as moved by hand, and a second Place kept the old places.
+- **The combiner starts at the drain and the main shunt is a block of its own** where the matches are lines, one on each side of the drain's line; what hangs on a path points away from the other path. Both inside one block left
+  half a millimetre between the drain and either.
+- **Routes run a nanometre inside what they pass**, so two lines that meet differ by one and the node between them floats: the singular matrix comes from there. `Tracks.Lines` compares to 10 nm.
+- **On solved metal the scan line is in series with the peaking input's blocking capacitor.** The input match is then no cell of its own, and a line in front of it moved nothing. Capacitors stay within 0.4 to 2 times what they were;
+  free, they ran to 80 pF.
+- **A gate resistor under 2.5 ohm is not drawn**, and a gate may then have no resistance at the drive it is matched at. The message names the ohm-mm that is enough.
+- **A planar solve of a die peaks at 75 bytes times the square of its unknowns**, measured; the page refuses more than 0.55 of the machine's memory.
+- **The feed belongs where the drains meet.** Its line to that node is in the match at 28 GHz, so `Pair` tries three places for it and takes the nearest.
+
 ## A single path on one die (2026-12-31)
 
 - **What a value starts from is a formula; what it ends at is circuitRF's model of the part.** `PaDie.Alone` puts a network and its neighbours side by side on S-parameter ports, so one short run gives a step of

@@ -25,7 +25,7 @@ internal static class ModelStep
     {
         why = null;
         if (inp.Model.Length == 0) return null;
-        try { return ModelInfo.Read(inp.Model); }
+        try { return inp.FingerW > 0 ? ModelInfo.Read(inp.Model) with { UnitWidthUm = inp.FingerW * 1e6 } : ModelInfo.Read(inp.Model); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or InvalidDataException) { why = e.Message; return null; }
     }
 
@@ -52,7 +52,7 @@ internal static class ModelStep
         return [.. inp.Paths.Select((w, k) => (Mm: mm[k], w.Dies, w.Vgs, R: k > 0 && inp.GateRPeakMm > 0 ? inp.GateRPeakMm : inp.GateRMm)).Select(q =>
         {
             int dies = Math.Max(1, q.Dies), n = Scaling.Fingers(q.Mm, dies, m.UnitWidthUm, inp.FingerStep);
-            return new PlacedModel(file.Replace('\\', '/'), n, q.Vgs, q.R / Math.Max(q.Mm / dies, 1e-9));
+            return new PlacedModel(file.Replace('\\', '/'), n, q.Vgs, q.R / Math.Max(q.Mm / dies, 1e-9)) { FingerW = inp.FingerW };
         })];
     }
 
@@ -68,7 +68,7 @@ internal static class ModelStep
         if (Info(inp, out _) is not { } m || Designer.Staging is null) return;
         string copy = Path.Combine(Designer.Staging, "pa-" + Path.GetFileNameWithoutExtension(m.Name) + "-" + inp.Leads.Replace(' ', '-') + ".cmodel");
         m.CopyTo(copy, inp.Leads);
-        var mr = new ModelRef { File = copy, Fingers = Plan(inp, h, m)[0].Fingers, UnitWidthUm = m.UnitWidthUm };
+        var mr = new ModelRef { File = copy, Fingers = Plan(inp, h, m)[0].Fingers, UnitWidthUm = m.UnitWidthUm, OwnWidth = inp.FingerW > 0 };
         const double From = -10, To = 8, By = 0.1;
         if (TuneStep.Run(inp, id, Benches.Transfer(mr, inp.First.Vdd, From, To, By, inp.DieTempC), "pa-transfer", [], partial: true) is not { } npy || !npy.Has("Idq")) return;
         var amps = npy.Reals("Idq").Values;
@@ -178,7 +178,7 @@ internal static class ModelStep
         var laws = new Level2Laws[inp.Paths.Count];
         for (int k = 0; k < inp.Paths.Count; k++)
         {
-            var mr = new ModelRef { File = copy, Fingers = plan[k].Fingers, UnitWidthUm = m.UnitWidthUm };
+            var mr = new ModelRef { File = copy, Fingers = plan[k].Fingers, UnitWidthUm = m.UnitWidthUm, OwnWidth = inp.FingerW > 0 };
             Designer.Say($"Simulating the {inp.Paths[k].Path.Id} device over load and drive ({k + 1} of {inp.Paths.Count})");
             var p = new Extract.Plan(inp.Paths[k].Path.Id, mr, vgs[k], (k == 0 ? inp.MainProcess : h.Process).RoptMm / mr.WidthMm, ratio, hi[k], inp.ExPoints, inp.ExLoads);
             laws[k] = Plugin.Extract.Run(p, f0, k == 0 ? inp.First.Vdd : h.Process.Supply, (name, text) =>

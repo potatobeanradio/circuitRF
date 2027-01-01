@@ -14,6 +14,9 @@ public sealed record ModelRef
     public required double UnitWidthUm { get; init; }
     public bool SelfHeating { get; init; }
     public double WidthMm => Fingers * UnitWidthUm / 1000;
+    /// <summary>Whether a finger is not as wide as the model's own.</summary>
+    public bool OwnWidth { get; init; }
+    public string Size => $"N={Fingers}{(OwnWidth ? $" W={(UnitWidthUm * 1e-6).ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "")}";
 }
 
 /// <summary>Finger scaling (§7.3): the designer works in mm and dies, the tool writes the finger count.</summary>
@@ -61,7 +64,7 @@ public static class Benches
         Vdc:VG g 0 Vdc=vg
         Vdc:VD sup 0 Vdc={N(vdd)}
         IProbe:Id sup d
-        ComposedFET:X1 g d 0 File="{m.File}" N={m.Fingers} SelfHeating={(m.SelfHeating ? "true" : "false")}
+        ComposedFET:X1 g d 0 File="{m.File}" {m.Size} SelfHeating={(m.SelfHeating ? "true" : "false")}
         analysis DC1 type=dc
         analysis SW type=parametric_sweep Var=vg Start={N(lowV)} Stop={N(highV)} Step={N(stepV)} Inner=DC1
         measure Idq = DC1.I("Id")
@@ -111,7 +114,7 @@ public static class Benches
             vn={N(lowV)}
             V_1Tone:Vg gs 0 Freq=f0 V=vn Phase=0 Vdc={N(vgs)}
             IProbe:Ig gs g
-            ComposedFET:X1 g d 0 tj File="{m.File}" N={m.Fingers} SelfHeating={(m.SelfHeating ? "true" : "false")}
+            ComposedFET:X1 g d 0 tj File="{m.File}" {m.Size} SelfHeating={(m.SelfHeating ? "true" : "false")}
             IProbe:Id d d1
             Vdc:VS sup 0 Vdc={N(vdd)}
             L:LF sup d1 L=Xs/w0
@@ -135,7 +138,7 @@ public static class Benches
             vn={N(lowV)}
             Vdc:Vg gs 0 Vdc={N(vgs)}
             IProbe:Ig gs g
-            ComposedFET:X1 g d 0 tj File="{m.File}" N={m.Fingers} SelfHeating={(m.SelfHeating ? "true" : "false")}
+            ComposedFET:X1 g d 0 tj File="{m.File}" {m.Size} SelfHeating={(m.SelfHeating ? "true" : "false")}
             IProbe:Id d d1
             V_1Tone:Vd d1 0 Freq=f0 V=vn Phase=0 Vdc={N(vdd)}
             analysis HB1 type=hb Tone=f0 MaxHarm=6 FFTOverSample=4 Tol=1e-7 DriveStepping=IfNecessary

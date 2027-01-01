@@ -138,7 +138,7 @@ internal static class CircuitStep
         placed["folder"] = Name(inp);           // all of them in one folder, named as the amplifier
         placed["nameParam"] = "placeName";
         notes.Insert(0, Designer.Msg("info",
-            $"Placed {cells.Count} cells; {(Path.GetFileName(ModelStep.Placed(inp, 1, 1)?[0].File) is { } used ? $"{used} in the package, level-1 devices beside it" : "level-1 devices")}, {Drives(inp, q)}. Open {Name(inp)}_driveup to simulate."));
+            $"Placed {cells.Count} cells; {(Path.GetFileName(ModelStep.Placed(inp, 1, 1)?[0].File) is { } used ? $"{used} in the package, level-1 devices beside it" : "level-1 devices")}, {Drives(inp, q)}. Open {(DieStep.On(inp) ? PaDie.Name(Name(inp)) : Name(inp))}_driveup to simulate."));
         if (Designer.Workspace is { } ws && EmStep.Left3d(Path.Combine(ws, Name(inp)), cells.Select(c => c.Name)) is { Length: > 0 } left)
             notes.Add(Designer.Msg("warning", $"Of an earlier design, not of this one: {string.Join(", ", left)}. Run 3D EM, then Place."));
         placed["messages"] = notes;

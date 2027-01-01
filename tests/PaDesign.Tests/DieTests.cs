@@ -225,4 +225,46 @@ public sealed class DieTests : IDisposable
         string said = string.Join("\n", reply["messages"]!.AsArray().Where(m => (string)m!["severity"]! == "error").Select(m => (string)m!["text"]!));
         Assert.Contains("No way to the pad RF on the right. It can be on the left", said);
     }
+
+    /// <summary>A die of lines has the metal between its blocks as lines of its schematic, and placed again with a line changed it is new round it: what the design itself drew
+    /// does not count as moved by hand.</summary>
+    [Fact]
+    public void ADieOfLines_IsJoinedByLinesOfItsSchematic_AndFollowsAChangedLine()
+    {
+        var p = Designed(("dieOut", "Distributed"), ("dieIn", "Distributed"));
+        p["dieParts"] = new JsonArray(new JsonObject { ["part"] = "Lo", ["value"] = 2000.0 });
+        var state = Place(p, null);
+        Assert.Contains(LayoutPersistence.LoadFromFile(Clay("Amplifier_die")).Instances, i => i.SchematicId == "WD1");
+        Assert.Equal(0, LvsErrors());
+        p["dieParts"] = new JsonArray(new JsonObject { ["part"] = "Lo", ["value"] = 1500.0 });
+        var (reply, _) = Designer.Answer(new JsonObject { ["type"] = "update", ["id"] = 1, ["params"] = p.DeepClone(), ["state"] = state.DeepClone() });
+        Assert.DoesNotContain(reply["messages"]!.AsArray(), m => ((string)m!["text"]!).StartsWith("Blocks were moved", StringComparison.Ordinal));
+        Place(p, state);
+        Assert.Equal(0, LvsErrors());
+    }
+
+    /// <summary>A Doherty placed on a die is joined as its schematic has it, in both arrangements, and its combiner shows the main transistor its load where the peaking one turns
+    /// on and both theirs at the peak.</summary>
+    [Fact]
+    public void ADohertyOnADie_IsJoinedAsItsSchematic_AndShowsBothTransistorsTheirLoads()
+    {
+        var p = Designed(("amplifier", "Doherty"), ("power", 5.0), ("powerIs", "average"), ("obo", 8.0), ("stages", "final only"), ("dieOut", "Lumped"), ("dieIn", "Lumped"), ("placeName", "Amplifier"), ("mainDies", 1.0), ("peakDies", 1.0));
+        p.Remove("dieParts");
+        var spec = Spec(Inputs.Read(p));
+        double[] fs = [3.3e9, 3.55e9, 3.8e9], inside = [.. spec.Place.Problem.Devices.Select(PaDie.Inside)];
+        IEnumerable<System.Numerics.Complex> Misses(System.Numerics.Complex[,] s, int k)
+        {
+            var l = PaDie.Loads(PaDie.Seen(s, fs[k], inside), spec.Place.Problem);
+            return [l.Break, l.Main, l.Peaking];
+        }
+        string[] output = PaDie.Side(spec, true), ports = PaDie.Ports(spec, true);
+        var tuned = DieStep.Tune(Inputs.Read(p), null, spec, output, ports, fs, m => [.. m.SelectMany(Misses).SelectMany(z => (double[])[z.Real, z.Imaginary])], [])!;
+        var shown = DieStep.Networks(Inputs.Read(p), null, spec, output, ports, [tuned], fs[0], fs[^1], 3, [])!;
+        for (int k = 0; k < 3; k++) Assert.All(Misses(shown[0][k], k), miss => Assert.InRange(miss.Magnitude, 0, k == 1 ? 0.2 : 0.35));      // a VSWR of 1.5 at the centre, 2.1 at 15 % of bandwidth
+
+        p["dieParts"] = new JsonArray([.. DieStep.Used(spec).Select(n => (JsonNode)new JsonObject { ["part"] = n, ["value"] = tuned[n] / DieStep.One(n) })]);
+        Place(p, null);
+        Assert.Equal(["OUT", "RF", "VDD", "VG", "VGP"], LayoutPersistence.LoadFromFile(Clay("Amplifier_die")).Pins.Select(q => q.Name).Order());
+        Assert.Equal(0, LvsErrors());
+    }
 }

@@ -160,7 +160,7 @@ internal static class Designer
             "module" => ModuleStep.Act(inp, h, msg["id"], state, set, messages),
             "readFloor" => FloorStep.ReadBack(inp, h, msg["id"], state, set, messages),
             "floorOver" => FloorStep.Over(inp, state, messages),
-            "dieEm" or "dieEmWhole" or "dieRematch" => DieEmStep.Act(action, inp, h, msg["id"], state, set, messages),
+            "dieEm" or "dieEmWhole" or "dieRematch" or "dieResize" => DieEmStep.Act(action, inp, h, msg["id"], state, set, messages),
             "die" => DieStep.Act(inp, h, msg["id"], state, set, messages),
             "review" => ReviewStep.Act(inp, h, msg["id"], state, messages),
             "pull" => LoadPullStep.Act(inp, h, msg["id"], state, messages),
@@ -297,7 +297,7 @@ internal static class Designer
         CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
         if (!inp.OnePath) PinoutStep.Show(inp, h, set, enabled, pickers, ro, (JsonObject)reply["steps"]!, views, messages);
         LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
-        if (inp.OnePath) DieStep.Show(inp, p4, p11, msg["id"], state, ro, set, (JsonObject)reply["steps"]!, views, payload, enabled, messages);
+        DieStep.Show(inp, p4, p11, msg["id"], state, ro, set, (JsonObject)reply["steps"]!, views, payload, enabled, messages);
         ReviewStep.Show(inp, h, p4, p11, msg["id"], state, ro, (JsonObject)reply["steps"]!, views, payload);
         if (DieStep.Can(inp)) ro["reviewInfo"] = $"{((string)ro["dieFit"]!).Split('\n')[0]}\n{(string?)ro["reviewInfo"]}";      // the area is part of what is reviewed
         LoadPullStep.Show(inp, h, p4, msg["id"], state, ro, (JsonObject)reply["steps"]!, enabled, views, payload);
@@ -841,7 +841,9 @@ internal static class Designer
             state = merged;
         }
         var placed = CircuitStep.Commit(msg["id"], inp, _heavy, p4, q, state, Staging ?? Path.GetTempPath());
-        if (InputStep.Shortfall(q) is { } less) said.Add(Msg("warning", less));
+        // a die has an input of its own: the level-1 one beside it says nothing of it
+        if (DieStep.Can(inp)) foreach (var m in said.OfType<JsonObject>().Where(m => ((string?)m["text"])?.StartsWith("Input designed", StringComparison.Ordinal) == true).ToList()) said.Remove(m);
+        else if (InputStep.Shortfall(q) is { } less) said.Add(Msg("warning", less));
         foreach (var m in said.OfType<JsonObject>())
         {
             // a design placed part way is a start: what did not work out on the way is said, and does not stop it

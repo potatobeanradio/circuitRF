@@ -220,6 +220,9 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
    | Efficiency near the peak | 57.2 / 57.7 / 58.3 % | 62.2 / 62.1 / 61.8 % |
    | Efficiency at the average | 23.9 / 23.5 / 23.0 % | 24.0 / 23.5 / 23.1 % |
 
+   **Corrected with part E**: these were designed as if the transistor had no output capacitance (Finding 12). With it, and 9 Ω·mm of added gate resistance, without which this gate has no resistance to match:
+   9.7 to 9.8 W, 57 to 61 % near the peak, 22.5 to 24.1 % at the average and 0.24 dB of loss, the evaluator within 0.4 W.
+
    The load is within a VSWR of 1.06 of the one asked for, the output network loses 0.14 to 0.15 dB, and the die needs 2.18 × 1.94 mm. The placed schematic, run by itself, gives
    the same numbers. The gap near the peak is mostly the feed spiral's dc resistance, which the evaluator does not have: with the spiral bypassed at dc the peak rises by 0.7 W and
    the efficiency there by 2 points. The harmonics are not it: shorting them at the drain changes nothing. A feed as wide as its current allows is therefore not wide enough
@@ -272,7 +275,7 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
 
     - **Gate, loads**: sections against the whole die within a VSWR of 1.009 in the band, 1.016 at 2f0, and 1.44 at the drain at 3f0, where the load is nearly all reactive.
     - **Gate, rematch**: 8.4 W and 18.4 % at average power on the EM, 8.8 W and 19.3 % on circuit models, worst in the band. The difference is the metal's: the output loses
-      0.33 dB instead of 0.15. Moving the capacitors does not recover it. The placed bench gives the page's numbers.
+      0.33 dB instead of 0.15. Moving the capacitors does not recover it. The placed bench gives the page's numbers. Both are of the design of Finding 9 before its correction; the comparison of the two stands.
     - **Two sections, not three.** The feeds are solved with the match on their side of the transistor, with the lines between them.
     - **Quick against Final**, output side at 3.55 GHz: a VSWR of 1.014, and 0.30 dB of loss against 0.26.
     - **Final needs more than 16 GB** on this die's output side: 13,382 unknowns, about 12 GB. The page refuses it there and says so. The solver's peak is four matrices, part of it not
@@ -280,3 +283,27 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
     - The dry run now says when a port would be refused. It found three faults of the local grid and one of the ground vias, all at ports close together; they are in
       `src/Engine/Mom/RESOLVED.md`.
     - Not done: the gate voltage in the rematch. A single path's does not depend on the metal; a Doherty's peaking gate does, so it comes with part E.
+
+12. **Part E, built 2026-12-31.** The same pages, for two transistors: `DieStepTwo.cs` tunes, `Floor.cs` arranges. Two Dohertys on a composed FET, each placed with LVS and the design rules clean.
+
+    | Worst in the band | Circuit models | Solved metal, as designed | Rematched | Resized | Resized and rematched |
+    |---|---|---|---|---|---|
+    | **28 GHz**, 27.5 to 28.35, 28 V, 50 µm: peak, 7.4 W asked | 7.3 W | 5.8 W | 6.6 W | 6.6 W | 6.9 W |
+    | Efficiency near the peak | 40.6 % | 34.4 % | 42.6 % | 40.7 % | 43.4 % |
+    | Efficiency at the average, 1.4 W | 23.2 % | 21.1 % | 26.8 % | 22.5 % | 24.2 % |
+    | Gain | 7.5 dB | 7.4 dB | 8.2 dB | 7.5 dB | 6.9 dB |
+    | **3.5 GHz**, 3.3 to 3.8, lumped, 100 µm: peak | 30.7 W | 23.1 W | 25.1 W | 22.7 W | 24.5 W |
+    | Efficiency near the peak | 57.2 % | 45.4 % | 47.4 % | 44.7 % | 45.3 % |
+    | Efficiency at the average | 39.2 % | 36.5 % | 34.2 % | 38.0 % | 35.2 % |
+    | Gain | 14.3 dB | 11.7 dB | 13.2 dB | 12.9 dB | 13.7 dB |
+
+    The dies are 3.85 x 3.60 mm and 4.53 x 2.69 mm. Quick EM: 5,135 + 1,658 unknowns, 2.5 GB, 19 min; 7,325 + 8,085 unknowns, 5.4 GB, 18 min.
+
+    - **At 28 GHz every 50 µm of metal is a part.** Of two designs that worked on circuit models one did not amplify on its own metal and one gave 2.5 W: the lines between the blocks, then the joints, were not in the circuit. With both in it
+      the first solve is within 1 dB. The findings are in `src/PaDesign/RESOLVED.md`.
+    - **Resize from EM** is new: lines, spirals and capacitors are moved until the metal does what the circuit did; then the die is placed and solved again. Rematch moves capacitors alone and needs no solve.
+    - **At 3.5 GHz the resized metal shows both transistors the design's loads (a VSWR of 1.1 to 1.7) and the peak is still 1 dB short.** The output loses 0.5 dB more, which is the spirals'. The rest is most likely the
+      second harmonic, whose loads differ by a VSWR of 10 to 19: no tuning of the die weighs them yet.
+    - **Automatic** chooses spirals at 3.5 GHz and lines at 28 GHz. A 3.5 GHz Doherty of lines needs 5.9 x 13 mm or more, since lines are not folded.
+
+    Not done: harmonic loads in the tuning; more than one transistor in a path; a driver on the die; a report for a die; the efficiency ledger, which still shows the level-1 circuit for a die.

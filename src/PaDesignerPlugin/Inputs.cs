@@ -203,11 +203,17 @@ internal sealed class Inputs
     /// <summary>Whether the report gives emission outside the channel, its limit in dBm/MHz, and how far past the channel's edge, MHz.</summary>
     public bool Emission = true;
     public double EmissionLimit = -13, EmissionOffset = 4;
+    /// <summary>The width of one finger of the picked model, m; 0 for the model's own.</summary>
+    public double FingerW;
     public string DieTech = "", PcbTech = "", PortKind = "sheet", BiasLeads = "bent", Smt = "none", DrawingUnits = "technology";
     public JsonObject? DieTechnology, PcbTechnology;
     /// <summary>One die (form factor MMIC): its size, m, 0 for as small as it can be; what its matches are made of; the blocks not on it; and, once
     /// designed, its values in the page's units and the bench's full drive, dBm.</summary>
     public double DieW, DieH, DieDrive;
+    /// <summary>A Doherty die's peaking gate voltage once designed, V; 0 for the one the device has.</summary>
+    public double DieGate;
+    /// <summary>What its splitter gives the peaking path over the main one, dB; null for the design's own, 4 dB at most.</summary>
+    public double? DieSplit;
     public string FloorHow = FloorSpec.Straight, PadSet = FloorStep.Own, DieMesh = "Quick";
     /// <summary>How far each block of the die was moved from its place in the arrangement, m, and what it was turned by, degrees.</summary>
     public readonly Dictionary<string, (double X, double Y)> FloorMoved = [];
@@ -517,7 +523,7 @@ internal sealed class Inputs
         o.LoadPullFile = p["lp"] is JsonValue lv && lv.TryGetValue<string>(out var ls) ? ls.Trim() : "";
         o.LoadPullMm = R(p, "lpMm", 0);
         o.Leads = S(p, "leads", "scale with fingers"); o.Levels = S(p, "levels", "ideal only");
-        o.FingerStep = Math.Max(1, (int)R(p, "fingerStep", 2)); o.ExLoads = Math.Max(1, (int)R(p, "exLoads", 4)); o.ExPoints = Math.Max(3, (int)R(p, "exPoints", 14));
+        o.FingerW = Q(p, "fingerW", 0); o.FingerStep = Math.Max(1, (int)R(p, "fingerStep", 2)); o.ExLoads = Math.Max(1, (int)R(p, "exLoads", 4)); o.ExPoints = Math.Max(3, (int)R(p, "exPoints", 14));
         foreach (var path in o.Paths) path.Read(p);
         o.GateL = R(p, "gateL", 0.1); o.DrainL = R(p, "drainL", 0.05); o.GateBridge = R(p, "gateBridge", 0);
         if (Rows("chain") is JsonArray chain)
@@ -529,10 +535,11 @@ internal sealed class Inputs
         o.DieTechnology = p["dieTech"] as JsonObject; o.DieTech = TechText(p["dieTech"]); o.PcbTech = TechText(p["pcbTech"]); o.PcbTechnology = p["pcbTech"] as JsonObject;
         o.Cshunt = Q(p, "cshunt", 120e-12); o.CshuntFree = B(p, "cshuntFree", false);
         o.DieMmPerMm = R(p, "dieLen", 0.1); o.DieDepth = Q(p, "dieDepth", 0.9e-3); o.CapDepth = Q(p, "capDepth", 0.5e-3); o.CapBeside = S(p, "capAt", "before the die") == "beside the die"; o.Joined = S(p, "combiner", "on the board") == "in the package"; o.IpdWidth = R(p, "ipdWidth", 0.2) * 1e-3; o.IpdLength = R(p, "ipdLength", 1.5) * 1e-3; o.IpdShift = R(p, "ipdShift", 0) * 1e-3; o.NodeAtPeaking = o.Joined || S(p, "nodeAt", "main") == "peaking";
-        o.DieW = Q(p, "dieW", 0); o.DieH = Q(p, "dieH", 0); o.DieDrive = R(p, "dieDrive", 0); o.DieOut = S(p, "dieOut", o.DieOut); o.DieIn = S(p, "dieIn", o.DieIn);
+        o.DieW = Q(p, "dieW", 0); o.DieH = Q(p, "dieH", 0); o.DieDrive = R(p, "dieDrive", 0); o.DieGate = o.OnePath ? 0 : R(p, "dieGate", 0); o.DieSplit = double.TryParse(S(p, "dieSplit", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double ds) ? Math.Clamp(ds, -3, 4) : null; o.DieOut = S(p, "dieOut", o.DieOut); o.DieIn = S(p, "dieIn", o.DieIn);
         FloorStep.Read(p, o);
+        if (!o.OnePath && o.FloorHow == FloorSpec.Folded) o.FloorHow = FloorSpec.Straight;
         o.DieMesh = S(p, "dieMesh", "Quick");
-        foreach (var r in (Rows("dieWhere") ?? []).OfType<JsonObject>()) if (S(r, "where", "Die") != "Die" && PaDie.Blocks.Any(b => b.Block == S(r, "block", "")) && !o.DieOff.Contains(S(r, "block", ""))) o.DieOff.Add(S(r, "block", ""));
+        foreach (var r in (Rows(o.OnePath ? "dieWhere" : "dieWhere2") ?? []).OfType<JsonObject>()) if (S(r, "where", "Die") != "Die" && (o.OnePath ? PaDie.Blocks : PaDie.DohertyBlocks).Any(b => b.Group == S(r, "block", "")) && !o.DieOff.Contains(S(r, "block", ""))) o.DieOff.Add(S(r, "block", ""));
         foreach (var r in (Rows("dieParts") ?? []).OfType<JsonObject>())
             if (R(r, "value", 0) is > 0 and var v && DieStep.Values.Any(q => q.Name == S(r, "part", "")) && o.DieParts.All(q => q.Part != S(r, "part", ""))) o.DieParts.Add((S(r, "part", ""), v));
         o.GateRMm = R(p, "gateR", 0); o.GateRPeakMm = R(p, "gateRPeak", 0); o.GateFeedR = Q(p, "gateFeedR", 2);

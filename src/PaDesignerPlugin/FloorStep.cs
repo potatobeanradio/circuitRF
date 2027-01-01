@@ -12,10 +12,13 @@ internal static class FloorStep
     private static string F(double v, string fmt) => v.ToString(fmt, CultureInfo.InvariantCulture);
     public const string Typed = "Typed", Own = "As the arrangement", TopBottom = "Supplies top and bottom", Turned = "Mirrored";
     /// <summary>The blocks that can be moved, by the middle of their parameters' names: <c>floorInX</c>, <c>floorInY</c>, <c>floorInT</c>.</summary>
-    internal static readonly (string Block, string Tag)[] Tags = [(PaDie.InputMatch, "In"), (PaDie.GateFeed, "Gf"), (PaDie.OutputMatch, "Out"), (PaDie.DrainFeed, "Df")];
+    internal static readonly (string Block, string Tag)[] Tags = [
+        (PaDie.Transistor2, "Q2"), (PaDie.InputMatch, "In"), (PaDie.InputMatch2, "In2"), (PaDie.Delay, "Dl"), (PaDie.MainArm, "Arm"), (PaDie.PeakingArm, "Arm2"), (PaDie.Isolation, "Iso"),
+        (PaDie.Combiner, "Comb"), (PaDie.MainShunt, "Sh"), (PaDie.OutputMatch, "Out"), (PaDie.DrainFeed, "Df"), (PaDie.GateFeed, "Gf"), (PaDie.GateFeed2, "Gf2"),
+    ];
     /// <summary>What a pad is for, as the table has it, and its net.</summary>
     internal static readonly (string Word, string Net)[] Functions =
-        [("RF in", "RF"), ("RF out", "OUT"), ("Drain supply", "VDD"), ("Gate supply", "VG"), ("Gate", "G"), ("Drain", "D"), ("Ground", DiePad.Ground), ("Not connected", DiePad.Unused)];
+        [("RF in", "RF"), ("RF out", "OUT"), ("Drain supply", "VDD"), ("Gate supply", "VG"), ("Gate", "G"), ("Drain", "D"), ("Peaking gate supply", "VGP"), ("Peaking gate", "GP"), ("Peaking drain", "DP"), ("Main input", "SM"), ("Peaking input", "SP"), ("Ground", DiePad.Ground), ("Not connected", DiePad.Unused)];
 
     /// <summary>The settings of the page, for a design read from its parameters.</summary>
     public static void Read(JsonObject p, Inputs o)
@@ -34,9 +37,9 @@ internal static class FloorStep
                     Math.Clamp(Inputs.R(r, "size", 100), 20, 500) * 1e-6, Inputs.S(r, "probe", "No") == "Yes"));
     }
 
-    /// <summary>The pads of a die whose nets are <paramref name="nets"/>.</summary>
-    internal static IReadOnlyList<DiePad> Pads(Inputs inp, IReadOnlyList<string> nets) => inp.PadSet == Typed && inp.PadRows.Count > 0 ? inp.PadRows
-        : FloorSpec.Ready(inp.PadSet switch { TopBottom => FloorSpec.Straight, Turned => FloorSpec.Mirrored, _ => inp.FloorHow }, nets);
+    /// <summary>The pads of a die as the page has them.</summary>
+    internal static IReadOnlyList<DiePad> Pads(Inputs inp, DieSpec s) => inp.PadSet == Typed && inp.PadRows.Count > 0 ? inp.PadRows
+        : FloorSpec.Ready(inp.PadSet switch { TopBottom => FloorSpec.Straight, Turned => FloorSpec.Mirrored, _ => inp.FloorHow }, PaDie.Pins(s), s.Two, s.Output != DieMatch.Lumped);
 
     /// <summary>The die laid out as the page has it, or in another arrangement with nothing moved.</summary>
     internal static DieFloor Of(Inputs inp, DieSpec s, JsonNode? id, string? how = null, IReadOnlyDictionary<string, (double, double)>? moved = null)
@@ -44,7 +47,7 @@ internal static class FloorStep
         var parts = DieStep.Drawn(inp, s, id).Parts;
         var f = how is null ? new FloorSpec(inp.FloorHow, moved ?? inp.FloorMoved, inp.FloorTurned, inp.DieW, inp.DieH)
             : new FloorSpec(how, new Dictionary<string, (double, double)>(), new Dictionary<string, double>(), inp.DieW, inp.DieH);
-        if (how is not null && inp.PadSet != Typed) s = s with { Pads = FloorSpec.Ready(how, PaDie.Pins(s)) };
+        if (how is not null && inp.PadSet != Typed) s = s with { Pads = FloorSpec.Ready(how, PaDie.Pins(s), s.Two, s.Output != DieMatch.Lumped) };
         return DieFloor.Of(s, f, parts.ToDictionary(p => (p.Block, p.Name)), parts.First(p => p.Block == DieStep.Via));
     }
 
@@ -62,7 +65,7 @@ internal static class FloorStep
 
     public static void Show(Inputs inp, DieSpec s, DieFloor floor, JsonNode? id, JsonNode? state, JsonObject ro, JsonObject set, JsonObject steps, JsonObject views, List<double> payload, JsonObject enabled, JsonArray messages)
     {
-        foreach (var (block, tag) in Tags) foreach (string end in new[] { "X", "Y", "T" }) enabled[$"floor{tag}{end}"] = s.On(block);
+        foreach (var (block, tag) in Tags) foreach (string end in new[] { "X", "Y", "T" }) enabled[$"floor{tag}{end}"] = floor.Blocks.ContainsKey(block);
         enabled["diePads"] = inp.PadSet == Typed;
         if (inp.PadSet != Typed || inp.PadRows.Count == 0) set["diePads"] = Rows(s.Pads);
         foreach (string say in floor.Problems) messages.Add(Designer.Msg("error", say, "dieArr"));
@@ -83,7 +86,7 @@ internal static class FloorStep
     internal static JsonArray Rows(IReadOnlyList<DiePad> pads) => new([.. pads.Select(p => (JsonNode)new JsonArray(
         Functions.First(f => f.Net == p.Net).Word, p.Side, p.Along is { } at ? F(at * 1e6, "0.#") : "", Math.Round(p.Size * 1e6, 1), p.Probe ? "Yes" : "No"))]);
 
-    private static string Short(string block) => block switch { PaDie.InputMatch => "input", PaDie.GateFeed => "gate feed", PaDie.OutputMatch => "output", PaDie.DrainFeed => "drain feed", _ => "Q1" };
+    private static string Short(string block) => block switch { PaDie.InputMatch => "input", PaDie.GateFeed => "gate feed", PaDie.OutputMatch => "output", PaDie.DrainFeed => "drain feed", PaDie.Transistor => "Q1", PaDie.Transistor2 => "Q2", PaDie.InputMatch2 => "input 2", PaDie.GateFeed2 => "gate feed 2", _ => block };
 
     /// <summary>The die to scale: its edge, its metal between blocks, each block's outline with its parts, and two grips on each block.</summary>
     private static JsonObject Plan(Inputs inp, DieSpec s, DieFloor floor, List<double> payload)
@@ -102,7 +105,7 @@ internal static class FloorStep
         var parts = DieStep.Drawn(inp, s, null).Parts.ToDictionary(p => (p.Block, p.Name));
         var edge = on.Edge ?? on.Metal;
         var shapes = new JsonArray { Outline(floor.Die, edge) };
-        foreach (var r in floor.Routes) shapes.Add(Box(r.Box, on.Metal));
+        foreach (var r in floor.Metal) shapes.Add(Box(r.Box, on.Metal));
         foreach (var p in floor.Pads) shapes.Add(Box(p.Box, on.Metal));
         void Label(string text, double x, double y, double high) => shapes.Add(new JsonObject { ["kind"] = "label", ["layer"] = Layer(edge), ["xy"] = Span(x, y), ["text"] = text, ["height"] = (long)Math.Round(high * 1e9), ["rotation"] = "R0" });
         double tall = Math.Max(floor.Die.W, floor.Die.H) / 40;
@@ -129,7 +132,7 @@ internal static class FloorStep
         const double Side = 150, Gap = 40;
         var svg = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {3 * Side + 4 * Gap} {Side + 58}\" font-family=\"sans-serif\" font-size=\"12\">"));
         double x = Gap;
-        foreach (string how in FloorSpec.Arrangements)
+        foreach (string how in FloorSpec.Of(s))
         {
             string under;
             try
@@ -138,9 +141,9 @@ internal static class FloorStep
                 double k = Side / Math.Max(f.Die.W, f.Die.H), ox = x + (Side - k * f.Die.W) / 2, oy = 24 + (Side - k * f.Die.H) / 2;
                 void Box(Rect r, string style) => svg.Append(string.Create(CultureInfo.InvariantCulture, $"<rect x=\"{ox + k * (r.X1 - f.Die.X1):0.##}\" y=\"{oy + k * (f.Die.Y2 - r.Y2):0.##}\" width=\"{k * r.W:0.##}\" height=\"{k * r.H:0.##}\" {style}/>"));
                 Box(f.Die, $"fill=\"none\" stroke=\"{(how == inp.FloorHow ? "#2f7fd6" : "#888888")}\" stroke-width=\"{(how == inp.FloorHow ? 3 : 1)}\"");
-                foreach (var r in f.Routes) Box(r.Box, "fill=\"#c98a2b\"");
+                foreach (var r in f.Metal) Box(r.Box, "fill=\"#c98a2b\"");
                 foreach (var p in f.Pads) Box(p.Box, "fill=\"#c98a2b\"");
-                foreach (var (block, (_, box, _)) in f.Blocks) Box(box, block switch { PaDie.Transistor => "fill=\"#b5524a\"", PaDie.InputMatch or PaDie.GateFeed => "fill=\"#5b8f5a\"", _ => "fill=\"#4f7fb0\"" });
+                foreach (var (block, (_, box, _)) in f.Blocks) Box(box, block switch { PaDie.Transistor or PaDie.Transistor2 => "fill=\"#b5524a\"", PaDie.InputMatch or PaDie.GateFeed or PaDie.InputMatch2 or PaDie.GateFeed2 or PaDie.MainArm or PaDie.PeakingArm or PaDie.Isolation or PaDie.Delay => "fill=\"#5b8f5a\"", _ => "fill=\"#4f7fb0\"" });
                 under = $"{F(f.NeedW * 1e3, "0.00")} × {F(f.NeedH * 1e3, "0.00")} mm";
             }
             catch (ArgumentException) { under = "not with these parts"; }
@@ -184,19 +187,18 @@ internal static class FloorStep
         was is JsonObject o && o.Count == now.Count && now.All(q => o[q.Key] is JsonArray w && q.Value.Zip(w).All(v => Math.Abs(v.First - (long)v.Second!) <= 2));
 
     /// <summary>Which of a changed layout a Place keeps, and what the design's state holds after it.</summary>
-    public static (string Keep, JsonObject State) Placing(Inputs inp, DieFloor floor, JsonNode? state)
+    public static (string Keep, JsonObject State) Placing(Inputs inp, DieSpec s, DieFloor floor, JsonNode? state)
     {
         var after = new Dictionary<string, long[]>();
         void At(string name, Pose p) => after[name] = [(long)Math.Round(p.X * 1e9), (long)Math.Round(p.Y * 1e9), (long)Pose.Facing(p.Turn)];
-        foreach (var (block, q) in floor.Blocks) At(Part(block), q.At);
+        foreach (var (block, q) in floor.Blocks) At(PaDie.Part(s, block), q.At);
         foreach (var p in floor.Pads) At(p.Name, p.At);
+        foreach (var w in floor.Ways.Lines) At(w.Name, w.At);
         // moved, and the design does not know where: the layout as it is
         string keep = (bool?)state?["floor"]?["over"] == true ? "nothing"
             : Clay(inp, state) is { } clay && Stands(clay) is { } now && !Same(now, state?["floor"]?["placed"]) && !Same(now, state?["floor"]?["read"]) ? "changes" : "drawn";
         return (keep, new() { ["placed"] = Written(after) });
     }
-
-    private static string Part(string block) => block == PaDie.Transistor ? "Q1" : "X_" + PaDie.Blocks.First(b => b.Block == block).Tail;
 
     /// <summary>Read from layout: every block's place and turn, and the pads that were moved, taken into the design from the placed die.</summary>
     public static JsonObject? ReadBack(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonObject set, JsonArray messages)
@@ -208,16 +210,16 @@ internal static class FloorStep
         inp.FloorMoved.Clear();
         inp.FloorTurned.Clear();
         var plain = Of(inp, s, id);
-        foreach (var (block, _) in Tags.Where(t => now.ContainsKey(Part(t.Block)) && plain.Blocks.ContainsKey(t.Block)))
-            if (Pose.Facing(now[Part(block)][2] - q1[2] - plain.Blocks[block].At.Turn) is not 0 and var by) inp.FloorTurned[block] = by;
+        foreach (var (block, _) in Tags.Where(t => plain.Blocks.ContainsKey(t.Block) && now.ContainsKey(PaDie.Part(s, t.Block))))
+            if (Pose.Facing(now[PaDie.Part(s, block)][2] - q1[2] - plain.Blocks[block].At.Turn) is not 0 and var by) inp.FloorTurned[block] = by;
         // each from where the arrangement has it with the ones before it where they are
-        foreach (var (block, _) in new[] { Tags[0], Tags[2], Tags[3], Tags[1] })
-            if (now.TryGetValue(Part(block), out var at) && Of(inp, s, id).Blocks.TryGetValue(block, out var stands))
+        foreach (var (block, _) in Tags.Where(t => plain.Blocks.ContainsKey(t.Block)))
+            if (now.TryGetValue(PaDie.Part(s, block), out var at) && Of(inp, s, id).Blocks.TryGetValue(block, out var stands))
             {
                 double x = (at[0] - q1[0]) * 1e-9 - stands.At.X, y = (at[1] - q1[1]) * 1e-9 - stands.At.Y;
                 if (Math.Abs(x) > 2e-7 || Math.Abs(y) > 2e-7) inp.FloorMoved[block] = (DieFloor.Fine(x), DieFloor.Fine(y));
             }
-        foreach (var (block, tag) in Tags)
+        foreach (var (block, tag) in Tags.Where(t => plain.Blocks.ContainsKey(t.Block)))
         {
             var (x, y) = inp.FloorMoved.GetValueOrDefault(block);
             (set[$"floor{tag}X"], set[$"floor{tag}Y"], set[$"floor{tag}T"]) = ($"{F(x * 1e6, "0.###")} um", $"{F(y * 1e6, "0.###")} um", $"{F(inp.FloorTurned.GetValueOrDefault(block), "0")}°");

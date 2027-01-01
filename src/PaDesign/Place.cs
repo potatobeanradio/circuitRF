@@ -54,7 +54,13 @@ public sealed record PlaceSpec
 
 /// <summary>A device's composed model as it is placed: its file (a whole path, forward slashes), the fingers of one die, its gate bias (V) and the
 /// resistance added at each die's gate (Ω).</summary>
-public sealed record PlacedModel(string File, int Fingers, double Vgs, double GateOhm);
+public sealed record PlacedModel(string File, int Fingers, double Vgs, double GateOhm)
+{
+    /// <summary>The width of one finger where it is not the model's own, m; 0 for the model's.</summary>
+    public double FingerW { get; init; }
+    /// <summary>The device's size in its row of a netlist.</summary>
+    public string Size => $"N={Fingers}{(FingerW > 0 ? $" W={FingerW.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "")}";
+}
 
 /// <summary>What the DPD bench runs: the average output power it drives to (dBm), the learning iterations, the linearizer's model (DPD analysis
 /// keys) and the peak to average ratio its reference is held to. One record of <see cref="Carrier"/> is one envelope run, so it sets the cost.</summary>
@@ -389,7 +395,7 @@ public static class Placement
         var v = new Dictionary<string, string> { ["Rg"] = N(Math.Max(m.GateOhm, 1e-6)) };
         var b = Block(name, pins, v, "parameters F=" + N(centre) + " Heat=1");
         b.AppendLine("  R:RIN G gi R=Rg");
-        b.AppendLine($"  ComposedFET:M1 gi D 0 tj File=\"{m.File}\" N={m.Fingers} SelfHeating=Heat");
+        b.AppendLine($"  ComposedFET:M1 gi D 0 tj File=\"{m.File}\" {m.Size} SelfHeating=Heat");
         return (b, v);
     }
 

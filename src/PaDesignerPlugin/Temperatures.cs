@@ -49,7 +49,7 @@ internal static class Temperatures
             catch (Exception e) when (e is IOException or FormatException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException) { }
             _finger = f = (inp.Model, m, most);
         }
-        return f.M;
+        return inp.FingerW > 0 ? inp.FingerW : f.M;
     }
 
     /// <summary>The dies' heat before anything is simulated, W, a path each: the efficiency ledger's at the average power, shared as the ideal

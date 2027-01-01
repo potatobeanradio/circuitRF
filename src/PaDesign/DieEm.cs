@@ -19,30 +19,32 @@ public static class DieEm
         Output = new("em_out", "Output side", [PaDie.OutputMatch, PaDie.DrainFeed]),
         Whole = new("em_die", "Whole die", [PaDie.InputMatch, PaDie.GateFeed, PaDie.OutputMatch, PaDie.DrainFeed]);
 
-    private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
-    private static string Tail(string block) => PaDie.Blocks.First(b => b.Block == block).Tail;
+    /// <summary>A die's sections: the input's side of its transistors and the output's, then the whole. A Doherty's combiner is never cut: its two drains meet in it.</summary>
+    public static IReadOnlyList<DieSection> Of(DieSpec s) => !s.Two ? [Input, Output, Whole]
+        : [Input with { Blocks = PaDie.Side(s, false) }, Output with { Blocks = PaDie.Side(s, true) }, Whole with { Blocks = [.. s.Blocks.Select(b => b.Block)] }];
 
+    private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
     /// <summary>The nets a section's metal is on.</summary>
-    private static HashSet<string> Nets(DieSection e) => [.. PaDie.Blocks.Where(b => e.Blocks.Contains(b.Block)).SelectMany(b => (string[])[b.A, b.B])];
+    private static HashSet<string> Nets(DieSpec s, DieSection e) => [.. s.Blocks.Where(b => e.Blocks.Contains(b.Block)).SelectMany(b => (string[])[b.A, b.B])];
 
     /// <summary>Whether a part is left out of the metal and put back in the circuit.</summary>
     public static bool Cut(DiePart p) => p.Type is "MIMCAP" or "TFR";
 
     /// <summary>The parts cut out of a section, each with its place in the die's layout.</summary>
     public static IReadOnlyList<(string Path, DiePart Part)> Cuts(DieSpec s, DieSection e) =>
-        [.. e.Blocks.Where(s.On).SelectMany(b => PaDie.Parts(s, b).Where(Cut).Select(p => ($"X_{Tail(b)}/{p.Name}", p)))];
+        [.. e.Blocks.Where(s.On).SelectMany(b => PaDie.Parts(s, b).Where(Cut).Select(p => ($"X_{s.Of(b).Tail}/{p.Name}", p)))];
 
     /// <summary>The section's layout, from the die's own as it is now: the other side's blocks, lines and pads taken out, and a port on each pad left.
     /// What is under neither side by its name is judged by what it touches, and is in both where that does not say.</summary>
     public static JsonObject Layout(JsonObject die, DieSpec s, DieSection e)
     {
         var made = (JsonObject)die.DeepClone();
-        var mine = Nets(e);
-        string[] all = ["RF", "G", "VG", "D", "OUT", "VDD"];
-        var pads = s.Pads.SelectMany((p, k) => PaDie.PadParts(s, k).Select(q => (q.Name, p.Net))).ToDictionary(q => q.Name, q => q.Net);
-        bool whole = e.Blocks.Count == PaDie.Blocks.Count;
+        var mine = Nets(s, e);
+        string[] all = [.. s.Blocks.SelectMany(b => (string[])[b.A, b.B]).Distinct()];
+        var pads = s.Pads.SelectMany((p, k) => PaDie.PadParts(s, k).Select(q => (q.Name, p.Net))).Concat((s.Ways?.Lines ?? []).Select(w => (w.Name, w.Net))).ToDictionary(q => q.Name, q => q.Net);
+        bool whole = e.Key == Whole.Key;
 
-        bool Keep(string? id) => whole || id is null || (id.StartsWith("X_", StringComparison.Ordinal) && PaDie.Blocks.FirstOrDefault(b => "X_" + b.Tail == id).Block is { } block ? e.Blocks.Contains(block)
+        bool Keep(string? id) => whole || id is null || (id.StartsWith("X_", StringComparison.Ordinal) && s.Blocks.FirstOrDefault(b => "X_" + b.Tail == id)?.Block is { } block ? e.Blocks.Contains(block)
             : !pads.TryGetValue(id, out string? net) || mine.Contains(net));
         var instances = (JsonArray)made["Instances"]!;
         foreach (var i in instances.OfType<JsonObject>().Where(i => !Keep((string?)i["SchematicId"])).ToList()) instances.Remove(i);
@@ -129,15 +131,15 @@ public static class DieEm
         };
     }
 
-    /// <summary>The memory a solve of thick metal reaches, bytes: about four matrices of 16 bytes an entry at once, as measured from 4,000 to 10,000 unknowns.</summary>
-    public static double Peak(double unknowns) => 65 * unknowns * unknowns;
+    /// <summary>The memory a solve of thick metal reaches, bytes: four matrices of 16 bytes an entry at once and more, as measured from 4,000 to 11,500 unknowns.</summary>
+    public static double Peak(double unknowns) => 75 * unknowns * unknowns;
 
     /// <summary>What each port of a solved file is, in order, from its header.</summary>
     public static IReadOnlyList<string> Ports(IEnumerable<string> lines) =>
         [.. lines.TakeWhile(l => l.StartsWith('!')).Where(l => l.StartsWith("! Port[", StringComparison.Ordinal)).Select(l => l[(l.IndexOf('=') + 1)..].Trim())];
 
     /// <summary>A solved section in a circuit: the metal, and every part cut out of it at the values it has in <paramref name="s"/>. <paramref name="net"/> names the
-    /// node of a port that is not a cut part's (a pad's net, <c>Q1.1</c> the gate and <c>Q1.2</c> the drain); <paramref name="tag"/> ends the names of the rest.</summary>
+    /// node of a port that is not a cut part's (a pad's net, <c>Q1.1</c> a gate and <c>Q1.2</c> a drain); <paramref name="tag"/> ends the names of the rest.</summary>
     internal static string Rows(DieSpec s, DieSolve e, Func<string, string> net, string tag = "")
     {
         var cuts = Cuts(s, e.Section).ToDictionary(c => c.Path, c => c.Part);
@@ -152,5 +154,5 @@ public static class DieEm
     public static string Metal(DieSpec s, DieSection e, FloorSpec floor) => string.Join("|",
         [.. e.Blocks.Select(b => !s.On(b) ? "off" : string.Join(";", PaDie.Parts(s, b).Where(p => !Cut(p)).Select(p => p.Name + string.Concat(p.Values.Select(v => $" {v.Key}{v.Value:0.###E0}"))))),
          floor.Arrangement, .. e.Blocks.Select(b => floor.Moved.GetValueOrDefault(b).ToString() + floor.Turned.GetValueOrDefault(b)),
-         .. s.Pads.Where(p => Nets(e).Contains(p.Net)).Select(p => p.ToString())]);
+         .. s.Pads.Where(p => Nets(s, e).Contains(p.Net)).Select(p => p.ToString())]);
 }
