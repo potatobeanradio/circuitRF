@@ -79,6 +79,10 @@ public sealed record Em3dLayoutSolidsOptions(double? FMaxHz, double TempC, bool 
     /// setup and for a thermal run.</summary>
     public bool SolidVias { get; init; }
 
+    /// <summary>The layout is of a die that stands face down. Its undrawn back metal, which is what it stands on when it is face up, is then the only thing its
+    /// backside vias end on: it is made, over the whole die. A die with no such via is not given one.</summary>
+    public bool FaceDown { get; init; }
+
     /// <summary>The parts inside the layout's packages, each built from its own layout and technology. The source's
     /// <see cref="EmLayoutSource.Without"/> names the same ones.</summary>
     public IReadOnlyList<(InsidePart Part, Em3dLayoutSolidsResult Solids)> Inside { get; init; } = [];
@@ -581,6 +585,18 @@ public static class Em3dLayoutSolids
             // port walk lands on the floor reach it only if the view's air box has one (C3dProblemAssembly.PlaneFloor).
             if (options.Instance && pecFloor) UndrawnGroundTopM = ground!.TopM;
             if (options.Instance) pecFloor = false;
+            if (options.FaceDown && ground is not null && (!polysByBand.ContainsKey(ground.Index) || groundPadsOnly) && _viaSpans.Any(v => ReferenceEquals(v.Bottom, ground)))
+            {
+                var over = outlineShapes.Count > 0 ? outlineShapes.SelectMany(s => PlanarExtractor.ToPolygons(s, tech, _perDbu)).ToList() : [];
+                if (over.Count == 0)
+                {
+                    var all = polysByBand.Values.SelectMany(l => l).Select(p => p.Poly.Bounds()).ToList();
+                    var (x0, y0, x1, y1) = (all.Min(b => b.Item1), all.Min(b => b.Item2), all.Max(b => b.Item3), all.Max(b => b.Item4));
+                    over.Add(new([new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1)]));
+                }
+                polysByBand[ground.Index] = [.. over.Select(p => (p, (string?)null, default(LayerKey)))];
+                Notes.Add($"'{ground.Layer.Name}' is drawn by no layer. Face down it is not what the die stands on, so it is made over the whole die: its backside vias end on it.");
+            }
             if (groundPadsOnly && pecFloor)
             {
                 Notes.Add($"{polysByBand[ground!.Index].Count} via pad(s) on '{ground.Layer.Name}' are part of that " +

@@ -1,5 +1,16 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A die face down had no metal on its back in 3D (2026-12-31)
+
+A conductor that no layer draws is not metal in a 3D view. Under a die that is right: what it stands on takes its place. A die face down has its back in the air, so its backside vias ended on nothing and its ground was open.
+Where a die stands face down and a via of its artwork ends on that conductor, it is now made over the whole die (`Em3dLayoutSolidsOptions.FaceDown`). A die with no such via, a silicon one for example, is not given one.
+
+Three more came with it:
+
+- **A `BONDPAD` was reported on the technology's first metal**, whatever metal it names. On a die with a second metal Add Bumps found no pad that a bump fits.
+- **`Step=no` or `OpenEnd=no` on a microstrip part kept Update Layout from placing it**: the word was read as a name. Both are the elaborator's and are left out of what the layout's generator is given.
+- **A part placed by `derive` in the layout's own frame could stay mirrored.** Update Layout mirrors a part whose layout has its pins the other way up from its symbol; the pose given is of the part as it is.
+
 ## A bond wire landing partway along a line was read on the ground below (2026-12-31)
 
 - **LVS.** A line is a device, so its copper is taken out of the partition and its nets are its two ends. A wire's foot on the line, away from an end, therefore met the next copper down: the ground pour. With a die wired to a

@@ -1,5 +1,13 @@
 # `src/PaDesign` — findings
 
+## A die mounted face down (2026-12-31)
+
+- **A bump costs a tenth of what a wire does at 28 GHz.** On the same die and board an RF pad loses 0.2 dB and reflects a VSWR of 1.4 through a bump, 1.2 dB and 2.8 through a wire.
+- **The board sets the pitch, not the bump.** A board's copper needs 0.15 mm of gap and of width, so a 50 Ω line between two ground bumps needs them about 0.42 mm from its middle. A die with pads for a 150 µm probe cannot be mounted on one.
+- **The line starts at the bump.** Started at the edge of its land, 80 µm in, its pin met neither the bump nor the land, and LVS read every joint as open.
+- **Planar EM cannot hold the board over the die**: it has one return plane and no lid. The distance is stated instead: at 208 µm over a 50 µm substrate a 50 Ω line moves 2 % in impedance and 1.5 % in phase, at 208 µm over 100 µm 5 % and 4 %.
+- **The heat is the limit.** 50 µm of silicon carbide spreads over a few tenths of a millimetre, so only the bumps beside the transistor count, and the solder on a pillar is most of its resistance.
+
 ## A die mounted for test (2026-12-31)
 
 - **Solve the mount around a blank die.** The die's own metal is solved on its own (planar, by section), so the 3D solve holds a die with nothing on it but its pads, one port on each. An 8 mm QFN at 3.5 GHz is 26,000 tetrahedra, 4 GB and 20 s.

@@ -23,7 +23,7 @@ internal static class DieEmStep
     private static string Metal(Inputs inp, DieSpec s, DieSection e) => Hash([Path.GetFileName(inp.DieTech), DieEm.Metal(s, e, Floor(inp))]);
 
     /// <summary>What a placed die is made from: every value, and where everything stands.</summary>
-    public static string Made(Inputs inp, Phase4 p4, DieSpec s) => Hash([DieStep.Key(inp, p4, s), DieEm.Metal(s, Whole(s), Floor(inp))]);
+    public static string Made(Inputs inp, Phase4 p4, DieSpec s) => Hash([DieStep.Key(inp, p4, s), DieEm.Metal(s, Whole(s), Floor(inp)), .. s.Pads.Where(p => p.Net is DiePad.Ground or DiePad.Unused).Select(p => p.ToString())]);
 
     /// <summary>The highest frequency the die's ground vias are solved at, Hz.</summary>
     private static double Top(Inputs inp)

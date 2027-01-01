@@ -154,5 +154,5 @@ public static class DieEm
     public static string Metal(DieSpec s, DieSection e, FloorSpec floor) => string.Join("|",
         [.. e.Blocks.Select(b => !s.On(b) ? "off" : string.Join(";", PaDie.Parts(s, b).Where(p => !Cut(p)).Select(p => p.Name + string.Concat(p.Values.Select(v => $" {v.Key}{v.Value:0.###E0}"))))),
          floor.Arrangement, .. e.Blocks.Select(b => floor.Moved.GetValueOrDefault(b).ToString() + floor.Turned.GetValueOrDefault(b)),
-         .. s.Pads.Where(p => Nets(s, e).Contains(p.Net)).Select(p => p.ToString())]);
+         .. s.Pads.Where(p => Nets(s, e).Contains(p.Net)).Select(p => p.ToString() + (p.Probe && s.PadPitch != DieFloor.Pitch ? $" {s.PadPitch * 1e6:0.#}" : ""))]);
 }

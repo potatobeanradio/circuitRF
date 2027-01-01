@@ -1,6 +1,6 @@
 # PA Designer: amplifiers on a die
 
-**Status: parts A to D built 2026-12-31 (Findings 8 to 11). E to G not started.** Read
+**Status: parts A to F built 2026-12-31 (Findings 8 to 13). Part G built, its gate not met yet (Finding 14).** Read
 [`brief-pa-designer.md`](brief-pa-designer.md), `docs/design/pa-designer.md`, `docs/design/doherty-designer.md` §7 and §8.5,
 `docs/user/src/reference/writing-plugins.md` (views, `derive`), and `src/PaDesign/RESOLVED.md`.
 
@@ -328,3 +328,13 @@ drawn from a netlist and laid out by Update Layout from Schematic, with nothing 
     - **The 3.5 GHz design has fingers of 125 µm**, where Finding 12's were longer and its drain strips too narrow: 5 points more at the average, and 1 W less at saturation.
 
     Not done: flip chip (part G); the compound over the die in the die's own EM; ground pads beside the RF pads are for probes and are not bonded.
+
+14. **Part G, built 2026-12-31; the gate is open.** *Flip chip on a board* is a fourth choice on the *Test mount* page (`src/PaDesign/MountFlip.cs`). The die is placed face down with a bump on every pad; the board's lines start at the
+    bumps, and each ground bump has copper and vias of its own. One die cell serves both mountings: the bumps are drawn in the mount.
+
+    - **The die needs other pads than for wires.** The board's copper rules ask for about 0.45 mm from an RF pad to the ground pads beside it, where a probe has 0.15 mm. *Probe pitch* sets it, and a ground pad can stand further in, beside a transistor.
+    - **At 28 GHz a bump is nearly nothing.** On the 6.6 mil board an RF joint loses 0.2 dB with a VSWR of 1.4, where the wire loses 1.2 dB with 2.8. The solve is 53 s and 5.7 GB.
+    - **Heat is what it costs.** The 28 GHz die, face down on gold studs, is estimated 136 °C over its board at average power; its density is fictitious, but 50 µm of silicon carbide spreads little heat in any case. The page says so.
+    - **The board's ground over the die's lines is stated, not solved.** At 208 µm over this die it takes 2 % off a 50 Ω line's impedance.
+
+    Not done: the 28 GHz example in both mountings, which is the gate. Its pads have to move, so its die is solved again first.

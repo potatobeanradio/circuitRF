@@ -334,8 +334,8 @@ a thinner die has about half the inductance, and its lines are narrower for the 
 
 ### Floor plan {#die-floor}
 
-The picture is the die as **Place** will draw it. Move a block with its X and Y, turn it, or pick another arrangement. **Pads** lists each bond pad: its side, its place along the side, its size, and whether
-it has a ground pad on each side for a probe.
+The picture is the die as **Place** will draw it. Move a block with its X and Y, turn it, or pick another arrangement. **Pads** lists each bond pad: its side, its place along the side, its size, whether
+it has a ground pad on each side for a probe, and how far in from the edge it stands. **Probe pitch** is the distance from a probed pad to those ground pads.
 
 You can also edit the placed layout itself. Move a block or redraw a line in the `.clay`, save it, and press **Read from layout**: the moves come back into the design. **Place** keeps what you
 changed. **Start the layout over** gives it up.
@@ -358,14 +358,25 @@ solve. A side whose metal did not change is not solved again, so tuning stays qu
 | **Bare die on probes** | The die's own bench. RF pads have a ground pad on each side |
 | **Leadless package on a board** | The die on the package's pad, a wire from each bond pad to the nearest lead that does not cross another, and an evaluation board |
 | **Die on a board** | The same with the die on the board's ground and the wires straight to the board's lines |
+| **Flip chip on a board** | The die face down on the board, a bump on every pad, the board's lines under the bumps and ground copper with vias at each ground bump |
 
 The evaluation board has a 50 Ω line for each RF side, an open stub to match it, and two capacitors on each supply: 100 pF close to the die and 10 µF further out.
 
 1. Pick the mount and a **PCB technology**. *Shortest RF wires* takes the package that fits the die and gives the shortest RF wires.
-2. **Place**, then **Run 3D EM**. It solves the package, the wires and the start of each board line, with a blank die in place of yours. At 3.5 GHz in an 8 × 8 mm QFN this took 20 seconds and 4 GB,
+2. **Place**, then **Run 3D EM**. It solves the package, the wires or bumps and the start of each board line, with a blank die in place of yours. At 3.5 GHz in an 8 × 8 mm QFN this took 20 seconds and 4 GB,
    at 28 GHz in a 6 × 6 mm one a minute and 6 GB.
 3. **Match board** fits the line and the stub of each RF side to that result, then runs the die on probes and the mounted die side by side.
-4. **Place** again. The bench whose name ends in `_eval_em_driveup` is the mounted die on its solved wires.
+4. **Place** again. The bench whose name ends in `_eval_em_driveup` is the mounted die on its solved wires or bumps.
+
+**Flip chip on a board** asks more of the die than a wire does:
+
+- **Room for the board's copper.** A board can hold a gap of about 0.15 mm, so a 50 Ω line between two ground bumps needs a **Probe pitch** of about 0.45 mm. Supplies on one side need 0.5 mm or more between them. The page says which pads are too close.
+- **Ground bumps.** The die's ground is the metal on its back, which is now in the air. It reaches the board only through the die's vias and the bumps on its ground pads. Add *Ground* pads in the **Pads** table: along the edges, and with **In** beside the transistors.
+- **Heat leaves through the same bumps.** The page estimates how much warmer than the board the die is at average power, from the bumps, the board's vias and the die's substrate. The transistor's own rise comes on top. A thin die spreads little heat, so bumps far from the transistor help little.
+  Gold studs carry heat about three times as well as pillars with solder on them.
+- **The board's ground faces the die's lines.** The die's own EM has air there. The page shows the distance. At four times the height of the die's substrate a 50 Ω line loses 2 % of its impedance and 1.5 % of its
+  electrical length; at twice, 5 % and 4 %. The **Line Calculator** works it out for a line of yours, with *Shield* at that distance.
+- LVS passes with a note that the bumps are read as ideal joints. The 3D solve has them as drawn.
 
 - **Two powers are shown.** *Saturated W* is the most the output gives, with the gain far down: near 0 dB in the 28 GHz example. *W at 3 dB compression* is where the gain is 3 dB under its value at the lowest drive. Judge a design by the second.
 - **Above about 20 GHz a wire decides the result.** The 28 GHz example keeps more than nine tenths of its saturated power wired straight to a thin board. In a QFN an earlier tuning of it kept six tenths. Keep RF wires under half a millimetre, or design the die's match with the
@@ -845,7 +856,7 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
 - **A die has the final stage only.** A driver, and a splitter in another technology, are not on it. A three-way Doherty gets no die.
 - **A die's matches are tuned at the band, not at its harmonics.** The peak power of a Doherty on solved metal came out 0.5 to 1.5 dB under the design.
 - **A moulded package's compound is not in the die's own EM**, which has air over the die. It is in the mount's 3D EM, around the wires.
-- **Flip chip is not offered** as a test mount. Bumps and a face-down die can be drawn and solved by hand.
+- **A die face down has no board in its own EM.** The board's ground over its lines, and the heat's effect on its transistors, are not in the results.
 - **The report does not cover a die.** Its results are on its own pages.
 - **A module's arrangement is fixed.** *Module* moves the values, not the places of the parts, and its lines are model lines: check couplings between neighbours with an EM run.
 - **A combiner inside a flanged package is not designed.** In a leadless one it is one line between the two dies; its line and wires are typed, not searched.

@@ -57,6 +57,8 @@ public sealed record DieSpec
     public double OutVolts { get; init; }
     public required IReadOnlyDictionary<string, double> Set { get; init; }
     public IReadOnlyList<DiePad> Pads { get; init; } = [];
+    /// <summary>From the middle of a pad with a ground pad on each side to the middle of those, m.</summary>
+    public double PadPitch { get; init; } = DieFloor.Pitch;
     /// <summary>The lines between its blocks, as its floor plan has them; null where they are left out of the circuit.</summary>
     public DieWays? Ways { get; init; }
     internal string Node(DieBlock b, bool second) => second ? Ways?.Node($"X_{b.Tail}.2", b.B) ?? b.B : Ways?.Node($"X_{b.Tail}.1", b.A) ?? b.A;

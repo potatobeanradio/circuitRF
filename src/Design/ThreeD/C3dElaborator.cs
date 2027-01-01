@@ -103,6 +103,9 @@ public sealed record C3dElaborationOptions(double? FMaxHz = null, double TempC =
 
     /// <summary>The bump sizes of the layout instance being placed.</summary>
     internal BumpSizes? BumpSizes { get; init; }
+
+    /// <summary>The layout is of a part that stands face down (<see cref="Em3dLayoutSolidsOptions.FaceDown"/>).</summary>
+    internal bool FaceDown { get; init; }
 }
 
 /// <summary>Where one object of the elaborated problem came from (R-em3d42-3a).</summary>
@@ -675,7 +678,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
         public IReadOnlyList<string> Files { get; init; } = [];
 
         /// <summary>The parts inside its packages, by path, each a layout child of its own.</summary>
-        public IReadOnlyList<(string Path, string Clay, ChildLayout Layout)> Inside { get; init; } = [];
+        public IReadOnlyList<(string Path, string Clay, bool FaceDown, ChildLayout Layout)> Inside { get; init; } = [];
 
         /// <summary><see cref="Files"/>' stamps when it was built.</summary>
         public string FilesStamp { get; init; } = "";
@@ -750,11 +753,12 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             $"layout|{path}|{stamp}|{Stamp(WBondCell.FindFor(path))}|{options.FMaxHz:R}|{options.TempC:R}|{options.RobustMeshing}|{options.SolidVias}|{options.PadsOptional}|{options.Conductors}|{region?.Describe()}");
         if (cut is not null) key += "|cut:" + EmPlanarComponentPorts.SetupKey(cut);
         if (options.BumpSizes is { } sizes) key += "|bumps:" + sizes.Key;
+        if (options.FaceDown) key += "|down";
         var wiresHeld = WiresInMemory?.GetValueOrDefault(Path.GetFullPath(path));
         if (wiresHeld is not null) key += "|wires:" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(wiresHeld);
         if (_children.TryGetValue(key, out var hit) && hit is ChildLayout c && Stamp(c.Tech.ResolvedPath) == TechStampOf(key)
             && Current(c.Tech) && c.FilesStamp == FilesStamp(c.Files)
-            && c.Inside.All(p => ReferenceEquals(ChildLayoutCached(p.Clay, fallbackCws, options with { LayoutCuts = null }), p.Layout)))
+            && c.Inside.All(p => ReferenceEquals(ChildLayoutCached(p.Clay, fallbackCws, options with { LayoutCuts = null, FaceDown = p.FaceDown }), p.Layout)))
             return c;
         ChildrenElaborated++;
         LayoutView view;
@@ -779,11 +783,11 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             if (inside.Parts.Count > 0) source = source with { Without = inside.Parts.Select(p => p.Part.Path).ToHashSet(StringComparer.Ordinal) };
             var solids = Em3dLayoutSolids.From(source, t, wiresHeld is null ? null : new Em3dWireSource(wiresHeld, WireBondWorkspace.ForFile(path), null),
                                                new Em3dLayoutSolidsOptions(options.FMaxHz, options.TempC, Instance: true)
-                                               { RobustMeshing = options.RobustMeshing, Conductors = options.Conductors, SolidVias = options.SolidVias, PadsOptional = options.PadsOptional,
+                                               { RobustMeshing = options.RobustMeshing, Conductors = options.Conductors, SolidVias = options.SolidVias, PadsOptional = options.PadsOptional, FaceDown = options.FaceDown,
                                                  RegionSetup = cut ?? (region is null ? null : new EmSetup { SolveRegion = region }),
                                                  Inside = [.. inside.Parts.Select(p => (p.Part, p.Layout.Solids!))], Unseated = inside.Unseated, OpenBumps = inside.Bumps });
             made = new ChildLayout(solids, tech, TechName(tech), solids.Refusal, view.DbuPerMicron)
-                { Files = [.. files.Union(inside.Files)], Inside = [.. inside.Parts.Select(p => (p.Part.Path, p.Part.Clay, p.Layout))] };
+                { Files = [.. files.Union(inside.Files)], Inside = [.. inside.Parts.Select(p => (p.Part.Path, p.Part.Clay, p.Part.FaceDown, p.Layout))] };
         }
         made = made with { FilesStamp = FilesStamp(made.Files) };
         _children[key] = made;
@@ -800,18 +804,18 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
     {
         var packages = PlacedPackages.Of(source.View, source.AbsolutePath, source.Technology);
         if (source.View.Instances.Count == 0 && source.Technology is not { Bumps.Count: > 0 }) return ([], [], [], []);
-        var built = new Dictionary<string, ChildLayout>(StringComparer.Ordinal);
-        ChildLayout Built(string clay)
+        var built = new Dictionary<(string, bool), ChildLayout>();
+        ChildLayout Built(string clay, bool down = false)
         {
-            if (built.TryGetValue(clay, out var have)) return have;
+            if (built.TryGetValue((clay, down), out var have)) return have;
             // A part that holds itself, through any number of others, ends here.
-            if (!_building.Add(clay)) return built[clay] = new ChildLayout(null, new TechResolution(null, null, TechResolutionSource.None, []), "", "it contains itself");
-            try { return built[clay] = ChildLayoutCached(clay, fallbackCws, options with { LayoutCuts = null }); }
+            if (!_building.Add(clay)) return built[(clay, down)] = new ChildLayout(null, new TechResolution(null, null, TechResolutionSource.None, []), "", "it contains itself");
+            try { return built[(clay, down)] = ChildLayoutCached(clay, fallbackCws, options with { LayoutCuts = null, FaceDown = down }); }
             finally { _building.Remove(clay); }
         }
-        PartExtent? Extent(string clay)
+        PartExtent? Extent(string clay, bool down)
         {
-            if (Built(clay) is not { Refusal: null, Solids: { } made }) return null;
+            if (Built(clay, down) is not { Refusal: null, Solids: { } made }) return null;
             var wires = made.Wires.Select(w => w.Name).ToList();
             // A stackup's air gap is a dielectric layer like any other there; nothing stands on it.
             var air = made.Materials.Where(m => m is { Epsr: 1, SigmaSm: 0 }).Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
@@ -831,7 +835,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
         region ??= cut?.SolveRegion;
         return ([.. found.Parts.Where(p => cutOut?.Contains(p.Path) != true
                                            && (region is not { } r || p.Outline.All(ring => ring.All(q => r.ContainsDbu(q.X, q.Y, source.DbuPerMicron)))))
-                               .Select(p => (p, Built(p.Clay)))], found.Unseated,
+                               .Select(p => (p, Built(p.Clay, p.FaceDown)))], found.Unseated,
                 [.. built.Values.SelectMany(l => l.Files)], found.OpenBumps);   // of one that was refused too: mending its file builds it
     }
 

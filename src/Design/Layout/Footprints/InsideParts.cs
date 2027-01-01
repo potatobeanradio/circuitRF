@@ -229,10 +229,10 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
     /// <summary>Every part inside a package of <paramref name="packages"/> and every chip on the board, lowest first.</summary>
     /// <param name="techAt">A technology reference and the layout file that states it, to the technology.</param>
     /// <param name="boardShapes">The layout's artwork, flattened, without the parts whose paths it is given: what a chip on the board stands on.</param>
-    /// <param name="extentOf">What a part's solids span. Null reads it off the stackup and the layers its artwork uses.</param>
+    /// <param name="extentOf">What a part's solids span, face down or not. Null reads it off the stackup and the layers its artwork uses.</param>
     public static InsideParts Of(IReadOnlyList<LayoutInstance> instances, string baseDir, Technology? tech, IReadOnlyList<PlacedPackage> packages,
                                  int dbuPerMicron, Func<string?, string, Technology?> techAt, Func<IReadOnlySet<string>, IReadOnlyList<LayoutShape>> boardShapes,
-                                 Func<string, PartExtent?>? extentOf = null, Func<string, string?>? refusalOf = null, BumpSizes? sizes = null)
+                                 Func<string, bool, PartExtent?>? extentOf = null, Func<string, string?>? refusalOf = null, BumpSizes? sizes = null)
     {
         if (instances.Count == 0 && tech is not { Bumps.Count: > 0 }) return None;
         var (parts, unseated) = (new List<InsidePart>(), new List<UnseatedPart>());
@@ -353,7 +353,7 @@ public sealed record InsideParts(IReadOnlyList<InsidePart> Parts, IReadOnlyList<
             why = "has no technology, so its thickness is not known";
             if (techAt(f.Cell.TechRef, clay) is not { } own) return null;
             why = "cannot be drawn in 3D";
-            if ((extentOf is null ? ExtentOf(f.Cell, clay, own) : extentOf(clay)) is not { } extent)
+            if ((extentOf is null ? ExtentOf(f.Cell, clay, own) : extentOf(clay, f.Inst.FaceDown)) is not { } extent)
             {
                 refusal = refusalOf?.Invoke(clay);
                 return null;

@@ -35,11 +35,14 @@ namespace CircuitRF.Design.Plugins;
 /// <param name="Keep">Placed over a cell whose layout was changed by hand since it was placed, what was changed stays: with <c>changes</c> the parts and pins
 /// that were moved and the metal that was drawn, with <c>drawn</c> the metal alone, with <c>nothing</c>
 /// none of it. Everything else is as the plugin places it now.</param>
+/// <param name="FaceDown"><c>faceDown: {"X1": "Cu pillar 75"}</c>, with <c>frame: "layout"</c>: a die mounted face down on a bump of that type under each of its
+/// pads, turned over about its own y axis before the turn <c>place</c> gives it. The bumps are drawn in this layout, and the type is added to its technology.</param>
 /// <param name="Ports3d">What feeds that view where the board lines end (<see cref="PackageView3d"/>), or null for a port sheet under each line.</param>
 public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place, string? WiresIn, bool View3d, Em3dPortKind? Ports3d = null,
     IReadOnlyDictionary<string, double>? Turn = null, bool InLayout = false,
     IReadOnlyDictionary<string, (decimal XMm, decimal YMm)>? At = null, JsonObject? Em = null, bool PadPorts = false, bool Artwork = false, bool Unfed = false,
-    IReadOnlyList<C3dObject>? Objects3d = null, IReadOnlyList<C3dVariable>? Variables3d = null, string? Keep = null)
+    IReadOnlyList<C3dObject>? Objects3d = null, IReadOnlyList<C3dVariable>? Variables3d = null, string? Keep = null,
+    IReadOnlyDictionary<string, string>? FaceDown = null)
 {
     public const string KeepChanges = "changes", KeepDrawn = "drawn", KeepNothing = "nothing";
 
@@ -87,6 +90,13 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
         if (o["frame"] is not null && frame is not "layout") { problem = "derive.frame is \"layout\", or absent for the package's."; return null; }
         string? keep = o["keep"] is JsonValue kp && kp.TryGetValue<string>(out var kn) ? kn : null;
         if (o["keep"] is not null && keep is not (KeepChanges or KeepDrawn or KeepNothing)) { problem = "derive.keep is \"changes\", \"drawn\" or \"nothing\"."; return null; }
+        Dictionary<string, string>? down = null;
+        foreach (var (part, on) in o["faceDown"] as JsonObject ?? [])
+        {
+            if (on is not JsonValue bv || !bv.TryGetValue(out string? type) || type.Length == 0) { problem = "derive.faceDown names each part's bump type, e.g. {\"X1\": \"Cu pillar 75\"}."; return null; }
+            if (frame is null) { problem = "derive.faceDown goes with \"frame\": \"layout\"."; return null; }
+            (down ??= new(StringComparer.Ordinal))[part] = type;
+        }
         if (o["em"] is not null and not JsonObject) { problem = "derive.em is an object of a .cem setup's fields, e.g. {\"BondWires\": \"Ribbon\"}."; return null; }
         List<C3dObject>? objects = null;
         List<C3dVariable>? variables = null;
@@ -100,7 +110,7 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
             problem = $"derive.objects3d and derive.variables3d are lists of a 3D view's Objects and Variables: {e.Message}";
             return null;
         }
-        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null, stands, o["em"]?.DeepClone() as JsonObject, pads, o["artwork"] is JsonValue art && art.TryGetValue(out bool drawn) && drawn, unfed, objects, variables, keep);
+        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null, stands, o["em"]?.DeepClone() as JsonObject, pads, o["artwork"] is JsonValue art && art.TryGetValue(out bool drawn) && drawn, unfed, objects, variables, keep, down);
     }
 }
 
@@ -136,8 +146,10 @@ public static class PlacedDerivation
                          var r = at[inst.SchematicId!];
                          (inst.X, inst.Y) = (LayoutUnits.NmToDbu((long)(r.XMm * 1_000_000m), layout.DbuPerMicron), LayoutUnits.NmToDbu((long)(r.YMm * 1_000_000m), layout.DbuPerMicron));
                          return r.RotationDeg;
-                     })) notes.Add($"{part} is not in the layout, so it was not placed.");
+                     }, d.FaceDown?.Keys.ToHashSet(StringComparer.Ordinal))) notes.Add($"{part} is not in the layout, so it was not placed.");
             made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false);
+            if (made.Refusal is null && d.FaceDown is { } down)
+                foreach (var (part, type) in down) if (BumpUnder(made.LayoutPath, part, type, written, notes) is { } no) notes.Add(no);
         }
         if (made.Refusal is null && (d.Turn is not null || d.At is not null) && !d.InLayout)
         {
@@ -287,7 +299,7 @@ public static class PlacedDerivation
     /// <summary>Leaves only <paramref name="parts"/> in a layout just made, on <paramref name="artwork"/> when there is some, each facing the way
     /// <paramref name="pose"/> says (which may move it too), so the next update lays the rest out from them. The facing is the layout's own: the
     /// link to the schematic's is moved with it. The parts the layout does not have are returned.</summary>
-    private static List<string> Only(string clayPath, HashSet<string> parts, LayoutView? artwork, bool asIs, Func<LayoutInstance, LayoutView, double> pose)
+    private static List<string> Only(string clayPath, HashSet<string> parts, LayoutView? artwork, bool asIs, Func<LayoutInstance, LayoutView, double> pose, IReadOnlySet<string>? faceDown = null)
     {
         var layout = LayoutPersistence.LoadFromFile(clayPath);
         var missing = parts.Where(k => layout.Instances.All(i => i.SchematicId != k)).ToList();
@@ -301,11 +313,40 @@ public static class PlacedDerivation
         {
             inst.RotationDegrees = LayoutAngle.Normalize(pose(inst, fresh));
             // a pose in the layout's frame is of the part as it is; Update Layout may have mirrored it to follow the drawing
-            if (asIs && artwork is not null) inst.MirrorX = false;
+            if (asIs) inst.MirrorX = false;
+            if (faceDown?.Contains(inst.SchematicId!) == true) inst.FaceDown = inst.MirrorX = true;
             if (inst.OrientationLink is { } link) inst.OrientationLink = link with { LayoutDeg = inst.RotationDegrees, LayoutMirror = inst.MirrorX };
         }
         LayoutPersistence.SaveToFile(clayPath, fresh);
         return missing;
+    }
+
+    /// <summary>A bump of <paramref name="name"/> under each pad of a part mounted face down, each on a land of its own, drawn in the layout that places it
+    /// (Add Bumps… with <i>This layout, under the part</i>). The type is added to the layout's technology where it lacks it. What stopped it, or null.</summary>
+    private static string? BumpUnder(string clayPath, string part, string name, List<string> written, List<string> notes)
+    {
+        var (layout, cache) = (LayoutPersistence.LoadFromFile(clayPath), new TechnologyCache());
+        string dir = Path.GetDirectoryName(clayPath)!;
+        if (layout.Instances.FirstOrDefault(i => i.SchematicId == part) is not { } die) return null;      // said already
+        var host = TechnologyResolver.ResolveForDocument(layout.TechRef, clayPath, WorkspaceRootFinder.FindAncestorCws(dir), cache).Resolution;
+        if (host.Tech is not { } tech || CellLayoutResolver.Resolve(die, dir, tech) is not { SourceView: { } cell, ResolvedCellDir: { } cellDir }) return $"No bumps under {part}: its layout or the board's technology was not found.";
+        if (ChipCells.OwnTechnologyOfChip(die, cell, cellDir, tech) is not { } own) return $"No bumps under {part}: it is drawn in the board's own technology.";
+        if (BumpTypes.Find(tech, name) is not { } type)
+        {
+            if (host.ResolvedPath is not { } file || !File.Exists(file)) return $"No bumps under {part}: the board's technology has no file to add {name} to.";
+            tech = TechPersistence.LoadFromFile(file);
+            if (BumpTypes.Install(tech, name, die.Side, ChipCells.ConductorUnder(tech, die)) is not { } made) return $"No bumps under {part}: there is no bump type {name}.";
+            type = made;
+            TechPersistence.SaveToFile(file, tech);
+            written.Add(file);
+            notes.Add($"Added bump type {name} to {Path.GetFileName(file)}.");
+        }
+        if (C3dHierarchy.ViewFile(cellDir, C3dInstanceView.Layout) is not { } clay) return $"No bumps under {part}: it has no layout.";
+        var pads = BumpPlacer.PadsOf(cell, clay, own, BumpPlacer.MetalOf(cell, clay, own), type.DiameterDbu);
+        if (pads.Where(p => !p.Fits).Select(p => p.Name).ToList() is { Count: > 0 } small) notes.Add($"{name} does not fit {small.Count} pad{(small.Count == 1 ? "" : "s")} of {part}: {string.Join(", ", small)}.");
+        foreach (var bump in BumpPlacer.ShapesUnder(pads, type, die, tech, layout.DbuPerMicron)) { bump.Generated = $"{PlacedTag}bumps.{part}"; layout.Shapes.Add(bump); }
+        LayoutPersistence.SaveToFile(clayPath, layout);
+        return null;
     }
 
     /// <summary>A foot drawn higher than this over the flange was drawn on a part.</summary>

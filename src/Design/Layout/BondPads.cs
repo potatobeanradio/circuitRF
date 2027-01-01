@@ -136,7 +136,8 @@ public static class BondPads
         var drawnBy = DeviceTypes.AsPart(cell.PCellOrigin?.GeneratorId, tech);
         if (string.Equals(cell.PCellOrigin?.GeneratorId, PCells.BondPadPCell.GeneratorId, StringComparison.OrdinalIgnoreCase))
         {
-            var metal = tech is null ? default : SubstrateLayer(tech);
+            // the metal its pin is drawn on: a pad may name one that is not the technology's first
+            var metal = tech is null ? default : CellPins.Resolve(cell, tech).Select(p => EmPinConductor.Of(tech, p.Layer)).FirstOrDefault(l => l is not null) ?? SubstrateLayer(tech);
             return [new Own("", PCells.BondPadPCell.Resolve(cell.PCellOrigin!.Parameters, tech, PCells.PCellLayerSelection.Default, cell.DbuPerMicron).Pad, metal)];
         }
         if (tech is null) return [];

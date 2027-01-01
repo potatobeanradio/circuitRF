@@ -1880,6 +1880,9 @@ public static partial class SchematicLayoutPlanner
                     resolved[p.Name] = cut;
                 continue;
             }
+            // yes or no to the elaborator, which takes it off the line: nothing of the copper's
+            if (p.Name == ComponentTypeRegistry.StepParameter && ComponentTypeRegistry.HasStepSwitch(comp.Symbol)
+                || p.Name == ComponentTypeRegistry.OpenEndParameter && ComponentTypeRegistry.HasOpenEndSwitch(comp.Symbol)) continue;
             if (IsInactiveMklopfEntryParam(comp, p.Name)) continue; // R-L5f-3
             // A word reaches its generator as the word: the netlist quotes it ("Straight"), as a bare word would be a name.
             string text = Unquote(p.Expression.Trim()).Trim();

@@ -42,6 +42,21 @@ internal static class PadVias
         return Artwork(technology, ring, x0, false);
     }
 
+    /// <summary>Copper and vias of the board's own, drawn as they are given.</summary>
+    internal static string? Artwork(JsonObject technology, IEnumerable<Rect> copper, IEnumerable<(double X, double Y)> vias, double pad, double drill)
+    {
+        var board = Laminate.Read(technology);
+        if (board.Top is not { } top || board.Vias.FirstOrDefault() is not { } hole) return null;
+        static long Nm(double m) => (long)Math.Round(m * 1e9);
+        static JsonObject On(int[] k) => new() { ["Layer"] = k[0], ["Datatype"] = k[1] };
+        return new JsonObject
+        {
+            ["FormatVersion"] = 1, ["DbuPerMicron"] = 1000, ["DisplayUnit"] = "Mm", ["SnapDbu"] = 10000, ["AngleMode"] = "AnyAngle", ["Instances"] = new JsonArray(),
+            ["Shapes"] = new JsonArray([.. copper.Select(r => (JsonNode)new JsonObject { ["$type"] = "Rect", ["X1"] = Nm(r.X1), ["Y1"] = Nm(r.Y1), ["X2"] = Nm(r.X2), ["Y2"] = Nm(r.Y2), ["Layer"] = On(top) }),
+                .. vias.Select(v => (JsonNode)new JsonObject { ["$type"] = "Via", ["X"] = Nm(v.X), ["Y"] = Nm(v.Y), ["PadSize"] = Nm(pad), ["DrillSize"] = Nm(drill), ["Layer"] = On(hole) })]),
+        }.ToJsonString();
+    }
+
     /// <summary>The same under an outline of the board's own, which with <paramref name="copper"/> is drawn in its top metal too, for a die that stands on the board.</summary>
     internal static string? Artwork(JsonObject? technology, IReadOnlyList<(double X, double Y)> ring, double x0, bool copper)
     {

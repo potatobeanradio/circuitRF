@@ -123,7 +123,7 @@ internal static partial class DieStep
             Place = Driven(inp, place), Process = process, Output = How(inp.DieOut), Input = How(inp.DieIn), Off = inp.DieOff,
             FeedW = wf, SeriesW = ws, OutVolts = vdd + Math.Sqrt(2 * inp.PeakPower * 50), Set = set,
         };
-        return (s with { Pads = FloorStep.Pads(inp, s) }, auto.Why);
+        return (s with { Pads = FloorStep.Pads(inp, s), PadPitch = inp.PadPitch }, auto.Why);
     }
 
     private static PlaceSpec Driven(Inputs inp, PlaceSpec place) => inp.DieDrive > 0 ? place with { DrivePower = 1e-3 * Math.Pow(10, inp.DieDrive / 10) } : place;
@@ -193,7 +193,7 @@ internal static partial class DieStep
         {
             void Try(string what, DieSpec d, string cost, string? how = null)
             {
-                d = d with { Pads = FloorStep.Pads(inp, d) };
+                d = d with { Pads = FloorStep.Pads(inp, d), PadPitch = inp.PadPitch };
                 DieFloor f;
                 try { f = FloorStep.Of(inp, d, id, how); } catch (ArgumentException) { return; }
                 help.Add($"{what}: {Size(f.NeedW, f.NeedH)}{(In(f) ? ", fits" : "")}.{cost}");

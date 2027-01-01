@@ -1,4 +1,4 @@
-// A die mounted for test (R-mm-9): on probes as it is, in a leadless package on a board, or wired straight to a board. The wires, the package and the start of each
+// A die mounted for test (R-mm-9): on probes as it is, in a leadless package on a board, wired straight to a board, or face down on it. The wires or bumps, the package and the start of each
 // board line are solved in 3D around a blank die; the board's match and the drive-up then stand on that solve.
 using System.Globalization;
 using System.Numerics;
@@ -10,10 +10,12 @@ namespace CircuitRF.PaDesign.Plugin;
 
 internal static class MountStep
 {
-    public const string Probes = "Bare die on probes", Packaged = "Leadless package on a board", Board = "Die on a board", Shortest = "Shortest RF wires";
+    public const string Probes = "Bare die on probes", Packaged = "Leadless package on a board", Board = "Die on a board", Flip = "Flip chip on a board", Shortest = "Shortest RF wires";
     /// <summary>The packages tried, by body area.</summary>
     private static readonly string[] Types = ["QFN-3x3-16", "QFN-4x4-20", "QFN-4x4-24", "QFN-5x5-20", "DFN-6x5-8", "QFN-6x6-20", "DFN-7x6.5-6", "QFN-8x8-20", "DFN-7x10-10"];
 
+    /// <summary>How much warmer than its board a die may be before the page says so, K.</summary>
+    private const double Hot = 60;
     private static string F(double v, string fmt) => double.IsFinite(v) ? v.ToString(fmt, CultureInfo.InvariantCulture) : "—";
     public static bool On(Inputs inp) => DieStep.On(inp) && inp.Mount != Probes;
 
@@ -21,6 +23,7 @@ internal static class MountStep
     {
         o.Mount = Inputs.S(p, "mount", Probes); o.MountType = Inputs.S(p, "mountType", Shortest);
         o.MountWire = Inputs.Q(p, "mountWire", 25.4e-6); o.MountLoop = Inputs.Q(p, "mountLoop", 0.1e-3);
+        o.MountBump = MountBump.All.FirstOrDefault(b => b.Name == Inputs.S(p, "mountBump", "")) ?? MountBump.All[0];
         o.MountIn = new(Inputs.Q(p, "mountInL", 0), Inputs.Q(p, "mountInS", 0)); o.MountOut = new(Inputs.Q(p, "mountOutL", 0), Inputs.Q(p, "mountOutS", 0));
     }
 
@@ -57,6 +60,7 @@ internal static class MountStep
         s = s with { Ways = floor.Ways };
         MountBody body;
         if (inp.Mount == Board) body = new();
+        else if (inp.Mount == Flip) body = new() { FaceDown = true };
         else if (inp.MountType != Shortest) body = Body(inp.MountType, id);
         else body = Types.Select(t => Body(t, id)).Where(b => PaMount.Misfit(b, floor.Die) is null).MinBy(b => PaMount.Reach(s, floor, b))
                 ?? throw new ArgumentException($"No leadless package takes a die of {F(floor.Die.W * 1e3, "0.00")} x {F(floor.Die.H * 1e3, "0.00")} mm: put it on a board.");
@@ -65,19 +69,24 @@ internal static class MountStep
         (double X, double Y)[] ring = body.OnBoard ? [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
             : [.. Package(body.Type, id)["inside"]!["attachShape"]!.AsArray().Select(q => ((double)q![0]!, (double)q![1]!))];
         double high = p4.Spec.High;
-        return new MountSpec
+        double Rule(string kind) => (inp.PcbTechnology["rules"] as JsonArray ?? []).OfType<JsonObject>().Where(r => ((string?)r["kind"] ?? "").Equals(kind, StringComparison.OrdinalIgnoreCase)).Select(r => (double?)r["value"]).FirstOrDefault() ?? 0.15e-3;
+        var made = new MountSpec
         {
             Die = s, Floor = floor, Body = body, WireDiameter = inp.MountWire, Loop = inp.MountLoop, DieTop = DieTechnology.Of(inp, null).Top, BoardH = h, BoardEr = er, BoardT = Copper(inp.PcbTechnology),
-            Line50 = Laminate.Width(inp.PcbTechnology, 50), Layers = DieTechnology.Of(inp, null).Layers, Artwork = PadVias.Artwork(inp.PcbTechnology, ring, 0, body.OnBoard),
+            Line50 = Laminate.Width(inp.PcbTechnology, 50), Layers = DieTechnology.Of(inp, null).Layers,
+            Bump = inp.MountBump, CopperGap = Rule("MinSpacing"), CopperLeast = Rule("MinWidth"), PadLayers = body.FaceDown ? FloorStep.Layers(inp, s) : null, Artwork = body.FaceDown ? null : PadVias.Artwork(inp.PcbTechnology, ring, 0, body.OnBoard),
             Input = inp.MountIn, Output = inp.MountOut,
             // to the third harmonic where a package is still small there, else what the board's match works on
             Stop = 3 * high <= 12e9 ? 3 * high : 1.2 * high,
         };
+        if (!body.FaceDown) return made;
+        var (copper, vias, _) = PaMount.Ground(made);
+        return made with { Artwork = PadVias.Artwork(inp.PcbTechnology, copper, vias, PaMount.Via, PaMount.Drill) };
     }
 
     private static double Copper(JsonObject board) => (board["stackup"] as JsonArray ?? []).OfType<JsonObject>().Where(l => (string?)l["kind"] == "conductor").Select(l => (double?)l["thickness"] ?? 0).FirstOrDefault(t => t > 0, 35e-6);
 
-    private static EmBlock Block(MountSpec m) => new("mount_" + PaMount.Tail(m.Body), PaMount.EmName(m), m.Body.OnBoard ? "Wires and board" : "Package and wires");
+    private static EmBlock Block(MountSpec m) => new("mount_" + PaMount.Tail(m.Body), PaMount.EmName(m), m.Body.FaceDown ? "Bumps and board" : m.Body.OnBoard ? "Wires and board" : "Package and wires");
     private static (string File, IReadOnlyList<string> Ports)? Solved(MountSpec m, JsonNode? state, Func<string, string> path) => EmStep.SolvedOne(state, Block(m), state?["mount"]?["solves"] as JsonObject, path);
     private static string Full(string file) => Path.GetFullPath(file, Designer.Workspace!).Replace('\\', '/');
 
@@ -92,7 +101,7 @@ internal static class MountStep
             if (PaMount.Misfit(m.Body, m.Floor.Die) is { } no) notes.Add(Designer.Msg("warning", no));
             string own = PaDie.Name(place.Name);
             List<PlacedCell> cells = [.. PaMount.Cells(m, die.First(c => c.Name == own).Cnl)];
-            notes.Add(Designer.Msg("info", $"The die {(m.Body.OnBoard ? "on a board" : "in " + m.Body.Type)} is {PaMount.Name(m)}, its board {PaMount.Name(m)}_eval."));
+            notes.Add(Designer.Msg("info", $"The die {(m.Body.FaceDown ? "face down on a board" : m.Body.OnBoard ? "on a board" : "in " + m.Body.Type)} is {PaMount.Name(m)}, its board {PaMount.Name(m)}_eval."));
             if (Solved(m, state, f => f) is { } solve)
             {
                 cells.AddRange(PaMount.OnEm(m with { Solved = solve }, (die.FirstOrDefault(c => c.Name == own + "_em") ?? die.First(c => c.Name == own)).Cnl, die.Any(c => c.Name == own + "_em") ? own + "_em" : own));
@@ -143,8 +152,10 @@ internal static class MountStep
     /// <summary>What of the mount is geometry: the cell that is solved.</summary>
     internal static string Made(MountSpec m)
     {
-        var em = PaMount.Cells(m with { Input = default, Output = default }, "").First(c => c.Name == PaMount.EmName(m));
-        return CircuitStep.DesignOf(em.Cnl + em.Derive);
+        var cells = PaMount.Cells(m with { Input = default, Output = default }, "");
+        int at = cells.ToList().FindIndex(c => c.Name == PaMount.EmName(m));
+        // face down the board's ground copper and the die's own ground pads are part of what was solved
+        return CircuitStep.DesignOf(cells[at].Cnl + cells[at].Derive + (m.Body.FaceDown ? cells[at - 1].Derive + m.Artwork : ""));
     }
     /// <summary>The same of the page as it is, for Place to record; null where there is no mount.</summary>
     internal static string? Made(Inputs inp, Phase4 p4, PlaceSpec place, JsonNode? id)
@@ -219,27 +230,40 @@ internal static class MountStep
         steps["mount"] = "notStarted";
         enabled["mount"] = DieStep.Can(inp);
         enabled["mountType"] = DieStep.Can(inp) && inp.Mount == Packaged;
-        foreach (string n in new[] { "mountWire", "mountLoop", "mountInL", "mountInS", "mountOutL", "mountOutS" }) enabled[n] = DieStep.Can(inp) && inp.Mount != Probes;
+        foreach (string n in new[] { "mountInL", "mountInS", "mountOutL", "mountOutS" }) enabled[n] = DieStep.Can(inp) && inp.Mount != Probes;
+        foreach (string n in new[] { "mountWire", "mountLoop" }) enabled[n] = DieStep.Can(inp) && inp.Mount is Packaged or Board;
+        enabled["mountBump"] = DieStep.Can(inp) && inp.Mount == Flip;
         if (s is null || Designer.Host is null) return;
-        if (inp.Mount == Probes) { ro["mountInfo"] = $"Ground pads each side of RF in and out, {F(DieFloor.Pitch * 1e6, "0")} µm pitch. The bench is the die's own."; if (DieStep.On(inp)) steps["mount"] = "done"; return; }
+        if (inp.Mount == Probes) { ro["mountInfo"] = $"Ground pads each side of RF in and out, {F(inp.PadPitch * 1e6, "0")} µm pitch. The bench is the die's own."; if (DieStep.On(inp)) steps["mount"] = "done"; return; }
         try
         {
             var m = Spec(inp, p4, s, id);
             if (PaMount.Misfit(m.Body, m.Floor.Die) is { } no) messages.Add(Designer.Msg("warning", no, "mountType"));
             var joins = PaMount.Joins(m);
-            ro["mountInfo"] = m.Body.OnBoard ? $"On the board's ground, {F(m.BoardH * 1e3, "0.###")} mm laminate. 50 Ω is {F(m.Line50 * 1e3, "0.00")} mm wide."
+            if (m.Body.FaceDown) foreach (string say in PaMount.Ground(m).Problems) messages.Add(Designer.Msg("warning", say, "padPitch"));
+            ro["mountInfo"] = m.Body.FaceDown ? $"{m.Bump.Name} on every pad, {PaMount.Grounds(m)} of them on ground. {F(m.BoardH * 1e3, "0.###")} mm laminate, 50 Ω is {F(m.Line50 * 1e3, "0.00")} mm wide.\nThe board's ground is {F((m.BoardH + m.Bump.Height) * 1e3, "0.00")} mm from the die's lines, and is not in the die's own EM."
+                : m.Body.OnBoard ? $"On the board's ground, {F(m.BoardH * 1e3, "0.###")} mm laminate. 50 Ω is {F(m.Line50 * 1e3, "0.00")} mm wide."
                 : $"{m.Body.Type}, pad {F(m.Body.PadW * 1e3, "0.0#")} x {F(m.Body.PadH * 1e3, "0.0#")} mm, die {F(m.Floor.Die.W * 1e3, "0.00")} x {F(m.Floor.Die.H * 1e3, "0.00")} mm.\nThe mould over the die is not in the die's own EM.";
             // what the supply gives at average power, by Design die's own harmonic balance
             double eff = (state?["die"]?["rows"] as JsonArray ?? []).Select(r => double.TryParse(((string?)r![3] ?? "").Split('/')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v / 100 : double.NaN).Where(double.IsFinite).DefaultIfEmpty(0.3).Min();
             double supply = inp.AveragePower / Math.Max(eff, 0.05) / ((Level1Device)s.Place.Problem.Devices[0]).Vdd;
-            double limit = PaMount.WireAmps * Math.Pow(inp.MountWire / 25.4e-6, 1.5);
+            if (m.Body.FaceDown)
+            {
+                // at average power a Doherty's heat is nearly all its main transistor's
+                double heat = inp.AveragePower * (1 / Math.Max(eff, 0.05) - 1), rise = PaMount.Warmer(m, m.Floor.Blocks[PaDie.Transistor].Box, heat, DieTechnology.Conducts(inp) * s.Process.Height);
+                ro["mountInfo"] += double.IsFinite(rise) ? $"\nHeat leaves by the ground bumps: {F(heat, "0.0")} W at average power makes the die {F(rise, "0")} °C warmer than the board at the {(s.Two ? "main " : "")}transistor." : "";
+                if (double.IsInfinity(rise)) messages.Add(Designer.Msg("error", "The die has no ground pad, so face down it has no ground and no way out for heat. Add Ground pads (Floor plan).", "diePads"));
+                else if (rise > Hot) messages.Add(Designer.Msg("warning", $"{F(rise, "0")} °C over the board at average power. Ground pads nearer the transistors help{(m.Bump.Kelvin > 50 ? ", and so do gold studs" : "")}.", "diePads"));
+            }
+            bool down = m.Body.FaceDown;
+            double limit = down ? PaMount.BumpAmps : PaMount.WireAmps * Math.Pow(inp.MountWire / 25.4e-6, 1.5);
             var rows = joins.Select(j =>
             {
                 double amps = j.Net == "VDD" ? supply / joins.Count(q => q.Net == "VDD") : 0;
-                if (amps / j.Wires.Count > limit) messages.Add(Designer.Msg("warning", $"{F(amps, "0.0")} A on {j.Wires.Count} drain supply wire{(j.Wires.Count > 1 ? "s" : "")}: {(int)Math.Ceiling(amps / limit)} are needed. Add pads, or make them larger.", "diePads"));
-                return (string[])[FloorStep.Functions.First(f => f.Net == j.Net).Word, m.Body.OnBoard ? "line" : j.Lead.Name, j.Wires.Count.ToString(CultureInfo.InvariantCulture), F(j.Span * 1e3, "0.00"), amps > 0 ? F(amps, "0.00") : ""];
+                if (amps / j.Wires.Count > limit) messages.Add(Designer.Msg("warning", $"{F(amps, "0.0")} A on {j.Wires.Count} drain supply {(down ? "bump" : "wire")}{(j.Wires.Count > 1 ? "s" : "")}: {(int)Math.Ceiling(amps / limit)} are needed. Add pads, or make them larger.", "diePads"));
+                return (string[])[FloorStep.Functions.First(f => f.Net == j.Net).Word, down ? F(PaMount.Width(m, j) * 1e3, "0.00") : m.Body.OnBoard ? "line" : j.Lead.Name, j.Wires.Count.ToString(CultureInfo.InvariantCulture), .. down ? Array.Empty<string>() : [F(j.Span * 1e3, "0.00")], amps > 0 ? F(amps, "0.00") : ""];
             });
-            ro["mountPins"] = Designer.Table(["Pad", "Lead", "Wires", "Span mm", "Average A"], ["", "", "", "", ""], [.. rows]);
+            ro["mountPins"] = down ? Designer.Table(["Pad", "Line mm", "Bumps", "Average A"], ["", "", "", ""], [.. rows]) : Designer.Table(["Pad", "Lead", "Wires", "Span mm", "Average A"], ["", "", "", "", ""], [.. rows]);
             bool solved = Solved(m, state, Full) is not null;
             steps["mount"] = solved ? "done" : "notStarted";
             if (state?["mount"] is not JsonObject had || (string?)had["tail"] != PaMount.Tail(m.Body)) return;

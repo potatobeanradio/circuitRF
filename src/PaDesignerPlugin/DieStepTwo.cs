@@ -71,7 +71,7 @@ internal static partial class DieStep
             Place = Driven(inp, inp.DieGate != 0 ? Gated(place, inp.DieGate) : place), Process = process, Output = output, Input = input, Off = inp.DieOff,
             FeedW = wf, SeriesW = ws, CombinerW = wc, OutVolts = vdd + Math.Sqrt(2 * inp.PeakPower * 50), Set = set,
         };
-        return (s with { Pads = FloorStep.Pads(inp, s) }, auto.Why);
+        return (s with { Pads = FloorStep.Pads(inp, s), PadPitch = inp.PadPitch }, auto.Why);
     }
 
     /// <summary>What a splitter with its two matches gives two gates, from its scattering parameters at 50 Ω: the reflection at its input, each path's share of the power with

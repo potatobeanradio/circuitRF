@@ -23,6 +23,16 @@ public sealed record MountBody
     public double MouldK { get; init; }
     public double MouldEr { get; init; } = 1;
     public bool OnBoard => Type.Length == 0;
+    /// <summary>On a board face down, on a bump under each pad.</summary>
+    public bool FaceDown { get; init; }
+}
+
+/// <summary>A bump a die stands on face down: circuitRF's own type of that name, m, and what it lets through, K/W.</summary>
+public sealed record MountBump(string Name, double Diameter, double Height, double Land, double Kelvin)
+{
+    private static MountBump Of(string name, double d, double h, double land, params (double L, double K)[] of) => new(name, d, h, land, of.Sum(q => q.L / q.K) / (Math.PI * d * d / 4));
+    public static readonly IReadOnlyList<MountBump> All =
+        [Of("Cu pillar 75", 75e-6, 60e-6, 90e-6, (40e-6, 390), (20e-6, 57)), Of("Solder bump 100", 100e-6, 70e-6, 100e-6, (70e-6, 57)), Of("Gold stud 75", 75e-6, 40e-6, 100e-6, (40e-6, 310))];
 }
 
 /// <summary>One side's match on the board: a 50 Ω line from the mount, then an open stub. Zero where there is none.</summary>
@@ -46,6 +56,11 @@ public sealed record MountSpec
     public double BoardEr { get; init; }
     public double Line50 { get; init; }
     public string? Artwork { get; init; }
+    /// <summary>A die face down: its bumps, the board's least gap and width of copper, and the layers the die's own pads are drawn on.</summary>
+    public MountBump Bump { get; init; } = MountBump.All[0];
+    public double CopperGap { get; init; } = 0.15e-3;
+    public double CopperLeast { get; init; } = 0.15e-3;
+    public FloorLayers? PadLayers { get; init; }
     public MountMatch Input { get; init; }
     public MountMatch Output { get; init; }
     /// <summary>The die drawn with nothing in it, for the field solve: its layers.</summary>
@@ -71,12 +86,14 @@ public static partial class PaMount
     public const double Margin = 50e-6;
     /// <summary>What one 25 µm wire carries without growing hot, A (assumed); it goes with the diameter to the power 1.5.</summary>
     public const double WireAmps = 0.4;
+    /// <summary>What one bump carries for years with its solder warm, A (assumed: 10 kA/cm² in a pillar of 75 µm).</summary>
+    public const double BumpAmps = 0.4;
 
     private static string N(double v) => Placement.N(v);
     private static string Mm(double m) => (Math.Round(m * 1e5) / 100).ToString("0.###", CultureInfo.InvariantCulture) + " mm";
     private static long Nm(double m) => (long)Math.Round(m * 1e9);
 
-    public static string Tail(MountBody b) => b.OnBoard ? "brd" : b.Type.StartsWith('D') ? "dfn" : "qfn";
+    public static string Tail(MountBody b) => b.FaceDown ? "flip" : b.OnBoard ? "brd" : b.Type.StartsWith('D') ? "dfn" : "qfn";
     public static string Name(MountSpec s) => $"{PaDie.Name(s.Die.Place.Name)}_{Tail(s.Body)}";
     public static string EmName(MountSpec s) => Name(s) + "_em";
 
@@ -100,7 +117,10 @@ public static partial class PaMount
             string name = PaDie.PadParts(die, k)[0].Name;
             var box = f.Pads.First(q => q.Name == name).Box;
             var at = ((box.X1 + box.X2) / 2 - cx, (box.Y1 + box.Y2) / 2 - cy, p.Size);
-            if (list.FirstOrDefault(g => g.Item1 == p.Net && g.Item2 == p.Side) is { Item3: { } had }) had.Add(at); else list.Add((p.Net, p.Side, [at]));
+            string side = p.Side;
+            // turned over about the line from its left to its right
+            if (s.Body.FaceDown) (at.Item2, side) = (-at.Item2, side switch { "top" => "bottom", "bottom" => "top", _ => side });
+            if (list.FirstOrDefault(g => g.Item1 == p.Net && g.Item2 == side) is { Item3: { } had }) had.Add(at); else list.Add((p.Net, side, [at]));
         }
         return list;
     }
@@ -109,6 +129,7 @@ public static partial class PaMount
     public static IReadOnlyList<Join> Joins(MountSpec s)
     {
         var groups = Groups(s);
+        if (s.Body.FaceDown) return [.. groups.Zip(Landed(s, groups), (g, l) => new Join(g.Net, l, [.. g.Pads.Select(p => ((p.X, p.Y), (p.X, p.Y)))]))];
         var leads = s.Body.OnBoard ? Lands(s, groups) : s.Body.Leads;
         if (groups.Count > leads.Count) throw new ArgumentException($"{s.Body.Type} has {leads.Count} leads and the die needs {groups.Count}.");
         int[]? best = null;
@@ -196,9 +217,10 @@ public static partial class PaMount
     private static string Outer(string net) => net.ToLowerInvariant() + "_l";
 
     /// <summary>The width of the board's line on a lead: 50 Ω, or what its neighbours leave.</summary>
-    private static double Width(MountSpec s, Join j)
+    public static double Width(MountSpec s, Join j)
     {
         double want = j.Net is "RF" or "OUT" ? s.Line50 : 0.5e-3, own = Upright(j.Lead.Side) ? j.Lead.H : j.Lead.W;
+        if (s.Body.FaceDown) return own;
         if (s.Body.OnBoard) return want;
         double next = s.Body.Leads.Where(l => l.Side == j.Lead.Side && l.Name != j.Lead.Name).Select(l => Upright(l.Side) ? Math.Abs(l.Y - j.Lead.Y) : Math.Abs(l.X - j.Lead.X)).DefaultIfEmpty(1).Min();
         return Math.Round(Math.Max(own, Math.Min(want, 2 * (next - own / 2 - 0.15e-3))) * 1e5) / 1e5;
@@ -214,16 +236,18 @@ public static partial class PaMount
         var b = new StringBuilder();
         string[] pins = [.. joins.Select(j => j.Net)];
         string OnDie(string pin) => joins.FirstOrDefault(j => j.Net == pin) is { } j ? Inner(j) : pin.ToLowerInvariant() + "_d";
+        bool down = s.Body.FaceDown;
         string Lead(MountLead l, bool inner) => joins.FirstOrDefault(j => j.Lead.Name == l.Name) is { } j ? Outer(j.Net) + (inner ? "i" : "") : $"p{l.Name}{(inner ? "i" : "")}";
         if (!s.Body.OnBoard)
             b.AppendLine($"  Package:PKG1 {string.Join(" ", s.Body.Leads.Select(l => Lead(l, false)))} 0 {string.Join(" ", s.Body.Leads.Select(l => Lead(l, true)))} p{s.Body.Pad}i Package={s.Body.Type}");
         b.AppendLine($"  {die}:X1 {string.Join(" ", diePins.Select(OnDie))}{(blank ? "" : " F=F Heat=Heat")}");
-        foreach (var j in joins) b.AppendLine($"  MLIN:TL{j.Net} {Outer(j.Net)} {j.Net} W={Mm(Width(s, j))} L={Mm(Length(s))}");
+        foreach (var j in joins) b.AppendLine($"  MLIN:TL{j.Net} {(down ? Inner(j) : Outer(j.Net))} {j.Net} W={Mm(Width(s, j))} L={Mm(Length(s, j))}{(down ? " Step=no" : "")}");
         var arrays = new JsonArray();
         var ends = new List<string>();
         // in a package from its pad; on a board from the board's ground plane, which is where a layout's own frame counts from
         double stand = s.Body.OnBoard ? s.BoardH + s.BoardT : 0, low = stand + s.Body.LeadTop, high = stand + s.DieTop;
-        foreach (var j in joins)
+        if (down) ends.AddRange(joins.Select(Inner));
+        foreach (var j in down ? [] : joins)
         {
             static JsonArray Pt((double X, double Y, double Z) p) => new(Nm(p.X), Nm(p.Y), Nm(p.Z));
             arrays.Add(new JsonObject
@@ -242,14 +266,15 @@ public static partial class PaMount
             ["FormatVersion"] = 1, ["GroundPlaneEnabled"] = true, ["IncludeCapacitance"] = true, ["OvermoldEr"] = s.Body.MouldEr,
             ["ReadoutFrequencyGHz"] = Math.Round(s.Die.Place.Problem.Centre / 1e9, 3), ["OperatingTempC"] = 125, ["Arrays"] = arrays,
         };
-        b.AppendLine($"  wBond:W1 {string.Join(" ", ends)} Design={Convert.ToBase64String(Encoding.UTF8.GetBytes(design.ToJsonString())).TrimEnd('=')}{(s.Body.MouldK > 0 ? $" MouldK={N(s.Body.MouldK)}" : "")}");
+        if (!down) b.AppendLine($"  wBond:W1 {string.Join(" ", ends)} Design={Convert.ToBase64String(Encoding.UTF8.GetBytes(design.ToJsonString())).TrimEnd('=')}{(s.Body.MouldK > 0 ? $" MouldK={N(s.Body.MouldK)}" : "")}");
 
-        double cx = blank ? 0 : (s.Floor.Die.X1 + s.Floor.Die.X2) / 2, cy = blank ? 0 : (s.Floor.Die.Y1 + s.Floor.Die.Y2) / 2;
-        var place = new List<string> { At("X1", -cx, -cy, 0) };
+        double cx = blank && !down ? 0 : (s.Floor.Die.X1 + s.Floor.Die.X2) / 2, cy = blank && !down ? 0 : (s.Floor.Die.Y1 + s.Floor.Die.Y2) / 2;
+        // face down it is turned over about its own y axis and then by half a turn: RF in stays on the left
+        var place = new List<string> { down ? At("X1", -cx, cy, 180) : At("X1", -cx, -cy, 0) };
         var derive = new JsonObject { ["view3d"] = true };
         foreach (var j in joins)
             place.Add(At("TL" + j.Net, j.Lead.Out.X, j.Lead.Out.Y, Turn(j.Lead.Side)));
-        if (s.Body.OnBoard) { derive["frame"] = "layout"; derive["ports3d"] = blank ? "pads" : "none"; }
+        if (s.Body.OnBoard) { derive["frame"] = "layout"; derive["ports3d"] = blank ? "pads" : "none"; if (down) derive["faceDown"] = new JsonObject { ["X1"] = s.Bump.Name }; }
         else
         {
             derive["wiresIn"] = "PKG1"; derive["ports3d"] = blank ? "sheet" : "none"; derive["artwork"] = s.Artwork is not null;
@@ -260,13 +285,15 @@ public static partial class PaMount
         string Of(string side) => string.Join(" ", joins.Where(j => j.Lead.Side == side).Select(j => j.Net));
         string arrange = Sheets.Of([string.Join(" ", joins.Where(j => j.Lead.Side == "top").SelectMany(j => new[] { j.Net, "TL" + j.Net })),
                 .. joins.Where(j => j.Lead.Side == "left").Select((j, i) => $"{j.Net} TL{j.Net}{(i == 0 && !s.Body.OnBoard ? " PKG1" : "")}"),
-                .. joins.Where(j => j.Lead.Side == "right").Select(j => $". . . TL{j.Net} {j.Net}"), string.Join(" ", joins.Where(j => j.Lead.Side == "bottom").SelectMany(j => new[] { j.Net, "TL" + j.Net })), "W1 X1"],
+                .. joins.Where(j => j.Lead.Side == "right").Select(j => $". . . TL{j.Net} {j.Net}"), string.Join(" ", joins.Where(j => j.Lead.Side == "bottom").SelectMany(j => new[] { j.Net, "TL" + j.Net })), down ? "X1" : "W1 X1"],
             (Of("left"), Of("right"), Of("top"), Of("bottom")), string.Join(" ", ends.SelectMany(e => e.Split(' ')).Concat(s.Body.OnBoard ? [] : s.Body.Leads.Select(l => Lead(l, true)).Append($"p{s.Body.Pad}i")).Distinct()));
         return (b.ToString(), string.Join(" ", pins), derive, arrange);
     }
 
     /// <summary>The line between the mount and the board's match: a few heights of the board, so that its port stands clear of the lead, and no more, since the
     /// match is best close by.</summary>
+    private static double Length(MountSpec s, Join j) => !s.Body.FaceDown ? Length(s)
+        : Math.Round(((Upright(j.Lead.Side) ? s.Floor.Die.W / 2 - Math.Abs(j.Lead.Out.X) : s.Floor.Die.H / 2 - Math.Abs(j.Lead.Out.Y)) + Via / 2 + ViaStep + s.CopperGap + 0.2e-3) * 1e5) / 1e5;
     private static double Length(MountSpec s) => Math.Round(Math.Clamp(3.5 * s.BoardH, 0.5e-3, 1.5e-3) * 1e5) / 1e5 + (s.Body.OnBoard ? 0.25e-3 : 0);
 
     /// <summary>The setup of the field solve: to the third harmonic where that is below 12 GHz, a fifth past the band where not, with elements at metal set by the board's height.</summary>
@@ -287,6 +314,7 @@ public static partial class PaMount
     private static PlacedCell Blank(MountSpec s, IReadOnlyList<Join> joins)
     {
         string name = Name(s) + "_blank";
+        if (s.Body.FaceDown) return BlankDown(s, name);
         var groups = Groups(s);
         // one port for a net's pads, which the die joins
         var pads = groups.Select((g, i) =>
@@ -356,7 +384,7 @@ public static partial class PaMount
         {
             string n = j.Net, net = n.ToLowerInvariant();
             var (ux, uy) = Away(j.Lead.Side);
-            double turn = Turn(j.Lead.Side), from = Length(s), x = j.Lead.Out.X + ux * from, y = j.Lead.Out.Y + uy * from;
+            double turn = Turn(j.Lead.Side), from = Length(s, j), x = j.Lead.Out.X + ux * from, y = j.Lead.Out.Y + uy * from;
             void Run(string part, double w, double l, string a, string z)
             {
                 b.AppendLine($"  MLIN:{part} {a} {z} W={Mm(w)} L={Mm(l)}");

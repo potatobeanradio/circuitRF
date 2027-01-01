@@ -47,6 +47,10 @@ public sealed record FloorBlock(string Block, IReadOnlyList<(string Part, Pose A
 public sealed record DiePad(string Net, string Side, double? Along, double Size, bool Probe)
 {
     public const string Ground = "GND", Unused = "NC";
+    /// <summary>How much further in from the edge it stands than a pad of its size does, m: a ground pad beside a transistor.</summary>
+    public double In { get; init; }
+    /// <summary>A solve is known by this text: it says nothing more of a pad at the edge than it did before one could be elsewhere.</summary>
+    public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"DiePad {{ Net = {Net}, Side = {Side}, Along = {Along}, Size = {Size}, Probe = {Probe} }}{(In > 0 ? $" {In:R}" : "")}");
 }
 
 /// <summary>How a die is arranged: the arrangement, how far each block was moved from its place in it and what it was turned by, and the size typed.</summary>
@@ -113,7 +117,7 @@ public sealed record DieFloor(Rect Die, IReadOnlyDictionary<string, (Pose At, Re
     private const double Into = 1e-6;
     private const string Pad = "pad";
     /// <summary>A probe's pitch.</summary>
-    public const double Pitch = 150e-6;
+    public const double Pitch = 150e-6;   // from a probed pad to the ground pad beside it, where none is given
 
     // ── a block ─────────────────────────────────────────────────────────────────
 
@@ -398,7 +402,7 @@ public sealed record DieFloor(Rect Die, IReadOnlyDictionary<string, (Pose At, Re
         (List<(string, Pose At, Rect Box, string)> Put, FloorPin Inward) PadAt(DiePad p, IReadOnlyList<(string Name, string Net, int Row, bool Via, string Line)> parts, Rect on, FloorPin aligned)
         {
             bool upright = p.Side is "left" or "right";
-            double half = p.Size / 2, off = s.Process.Edge + half, span = half + (p.Probe ? Pitch : 0) + s.Process.Edge;
+            double half = p.Size / 2, off = s.Process.Edge + half + p.In, span = half + (p.Probe ? s.PadPitch : 0) + s.Process.Edge;
             double along = p.Along is { } typed ? (upright ? on.Cy : on.Cx) + typed : aligned.W == 0 ? (upright ? on.Cy : on.Cx) : upright ? aligned.Y : aligned.X;
             along = Fine(upright ? Held(along, on.Y1 + span, on.Y2 - span) : Held(along, on.X1 + span, on.X2 - span), 1e-6);
             // the pad in a frame whose x points into the die
@@ -406,7 +410,7 @@ public sealed record DieFloor(Rect Die, IReadOnlyDictionary<string, (Pose At, Re
             List<(string, Pose, Rect, string)> put = [];
             foreach (var q in parts)
             {
-                var stands = q.Via ? new Pose(half - 5e-6 - via.Box.X1, q.Row * Pitch - via.Box.Cy, 0) : new Pose(0, q.Row * Pitch, 0);
+                var stands = q.Via ? new Pose(half - 5e-6 - via.Box.X1, q.Row * s.PadPitch - via.Box.Cy, 0) : new Pose(0, q.Row * s.PadPitch, 0);
                 put.Add((q.Name, frame.Of(stands), frame.Of(stands.Of(q.Via ? via.Box : new Rect(-half, -half, half, half))), q.Net));
             }
             var (x0, y0) = frame.At(half, 0);
@@ -415,6 +419,8 @@ public sealed record DieFloor(Rect Die, IReadOnlyDictionary<string, (Pose At, Re
         for (int i = 0; i < pads.Count; i++)
             for (int j = i + 1; j < pads.Count; j++)
                 if (pads[i].Net != pads[j].Net && pads[i].Box.Grow(5e-6).Meets(pads[j].Box)) problems.Add($"Pads {pads[i].Name} and {pads[j].Name} are too close.");
+        foreach (var p in pads.Where(p => p.Net[0] == 'p' && s.Pads.Any(q => q.In > 0)))
+            if (at.FirstOrDefault(b => b.Value.Box.Grow(5e-6).Meets(p.Box)).Key is { } hit) problems.Add($"Pad {p.Name} is on the {hit}.");
 
         List<(string Net, Rect Box)> routes = [];
         List<DieWay> ways = [];

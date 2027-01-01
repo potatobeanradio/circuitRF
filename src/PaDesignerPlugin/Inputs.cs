@@ -217,12 +217,14 @@ internal sealed class Inputs
     /// <summary>How the die is tested: on probes, in a leadless package or on a board; its wires, m, and the line and stub of each RF side on the board.</summary>
     public string Mount = MountStep.Probes, MountType = MountStep.Shortest;
     public double MountWire = 25.4e-6, MountLoop = 0.1e-3;
+    public MountBump MountBump = MountBump.All[0];
     public MountMatch MountIn, MountOut;
     public string FloorHow = FloorSpec.Straight, PadSet = FloorStep.Own, DieMesh = "Quick";
     /// <summary>How far each block of the die was moved from its place in the arrangement, m, and what it was turned by, degrees.</summary>
     public readonly Dictionary<string, (double X, double Y)> FloorMoved = [];
     public readonly Dictionary<string, double> FloorTurned = [];
     public readonly List<DiePad> PadRows = [];
+    public double PadPitch = DieFloor.Pitch;
     public string DieOut = "Automatic", DieIn = "Automatic";
     public List<string> DieOff = [];
     public List<(string Part, double Value)> DieParts = [];

@@ -146,7 +146,31 @@ public sealed class DieTests : IDisposable
         Assert.Equal(0, LvsErrors($"Amplifier_die_{tail}"));
         Assert.Equal(0, LvsErrors($"Amplifier_die_{tail}_eval"));
         string view = Path.Combine(_ws, "Amplifier", $"Amplifier_die_{tail}_em", "3d", $"Amplifier_die_{tail}_em.c3d");
-        Assert.Equal(["P1", "P2", "P3", "P4", "X1.OUT", "X1.RF", "X1.VDD", "X1.VG"], JsonNode.Parse(File.ReadAllText(view))!["Ports"]!.AsArray().Select(q => (string)q!["Name"]!).Order(StringComparer.Ordinal));
+        var ports = JsonNode.Parse(File.ReadAllText(view))!["Ports"]!.AsArray();
+        Assert.Equal(["P1", "P2", "P3", "P4", "X1.OUT", "X1.RF", "X1.VDD", "X1.VG"], ports.Select(q => (string)q!["Name"]!).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>A die face down has a bump on every pad and two metals of its own under every port, its lines and ground copper keep the board's rules, and it is joined as its schematic has it.</summary>
+    [Fact]
+    public void ADieFaceDown_StandsOnABumpUnderEveryPad()
+    {
+        var manifest = PluginManifestReader.Read(FormFactorTests.Manifest().ToJsonString()).Manifest!;
+        var (pcb, _) = PluginParams.ResolveValue(manifest.Params.First(q => q.Name == "pcbTech"), "pcb-2layer_RO4350B_20mil_1oz", new PluginParamContext(_ws));
+        Place(Designed(("mount", MountStep.Flip), ("padPitch", 450e-6), ("pcbTech", pcb!), ("placeName", "Amplifier")), null);
+        foreach (string cell in new[] { "", "_em" })
+        {
+            var layout = LayoutPersistence.LoadFromFile(Clay($"Amplifier_die_flip{cell}"));
+            var die = layout.Instances.Single(i => i.SchematicId == "X1");
+            Assert.Equal((true, true), (die.FaceDown, die.MirrorX));
+            Assert.Equal(3 * 8, layout.Shapes.OfType<CircleShape>().Count(s => s.Generated == "placed:bumps.X1"));      // a bump, its land and its mask opening
+            Assert.Equal(0, LvsErrors($"Amplifier_die_flip{cell}"));
+        }
+        Assert.Equal(0, LvsErrors("Amplifier_die_flip_eval"));
+        string view = Path.Combine(_ws, "Amplifier", "Amplifier_die_flip_em", "3d", "Amplifier_die_flip_em.c3d");
+        var ports = JsonNode.Parse(File.ReadAllText(view))!["Ports"]!.AsArray();
+        Assert.Equal(["P1", "P2", "P3", "P4", "X1.OUT", "X1.RF", "X1.VDD", "X1.VG"], ports.Select(q => (string)q!["Name"]!).Order(StringComparer.Ordinal));
+        // from the pad through the die to the metal on its back
+        Assert.All(ports.Where(q => ((string)q!["Name"]!).StartsWith("X1", StringComparison.Ordinal)), q => Assert.Equal(100_000, (long)q!["Rect"]!["Size"]![1]!));
     }
 
     /// <summary>A placed die is its blocks, its transistor and its pads, joined as its schematic has them. A block moved and a line redrawn by hand are there after a value changed and the

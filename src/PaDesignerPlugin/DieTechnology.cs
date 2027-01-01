@@ -23,6 +23,9 @@ internal static class DieTechnology
     public static double Pads(Inputs inp) => inp.DieTechnology is not null && inp.DieTech.Length > 0 ? Of(inp, null).Top : inp.DieThick + 2 * PlainMetal;
     private const double PlainMetal = 3e-6;
 
+    /// <summary>The heat conductivity of the die's body near 100 °C, W/(m·K), told by its permittivity: silicon carbide, silicon or gallium arsenide (usual figures).</summary>
+    public static double Conducts(Inputs inp) => Er(inp) switch { < 10.8 => 270, < 12.4 => 100, _ => 35 };
+
     /// <summary>The permittivity of what the pads stand on.</summary>
     public static double Er(Inputs inp)
     {

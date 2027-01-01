@@ -30,11 +30,11 @@ internal static class FloorStep
             if (x != 0 || y != 0) o.FloorMoved[block] = (x, y);
             if (double.TryParse(Inputs.S(p, $"floor{tag}T", "0°").TrimEnd('°'), NumberStyles.Float, CultureInfo.InvariantCulture, out double t) && t != 0) o.FloorTurned[block] = t;
         }
-        o.PadSet = Inputs.S(p, "padSet", Own);
+        (o.PadSet, o.PadPitch) = (Inputs.S(p, "padSet", Own), Inputs.Q(p, "padPitch", DieFloor.Pitch));
         foreach (var r in (p["diePads"] as JsonArray ?? []).OfType<JsonObject>())
             if (Functions.FirstOrDefault(f => f.Word == Inputs.S(r, "function", "")).Net is { } net)
                 o.PadRows.Add(new(net, Inputs.S(r, "side", "left"), double.TryParse(Inputs.S(r, "along", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out double at) ? at * 1e-6 : null,
-                    Math.Clamp(Inputs.R(r, "size", 100), 20, 500) * 1e-6, Inputs.S(r, "probe", "No") == "Yes"));
+                    Math.Clamp(Inputs.R(r, "size", 100), 20, 500) * 1e-6, Inputs.S(r, "probe", "No") == "Yes") { In = Math.Max(0, Inputs.R(r, "in", 0)) * 1e-6 });
     }
 
     /// <summary>The pads of a die as the page has them.</summary>
@@ -84,7 +84,7 @@ internal static class FloorStep
     }
 
     internal static JsonArray Rows(IReadOnlyList<DiePad> pads) => new([.. pads.Select(p => (JsonNode)new JsonArray(
-        Functions.First(f => f.Net == p.Net).Word, p.Side, p.Along is { } at ? F(at * 1e6, "0.#") : "", Math.Round(p.Size * 1e6, 1), p.Probe ? "Yes" : "No"))]);
+        Functions.First(f => f.Net == p.Net).Word, p.Side, p.Along is { } at ? F(at * 1e6, "0.#") : "", Math.Round(p.Size * 1e6, 1), p.Probe ? "Yes" : "No", Math.Round(p.In * 1e6, 1)))]);
 
     private static string Short(string block) => block switch { PaDie.InputMatch => "input", PaDie.GateFeed => "gate feed", PaDie.OutputMatch => "output", PaDie.DrainFeed => "drain feed", PaDie.Transistor => "Q1", PaDie.Transistor2 => "Q2", PaDie.InputMatch2 => "input 2", PaDie.GateFeed2 => "gate feed 2", _ => block };
 
@@ -234,8 +234,9 @@ internal static class FloorStep
             if (!now.TryGetValue(name, out var at) || were?[name] is not JsonArray was || Math.Abs(at[0] - (long)was[0]!) < 1000 && Math.Abs(at[1] - (long)was[1]!) < 1000) return p;
             double x = (at[0] - q1[0]) * 1e-9, y = (at[1] - q1[1]) * 1e-9;
             moved = true;
-            var (side, _) = new[] { ("left", x - floor.Die.X1), ("right", floor.Die.X2 - x), ("bottom", y - floor.Die.Y1), ("top", floor.Die.Y2 - y) }.MinBy(d => d.Item2);
-            return p with { Side = side, Along = side is "left" or "right" ? y - floor.Die.Cy : x - floor.Die.Cx };
+            var (side, deep) = new[] { ("left", x - floor.Die.X1), ("right", floor.Die.X2 - x), ("bottom", y - floor.Die.Y1), ("top", floor.Die.Y2 - y) }.MinBy(d => d.Item2);
+            double further = deep - s.Process.Edge - p.Size / 2;
+            return p with { Side = side, Along = side is "left" or "right" ? y - floor.Die.Cy : x - floor.Die.Cx, In = p.Net == DiePad.Ground && further > 10e-6 ? further : 0 };
         }).ToList();
         if (moved) { set["padSet"] = Typed; set["diePads"] = Rows(pads); inp.PadSet = Typed; inp.PadRows.Clear(); inp.PadRows.AddRange(pads); }
         int n = inp.FloorMoved.Count + inp.FloorTurned.Keys.Except(inp.FloorMoved.Keys).Count();
