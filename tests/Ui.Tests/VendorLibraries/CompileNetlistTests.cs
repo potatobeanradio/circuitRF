@@ -26,7 +26,7 @@ namespace CircuitRF.Ui.Tests.VendorLibraries;
 /// proves the compiled part against the cell, ships no topology, and a corrupted build fails the proof. Every part here is
 /// synthetic.
 /// </summary>
-[Collection(CellStatGlobalsCollection.Name)]
+[Collection(ProcessWideStateCollection.Name)]
 public sealed class CompileNetlistTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "crf-vl16-" + Guid.NewGuid().ToString("N")[..12]);

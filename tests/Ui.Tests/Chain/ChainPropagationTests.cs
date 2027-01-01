@@ -20,7 +20,7 @@ using Xunit.Abstractions;
 
 namespace CircuitRF.Ui.Tests.Chain;
 
-[Collection(CellStatGlobalsCollection.Name)]
+[Collection(ProcessWideStateCollection.Name)]
 public sealed class ChainPropagationTests(ITestOutputHelper output)
 {
     private static string Repo => CircuitRF.Ui.Tests.Em3d.PalaceBackendTests.RepoRoot();

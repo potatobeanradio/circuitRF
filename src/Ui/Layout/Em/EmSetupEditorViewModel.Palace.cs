@@ -146,11 +146,31 @@ public sealed partial class EmSetupEditorViewModel
         "Off treats every conductor as thick metal, which reads thin metal's loss too low.";
 
     /// <summary>In the order of <see cref="CircuitRF.Engine.Em3d.Em3dBondWires"/>.</summary>
-    public static IReadOnlyList<string> BondWiresChoices { get; } = ["As drawn", "Ribbon per wire", "Ribbon per array", "Left out"];
+    private static readonly string[] _bondWires = ["As drawn", "Ribbon per wire", "Ribbon per array"], _bondWiresEigenmode = [.. _bondWires, "Left out"];
+
+    /// <summary>Left out is for the resonances of what is round the wires, so only an eigenmode setup has it.</summary>
+    public IReadOnlyList<string> BondWiresChoices => IsEigenmodeSetup ? _bondWiresEigenmode : _bondWires;
+
+    public bool ShowBondWires => (IsPalaceSetup || IsEmergeSetup) && Problem3DChoice.Value is Em3dProblemType.Driven or Em3dProblemType.Eigenmode;
+
+    /// <summary>What the run does: a setup that leaves the wires out and is no eigenmode one solves them as drawn.</summary>
+    private int ShownBondWires => (int)Working.BondWires < BondWiresChoices.Count ? (int)Working.BondWires : 0;
+
+    /// <summary>After the problem or the solver changed. A list given new items drops its selection, so the index is raised again even where it is the same.</summary>
+    private void RefreshBondWires()
+    {
+        OnPropertyChanged(nameof(ShowBondWires));
+        bool was = _suppressCommit;
+        _suppressCommit = true;
+        OnPropertyChanged(nameof(BondWiresChoices));
+        BondWiresIndex = ShownBondWires;
+        OnPropertyChanged(nameof(BondWiresIndex));
+        _suppressCommit = was;
+    }
 
     public static string BondWiresTip { get; } =
         "As drawn: each wire's own section, a hexagon unless the wire says round. Ribbon per wire: a thin upright ribbon in its place. Ribbon per array (EMerge): " +
-        "one ribbon for the wires of an array together. Use either for a package with many wires: far fewer elements, less memory.";
+        "one ribbon for the wires of an array together. Use either for a package with many wires: far fewer elements, less memory. Left out (eigenmode): no wires, for the resonances of a lid or housing round them.";
 
     /// <summary>The tooltip, with the tolerance written from the constants the cleanup reads.</summary>
     public static string RobustMeshingTip { get; } =
@@ -166,6 +186,7 @@ public sealed partial class EmSetupEditorViewModel
         OnPropertyChanged(nameof(ShowRobustMeshing));
         OnPropertyChanged(nameof(ShowMeshFrequency3D));
         OnPropertyChanged(nameof(ShowThinMetalCorrection));
+        RefreshBondWires();
         OnPropertyChanged(nameof(ShowComponentPorts));
         OnPropertyChanged(nameof(ShowPlanarControls));
         OnPropertyChanged(nameof(ShowCrossSectionControls));

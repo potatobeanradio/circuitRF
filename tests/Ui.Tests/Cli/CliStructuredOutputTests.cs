@@ -582,6 +582,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.vacask.untranslatable",   // brief VCK-2
         "check.view.defect",
         "check.wasm.rule-invalid",
+        "check.wbond.landing",
         "check.workspace.ref-unresolved",
         // brief vendorlib-3 R-vl3-4c: a referenced vendor library, through VendorLibraryRefs.Validate.
         "check.workspace.vendor-library.missing",

@@ -10,6 +10,16 @@ its own folder.
 
 
 
+## Re-snapping a part leaves what was drawn by hand, and the 3D view's ports, behind (2027-01-01)
+
+`resnap` moves the placed parts and the port labels. Two things do not go with them, and LVS passes with both wrong:
+
+- **Hand-drawn straps.** Gysel, Lumped Wilkinson and Pad join a chip part to its ground via with a drawn strap. The via was snapped onto the part's pad and the
+  strap stayed, so a port on the via crossed three sides of its metal and was refused. Strap and via now sit where they did beside their part.
+- **A 3D view's ports.** Branch-Line, Broadband, Rat-Race, Unequal and Wilkinson kept sheets up to 0.45 mm off their lines. Each took Update Ports from Layout.
+
+After a re-snap, run `CutPinToFootprintPadTests` and `PortEdgeWidthTests.NoShippedExample_OpensWithAStalePort`; the second stops at the first view it finds.
+
 ## LVS over the examples: 32 cells with errors to 1 (2026-12-30)
 
 `LVS/Attenuator broken` is broken on purpose and is the one left.

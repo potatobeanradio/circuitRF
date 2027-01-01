@@ -1,5 +1,11 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Wire bonds are left out of an eigenmode run only (2027-01-01)
+
+`Em3dBondWires.None` is for the modes of a lid or a cavity, where a wire is a small perturbation and most of the mesh. A driven run with its wires gone has an
+open circuit where each one was and says nothing about it. `EmSetupModel.LeavesWiresOut` is the one test: any other problem solves the wires as drawn and notes it,
+and the editor offers the choice on an eigenmode setup only.
+
 ## A die face down had no metal on its back in 3D (2026-12-31)
 
 A conductor that no layer draws is not metal in a 3D view. Under a die that is right: what it stands on takes its place. A die face down has its back in the air, so its backside vias ended on nothing and its ground was open.

@@ -64,8 +64,13 @@ public sealed class OperationsInTheDocumentTests : IDisposable
         Assert.NotEmpty(files);
         foreach (string f in files)
         {
+            var view = C3dPersistence.LoadFromFile(f);
+            // a view that is a placed layout and nothing else shows that layout's generated cells, which a clone does not have
+            if (view.Objects.Count == 0)
+                foreach (string clay in view.Instances.Select(i => Path.Combine(Path.GetDirectoryName(f)!, i.CellRef, "layout")).Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.clay")))
+                    ExampleGeneratedCells.Ensure(clay);
             var el = new C3dElaborator(null, kernel);
-            var e = el.Elaborate(C3dPersistence.LoadFromFile(f), f, null);
+            var e = el.Elaborate(view, f, null);
             Assert.True(e.Solids.Count > 0, f);
             Assert.Equal(0, el.KernelTreesBuilt);
             Assert.Empty(e.KernelBuilds);

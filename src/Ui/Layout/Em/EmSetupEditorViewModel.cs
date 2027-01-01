@@ -2325,7 +2325,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         AutoThickMetal       = Working.AutoThickMetal;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;
-        BondWiresIndex       = (int)Working.BondWires;
+        BondWiresIndex       = ShownBondWires;
         ShowSections();
         GroundedEdgePorts    = Working.EdgePortReturn == PlanarEdgePortReturn.Ground;
         DeembedOutsideCalibrationValidity = Working.DeembedOutsideCalibrationValidity;

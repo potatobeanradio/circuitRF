@@ -207,8 +207,9 @@ internal static class RenderHeat
     {
         foreach (var inst in view.Instances)
         {
-            // a generated cell may be held in memory only: a copied workspace has no folder of them
-            if (inst.SchematicId is not { } id || CellLayoutResolver.Resolve(inst.CellRef, dir) is not { View: { } cell, ResolvedCellDir: { } folder }) continue;
+            // a generated cell may be held in memory only: a copied workspace has no folder of them. No technology: only pins and names are read here, not the layers a part
+            // on the bottom side moves to
+            if (inst.SchematicId is not { } id || CellLayoutResolver.Resolve(inst, dir, null) is not { View: { } cell, ResolvedCellDir: { } folder }) continue;
             yield return (inst, prefix + id, cell);
             if (depth >= 3) continue;
             foreach (var (inner, name, of) in Placed(cell, CellFolder.SubFolderPath(folder, ViewType.Layout), prefix + id + ".", depth + 1))

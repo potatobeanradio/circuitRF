@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 
 namespace CircuitRF.Ui.Tests.PhasedArray;
 
-[Collection(Sar.FieldCosimulationRunsCollection.Name)]
+[Collection(ProcessWideStateCollection.Name)]
 public sealed class PhasedArrayFastPathTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("crf-paa8-").FullName;

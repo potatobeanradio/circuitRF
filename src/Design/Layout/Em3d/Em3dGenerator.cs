@@ -2168,7 +2168,12 @@ public static class Em3dGenerator
     {
         if (setup.BondWires == Em3dBondWires.Round || problem.Type == Em3dProblemType.Thermal
             || setup.Solver3D.IsNone) return problem;
-        if (setup.BondWires == Em3dBondWires.None)
+        if (setup.BondWires == Em3dBondWires.None && !setup.LeavesWiresOut)
+        {
+            if (problem.Solids.Any(s => s.Primitive is Em3dSweep)) notes.Add("Wire bonds are solved as drawn: only an eigenmode run can leave them out.");
+            return problem;
+        }
+        if (setup.LeavesWiresOut)
         {
             var rest = problem.Solids.Where(s => s.Primitive is not Em3dSweep).ToList();
             if (rest.Count == problem.Solids.Count) return problem;

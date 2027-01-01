@@ -552,7 +552,7 @@ public static class C3dProblemAssembly
             }
         }
         // A wire inside a die is solved as a different circuit without a word. After the component ports, which a picture still shows. Not of a setup that leaves the wires out.
-        if (!reportOnly && setup.BondWires != Em3dBondWires.None && Layout.Assembly.WireSolidCheck.Refusal(e.WireFaults) is { } wireInside) return No(wireInside, e.Warnings) with { ComponentPorts = components };
+        if (!reportOnly && !setup.LeavesWiresOut && Layout.Assembly.WireSolidCheck.Refusal(e.WireFaults) is { } wireInside) return No(wireInside, e.Warnings) with { ComponentPorts = components };
         // PWL-3 — the setup's own Wave/Wall choice for the ports on the air box's faces, on copies of them.
         portDocument = C3dWallPorts.ApplySetupKinds(portDocument, setup, out string? kindRefusal,
                                                     d => PortContext(setup, d, e, AirBox(setup, e, out _, d)));

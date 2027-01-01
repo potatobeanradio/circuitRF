@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Doherty MMIC, 3.5 GHz</title>
+<link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: examples/Doherty MMIC 3.5 GHz/README.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../../index.html"><img class="logo" src="../../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="../index.html">Examples</a>
+  <div class="doc-search" data-crf-search data-root="../../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../../index.html">Docs</a> › <a href="../index.html">Examples</a> › Doherty MMIC, 3.5 GHz</p>
+  </div>
+
+  <h1>Doherty MMIC, 3.5 GHz</h1>
+  <p class="lede">A two-way Doherty for n78 on one 28 V GaN die, 5 W average, with spiral and capacitor matches, in an 8 mm QFN on a board, from the PA Designer. On circuit models the die gives 40 to 44 % at 5 W; solved as metal and in its package, 36 to 42 % and 22 to 24 W saturated. The EM setups are included and the README says how long each solve takes.</p>
+
+<div class="callout note">
+<span class="label">Open this example</span>
+<p><strong>File ▸ New ▸ Examples ▸ Doherty MMIC, 3.5 GHz, in a QFN</strong> copies this workspace to a folder you choose and opens it on this README. Every example is listed in <a href="../index.html">Example Workspaces</a>.</p>
+</div>
+<p>A two-way Doherty for band n78 (3.3 to 3.8 GHz) on one GaN die: 5 W average on 28 V, with matches of spiral inductors and capacitors on 100 µm silicon carbide. The die sits in an 8 × 8 mm QFN on an evaluation board.
+Every cell was written by the PA Designer's own <strong>Place</strong> button, from <code>Doherty.cpa</code>; nothing was drawn by hand.</p>
+<p><strong>What it shows:</strong> a die taken from a specification to a layout, solved as metal, and mounted in a package for test. On the field solver's results the packaged die gives <strong>36 to 42 % at 5 W</strong> and
+<strong>22 to 24 W saturated</strong>. The design asked for a 32 W peak, and reaches 29 to 31 W on circuit models: the metal costs the rest.</p>
+<p><strong>The transistor model is for demonstration only.</strong> Its power density at 28 V is fictitious: about 7 W/mm saturated at the output, over both transistors. It will be updated to a realistic density in the future.</p>
+<p><strong>The design is not optimized.</strong> Its gain and its compression will be improved in the future. Use the example for the method, and your own model for the numbers.</p>
+<h2 id="what-is-here">What is here</h2>
+<table>
+<thead>
+<tr>
+<th>Cell</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Doherty_die</code></td>
+<td>The die, 4.50 × 2.86 mm: both transistors, splitter, matches, combiner, supply feeds and bond pads. Schematic and layout</td>
+</tr>
+<tr>
+<td><code>Doherty_die_qfn</code></td>
+<td>The die in its package, with the bond wires</td>
+</tr>
+<tr>
+<td><code>Doherty_die_qfn_eval</code></td>
+<td>The package on its board, with the 50 Ω lines, their matching stubs and the supply capacitors</td>
+</tr>
+<tr>
+<td><code>Doherty_die_qfn_eval_em_driveup</code></td>
+<td><strong>The result.</strong> The mounted die, its metal and its mount both from EM</td>
+</tr>
+<tr>
+<td><code>Doherty_die_driveup</code>, <code>Doherty_die_em_driveup</code></td>
+<td>The die alone: on circuit models (<strong>run this one first</strong>), and on its solved metal</td>
+</tr>
+<tr>
+<td><code>Doherty_die_qfn_em</code></td>
+<td>The 3D view that was solved: package, wires and the start of each line, around a blank die</td>
+</tr>
+<tr>
+<td>The others</td>
+<td>The blocks</td>
+</tr>
+</tbody>
+</table>
+<h2 id="to-simulate-the-solved-die">To simulate the solved die</h2>
+<p><code>Doherty_die_driveup</code> and <code>Doherty_die_qfn_eval_driveup</code> run at once, on circuit models. The benches with <code>_em_</code> in their name read S-parameters from <code>results/</code>, which is empty until you solve:</p>
+<ol>
+<li>Open <code>Doherty_die</code> and simulate its two EM setups, <code>Doherty_die_em_in</code> and <code>Doherty_die_em_out</code> (18 minutes together, 5.2 GB).</li>
+<li>Open the 3D view of <code>Doherty_die_qfn_em</code> and simulate its setup <code>Driven</code> (half a minute, 4 GB, with EMerge).</li>
+</ol>
+<p>One at a time: each uses most of a small computer's memory.</p>
+<h2 id="results">Results</h2>
+<p><code>Doherty_die_qfn_eval_em_driveup</code>, once solved (a few seconds). Every point converges.</p>
+<table>
+<thead>
+<tr>
+<th>Frequency</th>
+<th>Gain at low drive</th>
+<th>At 5 W</th>
+<th>Gain 3 dB lower at</th>
+<th>Saturated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3300 MHz</td>
+<td>16.1 dB</td>
+<td>36 %, 14.4 dB</td>
+<td>12.3 W</td>
+<td>21.8 W, 48 %</td>
+</tr>
+<tr>
+<td>3425 MHz</td>
+<td>16.3 dB</td>
+<td>39 %, 14.8 dB</td>
+<td>11.5 W</td>
+<td>22.0 W, 47 %</td>
+</tr>
+<tr>
+<td>3550 MHz</td>
+<td>16.1 dB</td>
+<td>42 %, 14.8 dB</td>
+<td>8.9 W</td>
+<td>22.5 W, 47 %</td>
+</tr>
+<tr>
+<td>3675 MHz</td>
+<td>15.6 dB</td>
+<td>42 %, 14.1 dB</td>
+<td>8.6 W</td>
+<td>23.8 W, 48 %</td>
+</tr>
+<tr>
+<td>3800 MHz</td>
+<td>14.7 dB</td>
+<td>39 %, 13.1 dB</td>
+<td>10.7 W</td>
+<td>23.0 W, 47 %</td>
+</tr>
+</tbody>
+</table>
+<p>Efficiency is drain efficiency. On circuit models <code>Doherty_die_driveup</code> gives 29.1 to 31.4 W saturated and 40 to 44 % at 5 W. On probes, <code>Doherty_die_em_driveup</code> gives 23.3 to 25.1 W saturated and 40 to 42 % at 5 W.</p>
+<ul>
+<li><strong>The metal costs 0.6 to 1.3 dB of saturated power.</strong> The output loses 0.5 dB more than its circuit models say, in the spirals. The second harmonic's load also moved, and the Designer does not tune it on a die.</li>
+<li><strong>The package costs little at this frequency</strong>: up to 3.3 W of the saturated power and 4 points at 5 W, most at 3300 MHz. The stubs on the board take the VSWR of each RF side from 1.7 to 1.24.</li>
+</ul>
+<h2 id="how-it-was-made">How it was made</h2>
+<p>In the PA Designer (Tools ▸ Plugins ▸ Design ▸ PA Designer) open <code>Doherty.cpa</code>, and go through its steps:</p>
+<ol>
+<li><strong>Target:</strong> 5 W average, 3300 to 3800 MHz. <strong>Form Factor:</strong> <em>MMIC</em>, die technology <code>mmic-GaN_2LM_100um</code>.</li>
+<li><strong>Model:</strong> <code>gan48hg_8x250.cmodel</code> at 28 V, with fingers of 125 µm.</li>
+<li><strong>Die:</strong> both matches <em>Lumped</em>, then <em>Design die</em> (half a minute).</li>
+<li><strong>Place</strong>, then <strong>Die EM:</strong> <em>Run EM</em> (18 minutes, 5.2 GB), then <em>Rematch on EM</em>.</li>
+<li><strong>Test mount:</strong> <em>Leadless package on a board</em>, board <code>pcb-2layer_RO4350B_20mil_1oz</code>. <em>Place</em>, <em>Run 3D EM</em> (half a minute, 4 GB), <em>Match board</em>, <em>Place</em>.</li>
+</ol>
+<h2 id="what-to-know">What to know</h2>
+<ul>
+<li><strong>The die's own EM has air over it.</strong> The package's compound is in the 3D EM of the mount, around the wires, but not over the spirals.</li>
+<li><strong>Shorter fingers paid.</strong> An earlier design with longer ones had drain strips too narrow for their current, and 35 % at 5 W on the solved metal where this one has 40 %.</li>
+</ul>
+<p><code>circuitrf check .</code> and <code>circuitrf lvs .</code> report no errors.</p>
+
+</main>
+
+<footer class="doc-footer">
+  <img src="../../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../../index.html">Documentation home</a>
+</footer>
+
+<script src="../../assets/js/search-index.js" defer></script>
+<script src="../../assets/js/docs-search.js" defer></script>
+</body>
+</html>

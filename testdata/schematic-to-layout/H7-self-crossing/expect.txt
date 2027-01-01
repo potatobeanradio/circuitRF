@@ -12,6 +12,7 @@ Info P2 port 2 placed at TL4 pin 2
 Info - Joined 6 of 6 connections; 0 left as ratsnest
 Warning TL1 TL1 overlaps TL4 (nets p1/n1, n6/p2): the schematic's lengths make these cross.
 overlap
+lvs lvs.part.copper-short
 joinable n1
 joinable n2
 joinable n3

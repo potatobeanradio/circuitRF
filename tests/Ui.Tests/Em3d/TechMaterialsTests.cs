@@ -220,6 +220,8 @@ public sealed class TechMaterialsTests(ITestOutputHelper output) : IDisposable
             "CircuitRF.Design.PictureData.LayoutPictureData",
             // The stackup handed to a plugin names each dielectric's material beside its resolved er, tanD and mur.
             "CircuitRF.Design.Plugins.PluginParams::Stackup",
+            // Whether a part stands on a board or is a die: the name tells an alumina or AlN substrate, which can be either, and no value is picked from it.
+            "CircuitRF.Design.Layout.Footprints.ChipCells::IsBoard",
         ];
 
         var readers = new List<string>();

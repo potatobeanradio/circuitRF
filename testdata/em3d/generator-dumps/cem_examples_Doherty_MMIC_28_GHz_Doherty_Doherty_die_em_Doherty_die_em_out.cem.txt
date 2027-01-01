@@ -1,0 +1,3 @@
+refusal 'Doherty_die_em_out.clay' is not its cell's layout view, and a 3D view of the cell places that layout; component ports in 3D are built on the cell's layout.
+no-alpha 
+unknown-temperature 

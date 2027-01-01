@@ -1903,7 +1903,7 @@ are meshed as drawn. It is on unless a setup says <code>&quot;RobustMeshing&quot
 <code>.cem</code> or an embedded setup without the field runs with it on. Off, the artwork is meshed exactly as drawn. A port
 on a placed layout is inferred on the outline robust meshing leaves, by <code>check</code> and by the run alike, and an edge that
 touched a point the cleanup moved moves with it; the port's line in <code>check</code> says by how much.</p>
-<p><a id="ribbon-wires"></a><strong>Wire bonds</strong> (<code>BondWires</code>), below Robust meshing on a driven Palace or EMerge setup, says what is solved for each bond wire. A package with
+<p><a id="ribbon-wires"></a><strong>Wire bonds</strong> (<code>BondWires</code>), below Robust meshing on a driven or eigenmode Palace or EMerge setup, says what is solved for each bond wire. A package with
 a hundred or more wires as drawn sets the size of the mesh by its wires alone, and fits a 16 GB computer only with a coarse mesh elsewhere (<em>Edge refinement</em> about 0.5: 185 wires, 57,000 tetrahedra, 8 GB); as ribbons it takes far less. Where a solver cannot do the one picked, the run says what it solved instead.</p>
 <table>
 <thead>
@@ -1931,8 +1931,8 @@ a hundred or more wires as drawn sets the size of the mesh by its wires alone, a
 </tr>
 <tr>
 <td><strong>Left out</strong></td>
-<td><code>&quot;None&quot;</code></td>
-<td>No wires at all: for the resonances of a housing round a package, which its wires hardly move</td>
+<td><code>&quot;None&quot;</code>, eigenmode setups</td>
+<td>No wires at all: for the resonances of a lid or housing round a package, which its wires hardly move. Any other run solves the wires as drawn and says so</td>
 </tr>
 </tbody>
 </table>

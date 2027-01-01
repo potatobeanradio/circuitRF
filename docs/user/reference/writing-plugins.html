@@ -323,7 +323,7 @@ with no panel. Each is <code>{&quot;name&quot;, &quot;kind&quot;, …}</code>; a
 <td><code>technology</code></td>
 <td></td>
 <td>A picker over the workspace's technologies</td>
-<td><code>{id, path, dbuPerMicron, layers: [{name, layer, datatype, purpose}], stackup}</code> — <code>stackup</code> as the substrate's, below</td>
+<td><code>{id, path, dbuPerMicron, layers: [{name, layer, datatype, purpose}], stackup, constants, rules}</code> — <code>stackup</code> as the substrate's, below; <code>constants</code> the technology's named numbers (<code>{&quot;MimCapDensity&quot;: 0.000221}</code>), each in the unit it is written in; <code>rules</code> its design rules with a distance, <code>[{name, kind, value}]</code> in metres</td>
 </tr>
 <tr>
 <td><code>cell</code></td>
@@ -616,6 +616,14 @@ receive its content; a loop is refused naming every document in it; when the fil
 <tr>
 <td><code>&quot;frame&quot;: &quot;layout&quot;</code> in <code>derive</code></td>
 <td><code>place</code> and the wires are in the layout's own coordinates, for dies that stand on a board or laminate with no package. A <code>.clay</code> staged with the cell is the artwork they stand on</td>
+</tr>
+<tr>
+<td><code>&quot;faceDown&quot;: {&quot;X1&quot;: &quot;Cu pillar 75&quot;}</code> in <code>derive</code></td>
+<td>With <code>&quot;frame&quot;: &quot;layout&quot;</code>: that die is mounted face down, turned over about its own y axis before the turn <code>place</code> gives it, with a bump of that type under each of its pads. The bump type is added to the board's technology when it lacks it</td>
+</tr>
+<tr>
+<td><code>&quot;keep&quot;: &quot;changes&quot;</code> in <code>derive</code></td>
+<td>The cell may be placed again over a layout the user has edited: the parts and pins they moved stay where they put them and the metal they redrew stays as they drew it, and everything else is as you place it now. <code>&quot;drawn&quot;</code> keeps the metal alone, for a plugin that has read the moved parts back into its parameters. <code>&quot;nothing&quot;</code> starts over. Give the metal in your staged <code>.clay</code> a <code>Generated</code> tag that begins with <code>placed:</code>; shapes of one tag are kept or replaced together. Without <code>keep</code> the layout is written new every time</td>
 </tr>
 <tr>
 <td><code>&quot;pickers&quot;: {&quot;package&quot;: [&quot;none&quot;, &quot;DFN*&quot;]}</code> for a <code>choice</code></td>
@@ -1020,6 +1028,11 @@ Results land in your staging folder, never in the workspace.</p>
 <td><code>lvs</code></td>
 <td><code>path</code>: a cell folder with a schematic and a layout</td>
 <td><code>{errors, warnings, waived, errorKinds: {id: count}, warningKinds: {id: count}}</code>: the layout compared with the schematic, as <code>circuitRF lvs</code> does it. It reads the saved files</td>
+</tr>
+<tr>
+<td><code>outline</code></td>
+<td><code>technology</code>: a technology parameter's <code>ref</code>, or the id of one of circuitRF's own; <code>parts</code>: <code>[{part, params, layer}]</code>, <code>part</code> a layout part such as <code>SPIRAL</code> or <code>MIMCAP</code>, <code>params</code> in base SI, <code>layer</code> (optional) the metal it is drawn on</td>
+<td><code>{parts: [{part, x1, y1, x2, y2, pins: [{name, x, y, width, direction, layer}], notes}]}</code> in metres, one for each part asked, in order: what that part's layout generator draws in that technology. <code>notes</code> are what the generator says of it, such as a strip too narrow for its current. Nothing is written</td>
 </tr>
 <tr>
 <td><code>help</code></td>

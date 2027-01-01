@@ -52,7 +52,7 @@ public static class Em3dSetupProblem
             if (made is not { Problem: { } solved, Wires.Count: > 0 }) return made;
             var wires = WireSolidCheck.Run(made.Wires, solved.Solids, solved.Sheets, solved.Materials, []);
             // The same words a .c3d gets. A picture shows the wire with what is wrong with it.
-            return !portsOptional && !reportOnly && setup.BondWires != Em3dBondWires.None && WireSolidCheck.Refusal(wires) is { } inside ? made with { Problem = null, Refusal = inside }
+            return !portsOptional && !reportOnly && !setup.LeavesWiresOut && WireSolidCheck.Refusal(wires) is { } inside ? made with { Problem = null, Refusal = inside }
                  : wires.Count == 0 ? made : made with { Warnings = [.. made.Warnings, .. wires.Select(w => w.Text)] };
         }
         var built = ThroughThreeDView(setup, source, tech, workspaceCws, cache, portsOptional || reportOnly);

@@ -139,14 +139,17 @@ in harmonic balance over the band. The evaluator says the design reaches about 5
 The README lists what Simulate wires reports for each wire array, how many wires fit on a die's pad, the shunt wires'
 temperature, and how the Designer's own packaged run compares with the placed design.</p>
 <p><em>Folder:</em> <code>Doherty Packaged</code> · <em>Topics:</em> Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS</p>
-<h3 id="ex-doherty-mmic"><a href="doherty-mmic/index.html">Doherty, an MMIC</a></h3>
-<p>A two-way Doherty for n78 (3300 to 3800 MHz), 5 W average at 8 dB back-off on 28 V GaN, designed by the
-<a href="../reference/pa-designer.html">PA Designer</a> with the access plane at each device's drain metal: every wire
-and lead segment of the chain is absent, so the output networks meet at the combining node directly. Place writes the
-amplifier as a schematic of level-1 devices, ideal lines and lumped parts, with its benches; the drive-up bench reaches
-38.8 W and 65 % drain efficiency at the band centre, where the design asked for 32 W, and 59 to 63 % at 8 dB below each
-frequency's peak. The README gives the command lines that made it and says what is not on a die.</p>
-<p><em>Folder:</em> <code>Doherty MMIC</code> · <em>Topics:</em> Doherty, power amplifier, MMIC, access plane, plugin, Place, harmonic balance</p>
+<h3 id="ex-doherty-mmic-3.5-ghz"><a href="doherty-mmic-3.5-ghz/index.html">Doherty MMIC, 3.5 GHz, in a QFN</a></h3>
+<p>A two-way Doherty for n78 (3300 to 3800 MHz) on one 28 V GaN die, 5 W average, with matches of spiral inductors and capacitors, designed by the
+<a href="../reference/pa-designer.html#die">PA Designer</a>. The die is in an 8 × 8 mm QFN on an evaluation board. Its metal has planar EM setups, and the package
+and the bond wires a 3D one. On circuit models the die gives 40 to 44 % at 5 W and 29 to 31 W saturated; solved and in its package, 36 to 42 % and 22 to 24 W, with 15 to 16 dB of gain at low drive. The benches
+on circuit models run at once; the README says what to solve for the others, and how long it takes.</p>
+<p><em>Folder:</em> <code>Doherty MMIC 3.5 GHz</code> · <em>Topics:</em> Doherty, power amplifier, MMIC, GaN, QFN, bond wires, planar EM, 3D EM, plugin, harmonic balance</p>
+<h3 id="ex-doherty-mmic-28-ghz"><a href="doherty-mmic-28-ghz/index.html">Doherty MMIC, 28 GHz, wired and flip chip</a></h3>
+<p>A two-way Doherty for n261 (27.5 to 28.35 GHz) on one 28 V GaN die of 50 µm silicon carbide, 1.4 W average, with matches of lines and stubs, designed by the
+<a href="../reference/pa-designer.html#die">PA Designer</a> and mounted on a thin board in two ways. On solved metal and a solved mount it gives 23 to 25 % at 1.4 W and 5.9 to 7.3 W saturated wired straight to the board,
+and 22 to 24 % and 6.0 to 6.2 W face down on bumps. The heat of the flipped die is estimated and not in its results. Its transistor model and its design are for demonstration, as the 3.5 GHz example's are. Its capacitors are tuned to the solved metal, so solve it before judging it; the README says how long that takes.</p>
+<p><em>Folder:</em> <code>Doherty MMIC 28 GHz</code> · <em>Topics:</em> Doherty, power amplifier, MMIC, GaN, mmWave, bond wires, flip chip, planar EM, 3D EM, plugin, harmonic balance</p>
 <h3 id="ex-doherty-module"><a href="doherty-module/index.html">Doherty, a module with its driver</a></h3>
 <p>A two-way Doherty for band 41 (2496 to 2690 MHz), 8 W average at 8 dB back-off on 28 V GaN, with a class-AB driver
 stage in front of the splitter, designed by the <a href="../reference/pa-designer.html">PA Designer</a> with each path's

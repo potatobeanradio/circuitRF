@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Doherty MMIC, 28 GHz</title>
+<link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: examples/Doherty MMIC 28 GHz/README.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../../index.html"><img class="logo" src="../../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="../index.html">Examples</a>
+  <div class="doc-search" data-crf-search data-root="../../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../../index.html">Docs</a> › <a href="../index.html">Examples</a> › Doherty MMIC, 28 GHz</p>
+  </div>
+
+  <h1>Doherty MMIC, 28 GHz</h1>
+  <p class="lede">A two-way Doherty for n261 (27.5 to 28.35 GHz) on one 28 V GaN die of 50 &#181;m silicon carbide, 1.4 W average, with matches of lines and stubs, from the PA Designer. One die is mounted on a thin board in two ways. Solved in EM it gives 23 to 25 % at 1.4 W and 5.9 to 7.3 W saturated wired, 22 to 24 % and 6.0 to 6.2 W face down on bumps. The EM setups are included and the README says how long each solve takes.</p>
+
+<div class="callout note">
+<span class="label">Open this example</span>
+<p><strong>File ▸ New ▸ Examples ▸ Doherty MMIC, 28 GHz, wired and flip chip</strong> copies this workspace to a folder you choose and opens it on this README. Every example is listed in <a href="../index.html">Example Workspaces</a>.</p>
+</div>
+<p>A two-way Doherty for band n261 (27.5 to 28.35 GHz) on one GaN die: 1.4 W average on 28 V, with matches of lines and stubs on 50 µm silicon carbide. The same die is mounted on a thin board in two ways: <strong>wired to it</strong>, and <strong>face down on bumps</strong> (flip chip).
+Every cell was written by the PA Designer's own <strong>Place</strong> button, from <code>Doherty.cpa</code>; nothing was drawn by hand.</p>
+<p><strong>What it shows:</strong> a die taken from a specification to a layout, solved as metal, and mounted for test. On the field solver's results the wired die gives <strong>5.9 to 7.3 W saturated</strong>, the flipped one <strong>6.0 to 6.2 W</strong>,
+and both 22 to 25 % at 1.4 W. The design asked for a 7.4 W peak; the gain falls by 3 dB long before that, at about 2 W.</p>
+<p><strong>The transistor model is for demonstration only.</strong> Its power density at 28 V is fictitious: up to 4.5 W/mm saturated at the output, over both transistors. It will be updated to a realistic density in the future.</p>
+<p><strong>The design is not optimized.</strong> Its gain and its compression will be improved in the future. Use the example for the method, and your own model for the numbers.</p>
+<h2 id="what-is-here">What is here</h2>
+<table>
+<thead>
+<tr>
+<th>Cell</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Doherty_die</code></td>
+<td>The die, 3.71 × 3.56 mm: both transistors, splitter, matches, combiner, supply feeds, bond pads and ground pads. Schematic and layout</td>
+</tr>
+<tr>
+<td><code>Doherty_die_brd_eval</code></td>
+<td>The die on its board, with the wires, the 50 Ω lines, their matching stubs and the supply capacitors</td>
+</tr>
+<tr>
+<td><code>Doherty_die_flip_eval</code></td>
+<td>The same die face down on its board: a gold stud under every pad, the lines, and ground copper with vias at each ground bump</td>
+</tr>
+<tr>
+<td><code>Doherty_die_brd_eval_em_driveup</code>, <code>Doherty_die_flip_eval_em_driveup</code></td>
+<td><strong>The results.</strong> The mounted die, its metal and its mount both from EM</td>
+</tr>
+<tr>
+<td><code>Doherty_die_driveup</code>, <code>Doherty_die_em_driveup</code></td>
+<td>The die alone: on circuit models, and on its solved metal</td>
+</tr>
+<tr>
+<td><code>Doherty_die_brd_em</code>, <code>Doherty_die_flip_em</code></td>
+<td>The 3D views that were solved: wires or bumps, pads and the start of each line, around a blank die</td>
+</tr>
+<tr>
+<td>The others</td>
+<td>The blocks</td>
+</tr>
+</tbody>
+</table>
+<h2 id="to-simulate-the-solved-die">To simulate the solved die</h2>
+<p><code>Doherty_die_driveup</code>, <code>Doherty_die_brd_eval_driveup</code> and <code>Doherty_die_flip_eval_driveup</code> run at once, on circuit models. The benches with <code>_em_</code> in their name read S-parameters from <code>results/</code>, which is empty until you solve:</p>
+<ol>
+<li>Open <code>Doherty_die</code> and simulate its two EM setups, <code>Doherty_die_em_in</code> and <code>Doherty_die_em_out</code> (20 minutes together, 2.5 GB).</li>
+<li>Open the 3D view of <code>Doherty_die_brd_em</code> and simulate its setup <code>Driven</code> (half a minute, 4 GB, with EMerge).</li>
+<li>The same in <code>Doherty_die_flip_em</code>, for the die face down (a minute, 6 GB).</li>
+</ol>
+<p>One at a time: each uses most of a small computer's memory.</p>
+<h2 id="results">Results</h2>
+<p><strong>Wired:</strong> <code>Doherty_die_brd_eval_em_driveup</code>, once solved (about 10 s). Every point converges.</p>
+<table>
+<thead>
+<tr>
+<th>Frequency</th>
+<th>Gain at low drive</th>
+<th>At 1.4 W</th>
+<th>Gain 3 dB lower at</th>
+<th>Saturated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>27.50 GHz</td>
+<td>9.0 dB</td>
+<td>23 %, 6.9 dB</td>
+<td>1.8 W</td>
+<td>7.2 W, 44 %</td>
+</tr>
+<tr>
+<td>27.71 GHz</td>
+<td>8.9 dB</td>
+<td>24 %, 6.9 dB</td>
+<td>1.9 W</td>
+<td>7.3 W, 45 %</td>
+</tr>
+<tr>
+<td>27.93 GHz</td>
+<td>8.7 dB</td>
+<td>24 %, 6.7 dB</td>
+<td>2.0 W</td>
+<td>7.1 W, 43 %</td>
+</tr>
+<tr>
+<td>28.14 GHz</td>
+<td>8.4 dB</td>
+<td>25 %, 6.3 dB</td>
+<td>2.1 W</td>
+<td>6.6 W, 40 %</td>
+</tr>
+<tr>
+<td>28.35 GHz</td>
+<td>8.1 dB</td>
+<td>25 %, 5.9 dB</td>
+<td>2.2 W</td>
+<td>5.9 W, 36 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Face down:</strong> <code>Doherty_die_flip_eval_em_driveup</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Frequency</th>
+<th>Gain at low drive</th>
+<th>At 1.4 W</th>
+<th>Gain 3 dB lower at</th>
+<th>Saturated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>27.50 GHz</td>
+<td>8.6 dB</td>
+<td>22 %, 6.2 dB</td>
+<td>1.7 W</td>
+<td>6.2 W, 39 %</td>
+</tr>
+<tr>
+<td>27.71 GHz</td>
+<td>8.5 dB</td>
+<td>22 %, 6.1 dB</td>
+<td>1.7 W</td>
+<td>6.2 W, 38 %</td>
+</tr>
+<tr>
+<td>27.93 GHz</td>
+<td>8.5 dB</td>
+<td>23 %, 6.2 dB</td>
+<td>1.8 W</td>
+<td>6.2 W, 38 %</td>
+</tr>
+<tr>
+<td>28.14 GHz</td>
+<td>8.3 dB</td>
+<td>24 %, 6.1 dB</td>
+<td>2.0 W</td>
+<td>6.1 W, 38 %</td>
+</tr>
+<tr>
+<td>28.35 GHz</td>
+<td>8.1 dB</td>
+<td>24 %, 5.8 dB</td>
+<td>2.1 W</td>
+<td>6.0 W, 37 %</td>
+</tr>
+</tbody>
+</table>
+<p>Efficiency is drain efficiency. On probes, <code>Doherty_die_em_driveup</code> gives 6.2 to 7.1 W saturated, and the same efficiency at 1.4 W.</p>
+<ul>
+<li><p><strong>Bumps reflect less and give no more power.</strong> At an RF pad the VSWR is 1.4 on a bump and 2.7 to 3.0 on a wire, before the board's stub. The stub takes back most of the wire's reflection, and the flipped die then has up to 0.8 dB less gain at 1.4 W.
+What it gains is a simpler match: stubs of 0.3 mm instead of 0.8 mm.</p>
+</li>
+<li><p><strong>Face down, this die would be too hot.</strong> The PA Designer estimates it 136 °C over its board at 1.4 W average: its heat leaves through the bumps alone, and only those beside a transistor help on a die 50 µm thick. These results do not include that heat.
+Treat the flipped one as an example of the method. A real one needs more bumps at the transistors, or a heat path from the back of the die.</p>
+</li>
+<li><p><strong>At saturation the gain is 0 to 1 dB.</strong> Read the saturated power as what the output can do, not as a working point.</p>
+</li>
+<li><p><strong>The board costs 0.2 to 0.5 dB of gain.</strong> Each RF wire reflects at 28 GHz; the stub on the board's line takes the VSWR from 2.7 and 3.0 to about 1.14.</p>
+</li>
+<li><p><strong>A QFN costs much more.</strong> An earlier tuning of this die gave 6.9 W on probes, and 4.1 W with 2.4 dB of gain in a 6 × 6 mm leadless package.</p>
+</li>
+<li><p><strong>The circuit-model bench is off its tuning.</strong> The capacitors are those fitted to the solved metal, so <code>Doherty_die_driveup</code> shows 3 to 4 dB of gain, and 6.9 to 7.3 W saturated.</p>
+</li>
+</ul>
+<h2 id="how-it-was-made">How it was made</h2>
+<p>In the PA Designer (Tools ▸ Plugins ▸ Design ▸ PA Designer) open <code>Doherty.cpa</code>, and go through its steps:</p>
+<ol>
+<li><strong>Target:</strong> 1.4 W average, 27.5 to 28.35 GHz. <strong>Form Factor:</strong> <em>MMIC</em>, die technology <code>mmic-GaN_2LM_50um</code>.</li>
+<li><strong>Model:</strong> <code>gan48hf_8x250.cmodel</code> at 28 V.</li>
+<li><strong>Die:</strong> both matches <em>Distributed</em>, then <em>Design die</em>.
+<strong>Floor plan:</strong> pads <em>Typed</em>, <em>Probe pitch</em> 450 µm so that a board's line fits between two ground bumps, and ground pads along the edges and beside the transistors.</li>
+<li><strong>Die EM:</strong> <em>Run EM</em>, <em>Resize from EM</em>, <em>Place</em>, and <em>Run EM</em> again (about 20 minutes and 2.5 GB each time), then <em>Rematch on EM</em>.</li>
+<li><strong>Test mount:</strong> <em>Die on a board</em>, board <code>pcb-2layer_RO4350B_6.6mil</code>. <em>Place</em>, <em>Run 3D EM</em> (half a minute, 4 GB), <em>Match board</em>, <em>Place</em>. Then the same with <em>Flip chip on a board</em>, bump <em>Gold stud 75</em> (a minute, 6 GB).
+The board's match is kept for the mount chosen last, so run <em>Match board</em> again after changing it.</li>
+</ol>
+<h2 id="what-to-know">What to know</h2>
+<ul>
+<li><strong>The die's own EM has air over it.</strong> The splitter and the combiner are solved with the side they stand on, and the two sides are not solved together.
+Face down, the board's ground is also over the die's lines and is not in that solve.</li>
+<li><strong>The evaluation board's lines are short.</strong> A real board needs longer ones to its connectors; their loss adds to this.</li>
+<li><strong>28 V, not 48 V.</strong> At 48 V a Doherty this small needs a combiner line of 126 Ω, a very thin line on this die.</li>
+</ul>
+<p><code>circuitrf check .</code> and <code>circuitrf lvs .</code> report no errors.</p>
+
+</main>
+
+<footer class="doc-footer">
+  <img src="../../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../../index.html">Documentation home</a>
+</footer>
+
+<script src="../../assets/js/search-index.js" defer></script>
+<script src="../../assets/js/docs-search.js" defer></script>
+</body>
+</html>

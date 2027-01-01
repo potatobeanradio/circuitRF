@@ -151,6 +151,20 @@ public class Em3dRibbonWiresTests
         Assert.Null(CircuitRF.Design.Em3d.EmergeLoweringRules.NearFace(problem with { Frequency = new Em3dFrequency(1e11, 1e11, 1, Em3dSweepKind.Linear) }));
     }
 
+    /// <summary>Without its wires a driven run is of another circuit: only an eigenmode run leaves them out.</summary>
+    [Fact]
+    public void OnlyAnEigenmodeRunLeavesTheWiresOut()
+    {
+        var problem = Problem(Wire("wire/A/1", 0));
+        foreach (var (type, solids) in new[] { (Em3dProblemType.Driven, 1), (Em3dProblemType.Eigenmode, 0) })
+        {
+            var notes = new List<string>();
+            var setup = new EmSetup { Name = "s", Solver3D = Em3dSolverChoice.One(Em3dSolverId.Emerge), Problem3D = type, BondWires = Em3dBondWires.None };
+            Assert.Equal(solids, CircuitRF.Design.Layout.Em3d.Em3dGenerator.BondWires(problem, setup, notes).Solids.Count);
+            Assert.Single(notes);
+        }
+    }
+
     [Fact]
     public void ASetupKeepsRibbonAndSaysNothingOfRound()
     {

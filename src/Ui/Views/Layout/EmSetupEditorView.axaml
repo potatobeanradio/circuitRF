@@ -1224,11 +1224,11 @@
                               IsChecked="{Binding ViewModel.ThinMetalCorrection}"
                               ToolTip.Tip="{x:Static em:EmSetupEditorViewModel.ThinMetalCorrectionTip}"/>
                     <StackPanel Name="BondWiresRow" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0"
-                                IsVisible="{Binding ViewModel.ShowThinMetalCorrection}"
+                                IsVisible="{Binding ViewModel.ShowBondWires}"
                                 ToolTip.Tip="{x:Static em:EmSetupEditorViewModel.BondWiresTip}">
                         <TextBlock Classes="colhdr" VerticalAlignment="Center" Text="Wire bonds"/>
                         <ComboBox Classes="cell" Width="150"
-                                  ItemsSource="{x:Static em:EmSetupEditorViewModel.BondWiresChoices}"
+                                  ItemsSource="{Binding ViewModel.BondWiresChoices}"
                                   SelectedIndex="{Binding ViewModel.BondWiresIndex}"/>
                     </StackPanel>
                     <!-- A driven setup's mesh, sized somewhere other than the sweep's top: staged text, committed on Enter or lost focus. -->

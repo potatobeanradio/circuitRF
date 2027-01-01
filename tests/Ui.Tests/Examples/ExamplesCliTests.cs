@@ -160,6 +160,7 @@ public sealed class ExamplesCliTests(ITestOutputHelper output) : IDisposable
     private static List<string> Files(string root)
         => [.. Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
                         .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
+                        .Where(f => !f.StartsWith("results/", StringComparison.Ordinal) || f.IndexOf('/', "results/".Length) < 0)     // a solver's working folder, made on this machine
                         .OrderBy(x => x, StringComparer.Ordinal)];
 
     private static JsonElement Payload(string stdout)

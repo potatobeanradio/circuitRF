@@ -61,7 +61,8 @@
       "ymax": "pec",
       "zmin": "pec",
       "zmax": "pec"
-    }
+    },
+    "nearM": 0.00032
   },
   "solids": [
     {

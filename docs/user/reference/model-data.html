@@ -1076,6 +1076,16 @@ misses by decibels at a mismatched load is almost always the plane.</li>
 line where the gate's own series resistance would take over, near 0.05 A/mm: <code>Is*(exp(min(v,V1)/Vn)-1+exp(V1/Vn)*max(v-V1,0)/Vn)</code>.</li>
 <li><strong>Plot Cgd against Vds and Cgs against Vgs.</strong> Cgd falls as Vds rises, and Cgs rises as the channel turns on. A model that does the opposite reads low in gain at the operating bias.</li>
 </ul>
+<h2 id="representative">A representative model</h2>
+<p>Sometimes there is no data for the device you will use, and the model at hand is a <em>representative</em> one: changed by hand from another, for more gain or a shorter gate, so that its current, capacitance and gain per
+millimetre are typical of a class of device. The models in the MMIC examples are of this kind.</p>
+<ul>
+<li><strong>Use it for</strong> the architecture, the gate width, the size of the die and of its matches, which layout and package effects matter, and comparing one design with another. It is also a good stand-in to build the workspace on.</li>
+<li><strong>Do not use it for</strong> a tape-out, a yield or a stability margin, harmonic tuning, linearity, or any number you will be held to. Its power density, its charges far from the bias it was made for, its second harmonic behaviour and its
+heating are guesses.</li>
+<li><strong>Say so</strong> wherever you report a result made on it.</li>
+<li><strong>Swap in the fitted model when you have it</strong>, then design again. The matches move; the floor plan, the pads and the mount usually stay.</li>
+</ul>
 <h2 id="checklist">Checklist</h2>
 <ul>
 <li>The I–V covers the circuit's whole Vgs and Vds swing, gate forward conduction included.</li>

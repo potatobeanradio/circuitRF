@@ -136,8 +136,25 @@ is copied into the workspace's <code>tech/</code> folder, and from then on it is
 <td>0.112 mm</td>
 <td>backside via, Metal1-Metal2 post, MIM via</td>
 </tr>
+<tr>
+<td>MMIC GaN on SiC (2 Layer Metal + MIM, 100um)</td>
+<td>4</td>
+<td>0.113 mm</td>
+<td>backside via, Metal1-Metal2 post, MIM via</td>
+</tr>
+<tr>
+<td>MMIC GaN on SiC (2 Layer Metal + MIM, 50um)</td>
+<td>4</td>
+<td>0.063 mm</td>
+<td>backside via, Metal1-Metal2 post, MIM via</td>
+</tr>
 </tbody>
 </table>
+<p>The two GaN technologies differ only in the substrate's thickness. Every value in them is a generic one with its source beside it, not
+a real process's: check a design on your own process's values before relying on it. Their constants state the capacitor's
+voltage limit, the metals' current limit for each metre of width, the transistor's drain current for each metre of gate, and its gate pitch, and <code>explain &lt;file&gt;.ctech</code> lists
+them. A <code>.cmodel</code> placed as a ComposedFET is drawn as a generic multi-finger transistor with N fingers of width W, a source via at
+each end. Its drain and source metal is as wide as its current needs, and a note says so when the fingers are too long or too many for that. Its source goes to ground in the schematic, with no VIAGND of its own. Metal must stay 50 µm inside a rectangle drawn on <code>Die Edge</code>.</p>
 <p>The ten-layer board is a 2+6+2 build with ground planes on Inner 1 and Inner 8, so each outer signal
 layer sits 71 µm above or below its own plane. Its bottom side is open air rather than a ground plane,
 so Bottom Copper can carry signal artwork like Top Copper.</p>

@@ -1066,7 +1066,7 @@ are meshed as drawn. It is on unless a setup says `"RobustMeshing": false`, whic
 on a placed layout is inferred on the outline robust meshing leaves, by `check` and by the run alike, and an edge that
 touched a point the cleanup moved moves with it; the port's line in `check` says by how much.
 
-<a id="ribbon-wires"></a>**Wire bonds** (`BondWires`), below Robust meshing on a driven Palace or EMerge setup, says what is solved for each bond wire. A package with
+<a id="ribbon-wires"></a>**Wire bonds** (`BondWires`), below Robust meshing on a driven or eigenmode Palace or EMerge setup, says what is solved for each bond wire. A package with
 a hundred or more wires as drawn sets the size of the mesh by its wires alone, and fits a 16 GB computer only with a coarse mesh elsewhere (*Edge refinement* about 0.5: 185 wires, 57,000 tetrahedra, 8 GB); as ribbons it takes far less. Where a solver cannot do the one picked, the run says what it solved instead.
 
 | Choice | In the file | What is solved |
@@ -1074,7 +1074,7 @@ a hundred or more wires as drawn sets the size of the mesh by its wires alone, a
 | **As drawn** | nothing, or `"Round"`: the default | The section each wire is drawn with, a hexagon unless the wire says round. For a few wires that are the whole question. The most memory |
 | **Ribbon per wire** | `"Ribbon"` | Each wire as a flat upright ribbon along its loop, wide enough to have the round wire's inductance beside its neighbours. Its resistance is the wire's at 0 Hz; at RF it is 15 to 20 % above round wires in a close row, as the hexagon is, and up to 35 % in an open one |
 | **Ribbon per array** | `"Row"`, EMerge | The wires of an array that stand in one row as one wide ribbon, with the surface impedance of the row: the wires' own resistance, and the inductance of the field that goes round each of them. It reaches past the outer wires by what a row of round wires does. **The wires' loss reads 1.6 to 2 times too high** (3 in a wide row), because a sheet's current goes to its edges, so an amplifier's efficiency reads low: tune with it, report with one of the other two. A wire alone is a ribbon |
-| **Left out** | `"None"` | No wires at all: for the resonances of a housing round a package, which its wires hardly move |
+| **Left out** | `"None"`, eigenmode setups | No wires at all: for the resonances of a lid or housing round a package, which its wires hardly move. Any other run solves the wires as drawn and says so |
 
 On a fine mesh the three have the same inductance within 0.5 % (eight 2 mil wires, 1 mm high). **It is the mesh that makes bond wires read low**: elements of 0.8 mm round that loop
 read it 8 % low, 0.4 mm 2 % low. So the wires get a **mesh region** of their own: four tenths of the loop's height for a ribbon per array, no less than six wire diameters; sixteen diameters for a

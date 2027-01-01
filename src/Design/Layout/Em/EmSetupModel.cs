@@ -930,6 +930,9 @@ public sealed class EmSetup
     /// fewer elements. Part of the geometry, so a change makes an earlier result stale. <c>BondWires</c>, written only for Ribbon.</summary>
     public Em3dBondWires BondWires { get; set; }
 
+    /// <summary>The run has no bond wires: <see cref="Em3dBondWires.None"/>, which only an eigenmode run reads. Any other run without its wires would be of another circuit.</summary>
+    public bool LeavesWiresOut => BondWires == Em3dBondWires.None && Problem3D == Em3dProblemType.Eigenmode;
+
     /// <summary>Dielectric films thinner than this, µm, are left out of a 3D solve: a die's 1 µm passivation takes a sixth of a package's elements and holds
     /// next to nothing of its field. Null leaves nothing out. Part of the geometry, so a change makes an earlier result stale. <c>LeaveOutFilmsUm</c>.</summary>
     public double? LeaveOutFilmsUm { get; set; }

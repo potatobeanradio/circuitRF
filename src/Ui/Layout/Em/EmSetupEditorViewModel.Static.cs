@@ -373,6 +373,7 @@ public sealed partial class EmSetupEditorViewModel
         OnPropertyChanged(nameof(ShowRobustMeshing));
         OnPropertyChanged(nameof(ShowMeshFrequency3D));
         OnPropertyChanged(nameof(ShowThinMetalCorrection));
+        RefreshBondWires();
         OnPropertyChanged(nameof(ShowReturnPlane));
         OnPropertyChanged(nameof(ShowConductorsGroup));
         OnPropertyChanged(nameof(IsNotThermalSetup));

@@ -551,7 +551,12 @@ public sealed partial class C3dEditorViewModel
     }
 
     /// <summary>The committed scene is the next one: the preview stays until it lands.</summary>
-    private void HoldPreviewForCommit() => _holdPreviewUntil = Viewer.Source.Requested;
+    private void HoldPreviewForCommit()
+    {
+        // A scene already up has nothing to wait for: held for it, the preview would stay until the next edit.
+        long requested = Viewer.Source.Requested;
+        _holdPreviewUntil = AdoptedGeneration >= requested ? -1 : requested;
+    }
 
     private string Describe(IReadOnlyList<C3dTarget> targets) => targets.Count == 1 ? NameOf(targets[0]) : $"{targets.Count} items";
 
