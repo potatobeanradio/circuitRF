@@ -1,5 +1,12 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Ctrl+0 did nothing outside the 3D view and the Data Display (issue 165, 2027-01-01)
+
+A menu item's `InputGesture` only displays a shortcut; a `KeyBinding` fires it, and View ▸ Zoom to Fit had none. The layout, schematic and symbol editors all missed it on Windows and Linux. macOS was not affected: its native menu
+carries the key. The workspace window binds Ctrl/⌘+0 now, on the main row and on the keypad (a different key), and `WireWindowUndo` binds them on a torn-off document window, which has none of the shell's bindings. The 3D view runs the same Fit as
+before. Open Workspace in New Window (Ctrl+Shift+O) and Close Workspace Window (Ctrl+Shift+W) had the same gap and are bound too. Gate: `MenuShortcutsAreBoundTests`, which fails for any Ctrl shortcut shown in the
+window menu that nothing binds.
+
 ## A build with `-o` outside the repo put its workers in the repo (2026-12-31)
 
 The commands that build the workers and kernels were given the project folder joined to `$(OutDir)`. With an absolute output folder that is a path inside `src/Ui`: 114 MB of copies there for each such build, and an

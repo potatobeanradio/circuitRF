@@ -705,6 +705,8 @@
         <KeyBinding Gesture="Meta+Shift+D"  Command="{Binding NewDataDisplayCommand}"/>
         <KeyBinding Gesture="Ctrl+O"        Command="{Binding OpenWorkspaceCommand}"  CommandParameter="{Binding $parent[Window]}"/>
         <KeyBinding Gesture="Meta+O"        Command="{Binding OpenWorkspaceCommand}"  CommandParameter="{Binding $parent[Window]}"/>
+        <KeyBinding Gesture="Ctrl+Shift+O"  Command="{Binding OpenWorkspaceInNewWindowCommand}" CommandParameter="{Binding $parent[Window]}"/>
+        <KeyBinding Gesture="Ctrl+Shift+W"  Command="{Binding CloseWorkspaceWindowCommand}"/>
         <KeyBinding Gesture="Ctrl+W"        Command="{Binding CloseWindowCommand}"/>
         <KeyBinding Gesture="Meta+W"        Command="{Binding CloseWindowCommand}"/>
         <KeyBinding Gesture="Ctrl+P"        Command="{Binding ManagePdksCommand}"     CommandParameter="{Binding $parent[Window]}"/>
@@ -728,6 +730,12 @@
              being taken: H is completely unused app-wide. -->
         <KeyBinding Gesture="Ctrl+Shift+H"  Command="{Binding HideShowDockersCommand}"/>
         <KeyBinding Gesture="Meta+Shift+H"  Command="{Binding HideShowDockersCommand}"/>
+        <!-- View ▸ Zoom to Fit. InputGesture on the menu item only DISPLAYS the shortcut; this is what fires it.
+             The numeric keypad's 0 is a different key. -->
+        <KeyBinding Gesture="Ctrl+D0"       Command="{Binding ZoomToFitCommand}"/>
+        <KeyBinding Gesture="Meta+D0"       Command="{Binding ZoomToFitCommand}"/>
+        <KeyBinding Gesture="Ctrl+NumPad0"  Command="{Binding ZoomToFitCommand}"/>
+        <KeyBinding Gesture="Meta+NumPad0"  Command="{Binding ZoomToFitCommand}"/>
         <!-- Window ▸ Tile Side by Side / Merge All Documents. Backslash is the "split editor" key most code
              editors use; neither gesture was bound anywhere in the app before. -->
         <KeyBinding Gesture="Ctrl+OemPipe"        Command="{Binding TileSideBySideCommand}"/>

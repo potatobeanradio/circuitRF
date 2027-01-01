@@ -18560,6 +18560,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.W, KeyModifiers.Control),                       Command = CloseWindowCommand });
         window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.W, KeyModifiers.Meta),                          Command = CloseWindowCommand });
 
+        // View ▸ Zoom to Fit, which acts on the focused window's document. The keypad's 0 is a different key.
+        foreach (var zero in new[] { Key.D0, Key.NumPad0 })
+        {
+            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(zero, KeyModifiers.Control), Command = ZoomToFitCommand });
+            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(zero, KeyModifiers.Meta),    Command = ZoomToFitCommand });
+        }
+
         // Window ▸ Tile Side by Side / Merge All Documents from inside a torn-off document window: the commands act on the
         // focused window (WorkspaceViewModel.TileDocuments.cs), and the shell's own bindings never see a key pressed here.
         // ⌘ is left to the macOS application menu, whose key equivalents already reach this window.
