@@ -96,6 +96,7 @@
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GCPnts_QuasiUniformDeflection.hxx>
 #include <GProp_GProps.hxx>
+#include <Interface_Static.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <Message.hxx>
@@ -2818,6 +2819,7 @@ static void Collect(const occ::handle<XCAFDoc_ShapeTool>& st, const occ::handle<
 static StepRead ReadStep(const std::string* bytes, const std::string* path)
 {
   STEPCAFControl_Reader rd;
+    Interface_Static::SetRVal("read.maxprecision.val", 1000.0); // 1 mm, in the session's µm
   rd.SetNameMode(true);
   rd.SetColorMode(true);
   rd.SetGDTMode(true);
